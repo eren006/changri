@@ -173,6 +173,12 @@ def create_phone_app(secret_key: str) -> Flask:
         if role is not None and "outage_rooms" not in ctx:                # 拉群 QQ 号掉线：页顶提示到小手机上接着写
             from changri.core import outage
             ctx["outage_rooms"] = [{"id": r["id"], "kind": r["kind"]} for r in outage.rooms_down_for(role["id"])]
+        if role is not None and "app_update" not in ctx:                       # 1.3 以前的团专属 App 自己不会查更新：页顶给一条
+            from changri.core import appupdate
+            ua = request.headers.get("User-Agent", "")
+            if appupdate.old_app(ua):
+                hp = request.host.rpartition(":")[2]
+                ctx["app_update"] = appupdate.banner(ua, int(hp) if hp.isdigit() and len(hp) <= 5 else (443 if request.is_secure else 80))
         resp = make_response(render_template(template, **ctx))
         return resp
 

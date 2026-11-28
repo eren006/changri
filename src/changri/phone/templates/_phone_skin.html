@@ -159,11 +159,11 @@
 {% endif %}
 {% if skin.visual == 'blush' %}
 /* 粉紫雾面：和语擦日历同款——渐变底 + 柔焦光斑 + 磨砂玻璃卡片/顶栏 + 渐变主按钮。只在「纯色」底色下铺渐变，选了其他页面底色就让位给底色 */
-.phone:is(:not([data-wall]), [data-wall="default"]) { background: linear-gradient(145deg, #f7d3e1, #ebdff6 55%, #e0e8fb); position: relative; }
-.phone:is(:not([data-wall]), [data-wall="default"])::before { content: ""; position: absolute; inset: -8%; pointer-events: none; z-index: 0; filter: blur(44px);
+.phone[data-visual="blush"][data-mode]:is(:not([data-wall]), [data-wall="default"]) { background: linear-gradient(145deg, #f7d3e1, #ebdff6 55%, #e0e8fb) #f1dfee; position: relative; }
+.phone[data-visual="blush"][data-mode]:is(:not([data-wall]), [data-wall="default"])::before { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: -1; filter: blur(44px);
   background: radial-gradient(ellipse at 12% 18%, #ef8bb066, transparent 32%), radial-gradient(ellipse at 84% 30%, #c3a5ec77, transparent 30%), radial-gradient(ellipse at 45% 88%, #fff5e399, transparent 32%); }
-.phone > * { position: relative; z-index: 1; }
-.phone:is(:not([data-wall]), [data-wall="default"]) :is(.scroll, #scroll, .chat, .moments-scroll) { background-color: transparent; background-image: none; }
+.phone { isolation: isolate; }   /* 光斑 z-index:-1 压在内容下面；不能给子元素统一加 position，顶栏会不吸顶 */
+.phone[data-visual="blush"][data-mode]:is(:not([data-wall]), [data-wall="default"]) :is(.scroll, #scroll, .chat, .moments-scroll) { background-color: transparent; background-image: none; }
 .phone .bar { background: rgba(255,255,255,.55); border-bottom: 1px solid rgba(255,255,255,.75); backdrop-filter: blur(18px) saturate(1.2); -webkit-backdrop-filter: blur(18px) saturate(1.2); }
 .phone .bar :is(.title, h1, .tab-head h1) { color: #8a3f64; }
 .phone .theirs .bubble { background: rgba(255,255,255,.7); border: 1px solid rgba(255,255,255,.9); box-shadow: 0 4px 14px #9a6aa51a; color: var(--text); }
@@ -172,8 +172,8 @@
 .phone .bottom-dock .phone-nav { background: rgba(255,255,255,.6); border: 1px solid rgba(255,255,255,.8); backdrop-filter: blur(18px) saturate(1.2); -webkit-backdrop-filter: blur(18px) saturate(1.2); }
 .phone .phone-nav a.dock-plus { background: linear-gradient(120deg, #e99cbb, #c5a3dc); color: #fff; box-shadow: 0 6px 18px #b9689a40; }
 @media (prefers-color-scheme: dark) {
-  .phone:is(:not([data-wall]), [data-wall="default"]) { background: linear-gradient(145deg, #2a1830, #231b33 55%, #1a2033); }
-  .phone:is(:not([data-wall]), [data-wall="default"])::before { opacity: .45; }
+  .phone[data-visual="blush"][data-mode]:is(:not([data-wall]), [data-wall="default"]) { background: linear-gradient(145deg, #2a1830, #231b33 55%, #1a2033) #231b33; }
+  .phone[data-visual="blush"][data-mode]:is(:not([data-wall]), [data-wall="default"])::before { opacity: .45; }
   .phone .bar, .phone .bottom-dock .phone-nav { background: rgba(40,28,46,.6); border-color: rgba(255,255,255,.1); }
   .phone .bar :is(.title, h1, .tab-head h1) { color: #f0c6dc; }
   .phone .theirs .bubble { background: rgba(255,255,255,.1); border-color: rgba(255,255,255,.14); box-shadow: none; }
@@ -182,11 +182,11 @@
 {% endif %}
 {% if skin.visual == 'team' %}{% set t = skin.style %}
 /* 团专属 App 的代表色：同色系渐变底 + 柔光 + 半透明卡片；选了别的页面底色就让位给底色 */
-.phone:is(:not([data-wall]), [data-wall="default"]) { background: linear-gradient(160deg, {{ t.wash[0] }}, {{ t.wash[1] }} 52%, {{ t.wash[2] }}); position: relative; }
-.phone:is(:not([data-wall]), [data-wall="default"])::before { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 0;
+.phone[data-visual="team"][data-mode]:is(:not([data-wall]), [data-wall="default"]) { background: linear-gradient(160deg, {{ t.wash[0] }}, {{ t.wash[1] }} 52%, {{ t.wash[2] }}) {{ t.wash[1] }}; position: relative; }
+.phone[data-visual="team"][data-mode]:is(:not([data-wall]), [data-wall="default"])::before { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: -1;
   background: radial-gradient(90% 42% at 8% 0%, {{ t.glow }}4d, transparent 70%), radial-gradient(80% 40% at 100% 34%, {{ t.glow2 }}40, transparent 70%); }
-.phone > * { position: relative; z-index: 1; }
-.phone:is(:not([data-wall]), [data-wall="default"]) :is(.scroll, #scroll, .chat, .moments-scroll) { background-color: transparent; background-image: none; }
+.phone { isolation: isolate; }   /* 光斑 z-index:-1 压在内容下面；不能给子元素统一加 position，顶栏会不吸顶 */
+.phone[data-visual="team"][data-mode]:is(:not([data-wall]), [data-wall="default"]) :is(.scroll, #scroll, .chat, .moments-scroll) { background-color: transparent; background-image: none; }
 .phone .bar { background: rgba(255,255,255,.6); border-bottom-color: rgba(255,255,255,.8); backdrop-filter: blur(18px) saturate(1.2); -webkit-backdrop-filter: blur(18px) saturate(1.2); }
 .phone .bar :is(.title, h1, .tab-head h1) { color: {{ t.ink }}; }
 .phone .mine .bubble { background: linear-gradient(125deg, {{ t.fill[0] }}, {{ t.fill[1] }}); color: {{ t.on }}; }
@@ -195,12 +195,59 @@
 .phone .phone-nav a.dock-plus, .phone :is(.compose .send, button.send, .entry button[type=submit], .sh-buy button:not(:disabled)) { background: linear-gradient(125deg, {{ t.fill[0] }}, {{ t.fill[1] }}); color: {{ t.on }}; }
 .phone .bottom-dock .phone-nav { background: rgba(255,255,255,.82); }
 @media (prefers-color-scheme: dark) {
-  .phone:is(:not([data-wall]), [data-wall="default"]) { background: linear-gradient(160deg, {{ t.wash_dark[0] }}, {{ t.wash_dark[1] }} 55%, {{ t.wash_dark[2] }}); }
-  .phone:is(:not([data-wall]), [data-wall="default"])::before { opacity: .4; }
+  .phone[data-visual="team"][data-mode]:is(:not([data-wall]), [data-wall="default"]) { background: linear-gradient(160deg, {{ t.wash_dark[0] }}, {{ t.wash_dark[1] }} 55%, {{ t.wash_dark[2] }}) {{ t.wash_dark[1] }}; }
+  .phone[data-visual="team"][data-mode]:is(:not([data-wall]), [data-wall="default"])::before { opacity: .4; }
   .phone .bar, .phone .bottom-dock .phone-nav { background: rgba(14,17,22,.72); border-color: rgba(255,255,255,.08); }
   .phone .bar :is(.title, h1, .tab-head h1) { color: {{ t.ink_dark }}; }
   .phone .theirs .bubble { background: rgba(255,255,255,.12); }
   .phone :is(.disc-group, .pf-card, .pf-group, .ch-list, .tl-list, .tl-sum, .count-grid li, .recipient-list, .broadcast, .fm-new, .gm-card) { background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.1); }
 }
+{% endif %}
+{% if skin.visual == 'xmas' %}{% set xm = url_for('static', filename='themes/xmas/') %}
+/* 圣诞：和主页同一套——奶油金底、花环、挂球、卡片积雪、飘雪。飘雪在卡片和字下面；选了别的页面底色就让位给底色 */
+:root { --xm-gold: #a87a1a; }
+.phone[data-visual="xmas"][data-mode]:is(:not([data-wall]), [data-wall="default"]) { background: radial-gradient(70% 34% at 6% 4%, #e9cf8f99, transparent 72%), radial-gradient(60% 30% at 100% 46%, #f3dfb0aa, transparent 72%), linear-gradient(170deg, #f7efdb, #f5eedd 55%, #efe4c8) #f5eedd; position: relative; }
+.phone { isolation: isolate; }   /* 飘雪 z-index:-1，压在所有内容下面；不给子元素加 position，免得顶栏不再吸顶 */
+.phone::before { content: ""; position: fixed; inset: -340px 0 0; z-index: -1; pointer-events: none;
+  background-image: radial-gradient(circle,#fff 0 1.6px,rgba(150,175,200,.45) 2.2px,transparent 3px),radial-gradient(circle,#fff 0 1.1px,rgba(150,175,200,.4) 1.7px,transparent 2.4px);
+  background-size: 170px 170px, 340px 340px; background-position: 0 0, 60px 90px; animation: xm-snow 24s linear infinite; }
+@keyframes xm-snow { to { transform: translateY(340px); } }
+.phone[data-visual="xmas"][data-mode]:is(:not([data-wall]), [data-wall="default"]) :is(.scroll, #scroll, .chat, .moments-scroll) { background-color: transparent; background-image: none; }
+.phone .bar { background: rgba(255,252,244,.72); border-bottom-color: rgba(168,122,26,.22); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+.phone .bar::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 15px; margin-top: -2px; pointer-events: none; background: url({{ xm }}garland.svg) center 0 / 220px 15px repeat-x; filter: drop-shadow(0 2px 2px rgba(60,30,10,.22)); }
+.phone .bar :is(.title, h1, .tab-head h1) { color: #8c1d27; }
+.phone :is(.scroll, #scroll) { padding-top: 16px; }
+.phone .mine .bubble { background: linear-gradient(125deg, #b3262f, #8f1c26); color: #fff8ea; }
+.phone .theirs .bubble { background: rgba(255,253,247,.94); border: 1px solid rgba(168,122,26,.18); }
+.phone :is(.updates-card, .disc-group, .pf-card, .pf-group, .ch-list, .tl-list, .tl-sum, .count-grid li, .recipient-list, .broadcast, .fm-new, .gm-card, .library-card, .arc-card, .count-tile) { position: relative; background: rgba(255,253,247,.9); border-color: rgba(168,122,26,.16); }
+.phone[data-visual="xmas"] { --ios-canvas: #f5eedd; --ios-group: #fffdf7; }
+/* 积雪要露在卡片外面；卡片本来靠 overflow 裁圆角，改由首尾两行自己带圆角 */
+.phone[data-visual="xmas"][data-mode] :is(.disc-group, .ch-list, .pf-card, .pf-group, .gm-card) { overflow: visible; }
+.phone[data-visual="xmas"] :is(.disc-group, .ch-list) > .snowcap + * { border-top-left-radius: 12px; border-top-right-radius: 12px; }
+.phone[data-visual="xmas"] :is(.disc-group, .ch-list) > :last-child { border-bottom-left-radius: 12px; border-bottom-right-radius: 12px; }
+.phone .bottom-dock .phone-nav { background: rgba(255,252,244,.9); border-color: rgba(168,122,26,.2); }
+.phone[data-visual="xmas"][data-visual] .phone-nav a.dock-plus { background: url({{ xm }}orb-red.webp) center / cover no-repeat #a3242f; color: #fff8ea; }
+.phone[data-visual="xmas"][data-visual] .phone-nav a.dock-plus svg { filter: drop-shadow(0 1px 1px rgba(60,0,0,.5)); }
+/* 中间的「＋」是一颗挂球：金属扣和挂环 */
+.phone[data-visual="xmas"][data-visual] .phone-nav a.dock-plus::before { content: ""; position: absolute; left: 50%; top: -4px; width: 18px; height: 7px; margin-left: -9px; border-radius: 3px 3px 1px 1px; background: linear-gradient(90deg,#7a5a1c,#f3e2a8 38%,#c09a3c 62%,#6d4e0e); }
+.phone[data-visual="xmas"][data-visual] .phone-nav a.dock-plus::after { content: ""; position: absolute; left: 50%; top: -12px; width: 8px; height: 8px; margin-left: -5px; border: 1.5px solid #b8902f; border-bottom: 0; border-radius: 50% 50% 0 0; background: none; }
+.phone :is(.compose .send, button.send, .entry button[type=submit], .sh-buy button:not(:disabled)) { background: linear-gradient(125deg, #b3262f, #8f1c26); color: #fff8ea; }
+.phone[data-visual="xmas"] .empty::before { width: 96px; height: 66px; -webkit-mask: none; mask: none; background: url({{ xm }}holly.svg) center / contain no-repeat; opacity: .8; }
+.snowcap { position: absolute; z-index: 3; top: -9px; left: 10px; right: 10px; height: 20px; pointer-events: none; filter: drop-shadow(0 1.5px 1px rgba(95,115,135,.3)) drop-shadow(0 4px 5px rgba(72,61,37,.14)); transform-origin: 50% 55%; animation: xm-grow 1.4s cubic-bezier(.2,.7,.2,1) both; animation-delay: var(--sd, 0s); }
+.snowcap svg { display: block; overflow: visible; }
+.snowdust { display: none; }
+@keyframes xm-grow { from { opacity: 0; transform: scaleY(.2); } to { opacity: 1; transform: none; } }
+@media (prefers-color-scheme: dark) {
+  .phone[data-visual="xmas"] { --ios-canvas: #15120b; --ios-group: #2c2515; }
+  :root { --mine: #e0707a; --mine-text: #2a0a0d; --xm-gold: #e6c46a; }
+  .phone[data-visual="xmas"][data-mode]:is(:not([data-wall]), [data-wall="default"]) { background: radial-gradient(70% 34% at 6% 4%, #4a3d1a88, transparent 72%), radial-gradient(60% 30% at 100% 46%, #3a2f1699, transparent 72%), linear-gradient(170deg, #1c170d, #15120b 60%) #15120b; }
+  .phone::before { opacity: .55; }
+  .phone .bar, .phone .bottom-dock .phone-nav { background: rgba(33,28,16,.82); border-color: rgba(230,196,106,.18); }
+  .phone .bar :is(.title, h1, .tab-head h1) { color: #f0d994; }
+  .phone .theirs .bubble { background: rgba(60,51,30,.92); border-color: rgba(230,196,106,.16); }
+  .phone :is(.updates-card, .disc-group, .pf-card, .pf-group, .ch-list, .tl-list, .tl-sum, .count-grid li, .recipient-list, .broadcast, .fm-new, .gm-card, .library-card, .arc-card, .count-tile) { background: rgba(44,37,21,.9); border-color: rgba(230,196,106,.14); }
+  .snowcap { filter: brightness(.88) drop-shadow(0 3px 4px rgba(0,0,0,.4)); }
+}
+@media (prefers-reduced-motion: reduce) { .phone::before, .snowcap { animation: none; } }
 {% endif %}
 </style>

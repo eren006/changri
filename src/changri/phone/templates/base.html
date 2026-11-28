@@ -34,6 +34,7 @@
 {% if admin_viewing %}<div class="pause-banner" role="status">👀 管理员只读查看「{{ role.name }}」的手机：只能看，不能替 TA 操作；看过的消息也不算 TA 已读。<a href="{{ url_for('admin_home') }}">回管理员手机</a></div>{% endif %}
 {% if share_viewing %}<div class="pause-banner" role="status">👀 亲友只读：你在看「{{ role.name }}」的小手机，只能看，不能操作。</div>{% endif %}
 {% if comm_paused %}<div class="pause-banner" role="status">通讯暂时关闭了，稍后开放。已有的内容还能看。</div>{% endif %}
+{% if app_update and mode in ('inbox', 'discover', 'desktop', 'profile') %}<a class="pause-banner" style="display:block;text-decoration:none" href="{{ app_update.url }}">有新版 App {{ app_update.ver }}，<b>点这里更新</b>（跳到浏览器下载，覆盖安装，登录还在）</a>{% endif %}
 {% if outage_rooms %}<div class="pause-banner" role="status">拉群用的 QQ 号掉线了，进行中的戏先在这里接着写：{% for r in outage_rooms %}<a href="{{ url_for('room_page', rid=r.id) }}">R{{ r.id }} {{ r.kind }}</a>{% if not loop.last %}、{% endif %}{% endfor %}</div>{% endif %}
 {% block body %}{% endblock %}
 {% include '_phone_bgm.html' %}
@@ -50,6 +51,7 @@
 </div>
 {% endif %}
 </div>
+{% if skin.visual == 'xmas' %}<script src="{{ url_for('static', filename='themes/xmas/snow.js') }}" data-snow=".phone :is(.updates-card, .disc-group, .pf-card, .pf-group, .ch-list, .tl-sum, .broadcast, .fm-new, .gm-card, .library-card, .arc-card)"></script>{% endif %}
 {% if skin.visual == 'cloudpost' %}<script>
 (function () {
   var f = document.querySelector('.shop-fab');

@@ -201,13 +201,6 @@ hr.orn{border:0;height:1px;background:linear-gradient(90deg,transparent,var(--li
 .cmdline code{background:none;border:0;padding:0;color:inherit;white-space:pre;flex:1}
 .copy{flex:none;font:600 12px var(--sans);border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.06);color:inherit;border-radius:999px;padding:5px 12px;cursor:pointer}
 .copy:hover{background:rgba(255,255,255,.14)}
-.hb{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:18px 0 4px}
-.hb-btn{font:600 14px var(--sans);color:#fff4dc;background:linear-gradient(135deg,#b8241b,#e04a3c);border:0;border-radius:999px;padding:10px 18px;cursor:pointer;box-shadow:0 12px 24px -14px rgba(150,25,15,.8)}
-.hb-btn:hover{filter:brightness(1.07)}
-.hb-reveal{display:flex;align-items:center;gap:12px;max-width:100%;color:#fff4dc;background:linear-gradient(135deg,#a91f17,#d23b2f);border-radius:16px;padding:8px 8px 8px 16px;box-shadow:0 12px 24px -14px rgba(150,25,15,.8)}
-.hb-reveal[hidden]{display:none}
-.hb-reveal small{font-size:12px;opacity:.8}
-.hb-reveal b{font-size:17px;letter-spacing:.03em;color:#fff4dc;word-break:break-all}
 
 /* steps */
 .steps{counter-reset:s;list-style:none;padding:0;margin:20px 0}
@@ -288,6 +281,19 @@ body[data-role="player"] .only-admin,body[data-role="admin"] .only-player{displa
 .flow{margin:22px 0 8px}
 .flow>a{display:block;max-height:440px;overflow:hidden;border-radius:14px;border:1px solid var(--line2);-webkit-mask-image:linear-gradient(#000 72%,transparent);mask-image:linear-gradient(#000 72%,transparent)}
 .flow img{display:block;width:100%;height:auto}
+.flowbox{margin:16px 0}
+.appid{display:flex;align-items:center;gap:14px;margin:16px 0}
+.appid img{border-radius:16px}
+.appid small{display:block;color:var(--mute)}
+.shots{display:flex;gap:14px;overflow-x:auto;padding:4px 2px 14px;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch}
+.shots figure{flex:0 0 210px;margin:0;scroll-snap-align:start}
+.shots img{display:block;width:100%;height:auto;border-radius:20px;border:1px solid var(--line2)}
+#qqcopy{border-color:var(--line2);color:var(--ink);background:var(--glass2)}
+.shots figcaption,.shotn figcaption{font-size:14px;color:var(--mute);margin-top:8px;text-align:center}
+.shotn{margin:8px 0 0;max-width:420px}
+.shotn img{display:block;width:100%;height:auto;border-radius:16px}
+.flowbox .flow{margin:0;display:block}
+.flowbox .flow>a{max-height:none;-webkit-mask-image:none;mask-image:none}
 .flow figcaption{font-size:14px;line-height:1.7;color:var(--mute,inherit);margin-top:8px}
 .cwho{margin:0 0 40px}.cwho+.cwho{padding-top:28px;border-top:1px solid var(--line2)}.cwho-h{display:flex;align-items:center;gap:10px}
 .clist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
@@ -708,10 +714,6 @@ article h2 .n::after{top:-9px;width:6px;height:7px}
     <article>
       <h1 class="ptitle">安装</h1>
       <p class="psub">安装包自带运行环境，不用装 Python，也不用联网装依赖。Linux 只需一条命令，Windows 解压即用。当前版本 <code>@VERSION@</code>。</p>
-      <div class="hb">
-        <button type="button" class="hb-btn" id="hbBtn" aria-controls="hbReveal" aria-expanded="false">🧧 点我领红包口令</button>
-        <div class="hb-reveal" id="hbReveal" hidden><small>红包口令</small><b>我爱加百列66！</b><button type="button" class="copy" data-copy="我爱加百列66！">复制</button></div>
-      </div>
 
       <div class="callout"><p><b>完全不懂技术？</b>拉到最下面<a href="#/install#i-ai">「让 AI 一步步带你」</a>，复制那段提示词发给 DeepSeek，它会一步一步带你装。</p></div>
 
@@ -951,8 +953,8 @@ article h2 .n::after{top:-9px;width:6px;height:7px}
       <h2 id="s-words"><span class="n">00</span>先认识几个词</h2>
       <dl class="gloss">
         <div><dt>个人群</dt><dd>玩家的个人小群，需要拉官方机器人进去。短信、礼物、邀请的回复和发起都从这里开始。</dd></div>
-        <div><dt>公告群</dt><dd>全员用的大群。论坛、播报、点歌等公开内容会发在这里。</dd></div>
-        <div><dt>戏群</dt><dd>出场、群戏时用的群。</dd></div>
+        <div><dt>公告群</dt><dd>全员用的大群。论坛、公告、数量汇总等公开内容会发在这里。</dd></div>
+        <div><dt>戏群</dt><dd>出场、群戏时用的群。点歌、礼物、混乱短信的播报默认也发这里，没设戏群就发公告群，后台可以改。</dd></div>
         <div><dt>群池</dt><dd>预先建好的一批空群。约会、电话开房间时，可以从这里领一个分配。</dd></div>
         <div><dt>房间 R12</dt><dd>每一次约会 / 电话 / 官约形成一个独特的房间号，可以在复盘使用。</dd></div>
         <div><dt>D几 · 时间</dt><dd>游戏内第几天，时间写成 <code>1400-1500</code>，无需冒号。</dd></div>
@@ -986,7 +988,8 @@ article h2 .n::after{top:-9px;width:6px;height:7px}
 
       <h2 id="s-before"><span class="n">01</span>开季之前</h2>
       <div class="only-admin">
-        <h3>主持人：搭好舞台 <span class="tag a">管理员</span></h3>
+        <h3>主持人：开始恋综 <span class="tag a">管理员</span></h3>
+        <p>后台总览最上面的<b>「开季前清单」</b>会带你一项项做，能查出来的自动打勾，点一项直接去对应的页面。不知道某件事在哪里设，看左侧菜单的<b>「使用手册」</b>。</p>
         <ol class="steps">
           <li><b>认管理员</b>先在设置平台「管理员」页生成 6 位码，到群里发 <code>认管理员 码</code>。</li>
           <li><b>划分群</b>在全员群发 <code>设为公告群</code>；主持人内部群发 <code>设为后台群</code>；闲聊群发 <code>设为水群</code>；出场用的群发 <code>设为戏群</code>。</li>
@@ -995,14 +998,14 @@ article h2 .n::after{top:-9px;width:6px;height:7px}
           <li><b>开始季度（进入筹备期）</b>发 <code>开始季度</code>。<b>开了季度玩家才能创建角色</b>；筹备期可以先建角色、改档案，到档期第一天自动进入 D0，打开自动天数和心动信。进 D0 时，筹备期发的短信、礼物、心动信、心愿清零；<b>关系线和房间（包括已经结束的）都留着</b>，开场前写好的关系线、事前的戏不会丢。</li>
           <li><b>NPC（可选）</b>NPC 除了不收群体闹钟、不抽出场、不算弧长和季末报告、不当漂流瓶 / 混乱短信的随机对象，其他功能跟玩家一样。分三步建：
             ① 在后台群发 <code>创建NPC 名字</code>，回执里有一个认群码；
-            ② 把机器人拉进给 NPC 用的群，扮它的人在那个群里发 <code>认群 码</code>；
-            ③ 接着发 <code>绑定QQ 扮它的QQ号</code>，绑好机器人发完整回执。已经建好的玩家角色也可以 <code>设为NPC 角色名</code>。</li>
+            ② 把机器人拉进给 NPC 用的群，NPC 在那个群里发 <code>认群 码</code>；
+            ③ 接着发 <code>绑定QQ NPC的QQ号</code>，绑好机器人发完整回执。已经建好的玩家角色也可以 <code>设为NPC 角色名</code>。</li>
           <li><b>老角色补 QQ</b>以前建的角色没绑 QQ 的，可以在设置平台「角色 → 点进这个人 → 概况 → 账号」里替他们补绑。</li>
         </ol>
-        <figure class="flow"><a href="assets/flow-admin.webp" target="_blank" rel="noopener" aria-label="打开完整的管理员一季流程图"><img src="assets/flow-admin.webp" loading="lazy" width="1600" alt="管理员一季流程图"></a>
-          <figcaption>一季从搭舞台到收尾，一张图看完：左边是你发的指令，右边是机器人替你做的。 <a href="assets/flow-admin.webp" target="_blank" rel="noopener">看完整长图</a> · <a href="assets/flow-admin.png" download="长日bot-管理员一季流程图.png">下载长图</a></figcaption></figure>
-        <figure class="flow"><a href="assets/flow-npc.webp" target="_blank" rel="noopener" aria-label="打开完整的NPC 流程图"><img src="assets/flow-npc.webp" loading="lazy" width="1600" alt="NPC 流程图"></a>
-          <figcaption>NPC 怎么建、扮的人要做什么、NPC 跟玩家哪里不一样。可以直接转给扮 NPC 的人。 <a href="assets/flow-npc.webp" target="_blank" rel="noopener">看完整长图</a> · <a href="assets/flow-npc.png" download="长日bot-NPC流程图.png">下载长图</a></figcaption></figure>
+        <details class="qa flowbox"><summary>流程图：恋综本主指南</summary><div><figure class="flow"><a href="assets/flow-admin.webp?v=0230c" target="_blank" rel="noopener" aria-label="打开完整的管理员一季流程图"><img src="assets/flow-admin.webp?v=0230c" loading="lazy" width="1600" alt="管理员一季流程图"></a>
+          <figcaption>一季从恋综准备到收尾，一张图看完：左边是你发的指令，右边是机器人替你做的。 <a href="assets/flow-admin.webp?v=0230c" target="_blank" rel="noopener">看完整长图</a> · <a href="assets/flow-admin.png?v=0230c" download="长日bot-恋综本主指南.png">下载长图</a></figcaption></figure></div></details>
+        <details class="qa flowbox"><summary>流程图：NPC指南</summary><div><figure class="flow"><a href="assets/flow-npc.webp?v=0230c" target="_blank" rel="noopener" aria-label="打开完整的NPC 流程图"><img src="assets/flow-npc.webp?v=0230c" loading="lazy" width="1600" alt="NPC 流程图"></a>
+          <figcaption>NPC 怎么建、怎么注册、跟玩家哪里不一样。可以直接转给 NPC。 <a href="assets/flow-npc.webp?v=0230c" target="_blank" rel="noopener">看完整长图</a> · <a href="assets/flow-npc.png?v=0230c" download="长日bot-NPC指南.png">下载长图</a></figcaption></figure></div></details>
       </div>
       <div class="only-player">
         <h3>玩家：建好自己的个人群 <span class="tag p">玩家</span></h3>
@@ -1014,8 +1017,8 @@ article h2 .n::after{top:-9px;width:6px;height:7px}
           <li><b>小手机（可选）</b>如果已经激活小手机，发 <code>手机码</code>，拿网页链接和激活码，在手机浏览器里打开。</li>
           <li><b>查看格式</b>发 <code>格式短信</code> <code>格式送礼</code>，拿到能直接复制的写法。</li>
         </ol>
-        <figure class="flow"><a href="assets/flow-player.webp" target="_blank" rel="noopener" aria-label="打开完整的玩家流程图"><img src="assets/flow-player.webp" loading="lazy" width="1600" alt="玩家流程图"></a>
-          <figcaption>建角色、出场、日常、结季，玩家要做的都在这张图上。 <a href="assets/flow-player.webp" target="_blank" rel="noopener">看完整长图</a> · <a href="assets/flow-player.png" download="长日bot-玩家流程图.png">下载长图</a></figcaption></figure>
+        <details class="qa flowbox"><summary>流程图：嘉宾指南</summary><div><figure class="flow"><a href="assets/flow-player.webp?v=0230c" target="_blank" rel="noopener" aria-label="打开完整的玩家流程图"><img src="assets/flow-player.webp?v=0230c" loading="lazy" width="1600" alt="玩家流程图"></a>
+          <figcaption>建角色、出场、日常、结季，玩家要做的都在这张图上。 <a href="assets/flow-player.webp?v=0230c" target="_blank" rel="noopener">看完整长图</a> · <a href="assets/flow-player.png?v=0230c" download="长日bot-嘉宾指南.png">下载长图</a></figcaption></figure></div></details>
         <div class="ex">
           <div class="chat static">
             <div class="msg me">创建新角色 阿林</div>
@@ -1026,6 +1029,8 @@ article h2 .n::after{top:-9px;width:6px;height:7px}
           <p class="note">名字就是别人给你发短信、约你时要写的名字，起好再发。想换个人群：在原群发 <code>换绑码</code>，到新群发 <code>认群 码</code>。</p>
         </div>
       </div>
+
+      <div class="only-admin"><div class="callout"><p><b>数量公告：</b>「第 N 次短信记录」这类公告，在后台「基础 → 数量公告」里可以改成<b>定时汇总</b>：到设好的时刻（比如 12:00、18:00、23:00）把全员今天的数量合成一条发出去，发到哪个群也在那里选。</p></div></div>
 
       <h2 id="s-entrance"><span class="n">02</span>出场</h2>
       <p>开季第一天，所有角色按顺序在戏群里登场。</p>
@@ -1049,14 +1054,15 @@ article h2 .n::after{top:-9px;width:6px;height:7px}
 对象：小满
 内容：今晚的月色很好
 署名：神秘人（选填）</div></div>
-          <p style="margin-top:10px">发错了？<b>2 分钟内</b>发 <code>撤回</code>，对方群里那条一起删，次数返还。</p>
+          <p style="margin-top:10px">发错了？<b>2 分钟内</b>发 <code>撤回</code>，撤最近一条，对方群里那条一起删，次数返还。要撤更早的，发 <code>撤回 小满</code> 或 <code>撤回 2</code>（第几条）。</p>
         </div>
       </div>
       <p>收到短信、礼物时，下面有「回短信」「回礼」按钮，点一下名字就填好了。</p>
       <ul>
         <li>开了「混乱短信」扩展时，短信可能错字、丢半截、被误投、被撕成两半……</li>
         <li><code>我的图鉴</code>：看看收到过哪些礼物。<code>礼品店</code>：送礼时可以直接写编号。</li>
-        <li><code>我的数量</code>：今天还剩几次。<code>我的待回</code>：还有哪些消息、邀请没处理。</li>
+        <li><code>我的数量</code>：今天用了几次、还剩几次，也能看全员今天的总数。<code>我的待回</code>：还有哪些消息、邀请没处理。</li>
+        <li>季度没开始、管理员暂停通讯、内容里有违禁词时，短信和礼物发不出去。QQ 群和小手机一样。</li>
       </ul>
 
       <h2 id="s-date"><span class="n">04</span>约会、电话、踩点</h2>
@@ -1066,7 +1072,8 @@ article h2 .n::after{top:-9px;width:6px;height:7px}
         <tr><td>约会</td><td><code>约会 1400-1500 咖啡厅 小满</code></td><td>多人用 <code>/</code> 隔开：<code>小满/阿川</code></td></tr>
         <tr><td>电话</td><td><code>电话 2100-2200 小满</code></td><td>不需要地点，别人不能中途加入</td></tr>
         <tr><td>踩点</td><td><code>踩点 1400-1500 大图书馆</code></td><td>一个人去某个地方，看看会遇到谁</td></tr>
-        <tr><td>多人群聊</td><td>小手机 → 发现 → 邀约</td><td>原「微信」已搬到小手机里</td></tr>
+        <tr><td>多人群聊</td><td>小手机 → 发现 → 邀约</td><td>在小手机里聊，不占群</td></tr>
+        <tr><td>微信 <small>扩展，默认关</small></td><td><code>微信 小满/阿川</code></td><td>从群池分一个 QQ 群随便聊，不占时间线、不复盘，聊完发 <code>结束微信</code>。开了以后小手机不能再建新的多人群聊</td></tr>
       </table></div>
       <h3>房间里</h3>
       <div class="callout"><p><b>戏文格式：</b>首行写角色名，再跟换行 / 空格 / 冒号，后面是正文，例如「阿林：你也来了？」。不按格式的算闲聊，不计入存档和字数。</p></div>
@@ -1108,33 +1115,55 @@ article h2 .n::after{top:-9px;width:6px;height:7px}
       <h2 id="s-relations"><span class="n">07</span>关系线、公知与二表</h2>
       <ul>
         <li><code>拉线 小满 第一次见面是在雨里</code>：给你和对方的关系线添一条细节，会同步到对方的群并且通知。</li>
-        <li><code>查看关系线 小满</code> 看你们之间已经写了的所有细节；<code>撤回关系 小满 要撤回的内容</code>；双方都认可关系线，决定结束时 <code>确认关系线 小满</code>。</li>
+        <li><code>查看关系线 小满</code> 看你们之间已经写了的所有细节；自己写的每段标了编号，<code>撤回关系 小满 2</code> 撤第 2 段（照抄那段内容也行）；双方都认可关系线，决定结束时 <code>确认关系线 小满</code>。</li>
         <li><code>提交公知 内容</code>：大家都能看到的公知，可带图，重复提交会覆盖。管理员开放展示（或到了截止时间）之前，<code>查看公知</code> 只看得到自己的；开放以后看所有人。</li>
         <li><code>提交二表 内容</code>：向管理员上传你的二表。</li>
         <li class="only-admin"><span class="tag a">管理员</span> <code>关系线统计</code>：每个人拉了几条关系线。</li>
         <li class="only-admin"><span class="tag a">管理员</span> <b>截止时间</b>：后台「公知、二表与关系线」页可以给公知、关系线各设一个截止时间（不设就不截止）。公知到点自动对所有人展示，公告群发一句「公知已截止，可以互相查看了」，玩家不能再交或修改，后台还能改；关系线到点全部只能看。截止以后有「重新开放」按钮，再按一次就重新关闭。</li>
       </ul>
 
-      <h2 id="s-extras"><span class="n">08</span>可选玩法</h2>
+      <h2 id="s-phone"><span class="n">08</span>小手机</h2>
+      <p>网页版的手机，发 <code>手机码</code> 拿链接，点开就登录，不用装东西。和 QQ 群是同一份数据，两边随便用。下面有些功能要主持人在后台开了才有。</p>
+      <div class="grid3" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr))">
+        <div class="feat"><h3>信息</h3><p>收发短信、送礼、心动信。2 分钟内发出的短信、礼物，每一条旁边都有「撤回」，点哪条撤哪条。好友列表上面是「今天的数量」：自己今天用了几次，全员今天一共多少。</p></div>
+        <div class="feat"><h3>邀约</h3><p>约会、电话、踩点都能发起。后台建过地点的话直接下拉选，要钥匙的会标出来。</p></div>
+        <div class="feat"><h3>论坛、漂流瓶</h3><p>「发现」里看帖、发帖、回帖、点赞点踩。捡到新瓶子、对方回信，有红点和推送。</p></div>
+        <div class="feat"><h3>点歌台</h3><p>先搜再挑：列出 QQ 音乐和网易云的几首候选，点选一首再点歌。</p></div>
+        <div class="feat"><h3>商城</h3><p>「发现 → RPG → 商城」看商品、价格和余额，直接买。</p></div>
+        <div class="feat"><h3>时间线 · 统计</h3><p>排期之外，还有今天的数量、本季跟每个人的往来、自己的弧长。</p></div>
+        <div class="feat"><h3>背景音乐</h3><p>主页面标题右边的 ♪，点了才放，换页接着放。</p></div>
+        <div class="feat"><h3>亲友链接</h3><p>在「我的」里生成一条链接发给亲友，对方只能看、不能操作。心动信、化名、漂流瓶、舞会、前置电话、关系线、搜索不开放，免得掉马。可以随时重置或关闭。</p></div>
+      </div>
+      <div class="only-admin">
+        <h3>管理员手机 <span class="tag a">管理员</span></h3>
+        <ul>
+          <li><b>商城</b>：上架、下架、改价格，改完群里和小手机马上一样。</li>
+          <li><b>违禁词</b>：自己加词，停用自带的词，再恢复，马上对小手机和 QQ 生效。涉及未成年的词不能停用。</li>
+          <li><b>在专属 App 里进</b>：后台「小手机」页点「给 App 用的管理员链接」，复制到 App 的「App 设置 → 管理员入口」。</li>
+        </ul>
+      </div>
+      <p>想要安卓 App？可以<a href="#/app">申请一个你们团专属的</a>。</p>
+
+      <h2 id="s-extras"><span class="n">09</span>可选玩法</h2>
       <p>这些在后台「功能与设置」「扩展」里按需打开，没开的指令不会响应，无需设置。</p>
       <div class="grid3" style="grid-template-columns:repeat(2,1fr)">
-        <div class="feat"><h3>论坛</h3><p><code>发帖 署名 内容</code> 匿名发帖；<code>回复帖子 001 内容</code>，<code>点赞 001</code>，<code>查看帖子</code>。</p></div>
+        <div class="feat"><h3>论坛</h3><p><code>发帖 署名 内容</code> 匿名发帖；<code>回复帖子 001 内容</code>，<code>点赞 001</code>，<code>查看帖子</code>。小手机「发现 → 论坛」是同一个论坛，还能引用某一楼。</p></div>
         <div class="feat"><h3>心愿</h3><p><code>挂心愿 1400-1500 花园 一起散步</code>，别人 <code>摘心愿 编号</code> 就开一场约会。<code>| 昵称</code> 结尾可以不露真名。<code>看心愿</code> 下面别人的给「摘」，自己的给「撤」，那个时段你已经有安排的标「有约」。</p></div>
         <div class="feat"><h3>前置电话</h3><p>在小手机「发现 → 前置电话」填资料卡，翻别人的卡、向左滑选 TA，配对了就在小手机里聊。</p></div>
-        <div class="feat"><h3>物品与商城</h3><p><code>背包</code> <code>商城</code> <code>购买</code> <code>使用</code> <code>转账 小明 金币 50</code>，还有兑换与合成。</p></div>
+        <div class="feat"><h3>物品与商城</h3><p><code>背包</code> <code>商城</code> <code>购买</code> <code>使用</code> <code>转账 小明 金币 50</code>，还有兑换与合成。商城在小手机里也能逛、能买，群里、小手机、后台是同一份数据。</p></div>
         <div class="feat"><h3>申请加入</h3><p><code>申请加入 小满 14:00</code> 想加入别人正在进行的约会；对方 <code>加入请求</code> 查看，<code>同意加入 编号</code> / <code>拒绝加入 编号</code>。没开时这几条都不响应。</p></div>
         <div class="feat"><h3>晚餐</h3><p>管理员 <code>开始晚餐 8</code>，座位表下面是空位按钮，点了直接入座（换座再点一个）。相邻的人可以 <code>戳你一下 名字</code>，不写名字就给两边邻座的按钮。</p></div>
         <div class="feat"><h3>小玩意</h3><p>漂流瓶、抽取池、点歌、提醒、收集……完整列表见 <a href="#/commands">指令大全</a>。</p></div>
         <div class="feat"><h3>插件和自定义回复</h3><p>签到、摇汽水、今日运势这些现成插件，还有自定义回复，在 <a href="#/plugins">插件</a> 页。</p></div>
       </div>
 
-      <h2 id="s-end"><span class="n">09</span>结季与收尾</h2>
+      <h2 id="s-end"><span class="n">10</span>结季与收尾</h2>
       <div class="only-admin">
         <ol class="steps">
           <li><b>看进度</b><code>季度状态</code> 随时告诉你现在在哪一步、下一步该做什么。</li>
           <li><b>调天数</b>默认按日期自动推进；需要时 <code>设置天数 D3</code>，或 <code>关闭自动天数</code>。<code>修改档期 1115-1121</code> 改日期。</li>
           <li><b>结束季度</b>最后一天结束后发 <code>结束季度</code>。<code>本场统计</code> 看数据。</li>
-          <li><b>收尾</b>核对存档后发 <code>收尾</code> 先预览会清空什么，再发 <code>收尾 确认</code>。管理员、设置、季度记录会保留。</li>
+          <li><b>收尾</b>核对存档后发 <code>收尾</code> 先预览会清空什么，再发 <code>收尾 确认</code>。管理员、设置、季度记录会保留。公开播报也会清掉；匿名舞会先存档再清空。</li>
         </ol>
       </div>
       <p class="only-player"><span class="tag p">玩家</span> 结季前记得用 <code>复盘</code> 把喜欢的戏存成长图；<code>本场统计</code> 看看这一季你发了多少。</p>
@@ -1310,7 +1339,10 @@ article h2 .n::after{top:-9px;width:6px;height:7px}
       <h2 id="f-play"><span class="n">02</span>玩法</h2>
       <details class="qa"><summary>发了指令机器人没反应</summary><div>① 对应的扩展可能没开（后台「功能与设置」）；② 后台开了「指令必须带前缀」，需要在前面加 <code>/</code>；③ 这个群是跑团或长期群模式，恋综指令会静音（<code>/模式</code> 看现在是哪种）；④ 你还没在个人群「创建新角色」。</div></details>
       <details class="qa"><summary>回复下面没有按钮</summary><div>按钮要机器人在 QQ 开放平台有群 Markdown 和按钮权限，没有的话会自动发纯文字，照文字提示手打指令就行。也可能是主持人在后台「功能与设置 → 基础」关掉了「列表下面挂按钮」。</div></details>
-      <details class="qa"><summary>短信发错人了</summary><div>2 分钟内在自己群里发 <code>撤回</code>，对方群里那条一起删，次数返还。超过 2 分钟请联系管理员。</div></details>
+      <details class="qa"><summary>短信发错人了</summary><div>2 分钟内在自己群里发 <code>撤回</code>，对方群里那条一起删，次数返还。<code>撤回 对方名</code> 或 <code>撤回 序号</code> 撤指定的那条；小手机里每条旁边都有「撤回」。超过 2 分钟请联系管理员。</div></details>
+      <details class="qa"><summary>短信被说有违禁词</summary><div>换个说法再发。觉得不该拦，请主持人在管理员手机的「违禁词」里停用那个词，马上生效。</div></details>
+      <details class="qa"><summary>点歌、礼物播报没发到公告群</summary><div>0.23.0 起默认发到戏群，没设戏群才发公告群。主持人在后台「点歌」「礼物」「混乱短信」的设置里可以改成公告群，或者两个都发。</div></details>
+      <details class="qa"><summary>主账号忘了密码</summary><div>Linux 在安装目录运行 <code>sudo ./changri reset-owner</code>，Windows 双击 <code>Reset-Owner-Password.bat</code>，会显示一个新密码，旧密码立刻失效。</div></details>
       <details class="qa"><summary>复盘说「没有记到戏文」</summary><div>房间群里要有监听的 QQ 号，说话的人要用 <code>绑定qq 你的QQ号</code> 绑过，戏文要按「角色名：正文」写。漏记的可以用 <code>补录 R房间号</code> 补。</div></details>
       <details class="qa"><summary>群池用完了怎么办</summary><div>新的约会、电话会无法开启，机器人会告知玩家，不会排队。主持人可以多准备几个群，在里面发 <code>设为备用群 群号</code>。</div></details>
       <h2 id="f-wish"><span class="n">03</span>许个愿</h2>
@@ -1430,20 +1462,41 @@ article h2 .n::after{top:-9px;width:6px;height:7px}
     <aside class="toc"></aside>
     <article>
       <h1 class="ptitle">申请专属 App</h1>
-      <p class="psub">我们不提供通用的安卓安装包。每个团有自己的名字、颜色和图标，由我们按你的信息单独打包，再发给你。填好下面的信息，复制，发给我们就行。</p>
-      <h2 id="a-form"><span class="n">01</span>填写信息</h2>
+      <p class="psub">我们不提供通用的安卓安装包。每个团有自己的名字、颜色和图标，由我们按你的信息单独打包，再发给你。</p>
+      <ul>
+        <li><b>就是你们的小手机</b>：装一次就行。后台改了设置，网页和 App 下次打开页面都是新的，不用重新发包。</li>
+        <li><b>你们团的样子</b>：团名、图标配色、开场动画、默认主题都跟着主题色走。玩家可以在「我的 → 主题风格」换成别的。</li>
+        <li><b>新消息提醒</b>：玩家自己打开，约每 30 秒检查一次，有专属提示音，通知里不显示发信人和内容。手机系统限制后台时可能会晚到。</li>
+        <li><b>需要</b>：安卓手机，小手机已经开启、外网能打开。没有域名也可以。</li>
+      </ul>
+      <h2 id="a-demo"><span class="n">01</span>装好是什么样</h2>
+      <p>下面是用默认的长日配色打的示例。你们的团名、主题色会换掉里面的名字和颜色。</p>
+      <div class="appid"><img src="assets/app-icon.webp" width="64" height="64" alt="示例 App 的图标"><div><b>长日</b><small>图标所有团同一个造型，颜色跟着你们的主题色走</small></div></div>
+      <div class="shots" tabindex="0" role="region" aria-label="App 示例图，可以左右滑动">
+          <figure><img src="assets/app-splash.webp" loading="lazy" width="540" height="1069" alt="开场画面，深色底上金色光点拼出长日两个字"><figcaption>开场：光点拼出团名</figcaption></figure>
+          <figure><img src="assets/app-inbox.webp" loading="lazy" width="540" height="1069" alt="信息页，列出未读消息和会话"><figcaption>信息</figcaption></figure>
+          <figure><img src="assets/app-chat.webp" loading="lazy" width="540" height="1069" alt="短信对话页"><figcaption>短信</figcaption></figure>
+          <figure><img src="assets/app-shop.webp" loading="lazy" width="540" height="1069" alt="商城页，列出商品、价格和购买按钮"><figcaption>商城</figcaption></figure>
+          <figure><img src="assets/app-theme.webp" loading="lazy" width="540" height="1069" alt="我的页，主题风格里选中了专属配色"><figcaption>主题风格，默认专属配色</figcaption></figure>
+      </div>
+      <figure class="shotn"><img src="assets/app-notice.webp" loading="lazy" width="660" height="147" alt="通知：收到新消息，共 8 条未读"><figcaption>新消息提醒：只写有几条未读</figcaption></figure>
+      <div class="callout"><p><b>怎么拿到安装包：</b>填好下面的信息 → 复制 → 加 <b>QQ 3052553938</b> 发给我们。<b>网页不会自动提交，发到 QQ 才算申请。</b>打包好以后，我们在 QQ 上把你们团的安装包单独发给你，官网不提供下载。</p></div>
+      <h2 id="a-form"><span class="n">02</span>填写信息</h2>
       <form id="appf" class="form glass" autocomplete="off">
         <div class="row"><label for="team">团的名字 <small>也是 App 的名字</small></label><input id="team" type="text" maxlength="12" required placeholder="例如：长日将尽"></div>
-        <div class="row"><label for="host">你的服务器地址 <small>设置平台所在的服务器，网址或 IP 都可以</small></label><input id="host" type="text" required placeholder="例如：https://phone.example.com 或 http://1.2.3.4:5091"></div>
-        <div class="row"><label for="color">主题色</label><div class="colorrow"><input id="color" type="color" value="#b8892a"><span id="cv">#b8892a</span><span class="swatch" id="sw"></span></div></div>
-        <div class="row"><label for="icon">图标 <small>说明一下想要什么，或者说明你会把图片文件一起发来</small></label><textarea id="icon" rows="3" placeholder="例如：深蓝底，中间一个白色的月亮；图片我会另外发给你"></textarea></div>
+        <div class="row"><label for="host">小手机地址 <small>玩家打开小手机的网址，域名或 IP 都可以</small></label><input id="host" type="text" required placeholder="例如：https://phone.example.com 或 http://1.2.3.4:5092"></div>
+        <div class="row"><label for="color">主题色 <small>图标和界面都按它配，打包后固定</small></label><div class="colorrow"><input id="color" type="color" value="#b8892a"><span id="cv">#b8892a</span><span class="swatch" id="sw"></span></div></div>
         <div class="row"><label for="qq">你的 QQ 号 <small>方便我们联系你</small></label><input id="qq" type="text" inputmode="numeric" required></div>
-        <button class="btn pri" type="submit">生成申请信息 <span aria-hidden="true">→</span></button>
+        <button class="btn pri" type="submit">下一步：生成要发的内容 <span aria-hidden="true">→</span></button>
       </form>
       <div id="appout" hidden>
-        <h2 id="a-send"><span class="n">02</span>复制并发送</h2>
+        <h2 id="a-send"><span class="n">03</span>发给我们（还差这一步）</h2>
         <div class="cmdline" style="align-items:flex-start"><code id="appmsg" style="white-space:pre-wrap"></code><button class="copy" id="appcopy" type="button">复制</button></div>
-        <p style="color:var(--mute)">把上面这段发给 <b>QQ 3052553938</b>，我们会在收到后联系你。</p>
+        <ol class="steps">
+          <li><b>复制上面这段</b>点右边的「复制」。</li>
+          <li><b>加 QQ <code>3052553938</code> <button class="copy" id="qqcopy" type="button">复制 QQ 号</button></b>加好友时写「申请 App」。</li>
+          <li><b>粘贴，发给我们</b>收到后会在 QQ 上回你。<b>没发到 QQ，我们看不到你的申请。</b></li>
+        </ol>
       </div>
     </article>
   </div>
@@ -1489,7 +1542,7 @@ var C = [
  ["我的角色","我的群","我的角色","看自己的角色和绑了哪些群。","p","start"],
  ["认群","","认群 6位认群码","用认群码把当前群绑给你的角色。","p","start"],
  ["换绑码","","换绑码 → 在新群发 认群 码","把个人群换到一个新群（码 10 分钟有效）。","p","start"],
- ["手机码","","手机码","拿网页小手机的链接和激活码。","p","start"],
+ ["手机码","","手机码","拿网页小手机的链接（点开就登录）和激活码。","p","start"],
  ["绑定qq","绑定QQ、绑QQ","绑定QQ 你的QQ号","第 2 步：让监听号认出你，房间戏文才能记到你名下；绑好发完整回执。","p","start"],
  ["修改名字 / 性别 / 年龄 / 皮相 / 签名 / 简称","修改名字、修改性别、修改年龄、修改皮相、修改签名、修改简称","修改皮相 某某","改自己的档案，可以一次发多行。皮相 2 小时、签名 12 小时能改一次。","p","start"],
  ["好友列表","联系人、玩家名单、角色名单","好友列表 [名字]","所有角色一人一个按钮；点名字出 TA 的小卡片和能对 TA 做的事，格式里对象已填好。","p","start"],
@@ -1505,14 +1558,14 @@ var C = [
  // social
  ["短信","【短信】","短信 收信人 内容","发一条短信到对方的个人群，可带一张图。只发「短信」出选人按钮。","p","social"],
  ["送礼","【送礼】","送礼 对象 礼物 [留言]","送一份礼物；礼品店里的可以直接写编号。只发「送礼」出选人按钮。","p","social"],
- ["撤回","","撤回","撤回 2 分钟内最近一条短信 / 礼物，次数返还。","p","social"],
+ ["撤回","","撤回 [对方名 / 序号]","撤回 2 分钟内发的短信 / 礼物，次数返还；不写就撤最近一条。","p","social"],
  ["格式","格式短信、格式送礼、格式心动信……","格式","一排按钮，只列开着的功能；点一下把空白格式填进输入框。发「格式短信」看带例子的完整写法。","p","social"],
  ["我的","","我的","角色卡、时间线、待回、数量、统计……一排按钮，随时点。","p","social"],
  ["我的图鉴","图鉴、我的礼物","我的图鉴","收到过的所有礼物。","p","social"],
  ["礼品店","","礼品店","逛一逛：货架上随机一件你还没有的礼物收进图鉴，24 小时换一次。","p","social"],
  ["偷礼物","","偷礼物 对方名","从对方图鉴里偷一件你没有的（管理员开了才能用）。","p","social"],
  ["偷盗记录","","偷盗记录","谁偷过你、你偷过谁。","p","social"],
- ["我的数量","","我的数量","今天还能发几条。","p","social"],
+ ["我的数量","","我的数量","今天各类用了几次、还能用几次，和全员今天的总数。","p","social"],
  ["我的待回","","我的待回","还没处理的消息和邀请。","p","social"],
  // date
  ["约会","","约会 1400-1500 咖啡厅 小满/阿川","发起约会，多人用 / 隔开。只发「约会」出选人按钮，有预设地点时再选地点。","p","date"],
@@ -1544,7 +1597,7 @@ var C = [
  ["撤回心动信","","撤回心动信 1","按序号撤回。","p","love"],
  ["拉线","","拉线 对方名 内容","给关系线加一条细节，同步到对方群。只发「拉线」出选人按钮。","p","love"],
  ["查看关系线","","查看关系线 [对方名]","你们之间的所有细节。","p","love"],
- ["撤回关系","","撤回关系 对方名 内容","撤回自己写的一条细节。","p","love"],
+ ["撤回关系","","撤回关系 对方名 编号","撤回自己写的一段；编号看「查看关系线」，照抄内容也行。","p","love"],
  ["确认关系线","","确认关系线 对方名","确认关系线完成。","p","love"],
  ["提交公知 / 查看公知","","提交公知 内容","公开设定，可带图，生成长图；开放展示（或到了截止时间）前只看得到自己的。","p","love"],
  ["提交二表 / 查看二表","","提交二表 内容","私密设定，只有本人和管理员能看。","p","love"],
@@ -1561,7 +1614,7 @@ var C = [
  ["设置天数","开启自动天数、关闭自动天数","设置天数 D3","手动设游戏天数。","a","season"],
  ["复盘网页","复盘网页 关闭、复盘网页 换链接","复盘网页","整季总结页的链接（跟 RP 端的复盘页一样，每场能下载 TXT）。结束季度时会自动发到后台群，这条是再发一次。","a","season"],
  ["删除NPC","","删除NPC 名字 → 删除NPC 名字 确认","彻底删掉一个 NPC，删完可以重新创建。","a","season"],
- ["创建NPC","设为NPC、取消NPC、NPC列表","创建NPC 名字","回执里有认群码；扮 NPC 的人到它的群里发「认群 码」，再「绑定QQ」。","a","season"],
+ ["创建NPC","设为NPC、取消NPC、NPC列表","创建NPC 名字","回执里有认群码；NPC 到自己的群里发「认群 码」，再「绑定QQ」。","a","season"],
  ["设为戏群","取消戏群","设为戏群","出场发到这里。","a","season"],
  ["抽取出场顺序","","抽取出场顺序","随机排出场顺序。","a","season"],
  ["开始出场 / 跳过出场","","开始出场","","a","season"],
@@ -1593,7 +1646,7 @@ var C = [
  ["抽卡","","抽卡 牌堆名 [张数]","只发「抽卡」列出全部牌堆；牌堆由管理员在后台「跑团 → 牌堆」里照模板添加（牌堆一直开着，不用另外打开）","p","ext"],
  ["发放抽取","","发放抽取 角色名 次数 [池子]","给所有人发：发放抽取 全体 1 新年池","a","ext"],
  ["漂流瓶","","漂流瓶 内容","扔一个；「漂流瓶 编号 内容」回信。","p","ext"],
- ["点歌","","点歌 歌名","发到公告群。","p","ext"],
+ ["点歌","","点歌 歌名","默认发到戏群（没设就发公告群），后台可以改。小手机点歌台可以先搜再挑。","p","ext"],
  ["提醒","","提醒 时间 内容","设一个提醒，到点在你的个人群里叫你（30分钟后、21:00、每天08:00……）。","p","ext"],
  ["我的提醒","","我的提醒","看自己设了哪些提醒。","p","ext"],
  ["删除提醒","","删除提醒 编号","编号在「我的提醒」里。","p","ext"],
@@ -1676,6 +1729,7 @@ var C = [
  ["长期群 st","录属性","st 力量60","改自己的属性（后台可以关掉，改成只由管理员改）。","p","longterm"],
  ["字数统计","统计字数、交字数","字数统计","长按合并转发 →「回复」→ 发这条：按转发里的名字记字数和段数，换成货币。","p","longterm"],
  ["字数榜","货币榜","字数榜","字数排行；「字数榜 货币」按货币排。","p","longterm"],
+ ["条目 / 写条目 / 删条目","我的条目、备忘录","写条目 魔杖 木材：冬青 杖芯：凤凰羽毛","自己的备忘录：栏目和字段名都自己起；「条目」看，「删条目 魔杖」删。","p","longterm"],
  ["KPI","考核","KPI","看这一期的字数、段数达没达标；后面写名字看别人。","p","longterm"],
  ["长期群 签到","打卡","签到","每天一次领奖励。","p","longterm"],
  ["长期群 商城 / 购买 / 使用","","购买 回血药水 2","看上架的道具、用货币买、用掉一个按效果改属性。","p","longterm"],
@@ -1703,9 +1757,9 @@ var F = [
    ["a","在主持人内部群发：系统提醒发这里",["设为后台群"]],
    ["a","闲聊群（可选）",["设为水群"]]],
   "发错了用「取消公告群」「取消后台群」「取消水群」撤掉。",["认管理员","设为公告群","设为后台群","设为水群"]],
- ["season","NPC","主持人建，扮演的人认领","NPC 和玩家角色一样有自己的群，扮演的人认领后照常发指令。",
+ ["season","NPC","主持人建，NPC 来注册","NPC 和玩家角色一样有自己的群，NPC 注册后照常发指令。",
   [["a","建 NPC，回执里有认群码",["创建NPC 名字"]],
-   ["p","扮演 NPC 的人到 NPC 的群里发认群码",["认群 6位认群码"]],
+   ["p","NPC 到自己的群里发认群码",["认群 6位认群码"]],
    ["p","再绑定自己的 QQ",["绑定QQ 你的QQ号"]]],
   "已有角色转成 NPC 用「设为NPC 角色名」，「NPC列表」看全部。认群、绑定弄乱了：「删除NPC 名字」（再发「删除NPC 名字 确认」才真删），或后台「角色」页删除，然后重新创建。",["创建NPC","删除NPC"]],
  ["season","出场","在戏群里按顺序登场","抽一个顺序，大家依次在戏群里出场；可以提前交好文字，轮到时自动发。",
@@ -1765,7 +1819,7 @@ var F = [
  ["love","关系线","两个人一起写","一对角色一条关系线，双方轮流往上加细节，写完一起确认。",
   [["p","加一条细节，同步到对方的个人群",["拉线 对方名 内容"]],
    ["p","看你们之间的全部细节",["查看关系线 对方名"]],
-   ["p","写错了撤回自己写的一条",["撤回关系 对方名 内容"]],
+   ["p","写错了撤回自己写的一条",["撤回关系 对方名 编号"]],
    ["p","写完了确认完成",["确认关系线 对方名"]],
    ["a","看每人拉了几条",["关系线统计"]]],
   "",["拉线","查看关系线","撤回关系","确认关系线","关系线统计"]],
@@ -1883,7 +1937,7 @@ var FEATS = [
  ["心动信","白天投递，夜里统一派送，署名与否由你决定。",["发送心动信","撤回心动信"],'<path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/>'],
  ["关系线","每一段关系的细节都有据可查，可同步给对方。",["拉线","查看关系线"],'<circle cx="6" cy="12" r="3"/><circle cx="18" cy="12" r="3"/><path d="M9 12h6"/>'],
  ["季度与出场","预订档期、自动推进天数、抽出场顺序、一键收尾。",["季度状态","抽取出场顺序"],'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>'],
- ["网页小手机","玩家在手机浏览器里收发、邀约、看时间线。",["手机码"],'<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>']
+ ["网页小手机","收发、邀约、论坛、商城、时间线，玩家在手机浏览器里打开就用。",["手机码"],'<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>']
 ];
 
 var DEMO = [
@@ -2146,15 +2200,13 @@ document.addEventListener("keydown",function(e){
   f.addEventListener("submit",function(e){
     e.preventDefault();
     var v=function(id){return $("#"+id).value.trim()};
-    $("#appmsg").textContent=["【专属 App 申请】","团的名字："+v("team"),"服务器地址："+v("host"),"主题色："+col.value,"图标："+(v("icon")||"（未填）"),"联系 QQ："+v("qq")].join("\n");
+    $("#appmsg").textContent=["【专属 App 申请】","团的名字："+v("team"),"小手机地址："+v("host"),"主题色："+col.value,"联系 QQ："+v("qq")].join("\n");
     $("#appout").hidden=false;buildToc();
     $("#appout").scrollIntoView({behavior:"smooth",block:"nearest"});
   });
   $("#appcopy").addEventListener("click",function(){copy($("#appmsg").textContent)});
+  $("#qqcopy").addEventListener("click",function(){copy("3052553938")});
 })();
-
-// ---------- 安装页红包口令：点一下才显示 ----------
-$("#hbBtn").addEventListener("click",function(){var r=$("#hbReveal");r.hidden=false;this.hidden=true;this.setAttribute("aria-expanded","true")});
 
 // ---------- 圣诞：卡片和小球上的积雪（每处厚薄不同：整片 / 几块 / 几片雪粒；带雪粒质感和亮片）+ 悬停落雪粉 ----------
 (function(){

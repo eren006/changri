@@ -108,20 +108,57 @@
   :root[data-theme="ballet"] .ios .hero,:root[data-theme="ballet"] .ios .hero::before,:root[data-theme="ballet"] .ios .hero::after{animation:none}
   :root[data-theme="ballet"] .ios .hero::before,:root[data-theme="ballet"] .ios .hero::after{opacity:.75}
 }
-/* ---------- 圣诞：冷杉、蔓越莓、一点金色；页面上会飘雪 ---------- */
+/* ---------- 圣诞：和主页同一套——奶油金的页面、冷杉绿侧栏、花环、挂球、卡片积雪、飘雪；深浅色两套 ---------- */
 :root[data-theme="xmas"]{
-  --paper:#f1f5f3; --surface:#fbfdfc; --ink:#182520; --mute:#4b5c55; --line:#d3dfd9; --soft:#e2ece7;
-  --field:#7a8c84; --card-line:#d9e4de; --shadow-sm:0 1px 3px 0 rgb(21 48 31 / .08),0 1px 2px -1px rgb(21 48 31 / .08);
-  --night:#15301f; --night-ink:#eef3ef; --night-mute:#a9bfb1; --night-line:#2a4a35;
-  --dusk:#a8233a; --dusk-ink:#fff; --ok:#23704a; --warn:#8a6110; --bad:#b3361e;
-  --rail-accent:#d9b44a;
+  --paper:#f5eedd; --surface:#fdfaf1; --ink:#231c0e; --mute:#665941; --line:#e2d6b9; --soft:#f0e6cd;
+  --field:#857757; --card-line:#e6dabd; --shadow-sm:0 1px 0 rgb(255 255 255 / .8) inset,0 14px 30px -20px rgb(90 65 15 / .35),0 2px 6px -3px rgb(90 65 15 / .14);
+  --night:#15301f; --night-ink:#f3efe2; --night-mute:#b3c4b4; --night-line:#2f5039;
+  --dusk:#a3242f; --dusk-ink:#fff8ea; --ok:#1f6b43; --warn:#8a5d0c; --bad:#b3301e;
+  --rail-accent:#e0b94f;
   --rail-bg:
-    radial-gradient(90% 18% at 50% 0%, rgb(217 180 74 / .14), transparent 70%),
-    linear-gradient(180deg, #1a3826 0%, #15301f 55%, #10261a 100%);
+    radial-gradient(90% 18% at 50% 0%, rgb(224 185 79 / .18), transparent 70%),
+    linear-gradient(180deg, #1c3d29 0%, #15301f 55%, #0f2517 100%);
   --page-bg:
-    radial-gradient(60% 40% at 50% -10%, rgb(168 35 58 / .06), transparent 70%),
+    radial-gradient(46% 420px at 20% 120px, rgb(226 196 120 / .42), transparent 72%),
+    radial-gradient(40% 380px at 100% 30%, rgb(255 255 255 / .7), transparent 72%),
     var(--paper);
 }
+@media (prefers-color-scheme: dark){
+  :root[data-theme="xmas"]{
+    --paper:#15120b; --surface:#211b10; --ink:#f3ecdc; --mute:#b9ad94; --line:#3a3120; --soft:#2c2516; --field:#8a7d63; --card-line:#3a3120;
+    --shadow-sm:0 1px 3px 0 rgb(0 0 0 / .45); --night:#0e2116; --night-line:#25442f;
+    --dusk:#f0888f; --dusk-ink:#2a0a0d; --ok:#7fcf9f; --warn:#e0b25a; --bad:#ff9584;
+    --rail-bg:radial-gradient(90% 18% at 50% 0%, rgb(224 185 79 / .12), transparent 70%),linear-gradient(180deg,#15301f 0%,#0e2116 60%,#0a1810 100%);
+    --page-bg:radial-gradient(46% 420px at 20% 120px, rgb(120 92 30 / .35), transparent 72%),var(--paper);
+  }
+}
+{%- set xm = url_for('static', filename='xmas/') %}
+/* 花环挂在内容区顶上；手机宽度挂在顶栏下沿 */
+:root[data-theme="xmas"] main::before{content:"";position:absolute;left:0;right:0;top:0;height:26px;pointer-events:none;background:url({{ xm }}garland.svg) 0 0/400px 26px repeat-x;filter:drop-shadow(0 3px 3px rgb(60 30 10 / .25))}
+/* 每页标题上面挂一颗球：金 / 红 / 绿三种大小 */
+:root[data-theme="xmas"] main h1::before{content:"";display:block;width:64px;height:26px;margin:0 0 14px;
+  background:url({{ xm }}orb-gold.webp) 0 0/26px 26px no-repeat,url({{ xm }}orb-red.webp) 25px 4px/20px 20px no-repeat,url({{ xm }}orb-green.webp) 46px 8px/16px 16px no-repeat}
+:root[data-theme="xmas"] .rail{position:sticky}
+:root[data-theme="xmas"] .brand b{color:#f3e2a8}
+:root[data-theme="xmas"] .brand::before{content:"";flex:none;align-self:center;width:24px;height:24px;background:url({{ xm }}orb-gold.webp) center/cover no-repeat}
+:root[data-theme="xmas"] .ios .hero{background:linear-gradient(125deg,#b3262f 0%,#7f1a24 52%,#1c3d29 100%);color:#fff8ea;box-shadow:0 16px 34px -16px rgb(110 24 34 / .5)}
+:root[data-theme="xmas"] .ios .hero::after{border-radius:0;background:url({{ xm }}holly.svg) center/contain no-repeat;opacity:.9}
+:root[data-theme="xmas"] .ios .card,:root[data-theme="xmas"] .panel,:root[data-theme="xmas"] .stat,:root[data-theme="xmas"] .ext,:root[data-theme="xmas"] main .callout,:root[data-theme="xmas"] main .stats{position:relative}
+:root[data-theme="xmas"] .side{position:relative}
+:root[data-theme="xmas"] .side::after{content:"";position:absolute;left:0;right:0;top:0;height:26px;background:url({{ xm }}garland.svg) 0 0/400px 26px repeat-x}
+:root[data-theme="xmas"] .side .horizon::before{width:46px;height:46px;border-radius:50%;bottom:-8px;background:url({{ xm }}orb-red.webp) center/cover no-repeat}
+:root[data-theme="xmas"] .snowcap{position:absolute;z-index:3;top:-11px;left:10px;right:10px;height:26px;pointer-events:none;
+  filter:drop-shadow(0 -.5px 0 rgb(140 155 170 / .35)) drop-shadow(0 1.5px 1px rgb(95 115 135 / .3)) drop-shadow(0 5px 6px rgb(72 61 37 / .14));transform-origin:50% 55%;
+  animation:xm-grow 1.6s cubic-bezier(.2,.7,.2,1) both;animation-delay:var(--sd,0s)}
+:root[data-theme="xmas"] .snowcap svg{display:block;overflow:visible}
+:root[data-theme="xmas"] .snowcap .gl{transform-box:fill-box;transform-origin:center;animation:xm-glint 3s ease-in-out infinite}
+:root[data-theme="xmas"] .snowdust{position:absolute;border-radius:50%;animation:xm-dust var(--fd,1.4s) ease-in forwards}
+@keyframes xm-glint{0%,100%{opacity:.2;transform:scale(.55)}50%{opacity:1;transform:scale(1.15)}}
+@keyframes xm-grow{from{opacity:0;transform:scaleY(.2)}to{opacity:1;transform:none}}
+@keyframes xm-dust{0%{opacity:0;transform:none}15%{opacity:1}100%{opacity:0;transform:translate(var(--dx,4px),32px)}}
+@media (prefers-color-scheme:dark){:root[data-theme="xmas"] .snowcap{filter:brightness(.9) drop-shadow(0 3px 4px rgb(0 0 0 / .4))}}
+@media (max-width:860px){:root[data-theme="xmas"] main::before{height:18px;background-size:280px 18px}:root[data-theme="xmas"] .snowcap{top:-9px;height:20px}}
+@media (prefers-reduced-motion:reduce){:root[data-theme="xmas"] .snowcap,:root[data-theme="xmas"] .snowcap .gl{animation:none}:root[data-theme="xmas"] .snowdust{display:none}}
 /* ---------- 樱花「墨与樱」：墨色侧栏、和纸米白的页面、紅梅色强调；侧栏底下一枝细樱枝，页面上偶尔飘几片花瓣 ---------- */
 /* 粉色只用在点缀（强调色、樱枝、花瓣），底色不发粉。和别的主题不同：跟着系统深浅色走（浅色「昼」、深色「夜桜」）。侧栏两套都是墨色。 */
 :root[data-theme="sakura"]{
@@ -260,7 +297,7 @@
                 ("lily", "睡莲", "conic-gradient(#cfe0e0 0 40%, #4f6fa0 0 70%, #d58aa6 0)"),
                 ("ballet", "芭蕾", "conic-gradient(#2b2630 0 33%, #f4ba84 0 66%, #e8a4b4 0)"),
                 ("sakura", "樱花", "conic-gradient(#231c20 0 33%, #a8355a 0 66%, #f3c6d3 0)"),
-                ("xmas", "圣诞", "conic-gradient(#15301f 0 33%, #a8233a 0 66%, #d9b44a 0)"),
+                ("xmas", "圣诞", "conic-gradient(#15301f 0 33%, #a3242f 0 66%, #e0b94f 0)"),
                 ("newyear", "新春", "conic-gradient(#7a1b20 0 33%, #c42a30 0 66%, #f0c860 0)")] -%}
 {%- set cur = (opts|selectattr(0, "equalto", current)|list or [opts[0]])[0] -%}
 {#- 平时折起来只占一行；点开在侧栏里列出所有主题（色块 + 名字），点一个就换 -#}
@@ -481,6 +518,7 @@
   size(); requestAnimationFrame(draw);
 })();
 </script>
+<script src="{{ url_for('static', filename='xmas/snow.js') }}" data-snow=".ios .card:not(.hero), main .panel:not(dialog), main .callout, main .stats, main .cards > *, main .ext, main .ready > .card, main .dcard"></script>
 {%- elif current == "sakura" %}
 <canvas id="petals" aria-hidden="true"></canvas>
 <script>
