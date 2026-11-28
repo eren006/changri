@@ -130,7 +130,8 @@ def media_files() -> list[Path]:
 def refresh_remote_manifest() -> None:
     """按包里现有的音乐文件、季末海报皮肤图重新算校验值（换了、加了之后运行一次）。"""
     out = {}
-    for f in sorted((PKG / "phone" / "static" / "masquerade").glob("*.m4a")) + sorted((PKG / "assets" / "skins").glob("*.png")):
+    for f in (sorted((PKG / "phone" / "static" / "masquerade").glob("*.m4a")) + sorted((PKG / "phone" / "static" / "phone-bgm").glob("*.m4a"))
+              + sorted((PKG / "assets" / "skins").glob("*.png"))):
         out[f.relative_to(PKG).as_posix()] = {"sha256": sha256_of(f), "size": f.stat().st_size}
     REMOTE_MANIFEST.write_text(json.dumps(out, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     log(f"已更新 {REMOTE_MANIFEST.relative_to(ROOT)}：{len(out)} 个文件")

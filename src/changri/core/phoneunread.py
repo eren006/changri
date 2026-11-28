@@ -18,7 +18,7 @@ def _reads(role_id: int) -> dict[str, int]:
 
 def updates(role, song_on: bool = False, steal_on: bool = False, lovemail_on: bool = False, rel_on: bool = False) -> list[dict]:
     """[{key, name, label, count, ts, kind, target}]，新的在前。kind/target 给页面拼链接：
-    r→角色id、s→署名、alias→匿名对话id、song、steal、lovemail、rel→对方名字。"""
+    r→角色id、s→署名、alias→匿名对话id、song、steal、lovemail、rel→对方名字、bottle→瓶子编号。"""
     from . import aliases, gifts, phoneview
     rid = role["id"]
     reads = _reads(rid)
@@ -63,6 +63,16 @@ def updates(role, song_on: bool = False, steal_on: bool = False, lovemail_on: bo
             r = c.execute("SELECT COUNT(*) n, MAX(created_ts) ts FROM gift_steals WHERE victim_id=? AND created_ts>?", (rid, reads.get("steal", 0))).fetchone()
         if r["n"]:
             out.append({"key": "steal", "name": phoneview.STEAL_THREAD, "label": "有人动了你的图鉴", "count": r["n"], "ts": r["ts"], "kind": "steal", "target": ""})
+    from . import extensions
+    if extensions.is_enabled("bottle"):              # 漂流瓶：对方的回信（捡到的新瓶子也算），一个瓶子一组；打开那个瓶子算读过
+        with get_conn() as c:
+            for r in c.execute("SELECT b.id, COUNT(*) n, MAX(m.ts) ts FROM drift_bottles b JOIN drift_msgs m ON m.bottle_id=b.id "
+                               "WHERE (b.thrower_id=?1 OR b.catcher_id=?1) AND m.from_id!=?1 GROUP BY b.id", (rid,)).fetchall():
+                key = f"b:{r['id']}"
+                n = r["n"] if key not in reads else c.execute(
+                    "SELECT COUNT(*) FROM drift_msgs WHERE bottle_id=? AND from_id!=? AND ts>?", (r["id"], rid, reads[key])).fetchone()[0]
+                if n:
+                    out.append({"key": key, "name": f"漂流瓶 #{r['id']}", "label": "漂流瓶", "count": n, "ts": r["ts"], "kind": "bottle", "target": r["id"]})
     if lovemail_on:
         with get_conn() as c:
             r = c.execute("SELECT COUNT(*) n, MAX(sent_ts) ts FROM lovemails WHERE to_role_id=? AND status='sent' AND COALESCE(sent_ts,0)>?",

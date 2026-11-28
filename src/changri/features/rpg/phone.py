@@ -1,7 +1,7 @@
 """小手机 · 角色（背包、属性、抽卡）。由 changri.phone.app.create_phone_app 调用 register(app, ctx) 挂上路由（路由名不变）。"""
 from changri.core import extensions, gacha, rpg
 from changri.core.db import get_conn
-from flask import jsonify, request
+from flask import flash, jsonify, redirect, request, url_for
 
 
 def register(app, ctx):
@@ -37,10 +37,27 @@ def register(app, ctx):
         if bad:
             return bad
         draw_on = extensions.is_enabled("gacha")
-        view = request.args.get("view") if request.args.get("view") in ("attrs", "draw") else "bag"
+        view = request.args.get("view") if request.args.get("view") in ("attrs", "draw", "shop") else "bag"
         if view == "draw" and not draw_on:
             view = "bag"
-        return page("char.html", role=role, mode="char", view=view, rpg=_rpg_view(role["id"]), draw_on=draw_on, draw_state=_draw_state(role) if view == "draw" else None)
+        shop = []
+        if view == "shop":                           # 商城（照群里「商城」「购买」）：商品、价格、我手上有多少这种货币
+            have = {x["item_code"]: x["count"] for x in rpg.inventory(role["id"])}
+            shop = [{**x, "have": have.get(x["currency_code"], 0)} for x in rpg.listings()]
+        return page("char.html", role=role, mode="char", view=view, rpg=_rpg_view(role["id"]), draw_on=draw_on, draw_state=_draw_state(role) if view == "draw" else None,
+                    shop=shop)
+
+    @app.post("/p/me/char/buy")
+    def char_buy():
+        role, bad = need_login()
+        if bad:
+            return bad
+        code = request.form.get("item", "")
+        n = request.form.get("n", type=int) or 1
+        seen = (request.form.get("price", type=int) or 0, request.form.get("currency", ""))
+        ok, text = rpg.buy(role["id"], code, n, seen=seen)
+        flash(("✅ " if ok else "") + text)
+        return redirect(url_for("char_page", view="shop") + f"#it-{code}")
 
     @app.route("/p/me/draw/state")
     def draw_state():

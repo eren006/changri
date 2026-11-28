@@ -69,5 +69,27 @@ class GiftAiImport(unittest.TestCase):
         self.assertIn("别重复：\n白玫瑰", html)
 
 
+    def test_admin_grant_collection(self):
+        """后台礼品店「发放图鉴」：给一位发几件、给全部嘉宾收齐；NPC 不算嘉宾。"""
+        from changri.core import roles
+        with get_conn() as c:
+            c.execute("DELETE FROM roles")
+        for n in ("白玫瑰", "黄铜怀表", "旧唱片"):
+            gifts.add(n)
+        roles.create_role("甲", "B1", "P0", "M0"); roles.create_role("乙", "B1", "P1", "M1")
+        a, b = roles.get_role_by_name("甲")["id"], roles.get_role_by_name("乙")["id"]
+        c = create_app().test_client()
+        webusers.create_user("boss", "longenough1", "owner")
+        c.post("/login", data={"username": "boss", "password": "longenough1", "_csrf": token(c, "/login")})
+        page = c.get("/giftshop").get_data(as_text=True)
+        self.assertIn("发放图鉴", page)
+        r = c.post("/giftshop/grant", data={"role": str(a), "n": "2", "_csrf": token(c, "/giftshop")}, follow_redirects=True)
+        self.assertIn("甲 +2", r.get_data(as_text=True))
+        self.assertEqual(len(gifts.unlocked(a)), 2)
+        r = c.post("/giftshop/grant", data={"role": "all", "n": "", "_csrf": token(c, "/giftshop")}, follow_redirects=True)
+        self.assertEqual(len(gifts.unlocked(a)), 3); self.assertEqual(len(gifts.unlocked(b)), 3)
+        r = c.post("/giftshop/grant", data={"role": str(a), "n": "abc", "_csrf": token(c, "/giftshop")}, follow_redirects=True)
+        self.assertIn("件数要填", r.get_data(as_text=True))
+
 if __name__ == "__main__":
     unittest.main()

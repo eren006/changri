@@ -1,0 +1,25 @@
+{# 开季前清单的列表：总览卡片和每页右下角的浮窗共用。next = 勾完回到哪一页（浮窗回当前页） #}
+{% macro rows(cl, next='') %}
+{%- set ck = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>' -%}
+<div class="ck-list">
+  {% for x in cl.rows %}
+  <div class="ck-row{{ ' is-done' if x.done }}">
+    {% if x.manual %}
+    <form method="post" action="{{ url_for('checklist_tick', key=x.key) }}" class="ck-f">{{ csrf() }}<input type="hidden" name="on" value="{{ 0 if x.done else 1 }}">{% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+      <button type="submit" class="ck-box{{ ' on' if x.done }}" aria-pressed="{{ 'true' if x.done else 'false' }}" aria-label="{{ '标成还没做' if x.done else '标成做完了' }}：{{ x.title }}" title="{{ '标成还没做' if x.done else '做完了点这里打勾' }}">{{ ck|safe }}</button></form>
+    {% else %}
+    <span class="ck-box auto{{ ' on' if x.done }}" role="img" aria-label="{{ '已经做好' if x.done else '还没做' }}（机器人自动检查）" title="机器人自动检查，做好了自己打勾">{{ ck|safe }}</span>
+    {% endif %}
+    <div class="ck-tx">
+      <b>{{ x.title }}</b>{% if not x.manual %}<em class="ck-auto">自动检查</em>{% endif %}
+      {% if x.hint %}<span>{{ x.hint }}</span>{% endif %}
+      {% if x.groups and not x.done %}<ul class="ck-groups">{% for g in x.groups %}<li>{{ g }}</li>{% endfor %}</ul>{% endif %}
+      <div class="ck-acts"><a class="ck-go" href="{{ x.href }}">{{ x.go }} ›</a>{% if x.img %}
+        <details class="ck-shot"><summary>看截图</summary><img src="{{ url_for('static', filename=x.img) }}" alt="{{ x.img_alt }}" width="{{ x.img_w }}" height="{{ x.img_h }}" loading="lazy" class="ck-img"></details>{% endif %}</div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+<form method="post" action="{{ url_for('checklist_reset') }}" class="ck-reset" onsubmit="return confirm('把手动勾的几项清掉，下一季开之前再走一遍？自动检查的不受影响。')">{{ csrf() }}{% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+  <button type="submit" class="btn sm ghost">下一季重新检查</button><span>只清掉手动勾的几项</span></form>
+{% endmacro %}

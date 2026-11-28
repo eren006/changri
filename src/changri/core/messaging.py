@@ -71,15 +71,40 @@ def set_original(msg_id: int, orig_to: int, orig_content: str | None) -> None:
         conn.execute("UPDATE messages SET orig_to=?, orig_content=? WHERE id=?", (orig_to, orig_content, msg_id))
 
 
-def last_recallable(role_id: int):
-    """我最近发的、已送到对方群里、还在 2 分钟内、没撤回过的一条短信/礼物。"""
+def recallable(role_id: int, msg_id: int = 0) -> list:
+    """我发的、已送到对方群里、还在 2 分钟内、没撤回过的短信/礼物，新的在前。msg_id 给了就只找那一条（不是我的或过了时限就是空列表）。"""
     with get_conn() as conn:
         return conn.execute(
             # 误投了也写原本发给的人；匿名对话里回给化名的，写化名（写真名就把化名背后是谁说出去了）
             "SELECT m.*, CASE WHEN a.id IS NOT NULL AND a.owner_id!=m.from_role_id THEN a.alias ELSE t.name END AS to_name FROM messages m "
             "JOIN roles t ON t.id=COALESCE(NULLIF(m.orig_to, 0), m.to_role_id) LEFT JOIN phone_aliases a ON a.id=COALESCE(m.alias_id, NULLIF(m.orig_alias, 0)) "
             "WHERE m.from_role_id=? AND m.status='sent' AND m.delivered_msg_id!='' AND m.error!='已撤回' AND m.delivered_ts>=? "
-            "ORDER BY m.id DESC LIMIT 1", (role_id, int(time.time()) - RECALL_WINDOW)).fetchone()
+            + ("AND m.id=? " if msg_id else "") + "ORDER BY m.id DESC",
+            (role_id, int(time.time()) - RECALL_WINDOW, *((msg_id,) if msg_id else ()))).fetchall()
+
+
+def last_recallable(role_id: int):
+    """我最近发的、还能撤回的一条（没有就 None）。"""
+    rows = recallable(role_id)
+    return rows[0] if rows else None
+
+
+def pick_recallable(role_id: int, arg: str) -> tuple[object, list]:
+    """「撤回」后面写的东西 → (要撤的那条, 候选列表)。
+    不写：最近一条（跟以前一样）；写数字：按列出来的序号（新的是 1）；写名字：发给这个人（或化名）的最近一条。没找到返回 (None, 候选)。"""
+    rows = recallable(role_id)
+    arg = (arg or "").strip()
+    if not arg:
+        return (rows[0] if rows else None), rows
+    if arg.isdigit():
+        i = int(arg)
+        return (rows[i - 1] if 1 <= i <= len(rows) else None), rows
+    hit = next((r for r in rows if r["to_name"] == arg), None)
+    if hit is None:
+        from . import roles
+        who = roles.get_role_by_name(arg)                       # 写的是简称
+        hit = next((r for r in rows if who and r["to_name"] == who["name"]), None)
+    return hit, rows
 
 
 def mark_recalled(msg_id: int) -> None:
@@ -149,16 +174,16 @@ def mark_lost(msg_id: int) -> None:
 
 
 async def _maybe_broadcast(m, send: Send, shown_to: int = 0) -> None:
-    """礼物送到后，按设置的概率公开到公告群（图个热闹）。公开失败不影响送达。"""
+    """礼物送到后，按设置的概率公开到戏群 / 公告群（图个热闹，发到哪看「礼物」设置）。公开失败不影响送达。"""
     import random
 
-    from .announce import get_announce
+    from .announce import broadcast_targets
     from .db import get_config
 
     if get_config("gift_public_send", "0") != "1" or random.random() * 100 >= get_int("gift_public_chance", 50):
         return
-    ann = get_announce()
-    if not ann:
+    targets = broadcast_targets("gift")
+    if not targets:
         return
     with get_conn() as conn:
         to = conn.execute("SELECT name FROM roles WHERE id=?", (shown_to or m["to_role_id"],)).fetchone()
@@ -166,7 +191,8 @@ async def _maybe_broadcast(m, send: Send, shown_to: int = 0) -> None:
     target = "某人" if hide_receiver("gift") or not to else to["name"]
     try:
         line = f"🎁 {who} 送出了一份礼物「{m['title']}」给 {target}"
-        await send(ann[0], ann[1], line)
+        for bot_id, gid in targets:
+            await send(bot_id, gid, line)
         from . import publicfeed
         publicfeed.record("gift", line)
     except Exception:  # noqa: BLE001

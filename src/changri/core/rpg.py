@@ -191,10 +191,17 @@ def _log(c, role_id: int | None, action: str, code: str, count: int, detail=""):
               (role_id, action, code, count, detail[:200], int(time.time())))
 
 
+def _lock(c) -> None:
+    """先拿写锁再读余额：网页、App、个人群同时操作同一个背包时排队来，不会都读到同一份余额、把一份钱花好几次。"""
+    if not c.in_transaction:
+        c.execute("BEGIN IMMEDIATE")
+
+
 def _change(c, role_id: int, item: dict, delta: int, action: str, detail="") -> tuple[bool, str]:
     """加：放进「全新的」那一叠（剩余次数 = 物品现在的次数上限）。
     扣：背包里所有没过期的都算（用过几次的、改次数上限以前发的也算），先扣剩余次数最少的，不消耗的（-1）最后扣。
     以前只认「全新的那一叠」：用过一次的药水、改过次数上限的旧存货背包里看得到，却扣不掉、不能当材料、物品也删不掉。"""
+    _lock(c)
     if delta > 0:
         row = c.execute("SELECT * FROM rpg_inventory WHERE role_id=? AND item_code=? AND remaining_uses=? AND expires_ts IS NULL",
                         (role_id, item["code"], item["max_uses"])).fetchone()
@@ -232,6 +239,7 @@ def adjust(role_id: int, item_value: str, delta: int, detail=""):
     if not delta:
         return False, "数量不能是 0。"
     with get_conn() as c:
+        _lock(c)
         item = find_item(item_value, c)
         if not item:
             return False, "找不到这个物品。"
@@ -268,13 +276,21 @@ def set_listing(item_value: str, price: int, currency_value: str) -> tuple[bool,
     return True, ""
 
 
+def unlist(item_value: str) -> bool:
+    """下架（后台和管理员手机共用）。返回是不是真的下架了一件。"""
+    with get_conn() as c:
+        item = find_item(item_value, c)
+        return bool(item) and c.execute("DELETE FROM rpg_shop WHERE item_code=?", (item["code"],)).rowcount > 0
+
+
 def listings() -> list[dict]:
     with get_conn() as c:
         return [dict(r) for r in c.execute("SELECT s.*,i.name,i.description,c.name AS currency_name FROM rpg_shop s "
                                            "JOIN rpg_items i ON i.code=s.item_code JOIN rpg_items c ON c.code=s.currency_code ORDER BY i.code")]
 
 
-def buy(role_id: int, item_value: str, count=1) -> tuple[bool, str]:
+def buy(role_id: int, item_value: str, count=1, seen: tuple[int, str] | None = None) -> tuple[bool, str]:
+    """seen：页面上玩家看到的（价格, 货币编号）；跟现在的对不上就不扣钱，让 TA 看过新价再买。群里的指令不传。"""
     try:
         count = int(count)
     except (TypeError, ValueError):
@@ -282,12 +298,15 @@ def buy(role_id: int, item_value: str, count=1) -> tuple[bool, str]:
     if count <= 0 or count > 999:
         return False, "一次只能买 1–999 件。"
     with get_conn() as c:
+        _lock(c)
         item = find_item(item_value, c)
         if not item:
             return False, "找不到这个物品。"
         listing = c.execute("SELECT * FROM rpg_shop WHERE item_code=?", (item["code"],)).fetchone()
         if not listing:
             return False, "这个物品没有在商城上架。"
+        if seen is not None and tuple(seen) != (listing["price"], listing["currency_code"]):
+            return False, "价格刚刚改过，没有扣钱。看一下新价格再买。"
         currency = find_item(listing["currency_code"], c)
         total = listing["price"] * count
         ok, why = _change(c, role_id, currency, -total, "buy_pay", item["code"])
@@ -305,6 +324,7 @@ def give(from_id: int, to_id: int, item_value: str, count=1) -> tuple[bool, str]
     if count <= 0 or from_id == to_id:
         return False, "数量要大于 0，且不能送给自己。"
     with get_conn() as c:
+        _lock(c)
         item = find_item(item_value, c)
         if not item:
             return False, "找不到这个物品。"
@@ -378,6 +398,7 @@ def exchange(role_id: int, ex_id: int, times: int = 1) -> tuple[bool, str]:
         return False, "次数要写正整数。"
     seed_defaults()
     with get_conn() as c:
+        _lock(c)
         e = c.execute("SELECT * FROM rpg_exchanges WHERE id=? AND enabled=1", (ex_id,)).fetchone()
         if not e:
             return False, "没有这条兑换（发「兑换」看有哪些）。"
@@ -457,6 +478,7 @@ def craft(role_id: int, key: str, times: int = 1) -> tuple[bool, str]:
         return False, "没有这个配方（发「合成」看有哪些）。"
     try:
         with get_conn() as c:
+            _lock(c)
             for m in r["mats"]:
                 it = _rowdict(c.execute("SELECT * FROM rpg_items WHERE code=?", (m["code"],)).fetchone())
                 ok, msg = _change(c, role_id, it, -m["n"] * times, "craft_out", f"合成 {r['name']}")
@@ -471,6 +493,7 @@ def craft(role_id: int, key: str, times: int = 1) -> tuple[bool, str]:
 
 def _consume_uses(c, role_id: int, item: dict, count: int) -> tuple[bool, str]:
     """使用 count 次；有多次数的物品用一次后会从整叠拆出一件，避免整叠共用次数。"""
+    _lock(c)
     rows = c.execute("SELECT count,remaining_uses FROM rpg_inventory WHERE role_id=? AND item_code=?", (role_id, item["code"])).fetchall()
     charges = sum(x["count"] * x["remaining_uses"] for x in rows if x["remaining_uses"] >= 0)
     if not rows or (not any(x["remaining_uses"] == -1 for x in rows) and charges < count):
@@ -508,6 +531,7 @@ def use_item(role_id: int, item_value: str, count=1) -> tuple[bool, str]:
     if count <= 0 or count > 99:
         return False, "一次只能使用 1–99 件。"
     with get_conn() as c:
+        _lock(c)
         item = find_item(item_value, c)
         if not item or item["kind"] == "currency":
             return False, "找不到这个可使用的物品。"

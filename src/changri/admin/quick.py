@@ -149,6 +149,13 @@ def _auto_values(url_for) -> list[dict]:
     out.append(_value("announce_frequency", "「第 N 次记录」公告", f"每 {n} 次" if n else "不发",
                       "电话、约会、短信、礼物等各自计数，每满这么多次往公告群发一句「第 N 次××记录」"
                       + (f"；有 {own} 类单独设了频率" if own else ""), url_for))
+    from changri.core import milestone
+    from changri.core.announce import TARGET_CHOICES
+    digest = milestone.mode() == "digest"
+    out.append(_value("record_mode", "数量公告什么时候发", dict(milestone.MODES)[milestone.mode()],
+                      ("每天 " + "、".join(f"{h:02d}:{m:02d}" for h, m in milestone.digest_times()) + " 各发一条汇总") if digest else "按上面的频率，满了就发", url_for))
+    out.append(_value("record_target", "数量公告发到哪个群", dict(TARGET_CHOICES).get(get_config("record_target", "announce"), "公告群"),
+                      "「第 N 次记录」和定时汇总都发到这里", url_for))
     if _shown("daily_tip"):
         tip = get_config("daily_tip", "").strip()
         out.append(_value("daily_tip", "每日指令提示", "不发" if not tip or tip == "关闭" else "发",

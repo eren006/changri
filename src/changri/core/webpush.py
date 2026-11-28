@@ -19,7 +19,7 @@ from .db import get_config, get_conn, set_config
 
 log = logging.getLogger(__name__)
 MAX_SUBS_PER_ROLE = 5
-WORDS = {"sms": "条新短信", "gift": "份礼物", "lovemail": "封心动信", "rel_line": "条新关系线", "rel_chat": "条关系线留言", "steal": "次有人动了你的图鉴"}
+WORDS = {"sms": "条新短信", "gift": "份礼物", "lovemail": "封心动信", "rel_line": "条新关系线", "rel_chat": "条关系线留言", "steal": "次有人动了你的图鉴", "bottle": "条漂流瓶消息"}
 
 
 def b64u(b: bytes) -> str:
@@ -156,7 +156,7 @@ def subs_of(role_id: int) -> list:
 
 # ---------- 扫新消息（定时调用） ----------
 
-CURSORS = ("msg", "lm", "rel_line", "rel_chat", "rel_detail", "steal")
+CURSORS = ("msg", "lm", "rel_line", "rel_chat", "rel_detail", "steal", "drift")
 
 
 def high_marks() -> dict[str, int]:
@@ -164,7 +164,8 @@ def high_marks() -> dict[str, int]:
         q = lambda sql: c.execute(sql).fetchone()[0] or 0  # noqa: E731
         return {"msg": q("SELECT MAX(id) FROM messages"), "lm": q("SELECT MAX(sent_ts) FROM lovemails WHERE status='sent'"),
                 "rel_line": q("SELECT MAX(id) FROM relations"), "rel_chat": q("SELECT MAX(id) FROM rel_items"),
-                "rel_detail": q("SELECT MAX(id) FROM rel_details"), "steal": q("SELECT MAX(id) FROM gift_steals")}
+                "rel_detail": q("SELECT MAX(id) FROM rel_details"), "steal": q("SELECT MAX(id) FROM gift_steals"),
+                "drift": q("SELECT MAX(id) FROM drift_msgs")}
 
 
 def count_since(old: dict, high: dict, role_id: int | None = None) -> dict[int, dict[str, int]]:
@@ -199,6 +200,12 @@ def count_since(old: dict, high: dict, role_id: int | None = None) -> dict[int, 
                     add(r["role_hi"] if r["from_role_id"] == r["role_lo"] else r["role_lo"], "rel_chat")
         for r in c.execute("SELECT victim_id FROM gift_steals WHERE id>? AND id<=?", (old["steal"], high["steal"])):
             add(r["victim_id"], "steal")
+        if extensions.is_enabled("bottle"):              # 漂流瓶：推给瓶子另一头的人（扔瓶子 → 捡到的人；回信 → 对方）
+            for r in c.execute("SELECT m.from_id, b.thrower_id, b.catcher_id FROM drift_msgs m JOIN drift_bottles b ON b.id=m.bottle_id "
+                               "WHERE m.id>? AND m.id<=?", (old.get("drift", 0), high["drift"])):
+                to = r["catcher_id"] if r["from_id"] == r["thrower_id"] else r["thrower_id"]
+                if to != r["from_id"]:
+                    add(to, "bottle")
     return out
 
 
@@ -214,7 +221,7 @@ def scan_once() -> int:
         set_config("push_cursor", json.dumps(high))
         return 0
     try:
-        old = {**{k: 0 for k in CURSORS}, **json.loads(raw)}
+        old = {**high, **json.loads(raw)}                            # 新加的种类（比如漂流瓶）从现在算起，不把以前的一口气全推出去
     except ValueError:
         old = high
     set_config("push_cursor", json.dumps(high))

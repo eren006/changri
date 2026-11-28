@@ -12,6 +12,10 @@
     </form>
     <div class="disc-label">房间</div>
     <a class="row" href="{{ url_for('admin_rooms') }}"><div class="body"><div class="top"><span class="name">全部房间戏录</span><span class="recipient-arrow" aria-hidden="true">›</span></div><div class="preview">{{ n_open }} 个进行中</div></div></a>
+    <div class="disc-label">违禁词</div>
+    <a class="row" href="{{ url_for('admin_words') }}"><div class="body"><div class="top"><span class="name">加词、停用、恢复</span><span class="recipient-arrow" aria-hidden="true">›</span></div></div></a>
+    <div class="disc-label">商城</div>
+    <a class="row" href="{{ url_for('admin_shop') }}"><div class="body"><div class="top"><span class="name">上架、下架、改价格</span><span class="recipient-arrow" aria-hidden="true">›</span></div></div></a>
     <div class="disc-label">以角色身份进入手机</div>
     {% for r in roles %}
     <form method="post" action="{{ url_for('admin_as', rid=r.id) }}" class="row" style="display:flex;align-items:center;justify-content:space-between;padding:10px 20px">

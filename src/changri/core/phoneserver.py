@@ -169,6 +169,14 @@ def pick_bot(environ: dict, bots: list[str]) -> str | None:
         jar.load(environ.get("HTTP_COOKIE", ""))
     except Exception:  # noqa: BLE001  坏 cookie 当没有
         jar = SimpleCookie()
+    path = environ.get("PATH_INFO", "")
+    if path.startswith("/p/s/"):                        # 亲友链接：按令牌找是哪个机器人的（链接里不带机器人编号）
+        from . import phoneshare
+        tok = path[len("/p/s/"):].strip("/")
+        for bid in bots:
+            with use_bot(bid):
+                if phoneshare.role_for_token(tok):
+                    return bid
     if BOT_COOKIE in jar and jar[BOT_COOKIE].value in bots:
         return jar[BOT_COOKIE].value
     for bid in bots:

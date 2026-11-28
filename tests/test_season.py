@@ -170,6 +170,28 @@ class SeasonTests(unittest.TestCase):
         self.assertEqual(get_config("guard_locations"), "后山")
         self.assertEqual(get_config("lovemail_delivery_time"), "21:30")
 
+    def test_wipe_clears_public_feed_and_archives_ball(self):
+        """收尾清掉公开播报；舞会这一场先存档（带真名）再清空，并关掉舞会、取消定好的开场/打烊。"""
+        from changri.core import masquerade, publicfeed
+        publicfeed.record("gift", "🎁 上季的播报")
+        roles.create_role("舞者", "B1", "GW", "MW")
+        rid = roles.get_role_by_name("舞者")["id"]
+        with get_conn() as c:
+            c.execute("INSERT OR REPLACE INTO masq_members(role_id, mask, nick, joined_ts) VALUES(?,?,?,?)", (rid, "狐狸", "小狐", 1))
+            c.execute("INSERT INTO masq_msgs(role_id, content, kind, created_ts) VALUES(?,?,'msg',?)", (rid, "晚上好", 2))
+            before = c.execute("SELECT COUNT(*) FROM masq_archives").fetchone()[0]
+        set_config("masq_on", "1"); set_config("masq_open_at", "123")
+        season.wipe()
+        with get_conn() as c:
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM public_feed").fetchone()[0], 0)
+            for t in ("masq_msgs", "masq_members", "masq_invites", "masq_sched"):
+                self.assertEqual(c.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0], 0, t)
+            arch = c.execute("SELECT transcript FROM masq_archives ORDER BY no DESC").fetchone()
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM masq_archives").fetchone()[0], before + 1)
+        self.assertIn("晚上好", arch["transcript"])
+        self.assertFalse(masquerade.is_on())
+        self.assertEqual(get_config("masq_open_at"), "0")
+
     def test_auto_day_announces_today_counts(self):
         """自动换天时公告群那条带上全员今天的计数（换天之前算）。"""
         season.book("丁季", "2026-11-10", "2026-11-17", "2026-11-18", "")

@@ -30,6 +30,9 @@ def register(app, ctx):
         b = next((x for x in bottle.my_bottles(role["id"]) if x["id"] == bid), None)
         if not b:
             abort(404)
+        if not ctx.is_admin():                       # 打开瓶子算读过（管理员代看不算）
+            from changri.core import phoneunread
+            phoneunread.mark_read(role["id"], f"b:{bid}")
         msgs = [{"mine": m["mine"], "text": m["text"], "pending": False, "time": _fmt(m["ts"])} for m in b["msgs"]]
         return page("bottle_thread.html", role=role, mode="bottle", bottle_id=bid, i_threw=b["thrown"], tag_known=True, msgs=msgs, failed=None,
                     why=_bottle_why(role), max_msg=get_int("msg_max_len", 200))

@@ -1,0 +1,45 @@
+{% extends 'base.html' %}
+{% block title %}论坛 · {{ brand }}{% endblock %}
+{% block body %}
+  {% include '_form_css.html' %}
+  <header class="bar"><a class="back" href="{{ url_for('discover') }}">发现</a><div class="title">论坛</div></header>
+  <div class="scroll list">
+    {% include '_flash.html' %}
+    {% if closed %}<div class="notice" style="margin:12px 16px">{{ closed }}</div>{% else %}
+    <details class="fm-new"{% if not posts %} open{% endif %}>
+      <summary>发新帖</summary>
+      <form method="post" action="{{ url_for('forum_new') }}">
+        <input type="hidden" name="_csrf" value="{{ csrf() }}">
+        <label for="fmSign">署名（可不写，不写就用你的角色名；写别的名字别人看不出是你）</label>
+        <input id="fmSign" name="sign" maxlength="12" autocomplete="off" placeholder="{{ role.name }}">
+        <label for="fmText">内容</label>
+        <textarea id="fmText" name="content" rows="4" maxlength="{{ max_len }}" required></textarea>
+        <button class="send" type="submit">发帖</button>
+      </form>
+    </details>
+    {% endif %}
+    <div class="disc-label">最新的帖子</div>
+    {% for p in posts %}
+    <a class="fm-row" href="{{ url_for('forum_thread', post_id=p.id) }}">
+      <div class="fm-top"><span class="fm-no">#{{ p.no }}</span><b class="fm-sign">{{ p.sign }}</b><span class="fm-time">{{ p.time }}</span></div>
+      <div class="fm-text">{{ p.text }}</div>
+      <div class="fm-meta"><span>{{ p.n }} 条回复</span><span class="fm-v"><svg class="fm-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10v10H4a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1h3Zm0 0 4.2-6.3A1.7 1.7 0 0 1 14.3 5l-.8 4h5.4a2 2 0 0 1 2 2.4l-1.4 7A2 2 0 0 1 17.5 20H7"/></svg>{{ p.up }}</span><span class="fm-v"><svg class="fm-ic" viewBox="0 0 24 24" aria-hidden="true" style="transform:scaleY(-1)"><path d="M7 10v10H4a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1h3Zm0 0 4.2-6.3A1.7 1.7 0 0 1 14.3 5l-.8 4h5.4a2 2 0 0 1 2 2.4l-1.4 7A2 2 0 0 1 17.5 20H7"/></svg>{{ p.down }}</span></div>
+    </a>
+    {% else %}<div class="empty">还没有人发帖。</div>{% endfor %}
+  </div>
+  <style>
+    .scroll textarea{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--text);font:inherit;resize:vertical}
+    .fm-new{margin:12px 16px;border:1px solid var(--line);border-radius:14px;padding:4px 14px 12px;background:var(--bg)}
+    .fm-new summary{cursor:pointer;padding:10px 0;font-weight:600}
+    .fm-new form{display:flex;flex-direction:column}
+    .fm-row{display:block;padding:12px 20px;border-bottom:1px solid var(--line);color:inherit}
+    .fm-top{display:flex;align-items:baseline;gap:8px}
+    .fm-no{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+    .fm-sign{font-weight:600}
+    .fm-time{margin-left:auto;color:var(--muted);font-size:12px}
+    .fm-text{margin-top:4px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere}
+    .fm-ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round;flex:none}
+    .fm-v{display:inline-flex;align-items:center;gap:4px}
+    .fm-meta{display:flex;gap:14px;margin-top:6px;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+  </style>
+{% endblock %}

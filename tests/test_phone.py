@@ -16,6 +16,11 @@ from changri.phone.app import create_phone_app  # noqa: E402
 from changri.phone.themes import phone_theme  # noqa: E402
 
 
+
+def _drop_seasons():
+    with get_conn() as c:
+        c.execute("DELETE FROM seasons")
+
 class Phone(unittest.TestCase):
     def setUp(self):
         init_db()
@@ -548,6 +553,47 @@ class PhoneExtras(Phone):
         mq.set_on(False)
         self.assertEqual(self.c.get("/p/me/ball/state").status_code, 400)
 
+    def test_appoint_place_dropdown_and_stakeout(self):
+        """邀约页：建过地点时地点是下拉（要钥匙的标出来、没钥匙选不了）；开了踩点可以在小手机发起踩点（不带人、地点必填）。"""
+        from changri.core import rooms, rpg
+        with get_conn() as c:
+            for t in ("join_requests", "room_lines", "room_members", "rooms", "seasons", "rpg_place_keys", "rpg_places"):
+                c.execute(f"DELETE FROM {t}")
+            c.execute("INSERT INTO seasons(name,start_date,end_date,status) VALUES('S','2000-01-01','2099-01-01','running')")
+        self.addCleanup(_drop_seasons)                                     # 别把「进行中的季度」留给后面的测试（test_gate 会被带歪）
+        set_config("game_day", "1"); set_config("ext:chatroom", "1")
+        got = []
+        self.app.config["ROOM_HOOKS"] = {
+            "start": lambda kind, me, targets, t, place: (got.append((kind, [x["id"] for x in targets], place)),
+                                                          rooms.create(kind, me["id"], [x["id"] for x in targets], t, place))[1],
+            "join": lambda *a: None, "answer": lambda *a: None, "end": lambda rid: rooms.end(rid)}
+        self._login(self.a)
+        html = self.c.get("/p/me/appoint").get_data(True)
+        self.assertIn('<input id="apPlace" name="place"', html)              # 没开地点：照旧手填
+        self.assertNotIn("<option>踩点</option>", html)
+        set_config("ext:places", "1"); set_config("ext:stakeout", "1")
+        rpg.save_place("花园"); rpg.save_place("密室", locked=True); rpg.save_place("钟楼", locked=True)
+        rpg.set_key(self.a["id"], next(x["id"] for x in rpg.places() if x["name"] == "钟楼"), True)
+        html = self.c.get("/p/me/appoint").get_data(True)
+        self.assertIn('<select id="apPlace" name="place">', html)
+        self.assertIn('<option value="密室" disabled>🔒 密室（要钥匙）</option>', html)
+        self.assertIn('<option value="钟楼">🔑 钟楼</option>', html)
+        self.assertIn('value="__own__"', html)                               # 没开「只能用预设地点」：可以自己写
+        self.assertIn("<option>踩点</option>", html)
+        set_config("place_system_enabled", "1")
+        self.assertNotIn('value="__own__"', self.c.get("/p/me/appoint").get_data(True))
+        set_config("place_system_enabled", "0")
+        tok = self.csrf("/p/me/appoint")
+        self.c.post("/p/me/appoint/new", data={"kind": "约会", "to": str(self.b["id"]), "time": "1400-1500", "place": "__own__", "place_own": "湖边", "_csrf": tok})
+        self.assertEqual(got[-1], ("约会", [self.b["id"]], "湖边"))
+        r = self.c.post("/p/me/appoint/new", data={"kind": "踩点", "time": "1600-1700", "place": "", "_csrf": tok}, follow_redirects=True)
+        self.assertIn("踩点要写地点", r.get_data(True))
+        self.c.post("/p/me/appoint/new", data={"kind": "踩点", "to": str(self.b["id"]), "time": "1600-1700", "place": "花园", "_csrf": tok})
+        self.assertEqual(got[-1], ("踩点", [], "花园"))                       # 勾了人也不带
+        set_config("ext:stakeout", "0")
+        r = self.c.post("/p/me/appoint/new", data={"kind": "踩点", "time": "1800-1900", "place": "花园", "_csrf": tok}, follow_redirects=True)
+        self.assertIn("踩点没有开放", r.get_data(True))
+
     def test_appoint_and_web_room(self):
         from changri.core import roomlog, rooms
         from changri.core import overview as rooms_overview
@@ -557,6 +603,7 @@ class PhoneExtras(Phone):
             for t in ("join_requests", "room_lines", "room_members", "rooms", "seasons"):
                 c.execute(f"DELETE FROM {t}")
             c.execute("INSERT INTO seasons(name,start_date,end_date,status) VALUES('S','2000-01-01','2099-01-01','running')")
+        self.addCleanup(_drop_seasons)                                     # 别把「进行中的季度」留给后面的测试（test_gate 会被带歪）
         set_config("game_day", "1")
         set_config("ext:chatroom", "1")
         self.assertEqual(self.app.test_client().get("/p/me/appoint").status_code, 302)
@@ -783,6 +830,7 @@ class PhoneArchive(Phone):
             for t in ("room_lines", "room_members", "rooms", "seasons"):
                 c.execute(f"DELETE FROM {t}")
             c.execute("INSERT INTO seasons(name,start_date,end_date,status) VALUES('S','2000-01-01','2099-01-01','running')")
+        self.addCleanup(_drop_seasons)                                     # 别把「进行中的季度」留给后面的测试（test_gate 会被带歪）
         set_config("game_day", "1")
         self.addCleanup(self._drop_seasons)
         from changri.core import pool
@@ -889,6 +937,29 @@ class PhoneThreads(Phone):
         self.assertIn("你猜我是谁", html); self.assertIn("不能直接回复", html)
         self._login(self.a)                                                                         # 甲自己那边挂在乙名下
         self.assertIn("你猜我是谁", self.c.get(f"/p/me/{self.b['id']}").get_data(as_text=True))
+
+    def test_song_search_then_pick(self):
+        """点歌先搜再挑：搜出候选（每人每秒最多一次）；点选的那首按编号重新查，歌名以平台为准，不信页面传来的。"""
+        from changri.core import song
+        set_config("ext:song", "1"); set_config("announce_group", "B1|ANN")
+        self.app.config["SONG_CANDIDATES"] = lambda kw, pf: [
+            {"platform": "qq", "id": "1", "mid": "M0001abcd", "title": "晴天", "artist": "周杰伦", "cover": "", "url": "u"},
+            {"platform": "163", "id": "2", "mid": "", "title": "晴天（翻唱）", "artist": "某人", "cover": "", "url": "u"}]
+        self.app.config["SONG_BY_PICK"] = lambda pf, sid, mid: ({"platform": pf, "id": sid, "mid": mid, "title": "平台上的歌名", "artist": "平台歌手",
+                                                                 "cover": "", "url": "https://x"} if sid == "2" else None)
+        sent = []
+        self.app.config["SONG_ANNOUNCE"] = lambda req, sg: sent.append(sg["title"]) or ""
+        self._login(self.a)
+        self.assertIn("搜一下", self.c.get("/p/me/songs").get_data(as_text=True))
+        d = self.c.get("/p/me/songs/search?q=晴天").get_json()
+        self.assertEqual([x["title"] for x in d["songs"]], ["晴天", "晴天（翻唱）"])
+        self.assertEqual(self.c.get("/p/me/songs/search?q=晴天").status_code, 429)          # 一秒内再搜
+        tok = self.csrf("/p/me/songs")
+        self.c.post("/p/me/songs/pick", data={"_csrf": tok, "keyword": "晴天", "to": "0", "pick_platform": "163", "pick_id": "2", "pick_mid": ""})
+        self.assertEqual(sent, ["平台上的歌名"])
+        self.assertEqual(song.recent(1)[0]["title"], "平台上的歌名")
+        r = self.c.post("/p/me/songs/pick", data={"_csrf": tok, "keyword": "晴天", "to": "0", "pick_platform": "163", "pick_id": "999"}, follow_redirects=True)
+        self.assertIn("没搜到", r.get_data(as_text=True))
 
     def test_song_and_steal_threads(self):
         from changri.core import gifts, song
@@ -1018,6 +1089,44 @@ class PhoneThreads(Phone):
             self._login(who)
             self.assertNotIn("发错了", self.c.get(f"/p/me/{other['id']}").get_data(as_text=True))
             self.assertNotIn("发错了", self.c.get("/p/me").get_data(as_text=True))
+
+    def test_default_blocklist_is_not_too_strict(self):
+        """自带词表：日常和剧情里的正常说法放行；该拦的照旧拦。"""
+        if (phonegate.DB_PATH.parent / "blocklist.txt").exists():
+            self.skipTest("别的测试放了自定义词表")
+        for s in ("我屁股受伤了", "早点上床睡觉", "她是处女座", "他胸部中弹", "疼得呻吟了一声", "黑帮的人来了", "这是一起杀人案", "去赌场找他", "政府大楼门口", "走私船靠岸了", "眼眶湿润", "脚踝肿胀"):
+            self.assertIsNone(phonegate.blocked_hit("甲", "t", s), s)
+        for s in ("裸聊吗", "约炮", "做爱", "卖冰毒", "刷单兼职日结", "加微信看片", "强奸", "幼女", "傻逼", "想自杀"):
+            self.assertTrue(phonegate.blocked_hit("甲", "t", s), s)
+
+    def test_recall_any_message_on_phone(self):
+        """小手机对话里，自己 2 分钟内发出的每一条都有「撤回」，点哪条撤哪条（以前只能撤最近一条）。"""
+        from unittest import mock
+        from changri.core import messaging
+        ids = []
+        for t in ("第一条", "第二条"):
+            mid = messaging.queue_message("sms", self.a["id"], self.b["id"], "", t)
+            with get_conn() as c:
+                c.execute("UPDATE messages SET status='sent', delivered_bot='B1', delivered_group='G', delivered_msg_id=?, delivered_ts=? WHERE id=?",
+                          (f"T{mid}", int(time.time()), mid))
+            ids.append(mid)
+        self._login(self.a)
+        html = self.c.get(f"/p/me/{self.b['id']}").get_data(as_text=True)
+        for mid in ids:
+            self.assertIn(f'name="id" value="{mid}"><button class="recallb"', html)
+        undone = []
+
+        async def fake_recall(bot, grp, msg_id):
+            undone.append(msg_id)
+        tok = self.csrf(f"/p/me/{self.b['id']}")
+        with mock.patch("nonebot.get_bots", return_value={"B1": object()}), mock.patch("changri.core.qqsend.recall_group_message", fake_recall):
+            self.c.post("/p/me/recall", data={"_csrf": tok, "id": str(ids[0])})
+        self.assertEqual(undone, [f"T{ids[0]}"])                                   # 撤的是较早的那条
+        html = self.c.get(f"/p/me/{self.b['id']}").get_data(as_text=True)
+        self.assertNotIn("第一条", html); self.assertIn("第二条", html)
+        self._login(self.b)                                                        # 别人发的不能撤
+        tok = self.csrf(f"/p/me/{self.a['id']}")
+        self.assertNotIn('class="recallb"', self.c.get(f"/p/me/{self.a['id']}").get_data(as_text=True))
 
     def test_refused_does_not_use_quota(self):
         """对方明确拒收：告诉了发件人没发出去，就不算今天的次数、不进冷却；静默拉黑照算。"""

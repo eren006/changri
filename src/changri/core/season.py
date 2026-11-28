@@ -481,15 +481,24 @@ SEASON_CONFIG_KEYS = ("dinner_state", "dessert_game", "ihave_game", "dinner_game
 
 
 def wipe() -> None:
-    """清空本季数据：角色（连带群位、属性、出场、认群码）、短信、拉黑、心动信、关系线、扩展的本季数据。管理员、设置、季度记录都保留。
+    """清空本季数据：角色（连带群位、属性、出场、认群码）、短信、拉黑、心动信、关系线、公开播报、舞会（先存档）、扩展的本季数据。管理员、设置、季度记录都保留。
     清空之前先给刚结束的那一季存一份档案（房间复盘、统计），之后还能在「季度」页回看。"""
     last = latest_ended()
     if last and get_config("season_wiped", "1") == "0":
         _archive(last["id"])
     with get_conn() as conn:
         gone_roles = conn.execute("SELECT id, name FROM roles").fetchall()        # 删之前记下来：清插件里按角色记的旧数据要用
+    from . import masquerade
+    try:
+        masquerade.new_session()                                              # 舞会：这一场先存档（要趁角色还在，存档里有真名对照），再清空
+    except Exception as e:  # noqa: BLE001  舞会存不了档不能拦住收尾
+        import logging
+        logging.getLogger(__name__).warning("[收尾] 舞会存档失败：%s", e)
+    for k in ("masq_on", "masq_open_at", "masq_close_at"):                   # 舞会关掉，定好的开场/打烊也取消
+        set_config(k, "0")
     with get_conn() as conn:
-        for t in ("tap_outbox", "item_taps", "letter_effects", "letters", "votes", "replies", "posts", "wishes", "join_requests", "room_lines", "room_members", "rooms", "lovemails", "rel_details", "relations", "messages", "blocks", "entrance_images", "entrance", "bind_codes", "role_attrs", "role_groups", "roles"):
+        for t in ("tap_outbox", "item_taps", "letter_effects", "letters", "votes", "replies", "posts", "wishes", "join_requests", "room_lines", "room_members", "rooms", "lovemails", "rel_details", "relations", "messages", "blocks", "entrance_images", "entrance", "bind_codes", "role_attrs", "role_groups", "roles",
+                  "public_feed", "masq_reacts", "masq_dance_msgs", "masq_invites", "masq_msgs", "masq_sched", "masq_members"):
             conn.execute(f"DELETE FROM {t}")
         conn.execute("DELETE FROM sqlite_sequence WHERE name='rooms'")        # 新季度的 R 号从 1 重新开始
         conn.execute("UPDATE pool_groups SET state='free', room_id=NULL")

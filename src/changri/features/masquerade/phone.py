@@ -34,8 +34,8 @@ def register(app, ctx):
             return redirect(url_for("inbox"))
         m = masquerade.music()
         m["url"] = url_for("static", filename="masquerade/" + m["file"])
-        return page("masquerade.html", role=role, mode="masq", masq_state=masquerade.state(role["id"]), masq_music=m, open_dance=request.args.get("dance", type=int) or 0,
-                    why=_masq_why(role), share_ro=False)
+        return page("masquerade.html", role=role, mode="masq", masq_state=masquerade.state(role["id"], ro=ctx.share_viewing()), masq_music=m, open_dance=request.args.get("dance", type=int) or 0,
+                    why=_masq_why(role), share_ro=ctx.share_viewing())
 
     @app.route("/p/me/ball/state")
     def masq_state():
@@ -46,7 +46,7 @@ def register(app, ctx):
         masquerade.tick()
         if not masquerade.is_on():
             return jsonify(ok=False, msg="舞会还没有开场", closed=True), 400
-        st = masquerade.state(role["id"])
+        st = masquerade.state(role["id"], ro=ctx.share_viewing())
         st["why"] = _masq_why(role)
         m = st["music"]
         m["url"] = url_for("static", filename="masquerade/" + m["file"])

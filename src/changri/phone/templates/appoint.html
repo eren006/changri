@@ -30,13 +30,37 @@
     <form method="post" action="{{ url_for('appoint_new') }}" style="padding:12px 20px">
       <input type="hidden" name="_csrf" value="{{ csrf() }}">
       <label for="apKind">类型</label>
-      <select id="apKind" name="kind" onchange="document.getElementById('apPlaceBox').hidden=this.value!=='约会'">
-        <option>约会</option><option>电话</option></select>
+      <select id="apKind" name="kind">
+        <option>约会</option><option>电话</option>{% if stakeout_on %}<option>踩点</option>{% endif %}</select>
       <div><label for="apTime">时间（游戏里的几点，今天 D{{ today or '—' }}）</label><input id="apTime" name="time" placeholder="1400-1500"></div>
-      <div id="apPlaceBox"><label for="apPlace">地点</label><input id="apPlace" name="place" maxlength="30" placeholder="可不填"></div>
-      <div class="wish-label">对象（可多选）</div>
-      <div class="pickrow">{% for o in others %}<label class="pick"><input type="checkbox" name="to" value="{{ o.id }}"><span>{{ o.name }}</span></label>{% endfor %}</div>
-      <p style="color:var(--mute);font-size:13px">发起后对方会收到通知，约会在网页聊天室里进行。</p>
+      <div id="apPlaceBox"><label for="apPlace">地点<span id="apPlaceNeed" hidden>（踩点要写）</span></label>
+        {% if place_opts %}
+        <select id="apPlace" name="place">
+          <option value="">{{ '（选地点）' if place_only else '（不填）' }}</option>
+          {% for o in place_opts %}<option value="{{ o.name }}"{% if o.locked and not o.has_key %} disabled{% endif %}>{% if o.locked %}{{ '🔑 ' if o.has_key else '🔒 ' }}{% endif %}{{ o.name }}{% if o.locked and not o.has_key %}（要钥匙）{% endif %}</option>{% endfor %}
+          {% if not place_only %}<option value="__own__">自己写…</option>{% endif %}
+        </select>
+        {% if not place_only %}<input id="apPlaceOwn" name="place_own" maxlength="30" placeholder="写地点" hidden style="margin-top:6px">{% endif %}
+        {% if place_opts|selectattr('locked')|list %}<p style="color:var(--mute);font-size:12px;margin:4px 0 0">🔒 要钥匙、你还没有；🔑 你有钥匙。</p>{% endif %}
+        {% else %}<input id="apPlace" name="place" maxlength="30" placeholder="可不填">{% endif %}
+      </div>
+      <div id="apWhoBox"><div class="wish-label">对象（可多选）</div>
+      <div class="pickrow">{% for o in others %}<label class="pick"><input type="checkbox" name="to" value="{{ o.id }}"><span>{{ o.name }}</span></label>{% endfor %}</div></div>
+      <p style="color:var(--mute);font-size:13px" id="apNote">发起后对方会收到通知，约会在网页聊天室里进行。</p>
+      <script>
+      (function () {
+        var kind = document.getElementById('apKind'), place = document.getElementById('apPlace'), own = document.getElementById('apPlaceOwn');
+        function sync() {
+          var k = kind.value;
+          document.getElementById('apPlaceBox').hidden = !(k === '约会' || k === '踩点');
+          document.getElementById('apPlaceNeed').hidden = k !== '踩点';
+          document.getElementById('apWhoBox').hidden = k === '踩点';
+          document.getElementById('apNote').textContent = k === '踩点' ? '踩点是一个人的房间，不带别人；在网页聊天室里进行。' : '发起后对方会收到通知，约会在网页聊天室里进行。';
+          if (own) own.hidden = place.value !== '__own__';
+        }
+        kind.addEventListener('change', sync); place.addEventListener('change', sync); sync();
+      })();
+      </script>
       <button class="send" type="submit">发起</button>
     </form>
     {% endif %}

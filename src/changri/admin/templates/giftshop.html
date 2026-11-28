@@ -26,6 +26,15 @@
       <div class="acts"><form method="post" action="{{ url_for('giftshop_delete', item_id=g.id) }}" onsubmit="return confirm('下架这件礼物？')">{{ csrf() }}<button class="linkbtn">下架</button></form></div></div>{% endfor %}</div>
   {% else %}<p class="empty">还没有上架礼物。上架后，玩家送礼可以写编号。</p>{% endif %}
 </section>
+{% if items %}<section>
+  <div class="sec-head keep"><h2>发放图鉴</h2></div>
+  {% if roles %}<form class="mini addrow" method="post" action="{{ url_for('giftshop_grant') }}" onsubmit="return confirm('确定发放？')">{{ csrf() }}
+    <select name="role" aria-label="发给谁" required><option value="">（选嘉宾）</option><option value="all">全部嘉宾</option>{% for r in roles %}<option value="{{ r.id }}">{{ r.name }}</option>{% endfor %}</select>
+    <input type="number" min="1" name="n" placeholder="几件（留空 = 全部）" aria-label="发几件，留空是全部收齐" style="width:12em">
+    <button class="btn sm" type="submit">发放</button></form>
+  <p class="note">随机发还没收进图鉴的礼物，发了就能用编号送出去。留空件数 = 直接收齐全部。不动货架和冷却，也不会通知玩家。</p>
+  {% else %}<p class="empty">还没有嘉宾。</p>{% endif %}
+</section>{% endif %}
 <section>
   <div class="sec-head keep"><h2>让 AI 帮忙编礼物</h2>
     <span class="btns"><button class="btn ghost" type="button" id="gsAiCopy">复制 AI 提示词</button></span></div>

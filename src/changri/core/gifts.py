@@ -1,9 +1,11 @@
 """礼品店（管理员在设置平台上架的礼物）、图鉴（逛礼品店收集到的礼物）和「我收到过的礼物」。
 玩法（和老系统一样）：发「礼品店」逛一逛，货架上随机摆一件你还没有的，自动收进图鉴（有概率顺手再捡一件）；
 货架每人每隔 gift_shop_refresh_hours 小时才换一次（冷却）；礼品店的礼物只能送图鉴里有的，送多少次都行。"""
+import functools
 import random
 import re
 import time
+import threading
 
 from .db import get_config, get_conn, get_int, set_config
 
@@ -184,6 +186,19 @@ def refresh_hours() -> int:
     return max(0, get_int("gift_shop_refresh_hours", 24))
 
 
+_turn = threading.RLock()
+
+
+def _one_at_a_time(fn):
+    """逛一逛、偷礼物都是「先看冷却再记一笔」，小手机是多线程的：排队来，连点几下不会都算没冷却。"""
+    @functools.wraps(fn)
+    def run(*a, **k):
+        with _turn:
+            return fn(*a, **k)
+    return run
+
+
+@_one_at_a_time
 def visit(role_id: int, now: int | None = None, rng: random.Random | None = None) -> dict:
     """逛一次礼品店。返回 {"state", "text", "got": [新收进图鉴的礼物]}：
     state = empty 没上架 / complete 全收齐 / seen 货架上这件已经有了（冷却中） / new 收到新的。"""
@@ -227,7 +242,7 @@ def visit(role_id: int, now: int | None = None, rng: random.Random | None = None
         text += f"\n\n转身要走，视线扫到角落里还有一件——\n\n{show(got[1])}\n\n✨ 两件都收入图鉴。"
     else:
         text += "\n\n✨ 收入图鉴。"
-    text += f"📚 进度：{len(owned) + len(got)}/{total}\n" + (f"下次再来大约要等 {wait_h} 个小时。" if gap else "") + \
+    text += f"\n📚 进度：{len(owned) + len(got)}/{total}\n" + (f"下次再来大约要等 {wait_h} 个小时。" if gap else "") + \
         f"\n\n想把它送给某人？发「送礼 对方名 {code(g['id'])}」"
     return {"state": "new", "got": got, "text": text}
 
@@ -307,6 +322,7 @@ def steal_text(st, viewer_id: int, names: dict | None = None) -> str | None:
     return None
 
 
+@_one_at_a_time
 def steal(thief_id: int, victim_id: int, now: int | None = None, rng: random.Random | None = None) -> tuple[bool, str, dict | None]:
     """偷一次 → (这次尝试有没有发生, 给小偷看的话, 记录行)。尝试发生了（哪怕失手）才算冷却、才通知对方。"""
     import secrets

@@ -86,5 +86,34 @@ class OverlapTests(unittest.TestCase):
         self.assertEqual(wishes.list_open(), [])
 
 
+    def test_wish_taken_twice_at_once(self):
+        """小手机和群里同时摘同一条心愿：开房的过程中第二个人来摘，要被拦下；房间没开成时心愿退回去。"""
+        ok, wid = wishes.post(self.a, "1600-1700", "花园", "散步")
+        self.assertTrue(ok)
+        real_create, second = rooms.create, []
+
+        def create_while_other_takes(*a, **k):
+            second.append(wishes.take(int(wid), self.d))
+            return real_create(*a, **k)
+        with mock.patch.object(rooms, "create", create_while_other_takes):
+            ok, info, rid = wishes.take(int(wid), self.c)
+        self.assertTrue(ok, info)
+        self.assertFalse(second[0][0]); self.assertIn("摘走", second[0][1])
+        self.assertEqual(wishes.get(int(wid))["taker_id"], self.c)
+        ok, wid3 = wishes.post(self.a, "2000-2100", "屋顶", "看星星")
+        stale = wishes.get(int(wid3))                                                    # 两边都已经读到「还没被摘」才往下走
+        with get_conn() as c:
+            c.execute("UPDATE wishes SET status='taken', taker_id=? WHERE id=?", (self.b, int(wid3)))
+        with mock.patch.object(wishes, "get", lambda i: stale):
+            ok, info, _ = wishes.take(int(wid3), self.d)
+        self.assertFalse(ok); self.assertIn("刚刚被别人摘走", info)
+        self.assertEqual(wishes.get(int(wid3))["taker_id"], self.b)
+
+        ok, wid2 = wishes.post(self.b, "1800-1900", "湖边", "看书")
+        with mock.patch.object(rooms, "create", lambda *a, **k: (False, "没群了", 0)):
+            self.assertFalse(wishes.take(int(wid2), self.c)[0])
+        self.assertTrue(wishes.is_alive(wishes.get(int(wid2))))                           # 退回去了，别人还能摘
+        self.assertTrue(wishes.take(int(wid2), self.d)[0])
+
 if __name__ == "__main__":
     unittest.main()

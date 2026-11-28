@@ -10,7 +10,8 @@ from markupsafe import Markup
 from changri import config as _config
 from changri.core import botconf, extensions as ext_core, loopbridge, netcheck, pool as pool_core, qqmanager as qqmanager_core, roles as roles_core, roomnotify as roomnotify_core, rooms as rooms_core, season as season_core, setupcode, updater, webusers
 from changri.core import notices as author_notices
-from changri.core.db import DB_PATH, current_bot, enter_bot, get_config, get_conn, init_db, leave_bot, list_bot_ids, set_config, use_bot
+from changri.core.db import LEGACY_SINGLE, DB_PATH, current_bot, enter_bot, get_config, get_conn, init_db, leave_bot, list_bot_ids, set_config, use_bot
+from changri.admin import checklist  # noqa: E402
 from changri.admin.common import GLOBAL_ENDPOINTS, HIDDEN_FIELDS, card_groups, group_card, LOCK_AFTER, LOCK_SECONDS, SECTIONS, SETTINGS, _bot_cards, _bot_label, _bot_status, _csrf_token, _dashboard, _fails, _secret_key, field_view, log
 from changri.core.textutil import hm_text, next_day_mark
 
@@ -142,6 +143,13 @@ def create_app() -> Flask:
             ctx["bots"] = [(a["app_id"], _bot_label(a)) for a in accs]
             ctx["bot_label"] = next((_bot_label(a) for a in accs if a["app_id"] == ctx["bot_id"]), "")
             ctx["author_notices"] = author_notices.current()   # 作者的通知：base.html 里弹窗，总览页上列着
+            ctx["checklist_float"] = None
+            if (in_bot or LEGACY_SINGLE) and request.endpoint not in ("dashboard", None) and request.method == "GET":
+                try:                                  # 开季前清单的浮窗：全做完就不显示（总览上的卡片还在）
+                    cl = checklist.summary(url_for)
+                    ctx["checklist_float"] = cl if cl["done"] < cl["total"] else None
+                except Exception:  # noqa: BLE001  清单算不出来不能把页面弄挂
+                    pass
             if session.get("owner"):                  # 「更新」页只有主账号能开，小红点也只给主账号看
                 try:
                     ctx["update_dot"] = updater.update_badge()
@@ -268,9 +276,31 @@ def create_app() -> Flask:
                                err_notices=len(err_rows) - len(serious), err_url=errlog.report_url(), err_contact=errlog.contact_qq(),
                                cal=season_core.month_grid(request.args.get("cal", "")), cal_line=season_core.upcoming_line(),
                                live_rooms=live_rooms, quick_groups=quick.groups(url_for), waiting_rooms=sum(1 for r in live_rooms if not r["grp"]),
-                               ask_contact=_should_ask_contact(), noat_tip=get_config(NOAT_TIP_DONE, "") != "1")
+                               ask_contact=_should_ask_contact(), checklist=checklist.summary(url_for))
 
     NOAT_TIP_DONE = "noat_tip_done"         # 总览上「不用 @ 也能回」卡片叉掉了（每个机器人各记各的）
+
+    @app.post("/checklist/reset")
+    @login_required
+    def checklist_reset():
+        checklist.reset()
+        flash("开季前清单里手动勾的几项已经清掉，开下一季之前再走一遍。")
+        return _checklist_back()
+
+    def _checklist_back():
+        """勾完回到哪：浮窗里勾的回原来那页并让浮窗开着；总览上勾的回总览的清单。只认本站的路径。"""
+        nxt = request.form.get("next", "")
+        if nxt.startswith("/") and not nxt.startswith("//") and "\\" not in nxt:
+            return redirect(nxt + "#ckf")
+        return redirect(url_for("dashboard") + "#setup")
+
+    @app.post("/checklist/<key>")
+    @login_required
+    def checklist_tick(key):
+        """开季前清单：手动勾 / 取消勾（只有机器人查不出来的那几项能手动勾）。"""
+        if not checklist.set_tick(key, request.form.get("on") == "1"):
+            abort(404)
+        return _checklist_back()
 
     @app.route("/no-at")
     @login_required

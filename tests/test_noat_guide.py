@@ -1,4 +1,4 @@
-"""「不用 @ 也能回」：说明页写清进入路径；总览上有入口卡片，叉掉后不再显示，说明页和左侧菜单还在；备用群池那一步链过去。"""
+"""「不用 @ 也能回」：说明页写清进入路径；总览「开季前清单」里有入口；说明页和左侧菜单还在；备用群池那一步链过去。"""
 import os
 import re
 import sys
@@ -38,13 +38,16 @@ class NoAtGuide(unittest.TestCase):
         for s in ("群机器人", "管理", "获取群内全部消息", "机器人主动在群聊内发言", "只有群主能改", 'id="na-text"'):
             self.assertIn(s, html)
 
-    def test_dashboard_card_dismiss(self):
-        self.assertIn('class="card noat"', self.c.get("/").get_data(as_text=True))
-        html = self.c.post("/no-at/dismiss", data={"_csrf": token(self.c)}, follow_redirects=True).get_data(as_text=True)
+    def test_dashboard_checklist_links_here(self):
+        """原来总览顶上的卡片并进了「开季前清单」；那一项只链到这页。老卡片叉掉过的，那一项算勾上了。"""
+        html = self.c.get("/").get_data(as_text=True)
         self.assertNotIn('class="card noat"', html)
+        self.assertIn("打开官方机器人的两个开关", html)
+        self.assertIn('href="/no-at"', html)
+        self.c.post("/no-at/dismiss", data={"_csrf": token(self.c)})
         self.assertEqual(get_config("noat_tip_done"), "1")
-        self.assertNotIn('class="card noat"', self.c.get("/").get_data(as_text=True))
-        self.assertEqual(self.c.get("/no-at").status_code, 200)                # 叉掉了说明页照样能看
+        self.assertIn('aria-label="标成还没做：打开官方机器人的两个开关"', self.c.get("/").get_data(as_text=True))
+        self.assertEqual(self.c.get("/no-at").status_code, 200)
 
     def test_dismiss_needs_csrf(self):
         self.c.post("/no-at/dismiss", data={})

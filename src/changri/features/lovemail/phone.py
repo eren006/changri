@@ -20,9 +20,9 @@ def register(app, ctx):
         recv, sent = lovemail.history(role["id"])
         mine = lovemail.my_pool(role["id"])
         pics = msgimages.mail_ids_by_mail([m["id"] for m in recv + sent] + [m["id"] for m in mine])
-        recv = [{**m, "game_day": m["day"], "imgs": pics.get(m["id"], [])} for m in recv]
-        sent = [{**m, "game_day": m["day"], "to": m["to_name"], "imgs": pics.get(m["id"], [])} for m in sent]
-        pend = [{"id": m["id"], "to": m["to_name"], "game_day": m["day"], "content": m["content"], "signature": m["signature"], "imgs": pics.get(m["id"], [])} for m in mine]
+        recv = [{**m, "game_day": lovemail.day_text(m["day"]), "imgs": pics.get(m["id"], [])} for m in recv]
+        sent = [{**m, "game_day": lovemail.day_text(m["day"]), "to": m["to_name"], "imgs": pics.get(m["id"], [])} for m in sent]
+        pend = [{"id": m["id"], "to": m["to_name"], "game_day": lovemail.day_text(m["day"]), "content": m["content"], "signature": m["signature"], "imgs": pics.get(m["id"], [])} for m in mine]
         lm = {**lovemail.state(role["id"]), "ready": True, "pending": pend}
         with get_conn() as c:
             contacts = [r["name"] for r in c.execute("SELECT name FROM roles WHERE id!=? ORDER BY name", (role["id"],))]

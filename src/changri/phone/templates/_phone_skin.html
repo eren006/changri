@@ -180,4 +180,27 @@
   .phone :is(.broadcast, .library-card, .arc-card, .count-tile, .pf-card, .pf-group) { background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.12); box-shadow: none; }
 }
 {% endif %}
+{% if skin.visual == 'team' %}{% set t = skin.style %}
+/* 团专属 App 的代表色：同色系渐变底 + 柔光 + 半透明卡片；选了别的页面底色就让位给底色 */
+.phone:is(:not([data-wall]), [data-wall="default"]) { background: linear-gradient(160deg, {{ t.wash[0] }}, {{ t.wash[1] }} 52%, {{ t.wash[2] }}); position: relative; }
+.phone:is(:not([data-wall]), [data-wall="default"])::before { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 0;
+  background: radial-gradient(90% 42% at 8% 0%, {{ t.glow }}4d, transparent 70%), radial-gradient(80% 40% at 100% 34%, {{ t.glow2 }}40, transparent 70%); }
+.phone > * { position: relative; z-index: 1; }
+.phone:is(:not([data-wall]), [data-wall="default"]) :is(.scroll, #scroll, .chat, .moments-scroll) { background-color: transparent; background-image: none; }
+.phone .bar { background: rgba(255,255,255,.6); border-bottom-color: rgba(255,255,255,.8); backdrop-filter: blur(18px) saturate(1.2); -webkit-backdrop-filter: blur(18px) saturate(1.2); }
+.phone .bar :is(.title, h1, .tab-head h1) { color: {{ t.ink }}; }
+.phone .mine .bubble { background: linear-gradient(125deg, {{ t.fill[0] }}, {{ t.fill[1] }}); color: {{ t.on }}; }
+.phone .theirs .bubble { background: rgba(255,255,255,.86); }
+.phone :is(.disc-group, .pf-card, .pf-group, .ch-list, .tl-list, .tl-sum, .count-grid li, .recipient-list, .broadcast, .fm-new, .gm-card) { background: rgba(255,255,255,.78); border-color: rgba(255,255,255,.9); }
+.phone .phone-nav a.dock-plus, .phone :is(.compose .send, button.send, .entry button[type=submit], .sh-buy button:not(:disabled)) { background: linear-gradient(125deg, {{ t.fill[0] }}, {{ t.fill[1] }}); color: {{ t.on }}; }
+.phone .bottom-dock .phone-nav { background: rgba(255,255,255,.82); }
+@media (prefers-color-scheme: dark) {
+  .phone:is(:not([data-wall]), [data-wall="default"]) { background: linear-gradient(160deg, {{ t.wash_dark[0] }}, {{ t.wash_dark[1] }} 55%, {{ t.wash_dark[2] }}); }
+  .phone:is(:not([data-wall]), [data-wall="default"])::before { opacity: .4; }
+  .phone .bar, .phone .bottom-dock .phone-nav { background: rgba(14,17,22,.72); border-color: rgba(255,255,255,.08); }
+  .phone .bar :is(.title, h1, .tab-head h1) { color: {{ t.ink_dark }}; }
+  .phone .theirs .bubble { background: rgba(255,255,255,.12); }
+  .phone :is(.disc-group, .pf-card, .pf-group, .ch-list, .tl-list, .tl-sum, .count-grid li, .recipient-list, .broadcast, .fm-new, .gm-card) { background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.1); }
+}
+{% endif %}
 </style>

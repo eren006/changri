@@ -15,6 +15,7 @@ from nonebot.typing import T_State
 from changri.core import attrs, dice, dicefun, longterm, messaging, roles, trpg, trpglog
 from changri.core.db import get_config, set_config
 from changri.core import dicecard
+from changri.core.errlog import is_dup_error
 from changri.core.qqsend import make_send, reply_long
 
 NEED_ROLE = "你还没有角色。在你的个人群里发「创建新角色 名字」就能创建。"
@@ -175,8 +176,11 @@ async def _reply(matcher, text) -> None:
         try:
             await matcher.send(MessageSegment.markdown(card))
         except ActionFailed as e:
-            _md_off_until = time.time() + 3600
-            logger.warning("[骰子] Markdown 被 QQ 拒绝，一小时内改发纯文字：" + ascii(str(e))[:200])
+            if is_dup_error(str(e)):            # 消息被去重（可能两处在跑）：不是 Markdown 的问题，不停用卡片
+                logger.warning("[骰子] 卡片被 QQ 去重，这一条改发纯文字：" + ascii(str(e))[:200])
+            else:
+                _md_off_until = time.time() + 3600
+                logger.warning("[骰子] Markdown 被 QQ 拒绝，一小时内改发纯文字：" + ascii(str(e))[:200])
         except Exception as e:  # noqa: BLE001
             logger.warning("[骰子] Markdown 发送出现异常（可能已发出，不再补发纯文字）：" + type(e).__name__ + " " + ascii(str(e))[:200])
             _tap(matcher, text)

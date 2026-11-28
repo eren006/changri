@@ -72,3 +72,40 @@ def special_label(bot_id: str, group_openid: str) -> str:
 def roles_of(bot_id: str, group_openid: str) -> list[str]:
     """这个群现在被设成了哪些（公告群/后台群/水群），用来提示「这个群同时也是…」。"""
     return [LABELS[k] for k in (ANNOUNCE, BACKSTAGE, WATER) if _get(k) == (bot_id, group_openid)]
+
+
+# ---------- 玩家看的热闹播报发到哪个群（点歌、礼物公开、混乱短信） ----------
+# 每一类一个设置项，值是下面三选一；默认发戏群（作者 2026-11-28 定）。
+# 选的群没设时退回另一个，免得因为没设戏群就整个发不出去。
+STAGE = "stage_group"
+TARGET_CHOICES = [("stage", "戏群"), ("announce", "公告群"), ("both", "戏群和公告群都发")]
+TARGET_KEYS = {"song": "song_target", "gift": "gift_public_target", "letter": "letter_public_target"}
+
+
+def get_stage() -> tuple[str, str] | None:
+    return _get(STAGE)
+
+
+def broadcast_mode(kind: str) -> str:
+    mode = get_config(TARGET_KEYS[kind], "stage")
+    return mode if mode in dict(TARGET_CHOICES) else "stage"
+
+
+def broadcast_targets(kind: str) -> list[tuple[str, str]]:
+    """kind 是 song / gift / letter。按设置返回要发的群（去重）；一个都没设就是空列表。"""
+    stage, ann = get_stage(), get_announce()
+    mode = broadcast_mode(kind)
+    if mode == "both":
+        out = [g for g in (stage, ann) if g]
+    elif mode == "announce":
+        out = [ann or stage] if (ann or stage) else []
+    else:
+        out = [stage or ann] if (stage or ann) else []
+    return list(dict.fromkeys(out))
+
+
+def broadcast_label(kind: str) -> str:
+    """给玩家看的「发到了哪」：戏群 / 公告群 / 戏群和公告群；都没设时空串。"""
+    stage, ann = get_stage(), get_announce()
+    names = [n for g, n in ((stage, "戏群"), (ann, "公告群")) if g and g in broadcast_targets(kind)]
+    return "和".join(names)

@@ -1,0 +1,51 @@
+{# 背景音乐（照老系统 _phone_bgm.html）：主页面大标题右侧的 ♪，玩家点了才放；开关和进度记在本机，换页接着放；后台换了曲子从头放 #}
+{% if bgm %}
+<style>
+/* 放在主页面（信息、发现、桌面、我的）大标题的右侧；别的页面不显示按钮，音乐照常接着放 */
+.tab-head.has-bgm{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#bgmBtn{flex:none;width:34px;height:34px;border-radius:50%;border:0;background:color-mix(in srgb,var(--mine) 12%,transparent);color:var(--mine);
+  font-size:15px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background .2s,color .2s}
+#bgmBtn[aria-pressed=true]{background:var(--mine);color:var(--mine-text,#fff)}
+#bgmBtn[hidden]{display:none}
+.bar.tab-bar:not(.big) #bgmBtn{grid-row:1;grid-column:1 / -1;justify-self:end;align-self:center}
+</style>
+<button type="button" id="bgmBtn" aria-pressed="false" aria-label="播放背景音乐" title="背景音乐">♪</button>
+<audio id="bgmAudio" src="{{ bgm.url }}" data-key="{{ bgm.key }}" loop preload="none"></audio>
+<script>
+(function () {
+  var a = document.getElementById('bgmAudio'), b = document.getElementById('bgmBtn');
+  if (!a || !b) return;
+  var head = document.querySelector('.tab-head');
+  if (head) { head.classList.add('has-bgm'); head.appendChild(b); } else { b.hidden = true; }
+  var K = 'phone:bgm:{{ bot_tag() }}';
+  function get() { try { return JSON.parse(localStorage.getItem(K) || '{}'); } catch (_) { return {}; } }
+  function put(o) { try { localStorage.setItem(K, JSON.stringify(o)); } catch (_) {} }
+  function paint() {
+    var on = !a.paused;
+    b.setAttribute('aria-pressed', String(on));
+    b.setAttribute('aria-label', on ? '暂停背景音乐' : '播放背景音乐');
+    b.textContent = on ? '❚❚' : '♪';
+    b.style.fontSize = on ? '10px' : '14px';
+  }
+  var cur = a.getAttribute('data-key');
+  function save(on) { put({ on: on, t: a.currentTime || 0, k: cur }); }
+  function start() { var p = a.play(); if (p && p.catch) p.catch(function () { paint(); }); }
+  var s = get();
+  if (s.k !== cur) s = { on: s.on, t: 0 };
+  if (s.t > 0) a.addEventListener('loadedmetadata', function () { try { a.currentTime = s.t; } catch (_) {} }, { once: true });
+  a.addEventListener('play', paint); a.addEventListener('pause', paint);
+  b.addEventListener('click', function () { if (a.paused) { start(); save(true); } else { a.pause(); save(false); } });
+  setInterval(function () { if (!a.paused) save(true); }, 2000);
+  window.addEventListener('pagehide', function () { save(!a.paused); });
+  paint();
+  if (s.on) {
+    a.preload = 'auto';
+    var p = a.play();
+    if (p && p.catch) p.catch(function () {        // 浏览器不让自己放：等玩家第一次碰页面时接上
+      var go = function () { document.removeEventListener('pointerdown', go, true); if (get().on) start(); };
+      document.addEventListener('pointerdown', go, true);
+    });
+  }
+})();
+</script>
+{% endif %}

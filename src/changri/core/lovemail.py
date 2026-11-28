@@ -61,6 +61,14 @@ def day_label(key: str) -> str:
     return f"D{d}" if d is not None else key
 
 
+def day_text(key: str) -> str:
+    """给玩家看的那一天：季度里的「S1D2.0」→「D2」，没有季度时的自然日「2026-11-28」→「11-28」。键是内部计数用的，别直接显示。"""
+    d = _key_day(key or "")
+    if d is not None:
+        return f"D{d}"
+    return key[5:] if len(key or "") == 10 and key[4] == "-" else (key or "")
+
+
 def post_key() -> str:
     """现在投的信算哪一天：当天的定时派送（或后台「立即派送」）跑过了，就算第二天。"""
     k = today()
@@ -318,5 +326,5 @@ def state(role_id: int) -> dict:
     if not why and used >= limit:
         why = (f"今天的已经派送过了，现在投的算明天；明天的 {limit} 封已经投满了。" if key != today()
                else f"今天已经投了 {used} 封（上限 {limit} 封），明天再来吧。")
-    return {"game_day": today(), "used": used, "limit": limit, "can": not why, "why": why,
+    return {"game_day": day_text(key), "used": used, "limit": limit, "can": not why, "why": why,
             "delivery_time": (get_config("lovemail_delivery_time", "22:00").replace('"', "").strip() or "22:00")}

@@ -134,8 +134,7 @@ def register(app, login_required):
     @app.post("/rpg/shop/<code>/delete")
     @login_required
     def rpg_shop_delete(code):
-        with get_conn() as conn:
-            conn.execute("DELETE FROM rpg_shop WHERE item_code=?", (code,))
+        rpg_core.unlist(code)
         return redirect(url_for("rpg_page"))
 
     @app.post("/places/save")

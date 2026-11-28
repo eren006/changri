@@ -1,7 +1,20 @@
 """小手机 · 邀约与网页聊天室。由 changri.phone.app.create_phone_app 调用 register(app, ctx) 挂上路由（路由名不变）。"""
 import time
 from changri.core import extensions, loopbridge, outage, phonecodes, rooms as rooms_core, season
-from changri.core.db import get_conn
+from changri.core.db import get_config, get_conn
+
+
+def _place_options(role_id: int) -> tuple[list[dict], bool]:
+    """邀约页的地点下拉：开了「地点」扩展且建过地点才有。每项 name / locked / has_key。第二个值 = 只能用预设地点。"""
+    if not extensions.is_enabled("places"):
+        return [], False
+    from changri.core import rpg
+    ps = rpg.places()
+    if not ps:
+        return [], False
+    mine = {k["id"] for k in rpg.keys(role_id)}
+    opts = [{"name": x["name"], "locked": bool(x["locked"]), "has_key": x["id"] in mine} for x in ps]
+    return opts, get_config("place_system_enabled", "0") == "1"
 from flask import abort, flash, jsonify, redirect, request, url_for
 
 
@@ -37,7 +50,9 @@ def register(app, ctx):
             return bad
         with get_conn() as c:
             others = c.execute("SELECT id, name FROM roles WHERE id!=? ORDER BY name", (role["id"],)).fetchall()
+        place_opts, place_only = _place_options(role["id"])
         return page("appoint.html", role=role, mode="discover", others=others, rooms=[_room_row(r) for r in rooms_core.my_open(role["id"])],
+                    place_opts=place_opts, place_only=place_only, stakeout_on=rooms_core.stakeout_enabled(),
                     reqs=rooms_core.pending_requests(role["id"]), today=season.current_day(),
                     chat_on=extensions.is_enabled("chatroom"), gc_on=extensions.is_enabled("groupchat") and not rooms_core.wechat_qq(), wx_qq=extensions.is_enabled("groupchat") and rooms_core.wechat_qq(), join_on=rooms_core.joinreq_enabled())
 
@@ -54,7 +69,17 @@ def register(app, ctx):
         ids = [int(x) for x in f.getlist("to") if x.isdigit()]
         targets = [t for t in (phonecodes.role_by_id(i) for i in ids) if t]
         place = f.get("place", "").strip()
-        if kind not in ("约会", "电话", "微信") or not targets:
+        if place == "__own__":                          # 下拉里选了「自己写」
+            place = f.get("place_own", "").strip()
+        if kind == "踩点":                               # 踩点：一个人的群，不带别人，地点必填（和群里「踩点 时间 地点」一样）
+            if not rooms_core.stakeout_enabled():
+                flash("踩点没有开放")
+                return redirect(url_for("appoint_page"))
+            if not place:
+                flash("踩点要写地点")
+                return redirect(url_for("appoint_page"))
+            targets = []
+        elif kind not in ("约会", "电话", "微信") or not targets:
             flash("选一种约会，再选至少一位对象")
             return redirect(url_for("appoint_page"))
         if not extensions.is_enabled("groupchat" if kind == "微信" else "chatroom"):
@@ -67,7 +92,7 @@ def register(app, ctx):
             flash(why)
             return redirect(url_for("appoint_page"))
         try:
-            ok, text, rid = _hook("start")(kind, role, targets, f.get("time", "").strip(), "" if kind != "约会" else place)
+            ok, text, rid = _hook("start")(kind, role, targets, f.get("time", "").strip(), place if kind in ("约会", "踩点") else "")
         except Exception as e:  # noqa: BLE001
             ok, text, rid = False, f"发起失败：{str(e)[:60]}", 0
         flash(text if ok else f"❌ {text}")

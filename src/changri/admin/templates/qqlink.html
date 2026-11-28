@@ -189,7 +189,7 @@
     <ul>{% for m in fallback_missing %}<li>{{ m }}</li>{% endfor %}</ul>
     准备好以后小手机平时可以关着，掉线时会自动打开。<a href="{{ url_for('phone_page') }}">去「小手机」页</a></div>{% endif %}
 </section>
-<section>
+<section id="binds">
   <div class="sec-head keep"><h2>已绑定的玩家<span class="n">{{ (binds|length) }} 个</span></h2>
     <span class="btns"><details class="panel"><summary class="btn">{{ ic.plus() }}手动绑定</summary>
       <form class="form" method="post" action="{{ url_for('qqlink_bind') }}">{{ csrf() }}

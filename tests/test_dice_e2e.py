@@ -251,6 +251,9 @@ if __name__ == "__main__":
     unittest.main()
 
 
+_Response = Response
+
+
 class CardBot(FakeBot):
     """reject=True 时，凡是 Markdown 都当作 QQ 拒绝（没开权限）。"""
     reject = False
@@ -326,6 +329,20 @@ class CardE2E(unittest.TestCase):
         self.assertTrue(self.say("/ra 侦查 70")[0].startswith("侦查 检定："))       # 冷却期内不再试 Markdown
         pd._md_off_until = 0.0
         self.assertTrue(self.say("/ra 侦查 70")[0].startswith("[MD]### "))         # 冷却过了又会试
+
+    def test_dedup_does_not_disable_cards(self):
+        """消息被去重（可能两处在跑）不是没权限：退回纯文字，但不停用卡片。"""
+        import changri.plugins.dice as pd
+        from unittest import mock
+        body = '{"code": 40054005, "message": "消息被去重，请检查请求msgseq"}'.encode()
+        self.bot.reject = True
+        with mock.patch(__name__ + ".Response", lambda *a, **k: _Response(400, content=body)):
+            out = self.say("/ra 侦查 70")
+        self.assertEqual(len(out), 1)
+        self.assertTrue(out[0].startswith("侦查 检定："), out)
+        self.assertEqual(pd._md_off_until, 0.0)
+        self.bot.reject = False
+        self.assertTrue(self.say("/ra 侦查 70")[0].startswith("[MD]### "))
 
     def test_log_records_plain_text_not_card(self):
         from changri.core import trpg, trpglog

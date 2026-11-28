@@ -41,7 +41,10 @@ SECTIONS = [
         "season_report": ("季末报告（1 开 / 0 关；开了以后，结束季度时会给每位有互动的玩家的个人群先发一句话、再单独发一张本季结算海报：约会场次、短信礼物心动信、互动最多的人、最常互动的时间、最精彩的一场戏。海报画不出来就改发文字小结。机器人要还在个人群里才发得出去。「季度与出场」页的「季末报告」里也能开关、看样式缩略图、下载每个人的海报）", "0"),
         "season_save_reminder": ("收尾前存档提醒（1 开 / 0 关；开了以后，结束季度时提醒每位玩家趁收尾前用「复盘 R12」存喜欢的戏、看「时间线」，收尾后角色、时间线、小手机都会清空。开着季末报告时这段话并进报告里，不另发）", "1"),
         "season_poster_skin": ("季末海报的样式（第一次用某款时从主站下载花边素材，下载不了就用素色纸）", "antique"),
-        "announce_frequency": ("「第 N 次记录」公告的触发频率：电话、约会、官约、心愿、短信、礼物、心动信、拉线各自计数，每满这么多次往公告群发一句「【第 N 次××记录】」（0 = 不发；想让每一类不一样，展开下面的「高级」单独填）", "2"),
+        "record_mode": ("数量公告：什么时候发（每满 N 次发一句「【第 N 次××记录】」；或到固定时刻把全服今天的数量汇总成一条）", "each"),
+        "record_target": ("数量公告：发到哪个群（选的群没设就不发，不会退到别的群）", "announce"),
+        "record_digest_times": ("数量公告：定时汇总的时刻（选了「定时汇总」才用；可以填好几个，用逗号隔开，例如 12:00,18:00,23:00；季度进行中才发）", "22:00"),
+        "announce_frequency": ("数量公告：「第 N 次记录」的频率（选了「每满 N 次」才用）。电话、约会、官约、心愿、短信、礼物、心动信、拉线各自计数，每满这么多次发一句「【第 N 次××记录】」（0 = 不发；想让每一类不一样，展开下面的「高级」单独填）", "2"),
         # 「高级」里每一类单独的频率（key 跟 core/milestone.py 的 KIND_KEYS 对应），留空 = 跟上面的总频率
         "announce_frequency_phone": ("电话（留空 = 跟总频率，0 = 这一类不发）", ""),
         "announce_frequency_date": ("约会（留空 = 跟总频率，0 = 这一类不发）", ""),
@@ -71,7 +74,8 @@ SECTIONS = [
         "gift_image_enabled": ("照片礼物（1 开 / 0 关；送礼时附一张图，图就是礼物：不用礼品店编号，礼物名随便写或不写，不算进礼物热度。礼品店的礼物不能附图。要「短信」组的图片总开关也开着）", "1"),
         "gift_cooldown_sec": ("送礼冷却（秒，0 = 不限）", "60"),
         "gift_daily_limit": ("每人每天最多送几次礼（0 = 不限）", "0"),
-        "gift_public_send": ("礼物公开播报：送达后按概率把「谁送了什么给谁」发到公告群（1 开 / 0 关）", "0"),
+        "gift_public_send": ("礼物公开播报：送达后按概率把「谁送了什么给谁」播报出来（1 开 / 0 关）", "0"),
+        "gift_public_target": ("礼物公开播报发到哪个群（选的群没设时自动发另一个）", "stage"),
         "gift_public_chance": ("礼物公开概率（%）", "50"),
         "gift_hide_receiver": ("礼物公开播报时隐藏收礼人（1 是 / 0 否）", "0"),
     }),
@@ -90,6 +94,9 @@ SECTIONS = [
         "room_expire_enabled": ("到时间强制结群（1 开 / 0 关；开了以后，房间开满下面的「结戏限时」会自动结束，群放回备用群池）", "0"),
         "room_expire_hours": ("结戏限时（小时，从房间开始算；要打开上面的「到时间强制结群」才生效）", "24"),
         "room_expire_warn_hours": ("结戏前提醒（小时，到时间前这么久在房间群里 @ 所有参与者，告诉大家可以收尾了；0 = 不提醒）", "4"),
+        "bind_nag": ("催没绑 QQ 的玩家（1 开 / 0 关；只在连了 QQ 小号时生效：没绑的人在个人群里用机器人时，回复后面补一句提醒，每人每天最多一次；每天到点在个人群 @ 一次，催满下面的天数就不再 @。提醒里写明不绑的话房间群里说话不算到场、复盘记不到）", "1"),
+        "bind_nag_days": ("没绑 QQ 的人每天定时 @ 最多催几天（0 = 不定时 @，只在回复后面提醒）", "3"),
+        "bind_nag_hm": ("每天几点定时 @ 没绑 QQ 的人（写法 20:00）", "20:00"),
         "pool_auto_free": ("QQ 小号的群：房间结束后自动放回池（1 是 / 0 否，否 = 要管理员确认群里的人清空了才放回；开着时，下次分配前小号会查一遍群里有没有玩家。官方机器人的群查不了成员，不看这一项，结束后一律等管理员确认）", "1"),
     }),
     ("微信", {
@@ -143,8 +150,9 @@ SECTIONS = [
         "precall_msg_limit": ("电话里每人最多说几句（0 = 不限）", "0"),
     }),
     ("点歌", {
-        "song_daily_limit": ("每人每天最多点几首歌（0 = 不限；没发到公告群的不算）", "3"),
-        "song_card": ("公告群发图文卡片（1 开 / 0 关；关了只发带链接的文字）", "1"),
+        "song_target": ("点歌发到哪个群（选的群没设时自动发另一个）", "stage"),
+        "song_daily_limit": ("每人每天最多点几首歌（0 = 不限；没发出去的不算）", "3"),
+        "song_card": ("发图文卡片（1 开 / 0 关；关了只发带链接的文字）", "1"),
     }),
     ("特殊道具", {
         "item_tracker_success_rate": ("追踪器的成功率（%，失败也算用掉）", "70"),
@@ -160,7 +168,8 @@ SECTIONS = [
         "wl_date_cost": ("发起约会要花几个写信币（0 = 不收；电话、微信不收）", "0"),
     }),
     ("混乱短信", {
-        "letter_public_send": ("短信出了岔子时公开播报到公告群（1 开 / 0 关）", "1"),
+        "letter_public_send": ("短信出了岔子时公开播报（1 开 / 0 关）", "1"),
+        "letter_public_target": ("出岔子的播报发到哪个群（选的群没设时自动发另一个）", "stage"),
         "letter_public_chance": ("公开播报的概率（%）", "50"),
         "chaos_typo": ("错字概率（%，0–100，下面几项一样）", "10"),
         "chaos_lose": ("丢失后半截概率（%）", "5"),
@@ -352,6 +361,19 @@ def _season_todo(lovemail_on: bool) -> list[tuple]:
     return out
 
 
+def _unbound_todo(url_for) -> list[tuple]:
+    """总览「需要处理」：还有几个玩家没绑 QQ。连了 QQ 小号才列（没用小号时绑不绑影响不大）；关了「催没绑 QQ 的玩家」也照样列给管理员看。"""
+    from changri.core import bindnag
+    from changri.core.formats import qq_needed
+    if not qq_needed():
+        return []
+    nb = bindnag.unbound()
+    if not nb:
+        return []
+    return [("warn", f"有 {len(nb)} 个玩家还没绑 QQ", url_for("qqlink_page", view="settings") + "#binds",
+             bindnag.admin_hint(nb))]
+
+
 def _dashboard() -> dict:
     """总览页要的数据：今日通告 + 需要处理的事 + 概况。"""
     now = time.localtime()
@@ -407,6 +429,7 @@ def _dashboard() -> dict:
         todo.append(("bad", "HTTPS 证书失效了", url_for("https_page"), "玩家的小手机网址是 https，现在打不开；多半是 80 端口被关了，证书续不上"))
     todo += _phone_todo()
     todo += _season_todo(enabled)
+    todo += _unbound_todo(url_for)
     if not announce:
         todo.append(("warn", "还没设置公告群", url_for("admins_page"), "管理员在目标群里发「设为公告群」"))
     if not n_admins:
@@ -450,7 +473,19 @@ def _precall_modes():
     return list(precall_core.MODES.items())
 
 
-FIELD_CHOICES = {"season_poster_skin": (_poster_skins, "season_poster_preview"), "precall_group_mode": (_precall_modes, "")}
+def _record_modes():
+    from changri.core.milestone import MODES
+    return list(MODES)
+
+
+def _broadcast_targets():
+    from changri.core.announce import TARGET_CHOICES
+    return list(TARGET_CHOICES)
+
+
+FIELD_CHOICES = {"season_poster_skin": (_poster_skins, "season_poster_preview"), "precall_group_mode": (_precall_modes, ""),
+                 "song_target": (_broadcast_targets, ""), "gift_public_target": (_broadcast_targets, ""),
+                 "letter_public_target": (_broadcast_targets, ""), "record_mode": (_record_modes, ""), "record_target": (_broadcast_targets, "")}
 
 
 LINES_FIELDS = {"hello_text"}          # 这些设置是多行文本框（一行一句）

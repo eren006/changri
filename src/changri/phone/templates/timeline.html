@@ -3,13 +3,65 @@
 {% block body %}
   <header class="bar"><a class="back" href="{{ url_for('discover') }}">发现</a><div class="title">时间线 · 统计</div></header>
   <div class="scroll list">
-    <div style="display:flex;gap:8px;padding:10px 20px 0">
-      <a class="pick-tab{{ ' on' if view == 'timeline' }}" href="{{ url_for('timeline_page') }}">时间线</a>
-      <a class="pick-tab{{ ' on' if view == 'stats' }}" href="{{ url_for('timeline_page', view='stats') }}">本场统计</a>
-    </div>
-    <style>.pick-tab{padding:6px 16px;border-radius:999px;border:1px solid var(--line);font-size:14px;color:var(--ink,inherit);text-decoration:none}.pick-tab.on{background:var(--mine,#7a5cff);color:#fff;border-color:transparent}</style>
-    {% if view == 'stats' %}
-    <div style="padding:14px 20px;white-space:pre-wrap;line-height:1.7;font-size:15px">{{ report }}</div>
+    <nav class="seg" aria-label="时间线与统计">
+      {% for v, label in (('timeline', '时间线'), ('counts', '数量'), ('inter', '互动'), ('arc', '弧长'), ('stats', '本场统计')) %}
+      <a class="seg-item{{ ' on' if view == v }}" href="{{ url_for('timeline_page', view=v) if v != 'timeline' else url_for('timeline_page') }}"{% if view == v %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+    </nav>
+    <style>
+      .seg{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;margin:10px 16px 4px;padding:3px;border-radius:12px;background:color-mix(in srgb,var(--text) 7%,transparent)}
+      .seg-item{display:flex;align-items:center;justify-content:center;min-height:34px;padding:0 2px;border-radius:9px;font-size:13px;color:var(--muted);text-decoration:none;white-space:nowrap;transition:background .15s,color .15s}
+      .seg-item.on{background:var(--bg);color:var(--text);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.12),0 0 0 .5px rgba(0,0,0,.04)}
+      @media (prefers-color-scheme:dark){.seg-item.on{background:color-mix(in srgb,var(--text) 16%,var(--bg));box-shadow:none}}
+    </style>
+    <style>
+      .tl-sec{padding:12px 20px 16px}
+      .tl-head{display:flex;justify-content:space-between;align-items:baseline;margin:0 2px 6px;font-size:14px;font-weight:600}
+      .tl-head small{font-size:12px;font-weight:400;color:var(--mute)}
+      .tl-list{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--bg)}
+      .tl-row{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:12px 14px;border-top:.5px solid var(--line)}
+      .tl-row:first-child{border-top:0}
+      .tl-row strong{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums}
+      .tl-row small{font-size:12px;color:var(--mute)}
+      .tl-row.zero strong{color:var(--mute);font-weight:500}
+      .tl-note{margin:10px 2px 0;font-size:12px;color:var(--mute);line-height:1.7}
+      .tl-sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--line);border-radius:14px;padding:10px 4px;margin-bottom:16px}
+      .tl-sum div{text-align:center}.tl-sum div+div{border-left:1px solid var(--line)}
+      .tl-sum strong{display:block;font-size:20px;font-weight:600;font-variant-numeric:tabular-nums}
+      .tl-sum span{font-size:12px;color:var(--mute)}
+      .tl-person{display:flex;align-items:center;gap:12px;padding:11px 14px;border-top:.5px solid var(--line)}
+      .tl-person:first-child{border-top:0}
+      .tl-person .avatar{width:36px;height:36px;font-size:15px;flex:none}
+      .tl-person .nm{font-size:15px;font-weight:600}
+      .tl-person .dt{display:flex;flex-wrap:wrap;gap:0 12px;font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}
+      .tl-person .dt b{color:var(--text);font-weight:600}
+    </style>
+    {% if view == 'counts' %}
+    <section class="tl-sec">
+      <div class="tl-head"><span>我今天的数量</span><small>{{ day_label }}</small></div>
+      <ul class="tl-list">{% for label, n, lim in mine %}
+        <li class="tl-row{% if not n %} zero{% endif %}"><span>{{ label }}</span><span><strong>{{ n }}</strong> <small>{{ ('/ ' ~ lim) if lim > 0 else '不限' }}</small></span></li>{% endfor %}
+      </ul>
+      <div class="tl-head" style="margin-top:18px"><span>全员今天</span></div>
+      <ul class="tl-list">{% for k, n in totals %}<li class="tl-row{% if not n %} zero{% endif %}"><span>{{ k }}</span><strong>{{ n }}</strong></li>{% endfor %}</ul>
+      <p class="tl-note">和群里「我的数量」是同一份；按游戏天数算，天数更新后从 0 开始。</p>
+    </section>
+    {% elif view == 'inter' %}
+    <section class="tl-sec">
+      <div class="tl-sum" aria-label="本季互动概览">
+        <div><strong>{{ inter.sms }}</strong><span>往来短信</span></div>
+        <div><strong>{{ inter.gift }}</strong><span>往来礼物</span></div>
+        <div><strong>{{ inter.lm_recv }}</strong><span>收到心动信</span></div>
+      </div>
+      <div class="tl-head"><span>往来记录</span><small>{{ inter.people|length }} 位</small></div>
+      {% if inter.people %}<ul class="tl-list">{% for r in inter.people %}
+        <li class="tl-person"><span class="avatar" data-name="{{ r.name }}" aria-hidden="true">{{ r.name[:1] }}</span>
+          <div><div class="nm">{{ r.name }}</div>
+            <div class="dt"><span>短信 发 <b>{{ r.sms_sent }}</b> 收 <b>{{ r.sms_recv }}</b></span><span>礼物 送 <b>{{ r.gift_sent }}</b> 收 <b>{{ r.gift_recv }}</b></span>{% if not share_viewing %}<span>心动信 寄 <b>{{ r.lm_sent }}</b></span>{% endif %}</div></div></li>{% endfor %}
+      </ul>{% else %}<div class="empty">还没有往来。</div>{% endif %}
+      <p class="tl-note">只算你手机里看得见的往来：匿名署名、化名对话、撤回的不算。心动信是匿名的，收到的只记总数。</p>
+    </section>
+    {% elif view in ('stats', 'arc') %}
+    <div style="padding:14px 20px;white-space:pre-wrap;line-height:1.7;font-size:15px">{{ report or ('还没有弧长记录：进了房间、有人说话以后才有。' if view == 'arc' else '') }}</div>
     {% else %}
     {% for d in days %}
     <div class="disc-label">D{{ d.day }}{% if d.story %} · {{ d.story }}{% endif %}</div>

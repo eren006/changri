@@ -9,12 +9,12 @@ import importlib
 from pathlib import Path
 from types import SimpleNamespace
 
-from flask import Flask, abort, flash, jsonify, make_response, redirect, render_template, request, session, url_for
+from flask import Flask, abort, flash, g, jsonify, make_response, redirect, render_template, request, session, url_for
 
 from changri.core import precall, announce, song as song_core, games, masquerade, moments, publicfeed, profiles, bottle, collect, extensions, gacha, lovemail, relations, roles as roles_core, rooms as rooms_core, rpg, sheets, wishes, trpgexport, trpglog, trpgrender, blocks, gifts, loopbridge, messaging, msgimages, phonecodes, phonegate, season, sendmsg
 from changri.core.db import get_conn, get_config, get_int, set_config
 from changri.core.lockstore import FailStore
-from changri.phone.themes import PHONE_THEMES, phone_theme
+from changri.phone.themes import PHONE_THEMES, phone_theme, team_theme
 
 HERE = Path(__file__).resolve().parent
 def _cookie() -> str:
@@ -85,12 +85,37 @@ def create_phone_app(secret_key: str) -> Flask:
         session["draft_clear"] = (session.get("draft_clear") or [])[-5:] + [key]
 
     def _skin():
-        return phone_theme(get_config("phone_theme_config", ""), request.cookies.get(SKIN_COOKIE, ""))
+        return phone_theme(get_config("phone_theme_config", ""), request.cookies.get(SKIN_COOKIE, ""), request.headers.get("User-Agent", ""))
 
     def _base_url() -> str:
         return get_config("phone_base_url", "").rstrip("/")
 
+    def _share_cookie() -> str:
+        return _cookie().replace("phone_auth", "phone_share")
+
+    def share_viewing() -> bool:
+        """亲友只读链接进来的（自己没用激活码登录）：只能看。"""
+        if "share_ro" not in g:
+            current()
+        return bool(g.get("share_ro"))
+
+    def readonly() -> bool:
+        """只读：管理员代看或亲友链接。不能操作、看过不算已读。（能不能看到署名背后是谁只看 admin_viewing）"""
+        return admin_viewing() or share_viewing()
+
     def current():
+        role = _current_own()
+        g.share_ro = False
+        if role is None:                                # 自己没登录：看有没有亲友链接
+            from changri.core import phoneshare
+            raw = request.cookies.get(_share_cookie(), "")
+            tok, _, sig = raw.partition(".")
+            if tok and hmac.compare_digest(sig, hmac.new(app.secret_key.encode(), f"share|{tok}".encode(), hashlib.sha256).hexdigest()):
+                role = phoneshare.role_for_token(tok)
+                g.share_ro = role is not None
+        return role
+
+    def _current_own():
         """cookie 里的角色，每次都回库核对码还在不在（重置码后旧登录立刻失效）。"""
         raw = request.cookies.get(_cookie(), "")
         try:
@@ -126,6 +151,12 @@ def create_phone_app(secret_key: str) -> Flask:
             ctx["rel_unread"] = relations.unread_total(ctx["role"]["id"]) if extensions.is_enabled("relations") and relations.enabled() else 0
         role = ctx.get("role")
         ctx.setdefault("admin_viewing", role is not None and admin_viewing())
+        ctx.setdefault("share_viewing", role is not None and share_viewing())
+        ctx.setdefault("readonly", role is not None and readonly())
+        if role is not None and "bgm" not in ctx and ctx.get("mode") != "masq":       # 背景音乐：舞会有自己的曲子，不放
+            from changri.core import phonebgm
+            t = phonebgm.current()
+            ctx["bgm"] = {"key": t["key"], "url": url_for("static", filename=t["path"])} if t else None
         if role is not None and "phone_unread" not in ctx:
             try:
                 ctx["phone_unread"] = sum(g["count"] for g in (ctx.get("updates") or _updates(role)))
@@ -201,7 +232,7 @@ def create_phone_app(secret_key: str) -> Flask:
         # 刚登录（写了登录 cookie）：记下是哪个机器人，所有机器人共用一个端口，后面的请求靠它分给这个机器人（core/phoneserver.py）
         from changri.core.db import current_bot
         bot = current_bot()
-        if bot and any(c.startswith((_cookie() + "=", _admin_cookie() + "=")) and not c.startswith((_cookie() + "=;", _admin_cookie() + "=;"))
+        if bot and any(c.startswith((_cookie() + "=", _admin_cookie() + "=", _share_cookie() + "=")) and not c.startswith((_cookie() + "=;", _admin_cookie() + "=;", _share_cookie() + "=;"))
                        for c in resp.headers.getlist("Set-Cookie")):
             resp.set_cookie("phone_bot", bot, max_age=MAX_AGE, path="/p", httponly=True, samesite="Lax",
                             secure=get_config("phone_https", "0") == "1")
@@ -223,12 +254,17 @@ def create_phone_app(secret_key: str) -> Flask:
             return redirect(_base_url() + request.full_path.rstrip("?"), 302)
         if request.method == "POST" and not secrets.compare_digest(request.form.get("_csrf", ""), session.get("csrf", "-")):
             abort(400)
-        if request.method == "POST" and request.path.startswith(("/p/me", "/p/push", "/p/r/")) and admin_viewing():
-            # 管理员代看：只能看，不能替玩家发短信、送礼、拉黑、偷礼物……
+        if request.method == "POST" and request.path.startswith(("/p/me", "/p/push", "/p/r/")) and readonly():
+            # 管理员代看、亲友链接：只能看，不能替玩家发短信、送礼、拉黑、偷礼物……
+            msg = "管理员只读查看，不能替玩家操作" if admin_viewing() else "亲友只读：只能看，不能操作"
             if request.accept_mimetypes.best == "application/json" or request.headers.get("X-Requested-With"):
-                return jsonify(ok=False, msg="管理员只读查看，不能替玩家操作"), 403
-            flash("管理员只读查看，不能替玩家操作。")
+                return jsonify(ok=False, msg=msg), 403
+            flash(msg + "。")
             return redirect(request.referrer or url_for("inbox"))
+        if request.method == "GET" and share_viewing() and request.path.startswith((
+                "/p/me/search", "/p/me/todo", "/p/me/appoint", "/p/me/lovemail", "/p/me/a/", "/p/me/bottles", "/p/me/ball", "/p/me/precall", "/p/me/rel")):
+            flash("亲友只读：这里不能用。")                     # 照老系统不开放搜索、待回、邀约；心动信、化名、漂流瓶、舞会、前置电话、关系线也不开放：亲友可能也是玩家，看了就掉马
+            return redirect(url_for("inbox"))
 
     def need_login():
         role = current()
@@ -294,7 +330,49 @@ def create_phone_app(secret_key: str) -> Flask:
         resp = redirect(url_for("entry"))
         resp.delete_cookie(_cookie(), path="/p")
         resp.delete_cookie(AS_COOKIE, path="/p")
+        resp.delete_cookie(_share_cookie(), path="/p")
         return resp
+
+    # ---------- 亲友只读链接（照老系统）：玩家在「我的」里生成，发给亲友；亲友点开只能看 ----------
+
+    @app.route("/p/s/<token>")
+    def share_enter(token: str):
+        from changri.core import phoneshare
+        role = phoneshare.role_for_token(token)
+        if not role:
+            return ("<meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
+                    "<body style='font:16px -apple-system,sans-serif;padding:48px 24px;text-align:center;line-height:1.8'>"
+                    "这个亲友链接已经失效或被关闭了。<br>请向对方要一个新的。", 404)
+        resp = redirect(url_for("inbox"))
+        own = _current_own()
+        if own and own["id"] == role["id"]:          # 自己点自己的链接：保持完整登录，不降成只读
+            return resp
+        resp.delete_cookie(_cookie(), path="/p")     # 这台设备登着别人的手机：换成亲友身份，免得一直看到之前那个人的
+        resp.delete_cookie(AS_COOKIE, path="/p")
+        sig = hmac.new(app.secret_key.encode(), f"share|{token}".encode(), hashlib.sha256).hexdigest()
+        resp.set_cookie(_share_cookie(), f"{token}.{sig}", max_age=MAX_AGE, path="/p", httponly=True, samesite="Lax",
+                        secure=get_config("phone_https", "0") == "1")
+        return resp
+
+    def share_url(role_id: int) -> str:
+        from changri.core import phoneshare
+        tok = phoneshare.link_token(role_id)
+        return ((_base_url() or request.host_url.rstrip("/")) + url_for("share_enter", token=tok)) if tok else ""
+
+    @app.post("/p/me/share")
+    def share_manage():
+        role, bad = need_login()
+        if bad:
+            return bad
+        from changri.core import phoneshare
+        op = request.form.get("op", "")
+        if op in ("create", "reset"):
+            phoneshare.reset(role["id"])
+            flash("已生成亲友链接，复制发给亲友吧" if op == "create" else "已重置，旧链接马上失效，新链接在下面")
+        elif op == "close":
+            phoneshare.close(role["id"])
+            flash("亲友链接已关闭，之前发出去的打不开了")
+        return redirect(url_for("profile") + "#shareBox")
 
     def _updates(role):
         """未读（照老系统）：会话列表顶上的卡片、每行的未读数、底栏角标、新消息弹窗都用这一份。"""
@@ -305,13 +383,14 @@ def create_phone_app(secret_key: str) -> Flask:
             g["url"] = {"r": lambda t: url_for("thread", other=t), "s": lambda t: url_for("sign_thread", sign=t),
                         "alias": lambda t: url_for("alias_thread", alias_id=t), "song": lambda t: url_for("sys_thread", kind="song"),
                         "steal": lambda t: url_for("sys_thread", kind="steal"), "torn": lambda t: url_for("sys_thread", kind="torn"), "lovemail": lambda t: url_for("lovemail_page"),
-                        "rel": lambda t: url_for("rel_line", other=t), "precall": lambda t: url_for("precall_call", session_id=t)}[g["kind"]](g["target"])
+                        "rel": lambda t: url_for("rel_line", other=t), "precall": lambda t: url_for("precall_call", session_id=t),
+                        "bottle": lambda t: url_for("bottle_thread", bid=t)}[g["kind"]](g["target"])
         return rows
 
     def _read(role, key):
         """打开会话算读过；管理员以玩家视角来看不算（照老系统）。"""
         from changri.core import phoneunread
-        if not admin_viewing():
+        if not readonly():
             phoneunread.mark_read(role["id"], key)
 
     @app.get("/p/me/poll")
@@ -334,6 +413,9 @@ def create_phone_app(secret_key: str) -> Flask:
         from changri.core import phoneview          # 按落款认人；匿名对话、点歌台、偷盗记录各自一个会话（照老系统）
         threads = phoneview.inbox(role, song_on=extensions.is_enabled("song"), steal_on=gifts.steal_enabled() or bool(gifts.steal_log(rid, 1)))
         updates = _updates(role)
+        if share_viewing():                            # 列表里也不露出化名对话和这些私密入口的摘要
+            threads = [t for t in threads if t["url_kind"] in ("r", "s")]
+            updates = [g for g in updates if g["kind"] in ("r", "s")]
         counts = {g["key"]: g["count"] for g in updates}
         for t in threads:
             t["unread"] = counts.get({"r": f"r:{t['key']}", "s": f"s:{t['key']}", "alias": f"a:{t['key']}", "precall": f"pc:{t['key']}"}.get(t["url_kind"], t["url_kind"]), 0)
@@ -365,6 +447,7 @@ def create_phone_app(secret_key: str) -> Flask:
             d = {}
         return page("thread.html", role=role, me=role["name"], other=who["name"], other_id=other, items=items, mode="thread",
                     blocked=blk, can_recall=bool(messaging.last_recallable(role["id"])),
+                    recall_ids={r["id"] for r in messaging.recallable(role["id"])},
                     items_catalog=gifts.catalog(role["id"]), only_preset=gifts.only_preset(), draft_gift=request.args.get("gift", "") or d.get("gift", ""), draft_text=d.get("text", ""),
                     allow_sign=get_config("allow_custom_sign", "0") == "1", images_ok=msgimages.enabled(), gift_images_ok=msgimages.gift_enabled(), image_mb=msgimages.max_bytes() // 1024 // 1024)
 
@@ -501,7 +584,13 @@ def create_phone_app(secret_key: str) -> Flask:
             return bad
         with get_conn() as c:
             others = c.execute("SELECT id, name FROM roles WHERE id!=? ORDER BY name", (role["id"],)).fetchall()
-        return page("new.html", role=role, others=others, gift=request.args.get("gift", ""), mode="new")
+        gift = request.args.get("gift", "")
+        counts = None
+        if not gift:                                   # 好友列表顶上的「今天的数量」（和 QQ 里「我的数量」同一份）
+            from changri.core.overview import my_counts
+            counts = my_counts(role["id"])
+        return page("new.html", role=role, others=others, gift=gift, mode="new", counts=counts,
+                    day_label=season.day_label() if season.running() else "今天")
 
     def _keep_msg_draft(to: int, kind: str, gift: str, text: str) -> None:
         """没发出去的短信先放进会话，回到对话页时填回输入框（本机草稿之外再保一份，QQ 浏览器可能不让存本机）。
@@ -535,10 +624,7 @@ def create_phone_app(secret_key: str) -> Flask:
                 flash(why)
                 return back()
             images = [data]
-        bad_reason = phonegate.check_send(role["name"], "短信" if kind == "sms" else "礼物", gift, text)
-        if bad_reason:
-            flash(bad_reason)
-            return back()
+        # 暂停通讯、没开季、违禁词在 sendmsg.send 里查（QQ 和小手机同一道闸）
         sign = request.form.get("sign", "").strip() if get_config("allow_custom_sign", "0") == "1" else ""
         try:
             ok, msg = loopbridge.run(sendmsg.send(role, target, kind, gift, text, sign, _send_fn(), images, gift_by_name_ok=True))
@@ -556,13 +642,19 @@ def create_phone_app(secret_key: str) -> Flask:
         role, bad = need_login()
         if bad:
             return bad
-        m = messaging.last_recallable(role["id"])
+        mid = request.form.get("id", "")
+        rows = messaging.recallable(role["id"], int(mid)) if mid.isdigit() else messaging.recallable(role["id"])[:1]
+        m = rows[0] if rows else None                 # 点了哪条撤哪条；没带编号（菜单里的「撤回刚发的一条」）就撤最近一条
         back = redirect(request.referrer or url_for("inbox"))
         if not m:
-            flash("没有可以撤回的：只能撤回自己 2 分钟内发出的最近一条短信/礼物。")
+            flash("这条撤回不了：只能撤回自己 2 分钟内发出的短信/礼物。")
             return back
+        from changri.core.qqsend import RecallTooLate
         try:
             loopbridge.run(sendmsg.recall(m))
+        except RecallTooLate as e:
+            flash(f"撤回失败：{e}")
+            return back
         except Exception as e:  # noqa: BLE001
             flash(loopbridge.friendly_error(e, "撤回失败（可能已超过 2 分钟）"))
             return back
@@ -669,7 +761,7 @@ def create_phone_app(secret_key: str) -> Flask:
         if bad:
             return bad
         return page("discover.html", role=role, mode="discover", collecting=len(collect.open_now()), rel_unread=relations.unread_total(role["id"]) if extensions.is_enabled("relations") else 0,
-                    on={k: extensions.is_enabled(k) for k in ("lovemail", "wishes", "bottle", "relations", "moments", "masquerade", "games", "chatroom", "groupchat", "song", "precall", "dailyquote")},
+                    on={k: extensions.is_enabled(k) for k in ("lovemail", "wishes", "bottle", "relations", "moments", "masquerade", "games", "chatroom", "groupchat", "song", "precall", "dailyquote", "forum")},
                     moments_latest=moments.latest() if extensions.is_enabled("moments") else None,
                     masq_on=extensions.is_enabled("masquerade") and masquerade.is_on(),
                     precall_badge=precall.badge(role["id"]) if extensions.is_enabled("precall") else 0)
@@ -705,12 +797,22 @@ def create_phone_app(secret_key: str) -> Flask:
         if bad:
             return bad
         from changri.core import overview
-        view = "stats" if request.args.get("view") == "stats" else "timeline"
-        report = ""
+        view = request.args.get("view", "")
+        view = view if view in ("counts", "inter", "arc", "stats") else "timeline"
+        report, extra = "", {}
         if view == "stats":
             from changri.core import mystats
             report = mystats.build(role["id"])
-        return page("timeline.html", role=role, mode="discover", view=view, report=report, days=overview.timeline_days(role["id"]) if view == "timeline" else [], chat_on=extensions.is_enabled("chatroom") or extensions.is_enabled("groupchat"))
+        elif view == "counts":                       # 数量：和 QQ「我的数量」、好友列表顶上同一份
+            mine, totals = overview.my_counts(role["id"])
+            extra = {"mine": mine, "totals": totals, "day_label": season.day_label() if season.running() else "今天"}
+        elif view == "inter":                        # 互动：跟每个人的往来（照老系统）
+            extra = {"inter": overview.interactions(role["id"])}
+        elif view == "arc":                          # 弧长：和群里「我的弧长」同一份
+            from changri.core import arclen
+            report = arclen.report(role["id"])
+        return page("timeline.html", role=role, mode="discover", view=view, report=report, days=overview.timeline_days(role["id"]) if view == "timeline" else [],
+                    chat_on=extensions.is_enabled("chatroom") or extensions.is_enabled("groupchat"), **extra)
 
     def _snip(text: str, q: str):
         i = text.lower().find(q.lower())
@@ -728,10 +830,43 @@ def create_phone_app(secret_key: str) -> Flask:
         like = "%" + q.replace("%", "").replace("_", "") + "%"
         with get_conn() as c:
             if q:
-                feats = [("朋友圈", "moments_feed", "moments"), ("心动信箱", "lovemail_page", "lovemail"), ("心愿", "wishes_page", "wishes"), ("漂流瓶", "bottle_page", "bottle"),
-                         ("关系线", "rel_page", "relations"), ("小游戏", "games_page", "games"), ("匿名舞会", "masq_page", "masquerade"), ("邀约 聊天室 多人群聊", "appoint_page", "chatroom"),
-                         ("时间线 统计", "timeline_page", ""), ("我的待回", "todo_page", ""), ("收集", "collect_page", ""), ("使用指南", "guide", ""), ("外观 字号 主题", "profile", ""), ("点歌台 点歌", "songs_page", "song")]
-                hit = [{"title": n.split()[0], "sub": "功能", "url": url_for(ep)} for n, ep, ext in feats if q.lower() in n.lower() and (not ext or extensions.is_enabled(ext) or (ext == "chatroom" and extensions.is_enabled("groupchat")))]
+                # 功能入口（照老系统 _phone_feature_entries）：标题、搜得到的词、一句说明、页面、要开的扩展（空 = 一直有）
+                feats = [
+                    ("朋友圈", "发朋友圈 动态 评论 点赞", "看大家发的、发一条", ("moments_feed", {}), "moments"),
+                    ("心动信箱", "写信 心动信 匿名信 收到的 寄出的", "写信、看收到的信", ("lovemail_page", {}), "lovemail"),
+                    ("点歌台", "点歌 音乐 网易云 qq音乐 歌", "点一首歌", ("songs_page", {}), "song"),
+                    ("邀约", "邀约 电话 私约 约会 打电话 发起 踩点 聊天室 多人群聊", "发起约会、电话、踩点", ("appoint_page", {}), "chatroom"),
+                    ("心愿", "挂心愿 摘心愿 悬赏 许愿 心愿墙", "看心愿墙、挂、摘、撤", ("wishes_page", {}), "wishes"),
+                    ("关系线", "关系线 拉线 补充内容 交流 重要时间点 确认", "和某人的交流、补充内容、时间点", ("rel_page", {}), "relations"),
+                    ("公知", "公知 公开资料 提交公知", "看大家提交的公知", ("rel_page", {"tab": "gongzhi"}), "relations"),
+                    ("漂流瓶", "扔瓶子 瓶子 匿名 纸条", "扔一个、回信", ("bottle_page", {}), "bottle"),
+                    ("论坛", "论坛 发帖 回帖 帖子 楼层 点赞 点踩", "看帖、发帖、回帖", ("forum_page", {}), "forum"),
+                    ("前置电话", "前置电话 滑卡 选人 配对 资料 交友 电话", "填资料、翻资料卡选人", ("precall_page", {}), "precall"),
+                    ("匿名舞会", "舞会 面具 蒙面 匿名 跳舞 邀请", "戴上面具聊天、邀请跳舞", ("masq_page", {}), "masquerade"),
+                    ("戏录", "戏录 复盘 往期 场次 回看 查看复盘", "看往期场次正文", ("archive_page", {}), ""),
+                    ("小游戏", "游戏 2048 贪吃蛇 打地鼠 合成大西瓜 跳一跳 排行榜 排行", "几个小游戏和排行榜", ("games_page", {}), "games"),
+                    ("礼品店", "礼物 货架 图鉴 收藏 礼品 逛一逛", "逛货架、看图鉴", ("shop", {}), "giftshop"),
+                    ("背包与属性", "背包 属性 道具 装备 角色 金币", "只读的背包和属性", ("char_page", {}), "rpg"),
+                    ("抽卡", "抽取 抽卡 卡池 池子 抽奖", "在背包里抽取", ("char_page", {"view": "draw"}), "gacha"),
+                    ("时间线与统计", "时间线 日程 数量 弧长 字数 互动 统计 本场统计", "日程、数量、互动、弧长", ("timeline_page", {}), ""),
+                    ("我的待回", "待回 回复 催 超时", "还没回的场次、信和关系线", ("todo_page", {}), ""),
+                    ("公开播报", "播报 公告 广播 全员今天", "大家能看到的播报", ("public_page", {}), ""),
+                    ("本机收藏", "收藏 星标 ☆", "对话里收藏的消息", ("search_page", {}), ""),
+                    ("头像与外观", "头像 外观 主题 主题色 字号 深色 换肤 微信名 备注", "换头像、主题、字号", ("profile", {}), ""),
+                    ("使用指南", "帮助 怎么用 指南 说明", "各功能在哪里用", ("guide", {}), ""),
+                ]
+                ql = q.lower()
+
+                def feat_on(ext: str) -> bool:
+                    if not ext:
+                        return True
+                    if ext == "chatroom":
+                        return extensions.is_enabled("chatroom") or extensions.is_enabled("groupchat")
+                    if ext == "precall":
+                        return extensions.is_enabled("phone") and extensions.is_enabled("precall")
+                    return extensions.is_enabled(ext)
+                hit = [{"title": t, "sub": sub, "url": url_for(ep, **kw)} for t, words, sub, (ep, kw), ext in feats
+                       if (ql in t.lower() or ql in words.lower()) and feat_on(ext)]
                 if hit:
                     groups.append({"label": "功能", "items": hit})
                 ppl = c.execute("SELECT id, name FROM roles WHERE id!=? AND name LIKE ? ORDER BY name LIMIT 8", (rid, like)).fetchall()
@@ -755,6 +890,15 @@ def create_phone_app(secret_key: str) -> Flask:
                         items.append({"title": other, "sub": ("我" if m["from_role_id"] == rid else other) + " · " + _fmt(m["created_ts"]), "pre": pre, "hit": hit_, "post": post,
                                       "url": url_for("thread", other=oid["id"]) + f"#m{m['id']}" if oid else ""})
                     groups.append({"label": "短信和礼物", "items": items})
+                if extensions.is_enabled("lovemail"):               # 心动信：我寄出的（写收件人）和已经送到我这里的（匿名）
+                    lms = c.execute("SELECT l.content, l.created_ts, l.from_role_id, t.name AS tname FROM lovemails l JOIN roles t ON t.id=l.to_role_id "
+                                    "WHERE (l.from_role_id=?1 OR (l.to_role_id=?1 AND l.status='sent')) AND l.content LIKE ?2 ORDER BY l.id DESC LIMIT 8",
+                                    (rid, like)).fetchall()
+                    if lms:
+                        groups.append({"label": "心动信", "items": [
+                            dict(zip(("title", "sub", "pre", "hit", "post", "url"),
+                                     ("寄给 " + r["tname"] if r["from_role_id"] == rid else "匿名来信", _fmt(r["created_ts"]), *_snip(r["content"], q), url_for("lovemail_page"))))
+                            for r in lms]})
                 if extensions.is_enabled("moments"):
                     ms = c.execute("SELECT m.id, m.content, m.created_ts, r.name FROM moments m JOIN roles r ON r.id=m.role_id WHERE m.deleted=0 AND m.content LIKE ? ORDER BY m.id DESC LIMIT 8", (like,)).fetchall()
                     if ms:
@@ -823,7 +967,8 @@ def create_phone_app(secret_key: str) -> Flask:
         if bad:
             return bad
         return page("profile.html", role=role, mode="profile", season=season.running(), https=get_config("phone_https", "0") == "1",
-                    my_nick=profiles.nick_map().get(role["name"], ""), nick_max=profiles.NICK_MAX)
+                    my_nick=profiles.nick_map().get(role["name"], ""), nick_max=profiles.NICK_MAX,
+                    share_link=share_url(role["id"]) if not readonly() else "")
 
     # ---------- 房间小工具（邀约、戏录、前置电话共用） ----------
 
@@ -895,6 +1040,51 @@ def create_phone_app(secret_key: str) -> Flask:
         resp.set_cookie(AS_COOKIE, "1", max_age=MAX_AGE, path="/p", httponly=True, samesite="Lax", secure=get_config("phone_https", "0") == "1")   # 只读代看
         return resp
 
+    # ---------- 管理员手机 · 违禁词：加词、停用、恢复（小手机和 QQ 发短信共用，改了马上生效） ----------
+
+    @app.route("/p/admin/words")
+    def admin_words():
+        _admin_or_404()
+        return page("admin_words.html", mode="discover", w=phonegate.word_lists(), locked=phonegate.LOCKED)
+
+    @app.post("/p/admin/words/add")
+    def admin_words_add():
+        _admin_or_404()
+        ok, bad = phonegate.add_words(request.form.get("words", "")[:4000])
+        flash("；".join(x for x in (f"加了 {len(ok)} 个：" + "、".join(ok[:12]) if ok else "", "没加：" + "、".join(bad[:8]) if bad else "") if x) or "写上要加的词")
+        return redirect(url_for("admin_words"))
+
+    @app.post("/p/admin/words/set")
+    def admin_words_set():
+        _admin_or_404()
+        w, on = request.form.get("word", ""), request.form.get("on") == "1"
+        flash(phonegate.toggle_word(w, on) or (f"「{w}」恢复拦截了" if on else f"「{w}」不再拦了"))
+        return redirect(url_for("admin_words"))
+
+    # ---------- 管理员手机 · 商城：上架、改价、下架（跟设置平台「物品与商城」同一份） ----------
+
+    @app.route("/p/admin/shop")
+    def admin_shop():
+        _admin_or_404()
+        its = rpg.items()
+        listed = {x["item_code"] for x in rpg.listings()}
+        return page("admin_shop.html", mode="discover", listings=rpg.listings(), currencies=[x for x in its if x["kind"] == "currency"],
+                    unlisted=[x for x in its if x["kind"] != "currency" and x["code"] not in listed])
+
+    @app.post("/p/admin/shop/save")
+    def admin_shop_save():
+        _admin_or_404()
+        f = request.form
+        ok, msg = rpg.set_listing(f.get("item", ""), f.get("price", ""), f.get("currency", ""))
+        flash(("已保存：" + (rpg.find_item(f.get("item", "")) or {"name": ""})["name"]) if ok else msg)
+        return redirect(url_for("admin_shop"))
+
+    @app.post("/p/admin/shop/off")
+    def admin_shop_off():
+        _admin_or_404()
+        flash("已下架" if rpg.unlist(request.form.get("item", "")) else "这件本来就没上架")
+        return redirect(url_for("admin_shop"))
+
     @app.route("/p/admin/rooms")
     def admin_rooms():
         _admin_or_404()
@@ -950,7 +1140,10 @@ def create_phone_app(secret_key: str) -> Flask:
         role, bad = need_login()
         if bad:
             return bad
-        return page("public.html", role=role, items=publicfeed.recent(), mode="public")
+        from changri.core import overview          # 顶上「全员今天」统计条（照老系统的公开播报 ticker）
+        _mine, totals = overview.my_counts(role["id"])
+        return page("public.html", role=role, items=publicfeed.recent(), mode="public", totals=totals,
+                    day_label=season.day_label() if season.running() else "今天")
 
     @app.post("/p/me/nickname")
     def set_nickname():
@@ -1015,8 +1208,10 @@ def create_phone_app(secret_key: str) -> Flask:
             return bad
         pick = request.form.get("skin", "")
         resp = redirect(url_for("profile"))
-        if pick in PHONE_THEMES:
+        if pick in PHONE_THEMES or (pick == "team" and team_theme(request.headers.get("User-Agent", ""))):
             resp.set_cookie(SKIN_COOKIE, pick, max_age=365 * 86400, path="/p", samesite="Lax")
+        elif team_theme(request.headers.get("User-Agent", "")):      # App 里默认是专属配色，「跟随本季」要记下来
+            resp.set_cookie(SKIN_COOKIE, "season", max_age=365 * 86400, path="/p", samesite="Lax")
         else:
             resp.delete_cookie(SKIN_COOKIE, path="/p")
         return resp
@@ -1149,7 +1344,7 @@ self.addEventListener('notificationclick', function (e) {
     def health():
         return "ok"
 
-    ctx = SimpleNamespace(_chat_or_404=_chat_or_404, _csrf=_csrf, _ext_or_404=_ext_or_404, _fmt=_fmt, _gate=_gate, _mjson=_mjson, _push=_push, _room_for=_room_for, _room_row=_room_row, _send_fn=_send_fn, current=current, draft_done=draft_done, need_login=need_login, page=page, is_admin=admin_viewing)
+    ctx = SimpleNamespace(_chat_or_404=_chat_or_404, _csrf=_csrf, _ext_or_404=_ext_or_404, _fmt=_fmt, _gate=_gate, _mjson=_mjson, _push=_push, _room_for=_room_for, _room_row=_room_row, _send_fn=_send_fn, current=current, draft_done=draft_done, need_login=need_login, page=page, is_admin=readonly, share_viewing=share_viewing)
     from changri.features import registry
     for mod in registry.phone_pages():          # 各功能自己的小手机页面：features/<功能>/phone.py
         importlib.import_module(mod).register(app, ctx)

@@ -17,6 +17,7 @@
     </div>
     <div class="disc-label">互动</div>
     <div class="disc-group">
+      {% if on.forum %}<a class="row" href="{{ url_for('forum_page') }}">{{ admin_app_icon('public') }}<span class="name">论坛</span><span class="chev" aria-hidden="true">›</span></a>{% endif %}
       {% if on.song %}<a class="row" href="{{ url_for('songs_page') }}">{{ admin_app_icon('song') }}<span class="name">点歌台</span><span class="chev" aria-hidden="true">›</span></a>{% endif %}
       {% if on.moments %}<a class="row" href="{{ url_for('moments_feed') }}">{{ admin_app_icon('moments') }}<span class="name">{{ skin.words.moments }}</span>{% if moments_latest %}<span class="detail">{{ disp(moments_latest.name) }}：{{ (moments_latest.content or '［图片］')[:12] }}</span>{% endif %}<span class="chev" aria-hidden="true">›</span></a>{% endif %}
       <a class="row" href="{{ url_for('archive_page') }}">{{ admin_app_icon('guide') }}<span class="name">戏录</span><span class="chev" aria-hidden="true">›</span></a>

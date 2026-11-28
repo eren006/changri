@@ -2,10 +2,13 @@
 {% set mode = 'entry' %}
 {% block title %}{{ brand }}{% endblock %}
 {% block body %}
-  <header class="bar big">
-    <h1>{{ skin.words.messages }}</h1>
-    <div class="sub">在你自己的个人群里发「手机码」，机器人会回你激活码</div>
-  </header>
+  <div class="welcome">
+    <div class="welcome-mark" aria-hidden="true">
+      <svg viewBox="0 0 64 64" width="64" height="64"><path d="M15 12h34a8 8 0 0 1 8 8v20a8 8 0 0 1-8 8H31l-11 9 2-9h-7a8 8 0 0 1-8-8V20a8 8 0 0 1 8-8Z" fill="#fff" opacity=".96"/><path d="M22 36a10 10 0 0 1 20 0Z" fill="var(--mine)"/><rect x="18" y="36" width="28" height="2.6" rx="1.3" fill="currentColor" opacity=".75"/></svg>
+    </div>
+    <h1>{{ brand }}</h1>
+    <p>在你自己的个人群里发「手机码」，<br>机器人会回你一串激活码</p>
+  </div>
   <form class="entry" id="entryForm" method="post" action="{{ url_for('entry') }}">
     {{ csrf()|safe if false else '' }}<input type="hidden" name="_csrf" value="{{ csrf() }}">
     <input name="code" id="entryCode" placeholder="10 位激活码" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="10" autofocus>
@@ -15,6 +18,15 @@
     <p class="hint">请勿发送任何违法、色情、暴力、政治敏感、广告引流或他人隐私等内容。</p>
     <p class="hint"><a href="{{ url_for('guide') }}">第一次用？看使用指南 ›</a></p>
   </form>
+  <style>
+    .welcome{display:flex;flex-direction:column;align-items:center;text-align:center;padding:56px 24px 8px}
+    .welcome-mark{display:flex;align-items:center;justify-content:center;width:92px;height:92px;border-radius:26px;color:color-mix(in srgb,var(--mine) 55%,#1f2a44);
+      background:linear-gradient(145deg,color-mix(in srgb,var(--mine) 72%,#ffd38a) 0%,var(--mine) 100%);
+      box-shadow:0 14px 34px color-mix(in srgb,var(--mine) 32%,transparent),inset 0 1px 0 rgba(255,255,255,.35)}
+    .welcome h1{margin:22px 0 6px;font-size:24px;font-weight:700;letter-spacing:-.2px}
+    .welcome p{margin:0;color:var(--muted);font-size:14px;line-height:1.7}
+    .phone[data-mode="entry"] .entry{margin-top:20px}
+  </style>
   <script>
     // 机器人回的链接带着激活码（…/p#code=XXXXXXXXXX，# 后面的不会发到服务器、也不进日志）：自动填上并打开一次
     (function () {

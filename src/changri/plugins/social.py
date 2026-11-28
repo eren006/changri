@@ -249,19 +249,29 @@ recall = _cmd("撤回")
 
 
 @recall.handle()
-async def _(event: GroupMessageCreateEvent):
+async def _(event: GroupMessageCreateEvent, args=CommandArg()):
     me = _sender_role(event)
     if not me:
         await recall.finish("你还没有角色。在你的个人群里发「创建新角色 名字」就能创建。")
-    m = messaging.last_recallable(me["id"])
-    if not m:
-        await recall.finish("没有可以撤回的：只能撤回自己 2 分钟内发出的最近一条短信/礼物。")
+    arg = args.extract_plain_text().strip()
+    m, rows = messaging.pick_recallable(me["id"], arg)
+    if not rows:
+        await recall.finish("没有可以撤回的：只能撤回自己 2 分钟内发出的短信/礼物。")
+    if not m:                                  # 好几条可撤、没说撤哪条，或者写的序号/名字对不上：列出来让 TA 选
+        lines = [f"{i}. 发给「{r['to_name']}」的{KIND_NAME[r['kind']]}：{(r['title'] or r['content'] or '（图片）')[:16]}"
+                 for i, r in enumerate(rows, 1)]
+        await recall.finish(f"没找到「{arg}」。2 分钟内能撤回的有这几条，发「撤回 序号」或「撤回 对方名」撤指定的那条：\n" + "\n".join(lines))
+    from changri.core.qqsend import RecallTooLate
     try:
         await sendmsg.recall(m)
+    except RecallTooLate as e:
+        await recall.finish(f"❌ 撤回失败：{e}")
     except Exception as e:  # noqa: BLE001
         logger.warning(f"[撤回] 失败：{e}")
         await recall.finish(f"❌ 撤回失败（可能已超过 2 分钟，机器人不在线，或那条消息已经不在了）：{str(e)[:80]}")
-    await recall.finish(f"✅ 已撤回发给「{m['to_name']}」的{KIND_NAME[m['kind']]}，今天的次数已返还。")
+    more = len(rows) - 1
+    await recall.finish(f"✅ 已撤回发给「{m['to_name']}」的{KIND_NAME[m['kind']]}，今天的次数已返还。"
+                        + (f"\n2 分钟内还有 {more} 条能撤，发「撤回 对方名」或「撤回 序号」撤指定的那条。" if more else ""))
 
 
 fmt = _cmd("格式")

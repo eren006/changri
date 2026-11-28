@@ -48,6 +48,13 @@ class Base(unittest.TestCase):
 
 
 class PhotoGift(Base):
+    def setUp(self):
+        super().setUp()
+        from types import SimpleNamespace
+        from unittest import mock
+        from changri.core import phonegate
+        _p = mock.patch.object(phonegate, "season", SimpleNamespace(phase=lambda: "playing"))   # 发短信要季度进行中（QQ 也过这道闸了）
+        _p.start(); self.addCleanup(_p.stop)
     def gift(self, name, images=(PNG,), by_name=False):
         return run(sendmsg.send(self.a, self.b, "gift", name, "", "", self.send, list(images), gift_by_name_ok=by_name))
 

@@ -12,10 +12,34 @@
     <nav class="song-tabs lm-tabs" aria-label="角色">
       <a href="{{ url_for('char_page') }}"{% if view == 'bag' %} aria-current="page"{% endif %}>背包</a>
       <a href="{{ url_for('char_page', view='attrs') }}"{% if view == 'attrs' %} aria-current="page"{% endif %}>属性</a>
+      <a href="{{ url_for('char_page', view='shop') }}"{% if view == 'shop' %} aria-current="page"{% endif %}>商城</a>
       {% if draw_on %}<a href="{{ url_for('char_page', view='draw') }}"{% if view == 'draw' %} aria-current="page"{% endif %}>抽卡</a>{% endif %}
     </nav>
     {% for m in get_flashed_messages() %}<div class="ch-flash">{{ m }}</div>{% endfor %}
-    {% if view == 'draw' %}{% include '_phone_draw.html' %}
+    {% if view == 'shop' %}
+      {% if shop %}
+      <div class="ch-list">{% for x in shop %}
+        <div class="ch-item sh-item" id="it-{{ x.item_code }}">
+          <div class="top"><span class="nm">{{ x.name }}</span><span class="sh-price">{{ x.price }} <small>{{ x.currency_name }}</small></span></div>
+          {% if x.description %}<div class="ds">{{ x.description }}</div>{% endif %}
+          <form method="post" action="{{ url_for('char_buy') }}" class="sh-buy" onsubmit="var b=this.querySelector('button');if(b.dataset.busy)return false;b.dataset.busy=1;b.textContent='…'">
+            <input type="hidden" name="_csrf" value="{{ csrf() }}"><input type="hidden" name="item" value="{{ x.item_code }}"><input type="hidden" name="price" value="{{ x.price }}"><input type="hidden" name="currency" value="{{ x.currency_code }}">
+            <span class="sh-have">我有 {{ x.have }} {{ x.currency_name }}</span>
+            <input type="number" name="n" value="1" min="1" max="999" inputmode="numeric" aria-label="买几件">
+            <button type="submit"{% if x.have < x.price or readonly %} disabled{% endif %}>{{ '买' if x.have >= x.price else '不够' }}</button>
+          </form>
+        </div>{% endfor %}</div>
+      {% else %}<div class="gm-empty ch-empty">商城还没有上架东西</div>{% endif %}
+      <style>
+        .sh-price{font-weight:600;font-variant-numeric:tabular-nums;color:var(--mine)}
+        .sh-price small{font-size:12px;font-weight:400;color:var(--muted)}
+        .sh-buy{display:flex;align-items:center;gap:8px;margin-top:10px}
+        .sh-have{flex:1;font-size:12px;color:var(--muted)}
+        .sh-buy input{width:56px;min-height:36px;padding:0 8px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text);font:inherit;text-align:center}
+        .sh-buy button{min-height:36px;padding:0 16px;border:0;border-radius:999px;background:var(--mine);color:var(--mine-text,#fff);font:inherit;font-weight:600;cursor:pointer}
+        .sh-buy button:disabled{background:var(--theirs);color:var(--muted);cursor:default}
+      </style>
+    {% elif view == 'draw' %}{% include '_phone_draw.html' %}
     {% elif view == 'bag' %}
       {% if rpg.currencies %}<div class="ch-cur">{% for c in rpg.currencies %}<div><b>{{ c.count }}</b><span>{{ c.name }}</span></div>{% endfor %}</div>{% endif %}
       {% if rpg['items'] %}

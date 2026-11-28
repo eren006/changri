@@ -244,6 +244,43 @@ def note_no_push(what: str = "", now: float | None = None) -> bool:
     return True
 
 
+# ---------- 配置问题：同一个机器人可能在两处运行 ----------
+# 回复指令时带「消息 id + 序号」，序号由每个程序各自从 1 数起。两台服务器填了同一个 AppID 就会用同样的序号回同一条消息，
+# 后到的那条 QQ 拒收：「消息被去重，请检查请求msgseq」。以前记成一串「出错」，或者被当成按钮 / Markdown 没权限。
+# 偶尔一两条可能是扩展自己发重了，照常记；10 分钟里满 DUP_MIN 条才合成这一条，之后 10 分钟内的不再记。
+
+DUP_SOURCE = "同一个机器人在两处运行"
+DUP_MIN = 3
+DUP_WINDOW = 600
+_DUP_MARKS = ("消息被去重", ascii("消息被去重")[1:-1], "40054005")     # 有的日志用 ascii() 写，中文成了 \uXXXX
+DUP_TEXT = ("QQ 连续拒收机器人的回复（消息被去重，请检查请求msgseq）：这个机器人可能同时在两处运行，比如旧服务器没关、换了服务器以后两边都开着，"
+            "或者同一台机器上开了两份。两边会各回一次指令，数据也各记各的，玩家会看到互相矛盾的回复。"
+            "请只留一处，把另一处的长日bot 和开机自启都关掉；找不到另一处在哪，就到 QQ 开放平台重置 AppSecret，只填进要留的这一处。"
+            "确定只开了一处的话，可能是某个扩展把同一条回复发重了，把这一条发给维护的人。")
+_dup_times: list[float] = []
+_dup_noted = 0.0
+
+
+def is_dup_error(text: str) -> bool:
+    return any(m in (text or "") for m in _DUP_MARKS)
+
+
+def note_dup(now: float | None = None) -> bool:
+    """数一条「消息被去重」。返回 True = 已经（或刚刚）合成提示，这条不用再单独记；False = 还不够多，照常记。"""
+    global _dup_noted
+    now = now or time.time()
+    with _lock:
+        if _dup_noted and now - _dup_noted < DUP_WINDOW:
+            return True
+        _dup_times[:] = [t for t in _dup_times if now - t < DUP_WINDOW] + [now]
+        if len(_dup_times) < DUP_MIN:
+            return False
+        _dup_times.clear()
+        _dup_noted = now
+    record("config", DUP_SOURCE, DUP_TEXT, now=now)      # record 自己要拿锁，放在外面
+    return True
+
+
 # ---------- 配置问题：按钮被 QQ 拒绝 ----------
 # 带按钮的消息被拒时机器人自动退回纯文字、连续被拒才暂停按钮一会儿（core/qqsend.py），功能不受影响，所以以前只在窗口里打一行警告。
 # 开机自启（没有窗口）的 Windows 用户就看不到为什么没按钮了：记成一条「配置」，带上 QQ 返回的原文，后台「报错日志」里能直接看。
@@ -259,6 +296,8 @@ def note_button_rejected(where: str, err: str, now: float | None = None) -> bool
         return False
     if is_no_push_error(err):                      # 群里没开主动发言：不是按钮的问题
         return note_no_push(f"{where}带按钮的消息没发出去", now=now)
+    if is_dup_error(err):                          # 消息被去重：不是按钮的问题，由 _loguru_sink 数
+        return False
     now = now or time.time()
     for r in reversed(read_all()):
         if r.get("kind") == "config" and r.get("source") == BUTTON_SOURCE:
@@ -406,6 +445,8 @@ def _loguru_sink(message) -> None:
     if is_no_push_error(text) or is_no_push_error(trace):
         note_no_push(text.split("：<")[0])          # 配置问题：说清是群里没开主动发言，不记成「出错」
         return
+    if (is_dup_error(text) or is_dup_error(trace)) and note_dup():
+        return                                     # 配置问题：同一个机器人可能在两处运行，不刷一串「出错」
     if is_auth_error(text, trace):
         note_auth()                                # 配置问题：密钥不对，看着像断线重连，其实一直连不上（先于 is_transient 判断）
         return

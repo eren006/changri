@@ -10,6 +10,7 @@ from nonebot import logger
 from nonebot.adapters.qq import MessageSegment
 
 from changri.core.db import get_config, get_int
+from changri.core.errlog import is_dup_error
 from changri.core.textutil import chunk_text
 
 
@@ -166,7 +167,7 @@ async def reply_buttons(matcher, text: str, btns, per_row: int = 3, tail: str = 
     try:
         await matcher.send(Message([MessageSegment.markdown(md), MessageSegment.keyboard(MessageKeyboard.model_validate(kb))]))
     except ActionFailed as e:
-        paused = _btn_rejected()
+        paused = not is_dup_error(str(e)) and _btn_rejected()      # 消息被去重不是按钮的问题，不计入连续被拒
         logger.warning("[按钮] 被 QQ 拒绝，" + _btn_reject_note(paused) + "：" + ascii(str(e))[:200])
         _note_btn_rejected("回复指令时", e)
         if fallback and not too_long:
@@ -322,10 +323,35 @@ async def download_images(message, limit: int = 3, max_bytes: int = 8 * 1024 * 1
     return out
 
 
+RECALL_ALREADY_GONE = {40064009, 40064010}   # 已被群里其他成员撤回 / 已被本机器人撤回：消息已经不在了，算撤成功
+RECALL_TOO_LATE = 40064004                     # 超过 2 分钟
+RECALL_RETRY = 50065001                        # QQ 那边临时失败，稍后重试
+
+
+class RecallTooLate(RuntimeError):
+    def __init__(self):
+        super().__init__("已经超过 2 分钟，QQ 不让撤了")
+
+
 async def recall_group_message(bot, group_openid: str, message_id: str) -> None:
-    """撤回机器人发在群里的一条消息（官方接口只允许 2 分钟内）。适配器没封装群消息撤回，照 delete_c2c_message 的写法直接发 DELETE。"""
-    from nonebot.adapters.qq.exception import ActionFailed  # noqa: F401
+    """撤回机器人发在群里的一条消息（官方接口只允许 2 分钟内）。适配器没封装群消息撤回，照 delete_c2c_message 的写法直接发 DELETE。
+    消息已经被别人或自己撤掉了（40064009 / 40064010）算成功；超时抛 RecallTooLate；临时失败（50065001）隔一秒再试一次。"""
+    import asyncio
+
+    from nonebot.adapters.qq.exception import ActionFailed
     from nonebot.drivers import Request
 
-    request = Request("DELETE", bot.adapter.get_api_base().joinpath("v2", "groups", group_openid, "messages", message_id))
-    await bot._request(request)
+    url = bot.adapter.get_api_base().joinpath("v2", "groups", group_openid, "messages", message_id)
+    for attempt in range(2):
+        try:
+            await bot._request(Request("DELETE", url))
+            return
+        except ActionFailed as e:
+            if e.code in RECALL_ALREADY_GONE:
+                return
+            if e.code == RECALL_TOO_LATE:
+                raise RecallTooLate() from e
+            if e.code == RECALL_RETRY and attempt == 0:
+                await asyncio.sleep(1)
+                continue
+            raise

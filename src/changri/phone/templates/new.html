@@ -21,6 +21,15 @@
   </details>
   {% include '_flash.html' %}
   {% endif %}
+  {% if counts %}{% set mine, totals = counts %}
+  <section class="count-card" aria-label="今天的数量">
+    <h2 class="recipient-heading count-heading">今天的数量 <span>{{ day_label }}</span></h2>
+    <ul class="count-grid">{% for label, n, lim in mine %}
+      <li{% if lim > 0 and n >= lim %} class="full"{% endif %}><b class="tabular">{{ n }}{% if lim > 0 %}<small>/{{ lim }}</small>{% endif %}</b><span>{{ label }}{% if lim <= 0 %} · 不限{% endif %}</span></li>{% endfor %}
+    </ul>
+    <p class="count-all">全员今天 · {% for k, n in totals %}{{ k }} <b class="tabular">{{ n }}</b>{% if not loop.last %}　{% endif %}{% endfor %}</p>
+  </section>
+  {% endif %}
   <h2 class="recipient-heading">好友列表 <span>{{ others|length }} 位</span></h2>
   <div class="list recipient-list">
     {% for o in others %}

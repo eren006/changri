@@ -34,13 +34,20 @@ async def _post_group(bot: Bot, group_openid: str, body: dict) -> None:
 
 
 async def announce_song(req: dict, s: dict) -> str:
-    """发到公告群。返回空串 = 发出去了，否则是原因。"""
-    ann = announce.get_announce()
-    if not ann:
-        return "还没设置公告群"
-    bot = nonebot.get_bots().get(ann[0])
+    """发到戏群 / 公告群（看「点歌」设置，默认戏群）。至少发出去一个群就算成功：返回空串；否则返回原因。"""
+    targets = announce.broadcast_targets("song")
+    if not targets:
+        return "还没设置戏群或公告群"
+    errs = []
+    for bot_id, gid in targets:
+        errs.append(await _send_song(bot_id, gid, req, s))
+    return "" if any(not e for e in errs) else (errs[-1] or "发送失败")
+
+
+async def _send_song(bot_id: str, gid: str, req: dict, s: dict) -> str:
+    bot = nonebot.get_bots().get(bot_id)
     if bot is None:
-        return "公告群所属的机器人不在线"
+        return "群所属的机器人不在线"
     tries = []
     card = song.card_body(req, s) if get_config("song_card", "1") == "1" else None
     if card:
@@ -50,11 +57,11 @@ async def announce_song(req: dict, s: dict) -> str:
     last = ""
     for body in tries:
         try:
-            await _post_group(bot, ann[1], body)
+            await _post_group(bot, gid, body)
             return ""
         except Exception as e:  # noqa: BLE001
             last = f"{getattr(e, 'code', '') or ''} {getattr(e, 'message', '') or e}".strip()
-            logger.warning(f"点歌发公告群失败（msg_type={body['msg_type']}）：{last}")
+            logger.warning(f"点歌发群失败（msg_type={body['msg_type']}）：{last}")
     return last or "发送失败"
 
 
@@ -85,8 +92,8 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
         if blk and not blk["silent"]:
             await pick.finish(f"❌ {to['name']} 已拒绝你的联络。")
         req["to"] = to["name"]
-    if not announce.get_announce():
-        await pick.finish("❌ 管理员还没设置公告群，点歌暂时发不出去。")
+    if not announce.broadcast_targets("song"):
+        await pick.finish("❌ 管理员还没设置戏群或公告群，点歌暂时发不出去。")
 
     if bili:
         try:
@@ -110,12 +117,12 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     rid = song.record(me["id"], req, s, source)
     err = await announce_song(req, s)
     if err:
-        logger.warning(f"点歌 #{rid} 没发到公告群：{err}")
+        logger.warning(f"点歌 #{rid} 没发出去：{err}")
         song.delete(rid)                     # 没发出去不算次数
-        await pick.finish("❌ 点歌没能送到公告群，稍后再试。")
+        await pick.finish(f"❌ 点歌没能送到{announce.broadcast_label('song') or '群里'}，稍后再试。")
     song.mark_announced(rid)
     cap = song.daily_limit()
     used = song.day_count(me["id"])
     who = f"给 {req['to']}" if req["to"] else "给大家"
-    await pick.finish(f"🎵 已经把《{s['title']}》{('- ' + s['artist']) if s.get('artist') else ''}点{who}，公告群里能看到。"
+    await pick.finish(f"🎵 已经把《{s['title']}》{('- ' + s['artist']) if s.get('artist') else ''}点{who}，{announce.broadcast_label('song')}里能看到。"
                       f"今天已点 {used}/{cap if cap > 0 else '不限'}。")

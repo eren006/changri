@@ -3,6 +3,7 @@ import json
 import time
 from flask import flash, redirect, render_template, request, url_for
 from changri.core import extensions as ext_core, netcheck, phonecodes, roles as roles_core
+from changri.core import phonebgm as _bgm
 from changri.core.db import current_bot, get_config, set_config
 
 
@@ -33,6 +34,7 @@ def register(app, login_required):
                                paused=get_config("phone_paused", "0") == "1", suggest=netcheck.default_base_url() if not get_config("phone_base_url", "") else "",
                                themes=PHONE_THEMES, copies=PHONE_COPY, theme=theme,
                                feats={k: ext_core.is_enabled(k) for k in ext_core.PHONE_FEATURES},
+                               bgm_opts=_bgm.tracks(), bgm_cur=get_config("phone_bgm", _bgm.DEFAULT),
                                fcfg={"moment_daily_posts": get_config("moment_daily_posts", "20"),
                                      "game_daily_attempts": get_config("game_daily_attempts", "3")})
 
@@ -47,6 +49,8 @@ def register(app, login_required):
             v = f.get(k, "").strip()
             if v.isdigit() and int(v) >= lo:
                 set_config(k, v)
+        if f.get("phone_bgm"):
+            _bgm.set_track(f.get("phone_bgm"))
         flash("小手机的功能设置已保存")
         return redirect(url_for("phone_page"))
 
@@ -78,6 +82,22 @@ def register(app, login_required):
         tok = _sec.token_urlsafe(24)
         set_config(f"phone_admin:{tok}", str(int(_time.time()) + 60))
         return redirect(f"{base}/p/admin/enter/{tok}?b={current_bot()}")
+
+    @app.post("/phone/admin-link")
+    @login_required
+    def phone_admin_link():
+        """打开「管理员手机」：同样发一枚 60 秒、一次性的令牌，换成手机端的管理员登录（12 小时）。"""
+        import secrets as _sec
+        import time as _time
+        base = get_config("phone_base_url", "").rstrip("/")
+        if get_config("phone_enabled", "0") != "1" or not base:
+            flash("小手机还没开启", "error")
+            return redirect(url_for("phone_page"))
+        tok = _sec.token_urlsafe(24)
+        set_config(f"phone_admin:{tok}", str(int(_time.time()) + 600))
+        flash("管理员链接（10 分钟内、只能用一次，别发给玩家）。复制到团专属 App 的「App 设置 → 管理员入口」：")
+        flash(f"{base}/p/admin/enter/{tok}?b={current_bot()}")
+        return redirect(url_for("phone_page"))
 
     @app.post("/phone/enable")
     @login_required

@@ -207,9 +207,15 @@ def take(wish_id: int, taker_id: int) -> tuple[bool, str, int]:
     hit = rooms.conflict(w["poster_id"], day, w["start_hm"], w["end_hm"], locks=False, ignore_wish=wish_id)
     if hit:
         return False, f"挂这条心愿的人在 {rooms.clash_when(hit, day)} 已经有别的安排了，这条心愿暂时摘不了。", 0
+    # 先占下这条心愿再开房：小手机和群里同时摘时，只有一边能把 open 改成 taken，另一边直接告诉 TA 被摘走了
+    with get_conn() as c:
+        if c.execute("UPDATE wishes SET status='taken', taker_id=? WHERE id=? AND status='open'", (taker_id, wish_id)).rowcount == 0:
+            return False, "这条心愿刚刚被别人摘走了。", 0
     ok, info, room_id = rooms.create("心愿", w["poster_id"], [taker_id], f"{w['start_hm']}-{w['end_hm']}", w["place"], w["content"],
                                      official=True, day=day, wish_id=wish_id)
     if not ok:
+        with get_conn() as c:                   # 房间没开成：退回没被摘的样子
+            c.execute("UPDATE wishes SET status='open', taker_id=NULL WHERE id=? AND taker_id=? AND room_id IS NULL", (wish_id, taker_id))
         return False, info, 0
     with get_conn() as c:
         c.execute("UPDATE wishes SET status='taken', taker_id=?, room_id=?, taken_dkey=?, day=? WHERE id=?", (taker_id, room_id, season.day_key(), day, wish_id))

@@ -8,16 +8,63 @@
     <form method="post" action="{{ url_for('songs_pick') }}" style="padding:12px 20px">
       <input type="hidden" name="_csrf" value="{{ csrf() }}">
       <label for="sgKw">歌名（可加歌手），或 B 站链接 / BV 号</label>
-      <input id="sgKw" name="keyword" maxlength="80" placeholder="例：晴天 周杰伦" autocomplete="off">
+      <div style="display:flex;gap:8px;align-items:center"><input id="sgKw" name="keyword" maxlength="80" placeholder="例：晴天 周杰伦" autocomplete="off" style="flex:1">
+        <button type="button" id="sgFind" class="sg-find">搜一下</button></div>
       <label for="sgPf">平台</label>
       <select id="sgPf" name="platform"><option value="">自动</option><option value="qq">QQ 音乐</option><option value="163">网易云</option></select>
+      <input type="hidden" name="pick_platform" id="sgPickPf"><input type="hidden" name="pick_id" id="sgPickId"><input type="hidden" name="pick_mid" id="sgPickMid">
+      <div id="sgList" class="sg-list" role="radiogroup" aria-label="选一首" hidden></div>
+      <p id="sgHint" class="sg-hint" aria-live="polite">不搜也行：直接点歌，机器人会挑最像的一首。想自己挑，先点「搜一下」。</p>
       <label for="sgTo">送给</label>
       <select id="sgTo" name="to"><option value="0">大家</option>{% for o in others %}<option value="{{ o.id }}">{{ o.name }}</option>{% endfor %}</select>
       <label for="sgMsg">寄语（可不写）</label>
       <input id="sgMsg" name="message" maxlength="60" autocomplete="off">
-      <p style="color:var(--mute);font-size:13px">歌会以卡片的形式发到公告群。今天已点 {{ used }}/{{ cap if cap > 0 else '不限' }}。{% if not has_ann %}（管理员还没设置公告群）{% endif %}</p>
+      <p style="color:var(--mute);font-size:13px">歌会以卡片的形式发到{{ where or '戏群' }}。今天已点 {{ used }}/{{ cap if cap > 0 else '不限' }}。{% if not has_ann %}（管理员还没设置戏群或公告群）{% endif %}</p>
       <button class="send" type="submit">点歌</button>
     </form>
+    <style>
+      .sg-find{flex:none;min-height:40px;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:inherit;font:inherit;cursor:pointer}
+      .sg-list{display:flex;flex-direction:column;gap:6px;margin:10px 0 0}
+      .sg-item{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:12px;cursor:pointer;min-height:52px}
+      .sg-item input{margin:0}
+      .sg-item img{width:40px;height:40px;border-radius:8px;object-fit:cover;flex:none;background:var(--line)}
+      .sg-item b{display:block;font-weight:600}
+      .sg-item small{color:var(--mute)}
+      .sg-item:has(input:checked){border-color:currentColor}
+      .sg-hint{color:var(--mute);font-size:13px;margin:8px 0 0}
+    </style>
+    <script>
+    (function () {
+      var kw = document.getElementById('sgKw'), pf = document.getElementById('sgPf'), list = document.getElementById('sgList'), hint = document.getElementById('sgHint');
+      var pPf = document.getElementById('sgPickPf'), pId = document.getElementById('sgPickId'), pMid = document.getElementById('sgPickMid');
+      function clearPick() { pPf.value = pId.value = pMid.value = ''; }
+      kw.addEventListener('input', function () { clearPick(); list.hidden = true; });
+      pf.addEventListener('change', function () { clearPick(); list.hidden = true; });
+      document.getElementById('sgFind').addEventListener('click', function () {
+        var q = kw.value.trim();
+        if (!q) { hint.textContent = '先写歌名（可以加歌手）'; kw.focus(); return; }
+        clearPick(); hint.textContent = '正在搜…'; list.hidden = true;
+        fetch('{{ url_for("songs_search") }}?q=' + encodeURIComponent(q) + '&platform=' + encodeURIComponent(pf.value), {credentials: 'same-origin'})
+          .then(function (r) { return r.json(); })
+          .then(function (d) {
+            list.innerHTML = '';
+            if (d.error) { hint.textContent = d.error; return; }
+            if (!d.songs || !d.songs.length) { hint.textContent = '没搜到，试试加上歌手'; return; }
+            d.songs.forEach(function (s, i) {
+              var lab = document.createElement('label'); lab.className = 'sg-item';
+              var r = document.createElement('input'); r.type = 'radio'; r.name = 'sg_pick';
+              r.addEventListener('change', function () { pPf.value = s.platform; pId.value = s.id; pMid.value = s.mid; hint.textContent = '已选《' + s.title + '》，点下面的「点歌」'; });
+              var img = document.createElement('img'); img.alt = ''; img.loading = 'lazy'; if (s.cover) img.src = s.cover;
+              var t = document.createElement('span'); var b = document.createElement('b'); b.textContent = s.title;
+              var sm = document.createElement('small'); sm.textContent = (s.artist || '未知歌手') + ' · ' + (s.platform === '163' ? '网易云' : 'QQ 音乐');
+              t.appendChild(b); t.appendChild(sm); lab.appendChild(r); lab.appendChild(img); lab.appendChild(t); list.appendChild(lab);
+            });
+            list.hidden = false; hint.textContent = '点选一首，再点「点歌」';
+          })
+          .catch(function () { hint.textContent = '搜不到，网络好像断了，稍后再试'; });
+      });
+    })();
+    </script>
     <div class="disc-label">最近大家点的歌</div>
     {% for r in recent %}
     <div style="padding:10px 20px;border-bottom:1px solid var(--line)">

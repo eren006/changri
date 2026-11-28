@@ -1,0 +1,58 @@
+{% extends 'base.html' %}
+{% block title %}#{{ post.no }} · 论坛 · {{ brand }}{% endblock %}
+{% block body %}
+  {% include '_form_css.html' %}
+  <header class="bar"><a class="back" href="{{ url_for('forum_page') }}">论坛</a><div class="title">#{{ post.no }}</div></header>
+  <div class="scroll list">
+    {% include '_flash.html' %}
+    {% macro votes(floor, up, down) -%}
+    <form method="post" action="{{ url_for('forum_vote', post_id=post.id) }}" class="fm-votes">
+      <input type="hidden" name="_csrf" value="{{ csrf() }}"><input type="hidden" name="floor" value="{{ floor }}">
+      <button name="val" value="1" type="submit" aria-label="赞（现在 {{ up }}）"><svg class="fm-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10v10H4a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1h3Zm0 0 4.2-6.3A1.7 1.7 0 0 1 14.3 5l-.8 4h5.4a2 2 0 0 1 2 2.4l-1.4 7A2 2 0 0 1 17.5 20H7"/></svg><span>{{ up }}</span></button>
+      <button name="val" value="-1" type="submit" aria-label="踩（现在 {{ down }}）"><svg class="fm-ic" viewBox="0 0 24 24" aria-hidden="true" style="transform:scaleY(-1)"><path d="M7 10v10H4a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1h3Zm0 0 4.2-6.3A1.7 1.7 0 0 1 14.3 5l-.8 4h5.4a2 2 0 0 1 2 2.4l-1.4 7A2 2 0 0 1 17.5 20H7"/></svg><span>{{ down }}</span></button>
+      {% if floor > 1 and not closed %}<a class="fm-quote-btn" href="{{ url_for('forum_thread', post_id=post.id, quote=floor) }}#reply">引用</a>{% endif %}
+    </form>
+    {%- endmacro %}
+    <article class="fm-floor" id="f1">
+      <div class="fm-top"><span class="fm-no">1 楼</span><b class="fm-sign">{{ post.sign }}</b><span class="fm-time">{{ post.time }}</span></div>
+      <div class="fm-body">{{ post.text }}</div>
+      {{ votes(1, post.up, post.down) }}
+    </article>
+    {% for f in floors %}
+    <article class="fm-floor" id="f{{ f.floor }}">
+      <div class="fm-top"><span class="fm-no">{{ f.floor }} 楼</span><b class="fm-sign">{{ f.sign }}</b><span class="fm-time">{{ f.time }}</span></div>
+      {% if f.quote %}<blockquote class="fm-q">{{ f.quote }}</blockquote>{% endif %}
+      <div class="fm-body">{{ f.text }}</div>
+      {{ votes(f.floor, f.up, f.down) }}
+    </article>
+    {% endfor %}
+    {% if closed %}<div class="notice" style="margin:12px 16px">{{ closed }}</div>{% else %}
+    <form method="post" action="{{ url_for('forum_reply', post_id=post.id) }}" id="reply" class="fm-reply">
+      <input type="hidden" name="_csrf" value="{{ csrf() }}">
+      <label for="fmQuote">引用</label>
+      <select id="fmQuote" name="quote"><option value="0">不引用</option>{% for f in floors %}<option value="{{ f.floor }}"{% if f.floor == quote %} selected{% endif %}>{{ f.floor }} 楼 · {{ f.sign }}</option>{% endfor %}</select>
+      <label for="fmSign">署名（可不写，不写就用你的角色名）</label>
+      <input id="fmSign" name="sign" maxlength="12" autocomplete="off" placeholder="{{ role.name }}">
+      <label for="fmText">回复</label>
+      <textarea id="fmText" name="content" rows="3" maxlength="{{ max_len }}" required></textarea>
+      <button class="send" type="submit">回复</button>
+    </form>
+    {% endif %}
+  </div>
+  <style>
+    .scroll textarea{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--text);font:inherit;resize:vertical}
+    .fm-floor{padding:12px 20px;border-bottom:1px solid var(--line)}
+    .fm-top{display:flex;align-items:baseline;gap:8px}
+    .fm-no{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+    .fm-sign{font-weight:600}
+    .fm-time{margin-left:auto;color:var(--muted);font-size:12px}
+    .fm-body{margin-top:4px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}
+    .fm-q{margin:6px 0 0;padding:6px 10px;border-left:3px solid var(--line);color:var(--muted);font-size:14px}
+    .fm-votes{display:flex;align-items:center;gap:4px;margin-top:6px}
+      .fm-ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round;flex:none}
+    .fm-votes button{gap:5px;color:var(--muted);font-variant-numeric:tabular-nums}
+    .fm-votes button,.fm-quote-btn{min-height:36px;padding:0 10px;border:1px solid var(--line);border-radius:999px;background:var(--bg);color:inherit;font:inherit;font-size:13px;cursor:pointer;display:inline-flex;align-items:center}
+    .fm-quote-btn{margin-left:auto}
+    .fm-reply{display:flex;flex-direction:column;padding:12px 20px 24px}
+  </style>
+{% endblock %}

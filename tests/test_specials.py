@@ -23,6 +23,11 @@ class Sent(list):
 
 class Specials(unittest.TestCase):
     def setUp(self):
+        from types import SimpleNamespace
+        from unittest import mock
+        from changri.core import phonegate
+        _p = mock.patch.object(phonegate, "season", SimpleNamespace(phase=lambda: "playing"))   # 发短信要季度进行中（QQ 也过这道闸了）
+        _p.start(); self.addCleanup(_p.stop)
         init_db()
         with get_conn() as c:
             for t in ("tap_outbox", "item_taps", "time_locks", "lovemails", "messages", "room_members", "rooms", "rpg_keys", "rpg_places",

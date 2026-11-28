@@ -1,0 +1,32 @@
+{% extends 'base.html' %}
+{% block title %}违禁词 · {{ brand }}{% endblock %}
+{% block body %}
+  {% include '_form_css.html' %}
+  <header class="bar"><a class="back" href="{{ url_for('admin_home') }}">管理员</a><div class="title">违禁词</div></header>
+  <div class="scroll list">
+    {% include '_flash.html' %}
+    <p class="aw-note">改了马上生效，小手机和 QQ 里发短信、送礼用的是同一份。点一下词就停用，停用的在最下面，再点一下恢复。</p>
+    <form method="post" action="{{ url_for('admin_words_add') }}" class="aw-add">
+      <input type="hidden" name="_csrf" value="{{ csrf() }}">
+      <textarea name="words" rows="2" maxlength="4000" required aria-label="要加的词" placeholder="要加的词，空格或换行隔开，可以一次加好几个"></textarea>
+      <button class="send" type="submit">加上</button>
+    </form>
+    {% macro chips(ws, on, cls='') %}<div class="aw-chips">{% for x in ws %}{% if x in locked %}<span class="aw-chip lock" title="涉及未成年，不能停用">🔒 {{ x }}</span>{% else %}<form method="post" action="{{ url_for('admin_words_set') }}"><input type="hidden" name="_csrf" value="{{ csrf() }}"><input type="hidden" name="word" value="{{ x }}"><input type="hidden" name="on" value="{{ on }}"><button type="submit" class="aw-chip {{ cls }}" aria-label="{{ ('恢复' if on else '停用') ~ '「' ~ x ~ '」' }}">{{ x }}</button></form>{% endif %}{% endfor %}</div>{% endmacro %}
+    <div class="disc-label">自己加的 · {{ w.extra|length }}</div>
+    {% if w.extra %}{{ chips(w.extra, 0, 'own') }}{% else %}<p class="aw-note">还没有。</p>{% endif %}
+    <div class="disc-label">自带的 · {{ w.on|length }}</div>
+    <details class="aw-more"><summary>展开看（里面有露骨和辱骂的词）</summary>{{ chips(w.on, 0) }}</details>
+    {% if w.off %}<div class="disc-label">已停用 · {{ w.off|length }}</div>{{ chips(w.off, 1, 'off') }}{% endif %}
+  </div>
+  <style>
+    .aw-note{margin:12px 20px;color:var(--muted);font-size:13px;line-height:1.7}
+    .aw-add{display:flex;flex-direction:column;gap:8px;padding:0 20px 8px}
+    .aw-add textarea{padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--text);font:inherit;resize:vertical}
+    .aw-chips{display:flex;flex-wrap:wrap;gap:8px;padding:6px 20px 14px}
+    .aw-chip{display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:var(--bg);color:var(--text);font:inherit;font-size:14px;cursor:pointer}
+    .aw-chip.own{border-color:var(--mine);color:var(--mine)}
+    .aw-chip.off{border-style:dashed;color:var(--muted);text-decoration:line-through}
+    .aw-chip.lock{cursor:default;color:var(--muted)}
+    .aw-more summary{padding:8px 20px;min-height:44px;cursor:pointer;color:var(--muted)}
+  </style>
+{% endblock %}

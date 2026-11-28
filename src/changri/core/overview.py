@@ -145,3 +145,51 @@ def day_totals() -> dict[str, int]:
             out[{"sms": "短信", "gift": "礼物"}.get(kind, kind)] = n
         out["心愿"] = c.execute("SELECT COUNT(*) FROM wishes WHERE dkey=?", (dk,)).fetchone()[0]
     return out
+
+
+def my_counts(role_id: int) -> tuple[list[tuple[str, int, int]], list[tuple[str, int]]]:
+    """「我的数量」：自己今天各类用了几次（名字、已用、上限，上限 0 = 不限）和全员今天的总数。
+    QQ 指令「我的数量」和小手机好友列表顶上共用这一份。"""
+    from . import extensions, messaging, wishes
+    from .db import get_int
+    mine: list[tuple[str, int, int]] = []
+    for k, label in (("sms", "短信"), ("gift", "送礼")):
+        mine.append((label, messaging.day_count(role_id, k), messaging.daily_limit(k)))
+    for k in ("约会", "电话", "微信") + (("踩点",) if rooms.stakeout_enabled() else ()):
+        mine.append((k, rooms.day_count(role_id, k), rooms.daily_limit(k)))
+    wish_on = extensions.is_enabled("wishes")
+    if wish_on:
+        mine.append(("挂心愿", wishes.day_count(role_id, "post"), get_int("limit_挂心愿", 0)))
+        mine.append(("摘心愿", wishes.day_count(role_id, "take"), get_int("limit_摘心愿", 0)))
+    t = day_totals()
+    kinds = ["约会", "电话"] + (["踩点"] if rooms.stakeout_enabled() else []) + ["短信", "礼物"] + (["心愿"] if wish_on else [])
+    return mine, [(k, t.get(k, 0)) for k in kinds]
+
+
+def interactions(role_id: int) -> dict:
+    """小手机「时间线 · 互动」：本季跟每个人的短信、礼物往来和寄出的心动信（照老系统 _phone_interactions）。
+    只算我手机里看得见的：收到的带别的署名（匿名）、化名对话里的不算到真名上；撤回、没送到的不算。心动信收到的只记总数（来信匿名）。"""
+    with get_conn() as c:
+        names = {r["id"]: r["name"] for r in c.execute("SELECT id, name FROM roles WHERE id!=?", (role_id,))}
+        rows: dict[int, dict] = {}
+
+        def row(other: int) -> dict:
+            return rows.setdefault(other, {"id": other, "name": names.get(other, "?"), "sms_sent": 0, "sms_recv": 0,
+                                           "gift_sent": 0, "gift_recv": 0, "lm_sent": 0})
+        for other, kind, n in c.execute(
+                "SELECT COALESCE(NULLIF(orig_to, 0), to_role_id), kind, COUNT(*) FROM messages WHERE from_role_id=? AND status='sent' "
+                "AND alias_id IS NULL AND COALESCE(orig_alias, 0)=0 GROUP BY 1, 2", (role_id,)):
+            if other in names:
+                row(other)[f"{kind}_sent"] += n
+        for other, kind, n in c.execute(
+                "SELECT m.from_role_id, m.kind, COUNT(*) FROM messages m JOIN roles r ON r.id=m.from_role_id WHERE m.to_role_id=? AND m.status='sent' "
+                "AND m.alias_id IS NULL AND COALESCE(m.orig_alias, 0)=0 AND (m.sign='' OR m.sign=r.name) GROUP BY 1, 2", (role_id,)):
+            if other in names:
+                row(other)[f"{kind}_recv"] += n
+        for other, n in c.execute("SELECT to_role_id, COUNT(*) FROM lovemails WHERE from_role_id=? GROUP BY 1", (role_id,)):
+            if other in names:
+                row(other)["lm_sent"] += n
+        lm_recv = c.execute("SELECT COUNT(*) FROM lovemails WHERE to_role_id=? AND status='sent'", (role_id,)).fetchone()[0]
+    people = sorted(rows.values(), key=lambda r: -(r["sms_sent"] + r["sms_recv"] + r["gift_sent"] + r["gift_recv"] + r["lm_sent"]))
+    return {"people": people, "lm_recv": lm_recv,
+            "sms": sum(r["sms_sent"] + r["sms_recv"] for r in people), "gift": sum(r["gift_sent"] + r["gift_recv"] for r in people)}

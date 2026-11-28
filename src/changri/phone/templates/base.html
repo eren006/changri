@@ -32,9 +32,11 @@
 {% include '_phone_symbol_runtime.html' %}
 <div class="phone" data-mode="{{ mode }}" data-visual="{{ skin.visual }}">
 {% if admin_viewing %}<div class="pause-banner" role="status">👀 管理员只读查看「{{ role.name }}」的手机：只能看，不能替 TA 操作；看过的消息也不算 TA 已读。<a href="{{ url_for('admin_home') }}">回管理员手机</a></div>{% endif %}
+{% if share_viewing %}<div class="pause-banner" role="status">👀 亲友只读：你在看「{{ role.name }}」的小手机，只能看，不能操作。</div>{% endif %}
 {% if comm_paused %}<div class="pause-banner" role="status">通讯暂时关闭了，稍后开放。已有的内容还能看。</div>{% endif %}
 {% if outage_rooms %}<div class="pause-banner" role="status">拉群用的 QQ 号掉线了，进行中的戏先在这里接着写：{% for r in outage_rooms %}<a href="{{ url_for('room_page', rid=r.id) }}">R{{ r.id }} {{ r.kind }}</a>{% if not loop.last %}、{% endif %}{% endfor %}</div>{% endif %}
 {% block body %}{% endblock %}
+{% include '_phone_bgm.html' %}
 {% if mode in ('inbox', 'discover', 'desktop', 'profile', 'moments') %}
 <div class="bottom-dock">
   {% if mode == 'inbox' %}<a class="shop-fab" href="{{ url_for('shop') }}" aria-label="礼品店" title="礼品店">{{ phone_symbol('gift') }}{% if skin.visual == 'medici' %}<span class="md-cherub" aria-hidden="true"><i class="md-angel-body"></i><i class="md-wing-left"></i><i class="md-wing-right"></i></span>{% endif %}</a>{% endif %}

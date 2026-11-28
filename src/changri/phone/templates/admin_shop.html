@@ -1,0 +1,46 @@
+{% extends 'base.html' %}
+{% block title %}商城管理 · {{ brand }}{% endblock %}
+{% block body %}
+  {% include '_form_css.html' %}
+  <header class="bar"><a class="back" href="{{ url_for('admin_home') }}">管理员</a><div class="title">商城管理</div></header>
+  <div class="scroll list">
+    {% include '_flash.html' %}
+    <p class="as-note">改了马上生效，玩家小手机「RPG → 商城」和群里「商城」看到的是同一份。新物品、新货币在设置平台「物品与商城」里建。</p>
+    <div class="disc-label">已上架 · {{ listings|length }}</div>
+    {% for x in listings %}
+    <div class="as-row">
+      <div class="as-top"><b>{{ x.name }}</b><form method="post" action="{{ url_for('admin_shop_off') }}" onsubmit="return confirm('下架「{{ x.name }}」？')"><input type="hidden" name="_csrf" value="{{ csrf() }}"><input type="hidden" name="item" value="{{ x.item_code }}"><button class="linkbtn as-off" type="submit">下架</button></form></div>
+      <form method="post" action="{{ url_for('admin_shop_save') }}" class="as-price">
+        <input type="hidden" name="_csrf" value="{{ csrf() }}"><input type="hidden" name="item" value="{{ x.item_code }}">
+        <input type="number" name="price" value="{{ x.price }}" min="1" inputmode="numeric" aria-label="{{ x.name }} 的价格">
+        <select name="currency" aria-label="用什么货币">{% for c in currencies %}<option value="{{ c.code }}"{% if c.code == x.currency_code %} selected{% endif %}>{{ c.name }}</option>{% endfor %}</select>
+        <button class="as-save" type="submit">改价</button>
+      </form>
+    </div>
+    {% else %}<div class="empty" style="padding:20px">还没有上架东西。</div>{% endfor %}
+    <div class="disc-label">上架新东西</div>
+    {% if unlisted and currencies %}
+    <form method="post" action="{{ url_for('admin_shop_save') }}" class="as-row as-new">
+      <input type="hidden" name="_csrf" value="{{ csrf() }}">
+      <select name="item" aria-label="上架哪一件" required>{% for x in unlisted %}<option value="{{ x.code }}">{{ x.name }}</option>{% endfor %}</select>
+      <div class="as-price">
+        <input type="number" name="price" placeholder="价格" min="1" inputmode="numeric" aria-label="价格" required>
+        <select name="currency" aria-label="用什么货币">{% for c in currencies %}<option value="{{ c.code }}">{{ c.name }}</option>{% endfor %}</select>
+        <button class="as-save" type="submit">上架</button>
+      </div>
+    </form>
+    {% elif not currencies %}<p class="as-note">还没有货币。先在设置平台「物品与商城」建一个货币（比如「金币」）。</p>
+    {% else %}<p class="as-note">物品都已经上架了。</p>{% endif %}
+  </div>
+  <style>
+    .as-note{margin:12px 20px 4px;color:var(--muted);font-size:13px;line-height:1.7}
+    .as-row{padding:12px 20px;border-bottom:1px solid var(--line)}
+    .as-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+    .as-off{color:var(--tag)}
+    .as-price{display:flex;gap:8px;margin-top:8px}
+    .as-price input{width:90px;min-height:40px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text);font:inherit}
+    .as-price select,.as-new>select{flex:1;min-height:40px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text);font:inherit;padding:0 8px}
+    .as-new>select{width:100%}
+    .as-save{min-height:40px;padding:0 16px;border:0;border-radius:999px;background:var(--mine);color:var(--mine-text,#fff);font:inherit;font-weight:600;cursor:pointer}
+  </style>
+{% endblock %}

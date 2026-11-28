@@ -302,6 +302,45 @@ def search(keyword: str, platform: str | None = None) -> dict | None:
     return None
 
 
+def candidates(keyword: str, platform: str | None = None, limit: int = 8) -> list[dict]:
+    """小手机「先搜再挑」：列出几首候选（QQ 音乐在前、网易云在后，同名同歌手去重），让玩家自己点选。接口都失败抛 RuntimeError。"""
+    keyword = keyword.strip()[:40]
+    order = [platform] if platform else ["qq", "163"]
+    out, seen, failed = [], set(), 0
+    for pf in order:
+        try:
+            songs = _netease_search(keyword) if pf == "163" else _qq_search(keyword)
+        except Exception:  # noqa: BLE001
+            failed += 1
+            continue
+        for sg in songs:
+            key = (sg["title"].strip().lower(), sg["artist"].strip().lower())
+            if not sg["title"] or key in seen:
+                continue
+            seen.add(key)
+            out.append({**sg, "url": song_url(sg["platform"], sg["id"], sg["mid"])})
+    if failed == len(order):
+        raise RuntimeError("暂时搜不到歌，音乐平台那边可能出问题了，稍后再试。")
+    return out[:limit]
+
+
+def by_pick(platform: str, song_id: str, mid: str = "") -> dict | None:
+    """玩家在候选里点了一首：按平台和编号重新查一遍（歌名、歌手以平台为准，不信页面传来的文字）。查不到返回 None。"""
+    try:
+        if platform == "163" and song_id.isdigit():
+            d = _netease_detail(song_id)
+        elif platform == "qq" and (song_id.isdigit() or re.fullmatch(r"[0-9A-Za-z]{8,20}", mid or "")):
+            d = _qq_detail(song_id if song_id.isdigit() else "", mid or "")
+        else:
+            return None
+    except Exception:  # noqa: BLE001
+        return None
+    if not d or not d.get("title"):
+        return None
+    d["url"] = song_url(d["platform"], d["id"], d["mid"])
+    return d
+
+
 # ---------- 哔哩哔哩：贴链接或 BV 号 ----------
 # B 站分享到 QQ 是小程序卡片，里面只有「bilibili」和一张图，没有标题和链接（2026-11-15 实测），所以回复卡片点不了，
 # 只能让玩家「分享 → 复制链接」贴过来，或者直接写 BV 号。视频接口不带访客 cookie 会 412，先去 spi 拿一个 buvid3。

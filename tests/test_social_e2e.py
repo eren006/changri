@@ -40,6 +40,7 @@ DELETED: list = []
 class FakeBot(QBot):
     n = 0
     fail_delete = False
+    fail_codes: list = []
 
     async def send(self, event, message, **kw):
         SENT.append(str(message))
@@ -54,6 +55,11 @@ class FakeBot(QBot):
     async def _request(self, request):
         if FakeBot.fail_delete:
             raise RuntimeError("超过时限")
+        if FakeBot.fail_codes:                                           # 按顺序吐 QQ 的错误码
+            from nonebot.adapters.qq.exception import ActionFailed
+            from nonebot.drivers import Response
+            code = FakeBot.fail_codes.pop(0)
+            raise ActionFailed(Response(400, content=f'{{"code": {code}, "message": "x"}}', request=request))
         DELETED.append(str(request.url))
 
 
@@ -65,6 +71,7 @@ class SocialE2E(unittest.TestCase):
                 c.execute(f"DELETE FROM {t}")
         SENT.clear(); DELETED.clear()
         FakeBot.fail_delete = False
+        FakeBot.fail_codes = []
         self.bot = FakeBot(nonebot.get_adapter(Adapter), "B1", BotInfo(id="B1", token="", secret="x" * 16))
         nonebot.get_bots()["B1"] = self.bot
         roles.create_role("甲", "B1", "GA", "MA")
@@ -72,9 +79,30 @@ class SocialE2E(unittest.TestCase):
         set_config("sms_cooldown_sec", "0"); set_config("gift_cooldown_sec", "0")
         set_config("qq_buttons", "0")         # 老测试断言的是纯文字；按钮的路径在 test_buttons.py 里测
         self.n = 0
+        from types import SimpleNamespace
+        from unittest import mock
+        from changri.core import phonegate
+        self.gate_phase = "playing"                                   # 发短信要季度进行中（QQ 也过小手机那道闸）
+        _p = mock.patch.object(phonegate, "season", SimpleNamespace(phase=lambda: self.gate_phase))
+        _p.start(); self.addCleanup(_p.stop)
 
     def tearDown(self):
         nonebot.get_bots().pop("B1", None)
+
+    def test_qq_sms_gate_same_as_phone(self):
+        """QQ 里发短信、送礼和小手机一样：暂停通讯、没有进行中的季度、违禁词（含礼物名、落款）都发不出去。"""
+        from changri.core import phonegate
+        words = phonegate.DB_PATH.parent / "blocklist.txt"
+        words.write_text("坏词\n", encoding="utf-8"); self.addCleanup(lambda: words.unlink(missing_ok=True))
+        self.assertIn("不能发送的词", self.say("短信 乙 这是坏词")[0])
+        self.assertIn("不能发送的词", self.say("送礼 乙 坏词花束")[0])
+        set_config("phone_paused", "1")
+        self.assertIn("通讯暂时关闭", self.say("短信 乙 你好")[0])
+        set_config("phone_paused", "0")
+        self.gate_phase = "none"
+        self.assertIn("没有进行中的季度", self.say("短信 乙 你好")[0])
+        self.gate_phase = "playing"
+        self.assertNotIn("不能发送", self.say("短信 乙 你好")[0])
 
     def test_profile_edit(self):
         """修改性别/年龄/皮相/签名/简称：单条、多行一起改；默认皮相跟性别走；签名 12 小时冷却；简称不能撞别人的名字。"""
@@ -296,6 +324,62 @@ class SocialE2E(unittest.TestCase):
         with get_conn() as c:
             c.execute("UPDATE messages SET delivered_ts=? WHERE content='又一条'", (int(time.time()) - 300,))
         self.assertIn("没有可以撤回的", self.say("撤回")[0])
+
+    def test_recall_pick_which(self):
+        """撤回不再只能撤最近一条：「撤回 对方名」「撤回 序号」撤指定的那条；写错了列出能撤的。"""
+        roles.create_role("丙", "B1", "GC", "MC")
+        self.say("短信 乙 给乙的")
+        self.say("短信 丙 给丙的")
+        out = self.say("撤回 乙")[0]
+        self.assertIn("已撤回发给「乙」的短信", out)
+        self.assertIn("还有 1 条能撤", out)
+        self.assertIn("/v2/groups/GB/messages/", DELETED[-1])
+        out = self.say("撤回 丁")[0]
+        self.assertIn("没找到「丁」", out); self.assertIn("1. 发给「丙」的短信：给丙的", out)
+        self.assertIn("已撤回发给「丙」", self.say("撤回 1")[0])
+        self.assertIn("没有可以撤回的", self.say("撤回")[0])
+
+    def test_recall_error_codes(self):
+        """撤回的 QQ 错误码：已被别人 / 自己撤掉算成功并返还次数；超时说清楚；临时失败重试一次。"""
+        set_config("sms_daily_limit", "1")
+        for code in (40064009, 40064010):
+            with get_conn() as c:
+                c.execute("DELETE FROM messages")
+            self.say("短信 乙 你好")
+            FakeBot.fail_codes = [code]
+            self.assertIn("已撤回发给「乙」的短信", self.say("撤回")[0], code)
+            self.assertIn("没有可以撤回的", self.say("撤回")[0])                   # 已标成撤回，次数返还
+        self.say("短信 乙 再来")
+        FakeBot.fail_codes = [40064004]
+        out = self.say("撤回")[0]
+        self.assertIn("超过 2 分钟", out)
+        self.assertNotIn("40064004", out)
+        orig = asyncio.sleep
+        async def _nosleep(_):
+            return None
+        asyncio.sleep = _nosleep
+        try:
+            FakeBot.fail_codes = [50065001]
+            self.assertIn("已撤回", self.say("撤回")[0])                           # 第二次成功
+            self.assertEqual(len(DELETED), 1)
+        finally:
+            asyncio.sleep = orig
+
+    def test_bind_nag_tail(self):
+        """连了 QQ 小号、没绑 QQ：个人群里回完话补一句提醒（排在回复后面），一天一次；正在绑的那条、别人的群、没连小号都不补。"""
+        with get_conn() as c:
+            c.execute("DELETE FROM person_qq")
+        self.assertFalse(any("还没绑 QQ" in o for o in self.say("我的数量")))       # 没连 QQ 小号：不催
+        set_config("qqlink_on", "1")
+        out = self.say("我的数量")
+        self.assertGreaterEqual(len(out), 2, out)
+        self.assertIn("还没绑 QQ", out[-1])
+        self.assertIn("复盘里也记不到", out[-1])
+        self.assertFalse(any("还没绑 QQ" in o for o in self.say("我的数量")))       # 今天已经提醒过
+        with get_conn() as c:
+            c.execute("DELETE FROM config WHERE key='bind_nag_tail'")
+        self.assertFalse(any("复盘里也记不到" in o for o in self.say("绑定QQ 123456")))
+        self.assertFalse(any("还没绑 QQ" in o for o in self.say("我的数量")))       # 绑好了
 
     def test_format_templates(self):
         self.assertIn("【短信】", self.say("格式短信")[0])

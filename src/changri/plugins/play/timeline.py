@@ -6,9 +6,8 @@ from nonebot import logger
 from nonebot.adapters.qq import Bot, GroupMessageCreateEvent
 from nonebot.params import CommandArg
 
-from changri.core import pool, qqmanager, qqpool, roles, rooms, season, storycal, wishes
+from changri.core import pool, qqmanager, qqpool, roles, rooms, season, storycal
 from changri.core.buttons import Btn
-from changri.core.db import get_int
 from changri.core.qqsend import reply_buttons, reply_long
 from changri.core.textutil import hm_text, join_time_range
 
@@ -239,22 +238,11 @@ async def _(bot: Bot, event: GroupMessageCreateEvent):
     me = _me(bot, event)
     if not me:
         await my_count.finish(NEED_ROLE)
-    from changri.core import messaging as m
-    def one(n: int, lim: int) -> str:
-        return f"{n}/{lim}" if lim > 0 else f"{n}（不限）"
+    from changri.core.overview import my_counts
+    mine, totals = my_counts(me["id"])
     lines = [f"📊 {me['name']} 今天（{season.day_label() if season.running() else '自然日'}）的数量"]
-    for k, label in (("sms", "短信"), ("gift", "送礼")):
-        lines.append(f"{label} {one(m.day_count(me['id'], k), m.daily_limit(k))}")
-    for k in ("约会", "电话", "微信") + (("踩点",) if rooms.stakeout_enabled() else ()):
-        lines.append(f"{k} {one(rooms.day_count(me['id'], k), rooms.daily_limit(k))}")
-    from changri.core import extensions as _ext
-    if _ext.is_enabled("wishes"):
-        lines.append(f"挂心愿 {one(wishes.day_count(me['id'], 'post'), get_int('limit_挂心愿', 0))}")
-        lines.append(f"摘心愿 {one(wishes.day_count(me['id'], 'take'), get_int('limit_摘心愿', 0))}")
-    from changri.core.overview import day_totals
-    t = day_totals()
-    kinds = ["约会", "电话"] + (["踩点"] if rooms.stakeout_enabled() else []) + ["短信", "礼物"] + (["心愿"] if _ext.is_enabled("wishes") else [])
-    lines.append("🌐 全员今天：" + "｜".join(f"{k} {t.get(k, 0)}" for k in kinds))
+    lines += [f"{label} {n}/{lim}" if lim > 0 else f"{label} {n}（不限）" for label, n, lim in mine]
+    lines.append("🌐 全员今天：" + "｜".join(f"{k} {n}" for k, n in totals))
     await my_count.finish("\n".join(lines))
 
 

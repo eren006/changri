@@ -1,0 +1,132 @@
+"""小手机 · 论坛（设计 P1：群里的论坛搬到小手机）。规则都在 core/forum.py，跟群里「发帖」「回复帖子」「点赞」同一套：
+开放时段（windows）、上帝模式（godmode）、违禁词和暂停通讯（_gate）。署名随便写，真实角色只有后台看得到。"""
+import re
+
+from changri.core import forum, godmode, loopbridge, windows
+from flask import abort, flash, redirect, request, url_for
+
+MAX_LEN = 1000
+
+
+def register(app, ctx):
+    _ext_or_404, _fmt, _gate, need_login, page = ctx._ext_or_404, ctx._fmt, ctx._gate, ctx.need_login, ctx.page
+
+    def _announce(text: str) -> None:
+        """新帖跟群里一样往公告群播一句；发不出去不影响发帖。"""
+        try:
+            from changri.plugins import forum as forum_plugin
+            loopbridge.run(forum_plugin._tell_announce(text), timeout=20)
+        except Exception:  # noqa: BLE001
+            pass
+
+    app.config.setdefault("FORUM_ANNOUNCE", _announce)
+
+    def _closed(role) -> str:
+        return windows.check("forum") or godmode.check(role["id"], "forum")
+
+    def _sign(raw: str, role) -> str:
+        s = re.sub(r"\s+", " ", (raw or "").strip())[:12]
+        return s or role["name"]
+
+    @app.route("/p/me/forum")
+    def forum_page():
+        _ext_or_404("forum")
+        role, bad = need_login()
+        if bad:
+            return bad
+        posts = []
+        for p in forum.list_posts(50):
+            up, down = forum.tally(f"p{p['id']}")
+            posts.append({"id": p["id"], "no": forum.pid(p["id"]), "sign": p["sign"], "text": p["content"], "n": p["n"],
+                          "up": up, "down": down, "time": _fmt(p["created_ts"])})
+        return page("forum.html", role=role, mode="discover", posts=posts, closed=_closed(role), max_len=MAX_LEN)
+
+    @app.post("/p/me/forum/new")
+    def forum_new():
+        _ext_or_404("forum")
+        role, bad = need_login()
+        if bad:
+            return bad
+        back = redirect(url_for("forum_page"))
+        content = request.form.get("content", "").strip()
+        sign = _sign(request.form.get("sign", ""), role)
+        if not content:
+            flash("写点内容再发")
+            return back
+        if len(content) > MAX_LEN:
+            flash(f"帖子太长了（最多 {MAX_LEN} 字）")
+            return back
+        why = _closed(role) or _gate(role, "论坛", sign, content)
+        if why:
+            flash(why)
+            return back
+        n = forum.new_post(role["id"], sign, content)
+        app.config["FORUM_ANNOUNCE"](f"📰 新帖 #{forum.pid(n)}  {sign}：{content[:40]}{'…' if len(content) > 40 else ''}")
+        flash(f"已发帖，贴号 {forum.pid(n)}")
+        return redirect(url_for("forum_thread", post_id=n))
+
+    @app.route("/p/me/forum/<int:post_id>")
+    def forum_thread(post_id: int):
+        _ext_or_404("forum")
+        role, bad = need_login()
+        if bad:
+            return bad
+        t = forum.thread(post_id)
+        if not t:
+            abort(404)
+        p, rs = t
+        up, down = forum.tally(f"p{post_id}")
+        floors = []
+        for r in rs:
+            fu, fd = forum.tally(f"r{r['id']}")
+            floors.append({"floor": r["floor"], "sign": r["sign"], "quote": r["quote"], "text": r["content"], "up": fu, "down": fd,
+                           "time": _fmt(r["created_ts"])})
+        return page("forum_thread.html", role=role, mode="forum", post={"id": p["id"], "no": forum.pid(p["id"]), "sign": p["sign"],
+                    "text": p["content"], "up": up, "down": down, "time": _fmt(p["created_ts"])}, floors=floors,
+                    closed=_closed(role), max_len=MAX_LEN, quote=request.args.get("quote", type=int) or 0)
+
+    @app.post("/p/me/forum/<int:post_id>/reply")
+    def forum_reply(post_id: int):
+        _ext_or_404("forum")
+        role, bad = need_login()
+        if bad:
+            return bad
+        back = redirect(url_for("forum_thread", post_id=post_id) + "#reply")
+        content = request.form.get("content", "").strip()[:MAX_LEN]
+        sign = _sign(request.form.get("sign", ""), role)
+        quote = request.form.get("quote", type=int) or 0
+        if not content:
+            flash("回复内容不能为空")
+            return back
+        why = windows.check("forum") or _gate(role, "论坛", sign, content)
+        if why:
+            flash(why)
+            return back
+        ok, why, floor = forum.new_reply(post_id, role["id"], sign, content, quote if quote >= 2 else 0)
+        if not ok:
+            flash(why)
+            return back
+        flash(f"已回复，你在 {floor} 楼")
+        return redirect(url_for("forum_thread", post_id=post_id) + f"#f{floor}")
+
+    @app.post("/p/me/forum/<int:post_id>/vote")
+    def forum_vote(post_id: int):
+        _ext_or_404("forum")
+        role, bad = need_login()
+        if bad:
+            return bad
+        if not forum.get_post(post_id):
+            abort(404)
+        floor = request.form.get("floor", type=int) or 1
+        val = 1 if request.form.get("val") == "1" else -1
+        if floor == 1:
+            ref, anchor = f"p{post_id}", "#f1"
+        else:
+            rid = forum.reply_id(post_id, floor)
+            if not rid:
+                abort(404)
+            ref, anchor = f"r{rid}", f"#f{floor}"
+        ok, why = forum.vote(ref, role["id"], val)
+        if not ok:
+            flash(why)
+        return redirect(url_for("forum_thread", post_id=post_id) + anchor)

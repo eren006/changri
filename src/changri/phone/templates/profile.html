@@ -60,6 +60,7 @@
       <div class="pf-who"><h1>{{ my_nick or role['name'] }}</h1>{% if my_nick %}<p>{{ role['name'] }}</p>{% elif season %}<p>{{ season['name'] }}</p>{% endif %}</div>
     </section>
     {% include '_flash.html' %}
+    {% if not readonly %}
     <form class="pf-group pf-nick" method="post" action="{{ url_for('set_nickname') }}">
       <input type="hidden" name="_csrf" value="{{ csrf() }}">
       <label for="nickInput">微信名</label>
@@ -68,26 +69,46 @@
     </form>
     <p style="margin:8px 22px 14px;font-size:12px;line-height:1.7;color:var(--muted)"><span id="avatarMsg">点头像可换图片，会自动裁成正方形，所有人都能看到。</span> <button type="button" class="quiet-button" id="avatarRemove"{% if not phone_avatars.get(role['name']) %} hidden{% endif %}>换回名字头像</button></p>
     <input type="file" id="avatarFile" accept="image/*" hidden>
+    {% endif %}
     <form class="pf-group" method="post" action="{{ url_for('set_skin') }}" style="padding:14px 16px">
       <input type="hidden" name="_csrf" value="{{ csrf() }}">
       <div style="font-size:15px;font-weight:600;margin-bottom:10px">主题风格</div>
       <div class="choices" style="display:flex;flex-wrap:wrap;gap:8px">
         <button class="choice" name="skin" value="" aria-pressed="{{ 'false' if skin.picked else 'true' }}">跟随本季</button>
+        {% if skin.team %}<button class="choice team-choice" name="skin" value="team" aria-pressed="{{ 'true' if skin.picked == 'team' else 'false' }}" style="background:linear-gradient(120deg,{{ skin.team.fill[0] }},{{ skin.team.fill[1] }});color:{{ skin.team.on }}{% if skin.picked == 'team' %};box-shadow:0 0 0 2px var(--bg),0 0 0 4px {{ skin.team.accent }}{% endif %}">{{ skin.team.name }}</button>{% endif %}
         {% for key, t in phone_themes.items() %}<button class="choice" name="skin" value="{{ key }}" aria-pressed="{{ 'true' if skin.picked == key else 'false' }}">{{ t.name }}</button>{% endfor %}
       </div>
       <p style="margin:10px 0 0;font-size:13px;line-height:1.7;color:var(--muted)">只换外观，保存在这台设备；页面用语跟随本季设置。</p>
     </form>
+    {% if not readonly %}
+    <div class="pf-group" id="shareBox" style="padding:14px 18px">
+      <div style="font-size:15px;font-weight:600;margin-bottom:6px">亲友链接</div>
+      <p style="margin:0 0 10px;font-size:13px;line-height:1.7;color:var(--muted)">发给想陪你看戏的亲友：点开就能看你的小手机，但只能看，不能替你发消息、送礼、点赞，看过也不算你已读。随时可以重置或关闭。</p>
+      {% if share_link %}
+      <div class="share-link"><input id="shareUrl" value="{{ share_link }}" readonly aria-label="亲友链接"><button type="button" class="choice" id="shareCopy">复制</button></div>
+      <form method="post" action="{{ url_for('share_manage') }}" style="display:flex;gap:8px;margin-top:10px">
+        <input type="hidden" name="_csrf" value="{{ csrf() }}">
+        <button class="choice" name="op" value="reset" onclick="return confirm('重置后旧链接马上失效，确定？')">重置链接</button>
+        <button class="choice" name="op" value="close" onclick="return confirm('关闭后亲友就打不开了，确定？')">关闭</button>
+      </form>
+      {% else %}
+      <form method="post" action="{{ url_for('share_manage') }}"><input type="hidden" name="_csrf" value="{{ csrf() }}"><button class="choice" name="op" value="create">生成亲友链接</button></form>
+      {% endif %}
+    </div>
+    <style>.share-link{display:flex;gap:8px}.share-link input{flex:1;min-width:0;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--theirs);color:var(--text);font:inherit;font-size:13px}</style>
+    <script>(function(){var b=document.getElementById('shareCopy'),i=document.getElementById('shareUrl');if(!b)return;b.addEventListener('click',function(){i.select();var ok=false;try{ok=document.execCommand('copy');}catch(_){}if(navigator.clipboard)navigator.clipboard.writeText(i.value).then(function(){b.textContent='已复制';},function(){b.textContent=ok?'已复制':'长按复制';});else b.textContent=ok?'已复制':'长按复制';});})();</script>
     <div class="pf-group" id="pushBox" style="padding:14px 18px">
       <div style="font-size:15px;font-weight:600;margin-bottom:6px">消息提醒</div>
       <p id="pushMsg" style="margin:0 0 10px;font-size:13px;line-height:1.7;color:var(--muted)">{% if not https %}网页提醒要 HTTPS 才能用，请管理员开通 HTTPS。{% else %}检查中…{% endif %}</p>
       <button type="button" class="choice" id="pushToggle"{% if not https %} disabled{% endif %}>开启消息提醒</button>
       <button type="button" class="choice" id="pushTest" hidden>发一条测试通知</button>
     </div>
+    {% endif %}
     <div class="pf-group">
       <a class="pf-row" href="{{ url_for('guide') }}"><span class="tile">{{ phone_symbol('book') }}</span><span class="name">使用指南</span><span class="chev" aria-hidden="true">›</span></a>
     </div>
     {% if not https %}<p style="margin:14px 22px 0;font-size:12px;line-height:1.7;color:var(--muted)">当前是 http 连接。别在这里填任何密码；想更安全可以请管理员开通 HTTPS。</p>{% endif %}
-    <form class="pf-group" method="post" action="{{ url_for('logout') }}"><input type="hidden" name="_csrf" value="{{ csrf() }}"><button class="pf-row pf-out" type="submit">退出这部手机</button></form>
+    <form class="pf-group" method="post" action="{{ url_for('logout') }}"><input type="hidden" name="_csrf" value="{{ csrf() }}"><button class="pf-row pf-out" type="submit">{{ '不看了，退出' if share_viewing else '退出这部手机' }}</button></form>
   </div>
 <script>
   (function () {

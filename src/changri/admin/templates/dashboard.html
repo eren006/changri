@@ -124,26 +124,15 @@ a.tile:active{transform:scale(.97)}
 </section>
 {% endfor %}
 
-{% if noat_tip %}
-<section class="card noat" aria-labelledby="noat-t">
-  <form method="post" action="{{ url_for('noat_dismiss') }}" class="noat-x">{{ csrf() }}<button type="submit" aria-label="已经设好了，不再显示" title="已经设好了，不再显示">×</button></form>
-  <span class="ico c-blue" aria-hidden="true">{{ icon('chat') }}</span>
-  <div>
-    <h2 id="noat-t">玩家不 @ 机器人，机器人就没反应？</h2>
-    <p>每个群的群主要打开两个开关：群设置 → 群机器人 → 管理 → 点机器人 → 「获取群内全部消息」和「机器人主动在群聊内发言」。</p>
-    <a class="btn sm" href="{{ url_for('noat_page') }}">看详细步骤和发给群主的话</a>
+{% import "_checklist.html" as ckl with context %}{% set cl = checklist %}
+<details class="card dcard ck" id="setup"{% if cl.done < cl.total %} open{% endif %}>
+  <summary><span class="ico {{ 'c-green' if cl.done == cl.total else 'c-orange' }}" aria-hidden="true">{{ icon('check') }}</span>
+    <div class="tx"><b>开季前清单</b><span>{% if cl.done == cl.total %}都做完了（{{ cl.total }} 项）{% else %}做完 {{ cl.done }} / {{ cl.total }} 项。开一季之前把这几件事做好，玩家就不会卡在半路{% endif %}</span></div><i class="chev" aria-hidden="true"></i></summary>
+  <div class="body">
+    {{ ckl.rows(cl) }}
   </div>
-</section>
-<style>
-.ios .noat{position:relative;display:flex;gap:14px;align-items:flex-start;padding:18px 44px 18px 18px;margin:0 0 24px;border-color:var(--dusk)}
-.ios .noat .ico{flex:none}
-.ios .noat h2{font:700 17px/1.4 var(--sans);margin:0 0 6px}
-.ios .noat p{margin:0 0 12px;color:var(--mute);font-size:14px;line-height:1.7}
-.ios .noat-x{position:absolute;top:6px;right:6px;margin:0}
-.ios .noat-x button{width:36px;height:36px;border:0;border-radius:50%;background:transparent;color:var(--mute);font-size:22px;line-height:1;cursor:pointer}
-.ios .noat-x button:hover,.ios .noat-x button:focus-visible{background:var(--soft);color:var(--ink)}
-</style>
-{% endif %}
+</details>
+
 
 <div class="card hero">
   <div class="k">现在</div>

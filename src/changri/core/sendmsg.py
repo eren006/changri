@@ -47,6 +47,11 @@ def precheck(me, target, kind: str, gift: str, content: str, has_image: bool = F
 
 
 async def send(me, target, kind: str, gift: str, content: str, sign: str, send_fn, images: list[bytes] | None = None, gift_by_name_ok: bool = False) -> tuple[bool, str]:
+    from . import phonegate
+    # 暂停通讯 → 没有进行中的季度 → 违禁词（连礼物名、自定义落款一起查）。QQ 和小手机同一道闸；以前只有小手机查（作者 2026-11-28 要统一）
+    gate = phonegate.check_send(me["name"], KIND_NAME[kind], gift, content, sign)
+    if gate:
+        return False, gate
     images = list(images or [])[:1]                          # 每条最多 1 张
     photo = kind == "gift" and bool(images)
     if photo:                                                # 照片礼物：不走礼品店
@@ -168,9 +173,8 @@ async def _chaos_after(mid: int, shown_from: str, send_fn) -> None:
             chaosletter.log_torn(c["log_id"], third, tail, c["sign"])
             await messaging.push_to_role(third, f"📩 一条撕坏的短信飘到了你这里\n……{tail}\n落款：{c['sign']}", send_fn)
         if get_config("letter_public_send", "1") == "1" and random.random() * 100 < get_int("letter_public_chance", 50):
-            ann = announce.get_announce()
-            if ann:
-                await send_fn(ann[0], ann[1], f"📰 信号出了岔子：{shown_from} 发给 {c['to_name']} 的短信，{'、'.join(c['effects'])}。")
+            for bot_id, gid in announce.broadcast_targets("letter"):
+                await send_fn(bot_id, gid, f"📰 信号出了岔子：{shown_from} 发给 {c['to_name']} 的短信，{'、'.join(c['effects'])}。")
     except Exception as e:  # noqa: BLE001
         import logging
         logging.getLogger(__name__).warning("[混乱短信] 后续处理失败：%s", e)

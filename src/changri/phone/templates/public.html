@@ -6,6 +6,17 @@
     <div class="title">{{ skin.words.public }}</div>
     <div class="right"></div>
   </header>
+  {% if totals %}
+  <div class="pub-ticker" role="status" aria-label="全员今天的数量">
+    <span class="pub-ticker-label">全员今天{% if day_label and day_label != '今天' %} · {{ day_label }}{% endif %}</span>
+    {% for k, n in totals %}<span class="pub-ticker-item">{{ k }} <b>{{ n }}</b></span>{% endfor %}
+  </div>
+  <style>
+    .pub-ticker{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;padding:8px 16px;border-bottom:1px solid var(--line);font-size:13px;color:var(--mute)}
+    .pub-ticker-label{font-weight:600;color:var(--text)}
+    .pub-ticker b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
+  </style>
+  {% endif %}
   <div class="scroll" id="scroll">
     <div class="chat public-feed">
       {% for it in items %}
