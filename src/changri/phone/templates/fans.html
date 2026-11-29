@@ -1,0 +1,57 @@
+{% extends 'base.html' %}
+{% block title %}亲友 · {{ brand }}{% endblock %}
+{% block body %}
+{% import '_phone_cheer.html' as ch with context %}{{ ch.cheer_assets({'who': 'fan' if share_viewing else 'me'}, csrf()) }}
+  <header class="bar"><a class="back" href="{{ url_for('inbox') }}">{{ skin.words.messages }}</a>
+    <div class="title"><div class="avatar head fans-avatar">{{ ch.heart() }}</div>{{ '给 ' ~ owner ~ ' 留话' if share_viewing else '亲友' }}</div><div class="right"></div></header>
+  <div class="scroll" id="scroll">
+    <div class="chat">
+      <div class="stamp fan-sum">{% if sum %}{{ ch.heart() }} {{ sum.heart }}　{{ ch.rose() }} {{ sum.rose }}　评论 {{ sum.notes }}　留话 {{ sum.talks }}　对话的另一方看不到{% else %}你写的、点的都在这里。留的话只有 {{ owner }} 看得到{% endif %}</div>
+      <ul class="fan-feed" id="fanFeed">
+      {% for x in rows %}
+      <li{% if x.nid %} data-note="{{ x.nid }}"{% endif %}{% if share_viewing %} class="own"{% endif %}><div class="stamp">{{ x.time }}</div>
+      {% if x.kind == 'talk' %}<div class="fan-talk">{% if not share_viewing %}<b>{{ x.who }}</b>{% endif %}{{ x.note }}</div>
+      {% else %}<a class="fan-row fan-card" href="{{ x.url }}"><span class="fan-what">{% if not share_viewing %}<b>{{ x.who }}</b>{% endif %}{% if x.note %} 评论了{% else %}{% if x.heart %} 点了爱心 {{ ch.heart() }}{% endif %}{% if x.rose %} 送了 {{ x.rose }} 朵玫瑰 {{ ch.rose() }}{% endif %}{% endif %}</span>
+        {% if x.note %}<span class="fan-said">{{ x.note }}</span>{% endif %}
+        <span class="fan-quote">{{ x.quote }}{% if x.where %}<small>{{ x.where }}</small>{% endif %}</span></a>{% endif %}
+      {% if x.nid %}<button type="button" class="note-del">删除</button>{% endif %}</li>
+      {% endfor %}
+      </ul>
+      {% if not rows %}<div class="empty" id="fanEmpty">{% if share_viewing %}在下面给 {{ owner }} 留句话吧。<br>对话和戏录里还能点爱心、送玫瑰、写评论。{% else %}还没有亲友送东西来。<br>在「我的」里把亲友码告诉想陪你看戏的人。{% endif %}</div>{% endif %}
+    </div>
+  </div>
+  {% if share_viewing %}
+  <form class="compose fan-compose" id="fanTalk"><div class="input-wrap"><textarea rows="1" maxlength="{{ talk_max }}" placeholder="给 {{ owner }} 留句话" aria-label="留话" id="fanText" data-draft="fan:talk"></textarea></div>
+    <button class="icon send" type="submit" aria-label="发送"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg></button></form>
+  <script>
+  (function () {
+    var f = document.getElementById('fanTalk'), t = document.getElementById('fanText'), ul = document.getElementById('fanFeed'), tip = document.getElementById('cheerTip'), b = f.querySelector('button');
+    t.addEventListener('input', function () { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 140) + 'px'; });
+    f.addEventListener('submit', function (e) {
+      e.preventDefault(); if (!t.value.trim() || b.disabled) return; b.disabled = true;
+      var d = new FormData(); d.append('_csrf', {{ csrf()|tojson }}); d.append('kind', 'talk'); d.append('id', '0'); d.append('text', t.value);
+      fetch({{ url_for('fan_note')|tojson }}, { method: 'POST', body: d, credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } }).then(function (r) { return r.json(); })
+        .catch(function () { return { ok: false, msg: '没发出去，检查一下网络' }; }).then(function (x) {
+          b.disabled = false;
+          if (!x.ok) { tip.textContent = x.msg || '没发出去，再试一次'; tip.hidden = false; setTimeout(function () { tip.hidden = true; }, 3000); return; }
+          var li = document.createElement('li'), p = document.createElement('div'), del = document.createElement('button');
+          li.className = 'own'; li.dataset.note = x.note.id; p.className = 'fan-talk'; p.textContent = x.note.text; del.type = 'button'; del.className = 'note-del'; del.textContent = '删除';
+          li.appendChild(p); li.appendChild(del); ul.appendChild(li); var em = document.getElementById('fanEmpty'); if (em) em.remove();
+          t.value = ''; t.style.height = 'auto'; if (window.phoneDraft) phoneDraft.clear('fan:talk'); li.scrollIntoView({ block: 'end' });
+        });
+    });
+  })();
+  </script>
+  {% endif %}
+  <style>
+    .fan-feed{margin:0;padding:0 14px;list-style:none}.fan-feed li{display:flex;flex-direction:column;align-items:flex-start;margin-bottom:8px}.fan-feed li.own{align-items:flex-end}.fan-feed .stamp{align-self:center}
+    .fan-feed .fan-card{display:flex;flex-direction:column;align-items:stretch;gap:4px;max-width:86%;padding:12px 14px;border:1px solid var(--line);border-radius:16px;background:var(--theirs);color:var(--text);text-decoration:none;font-size:15px;line-height:1.5}
+    .fan-talk{max-width:82%;padding:10px 14px;border-radius:18px;background:var(--theirs);color:var(--text);font-size:16px;line-height:1.5;overflow-wrap:anywhere}.fan-talk b{display:block;font-size:13px;color:var(--muted)}
+    .own .fan-talk{background:var(--mine);color:var(--mine-text,#fff)}
+    .fan-said{font-size:16px;overflow-wrap:anywhere}.fan-quote{color:var(--muted);font-size:13px;overflow-wrap:anywhere}.fan-quote small{margin-left:8px}
+    .fan-card .rose-i,.fan-card .heart-i{width:18px;height:18px;vertical-align:-3px}
+    .fan-feed .note-del{min-height:36px;padding:0 8px;border:0;background:none;color:var(--muted);font:inherit;font-size:12px;text-decoration:underline}
+    .fans-avatar .heart-i{width:58%;height:58%;color:#fff;fill:#fff}
+    .stamp.fan-sum{line-height:1.9}
+  </style>
+{% endblock %}

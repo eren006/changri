@@ -11,18 +11,20 @@
     </div>
     {% include '_flash.html' %}
     {% if updates %}
-    <section class="updates-card" id="unread-updates" aria-labelledby="updates-title" style="margin:8px 16px;padding:10px 12px;border:1px solid var(--line);border-radius:14px">
-      <div style="display:flex;justify-content:space-between;align-items:baseline"><h2 id="updates-title" style="font-size:15px;margin:0">未读消息</h2><span style="color:var(--muted);font-size:13px">{{ updates|sum(attribute='count') }} 条</span></div>
-      <p style="font-size:12px;color:var(--muted);margin:2px 0 6px">点开查看，读过后自动移出这里</p>
-      {% for u in updates[:8] %}
-      <a href="{{ u.url }}" style="display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line)">
-        <span style="flex:1;min-width:0"><strong>{{ disp(u.name) }}</strong> <small style="color:var(--muted)">{{ u.label }} · {{ u.time }}</small></span>
-        <span class="unread-count" aria-label="{{ u.count }} 条未读" style="min-width:20px;padding:0 6px;border-radius:10px;background:#c62a2f;color:#fff;font-size:12px;text-align:center">{{ u.count }}</span>
-      </a>
+    <section class="updates-card" id="unread-updates" aria-labelledby="updates-title">
+      <div class="un-head"><h2 id="updates-title">未读消息</h2><span>{{ updates|sum(attribute='count') }} 条</span></div>
+      <ul class="un-grid">
+      {% for u in updates[:10] %}
+        <li><a href="{{ u.url }}" aria-label="{{ disp(u.name) }}，{{ u.label }}，{{ u.count }} 条未读" title="{{ u.label }} · {{ u.time }}">
+          <span class="un-face"><span class="avatar{{ {'lovemail': ' un-mail', 'bottle': ' un-bottle', 'song': ' song-avatar', 'steal': ' steal-avatar', 'fans': ' fans-avatar'}.get(u.kind, '') }}" data-name="{{ u.name }}">{% if u.kind == 'fans' %}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.2-4.4-7.2-10.2A4.1 4.1 0 0 1 12 7.2a4.1 4.1 0 0 1 7.2 2.6C19.2 15.6 12 20 12 20Z"/></svg>{% else %}{{ {'lovemail': '💌', 'bottle': '🍾', 'song': '♪', 'steal': '🕵'}.get(u.kind) or u.name[:1] }}{% endif %}</span><b class="un-dot" aria-label="{{ u.count }} 条未读">{{ u.count if u.count < 100 else '99+' }}</b></span>
+          <span class="un-name">{{ disp(u.name) }}</span></a></li>
       {% endfor %}
-      {% if updates|length > 8 %}<p style="font-size:12px;color:var(--muted);margin:4px 0 0">还有 {{ updates|length - 8 }} 个来源有未读</p>{% endif %}
+      </ul>
+      {% if updates|length > 10 %}<p class="un-more">还有 {{ updates|length - 10 }} 个有未读，在下面的列表里</p>{% endif %}
     </section>
     {% endif %}
+    {% if share_viewing %}<a class="row" href="{{ url_for('fans_page') }}"><div class="avatar fans-avatar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.2-4.4-7.2-10.2A4.1 4.1 0 0 1 12 7.2a4.1 4.1 0 0 1 7.2 2.6C19.2 15.6 12 20 12 20Z"/></svg></div>
+      <div class="body"><div class="top"><span class="name">给 {{ role.name }} 留话</span></div><div class="preview">留话只有 TA 看得到；你点的、写的也在这里</div></div></a>{% endif %}
     <a class="row public-row" data-find="{{ skin.words.public }} {{ pub_last }}" href="{{ url_for('public_page') }}">
       <div class="avatar public-avatar" aria-hidden="true">📢</div>
       <div class="body">
@@ -38,8 +40,8 @@
       </div>
     </a>{% endif %}
     {% for t in threads %}
-    <a class="row{% if t.unread %} unread{% endif %}" data-find="{{ disp(t.name) }} {{ t.name }} {{ t.preview }}" href="{% if t.url_kind == 'r' %}{{ url_for('thread', other=t.key) }}{% elif t.url_kind == 's' %}{{ url_for('sign_thread', sign=t.key) }}{% elif t.url_kind == 'alias' %}{{ url_for('alias_thread', alias_id=t.key) }}{% elif t.url_kind == 'precall' %}{{ url_for('precall_call', session_id=t.key) }}{% else %}{{ url_for('sys_thread', kind=t.url_kind) }}{% endif %}">
-      <div class="avatar" data-name="{{ t.name }}">{{ t.name[:1] }}</div>
+    <a class="row{% if t.unread %} unread{% endif %}" data-find="{{ disp(t.name) }} {{ t.name }} {{ t.preview }}" href="{% if t.url_kind == 'r' %}{{ url_for('thread', other=t.key) }}{% elif t.url_kind == 's' %}{{ url_for('sign_thread', sign=t.key) }}{% elif t.url_kind == 'alias' %}{{ url_for('alias_thread', alias_id=t.key) }}{% elif t.url_kind == 'fans' %}{{ url_for('fans_page') }}{% elif t.url_kind == 'precall' %}{{ url_for('precall_call', session_id=t.key) }}{% else %}{{ url_for('sys_thread', kind=t.url_kind) }}{% endif %}">
+      {% if t.url_kind == 'fans' %}<div class="avatar fans-avatar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.2-4.4-7.2-10.2A4.1 4.1 0 0 1 12 7.2a4.1 4.1 0 0 1 7.2 2.6C19.2 15.6 12 20 12 20Z"/></svg></div>{% else %}<div class="avatar" data-name="{{ t.name }}">{{ t.name[:1] }}</div>{% endif %}
       <div class="body">
         <div class="top"><span class="name">{{ disp(t.name) }}{% if t.tag %}<small style="margin-left:6px;padding:1px 6px;border-radius:8px;background:var(--theirs);font-size:11px;font-weight:400">{{ t.tag }}</small>{% endif %}</span><span class="time">{% if t.unread %}<span class="unread-count" aria-label="{{ t.unread }} 条未读" style="display:inline-block;min-width:18px;margin-right:6px;padding:0 5px;border-radius:9px;background:#c62a2f;color:#fff;font-size:11px;text-align:center">{{ t.unread }}</span>{% endif %}{{ t.time }}</span></div>
         <div class="preview">{{ t.preview }}</div>
@@ -49,6 +51,21 @@
     <div class="empty">{{ skin.words.empty }}<br>也可以点下方「{{ skin.words.new }}」开始对话。</div>
     {% endfor %}
   </div>
+  <style>
+    .updates-card{margin:8px 16px;padding:10px 8px 8px;border:1px solid var(--line);border-radius:16px}
+    .un-head{display:flex;justify-content:space-between;align-items:baseline;padding:0 6px 6px}
+    .un-head h2{margin:0;font-size:15px}.un-head span{color:var(--muted);font-size:13px}
+    .un-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px 0;margin:0;padding:0;list-style:none}
+    .un-grid a{display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 2px;border-radius:12px;color:inherit;text-decoration:none;min-width:0}
+    .un-grid a:active{background:color-mix(in srgb,var(--text) 7%,transparent)}
+    .un-face{position:relative;display:block}
+    .un-face .avatar{width:46px;height:46px}
+    .un-face .un-mail{background:linear-gradient(135deg,#f3b4c4,#c4566e)!important;font-size:20px}
+    .un-face .un-bottle{background:linear-gradient(135deg,#9fd3e6,#4a87b8)!important;font-size:20px}
+    .un-dot{position:absolute;top:-3px;right:-5px;min-width:19px;height:19px;padding:0 5px;border-radius:10px;background:#c62a2f;color:#fff;font-size:11px;line-height:19px;font-weight:600;text-align:center;box-shadow:0 0 0 2px var(--bg)}
+    .un-name{max-width:100%;padding:0 2px;font-size:12px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .un-more{margin:4px 6px 0;font-size:12px;color:var(--muted)}
+  </style>
   <script>
     (function () {
       var q = document.getElementById('phoneSearch');

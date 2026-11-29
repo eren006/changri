@@ -116,6 +116,14 @@ async def _update_check():
         await asyncio.get_running_loop().run_in_executor(None, notices.fetch)
     except Exception as e:  # noqa: BLE001
         logger.debug(f"[通知] 拉取失败：{e}")
+    try:                                                   # 小手机的背景音乐先下到服务器上，第一个点播放的人不用等
+        from changri.core import phonebgm, phoneserver
+        from changri.core.db import use_bot
+        for bid in phoneserver.phone_bots(fresh=True):
+            with use_bot(bid):
+                phonebgm.prefetch()
+    except Exception as e:  # noqa: BLE001
+        logger.debug(f"[音乐] 备不了：{e}")
 
 
 async def _usage_report(only_if_more_online: bool = False) -> None:

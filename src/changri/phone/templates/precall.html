@@ -9,9 +9,9 @@
 </header>
 <div class="scroll pc-page">
   <nav class="pc-seg" aria-label="前置电话">
-    <a href="{{ url_for('precall_page', view='deck') }}"{% if pview == 'deck' %} aria-current="page"{% endif %}>选人</a>
+    {% if not share_viewing %}<a href="{{ url_for('precall_page', view='deck') }}"{% if pview == 'deck' %} aria-current="page"{% endif %}>选人</a>{% endif %}
     <a href="{{ url_for('precall_page', view='calls') }}"{% if pview == 'calls' %} aria-current="page"{% endif %}>我的电话{% if call_badge %}<b>{{ call_badge }}</b>{% endif %}</a>
-    <a href="{{ url_for('precall_page', view='profile') }}"{% if pview == 'profile' %} aria-current="page"{% endif %}>我的资料</a>
+    {% if not share_viewing %}<a href="{{ url_for('precall_page', view='profile') }}"{% if pview == 'profile' %} aria-current="page"{% endif %}>我的资料</a>{% endif %}
   </nav>
   {% for m in get_flashed_messages() %}<div class="pc-flash" role="status">{{ m }}</div>{% endfor %}
 

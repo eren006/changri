@@ -34,7 +34,7 @@ def register(app, login_required):
                                paused=get_config("phone_paused", "0") == "1", suggest=netcheck.default_base_url() if not get_config("phone_base_url", "") else "",
                                themes=PHONE_THEMES, copies=PHONE_COPY, theme=theme,
                                feats={k: ext_core.is_enabled(k) for k in ext_core.PHONE_FEATURES},
-                               bgm_opts=_bgm.tracks(), bgm_cur=get_config("phone_bgm", _bgm.DEFAULT),
+                               bgm_opts=_bgm.tracks(), bgm_status=_bgm.status(), bgm_cur=get_config("phone_bgm", _bgm.DEFAULT),
                                fcfg={"moment_daily_posts": get_config("moment_daily_posts", "20"),
                                      "game_daily_attempts": get_config("game_daily_attempts", "3")})
 
@@ -51,6 +51,7 @@ def register(app, login_required):
                 set_config(k, v)
         if f.get("phone_bgm"):
             _bgm.set_track(f.get("phone_bgm"))
+        _bgm.prefetch()
         flash("小手机的功能设置已保存")
         return redirect(url_for("phone_page"))
 

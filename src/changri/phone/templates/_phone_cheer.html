@@ -1,0 +1,98 @@
+{# 亲友的爱心、玫瑰、评论：亲友看到可以点的按钮（只显示自己点过、写过的）；本人看到合计，评论平时折起来；别人什么都没有 #}
+{% macro rose() %}<svg class="rose-i" viewBox="0 0 24 24" aria-hidden="true"><path class="stem" d="M12.2 12.8c.2 3.2 0 6-1.1 8.7M11.9 17.6c1.1-1.9 2.7-2.7 4.9-2.6-.4 2.1-2 3.2-4.9 2.6Z"/><path class="petal" d="M12 13.2c-3.6 0-5.6-2-5.6-4.9 0-1 .3-1.9.8-2.7 1 .1 1.8.5 2.4 1.1.3-1.4 1.1-2.6 2.4-3.6 1.3 1 2.1 2.2 2.4 3.6.6-.6 1.4-1 2.4-1.1.5.8.8 1.7.8 2.7 0 2.9-2 4.9-5.6 4.9Z"/><path class="fold" d="M9.6 6.7c-.2 2.3.7 4 2.4 5.1 1.7-1.1 2.6-2.8 2.4-5.1M12 11.8c-.9-1.5-.9-3.1 0-4.7"/></svg>{% endmacro %}
+{% macro heart() %}<svg class="heart-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.2-4.4-7.2-10.2A4.1 4.1 0 0 1 12 7.2a4.1 4.1 0 0 1 7.2 2.6C19.2 15.6 12 20 12 20Z"/></svg>{% endmacro %}
+{% macro note_row(n, fan, own=true) %}<li data-note="{{ n.id }}"><span>{% if not fan or not own %}<b>{{ n.name }}</b>{% endif %}{{ n.text }}</span><small>{{ n.time }}</small>{% if own %}<button type="button" class="note-del" aria-label="删除这条评论">删除</button>{% endif %}</li>{% endmacro %}
+{% macro cheer_bar(cheers, id) %}{% if cheers and cheers.who and id %}{% set c = cheers.map.get(id) %}
+{% if cheers.who == 'fan' %}<div class="cheer-wrap" data-kind="{{ cheers.kind }}" data-id="{{ id }}"><div class="cheer"><button type="button" data-what="heart" aria-pressed="{{ 'true' if c and c.heart else 'false' }}" aria-label="点爱心">{{ heart() }}<span>{{ c.hearts if c and c.hearts and cheers.shared else '' }}</span></button><button type="button" data-what="rose"{% if c and c.rose %} class="has"{% endif %} aria-label="送玫瑰">{{ rose() }}<span>{{ c.roses if c and c.roses else '' }}</span></button><button type="button" data-what="note" aria-label="写评论"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5h-7L8 20v-3.5H5A1.5 1.5 0 0 1 3.5 15V7A1.5 1.5 0 0 1 5 5.5Z"/></svg></button></div>{% if cheers.shared and c and c.who %}<small class="cheer-who">{{ c.who[:4]|join('、') }}{% if c.who|length > 4 %} 等 {{ c.who|length }} 位{% endif %}</small>{% endif %}
+<ul class="notes">{% for n in (c.notes if c and c.notes else []) %}{{ note_row(n, true, n.mine) }}{% endfor %}</ul></div>
+{% elif c %}<div class="cheer-got">{% if c.heart or c.rose %}<span class="got" aria-label="亲友送的，{{ c.who|join('、') }}">{% if c.heart %}{{ heart() }}{{ c.heart }}{% endif %}{% if c.rose %}{{ rose() }}{{ c.rose }}{% endif %}<small>{{ c.who[:3]|join('、') }}{% if c.who|length > 3 %} 等{% endif %}</small></span>{% endif %}
+{% if c.notes %}<details class="note-fold"><summary>{{ c.notes|length }} 条评论</summary><ul class="notes">{% for n in c.notes %}{{ note_row(n, false) }}{% endfor %}</ul></details>{% endif %}</div>{% endif %}
+{% endif %}{% endmacro %}
+{% macro cheer_css() %}<style>
+.rose-i,.heart-i{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
+.got .rose-i,.got .heart-i,.fan-sum .rose-i,.fan-sum .heart-i,.fan-row .rose-i,.fan-row .heart-i{width:17px;height:17px;vertical-align:-3px}
+.got .heart-i,.fan-sum .heart-i,.fan-row .heart-i,.cheer [aria-pressed=true] .heart-i{color:#d3344f;fill:#d3344f}
+.got .rose-i .petal,.fan-sum .rose-i .petal,.fan-row .rose-i .petal,.cheer .has .rose-i .petal{fill:#c9304a;stroke:#8f1c33}
+.got .rose-i .fold,.fan-sum .rose-i .fold,.fan-row .rose-i .fold,.cheer .has .rose-i .fold{stroke:#ffd9df;stroke-width:1.1}
+.got .rose-i .stem,.fan-sum .rose-i .stem,.fan-row .rose-i .stem,.cheer .has .rose-i .stem{stroke:#3f8a55}
+</style>{% endmacro %}
+{% macro cheer_assets(cheers, token) %}{% if cheers and cheers.who %}{{ cheer_css() }}
+<style>
+.cheer{display:flex;gap:0;margin:0 2px}.msg.mine .cheer{justify-content:flex-end}
+.cheer button{display:inline-flex;align-items:center;gap:3px;min-width:44px;min-height:44px;justify-content:center;padding:0 8px;border:0;background:none;color:var(--muted);font:inherit;cursor:pointer}
+.cheer svg:not(.rose-i):not(.heart-i){width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
+.cheer-who{display:block;margin:-6px 10px 4px;color:var(--muted);font-size:12px}.msg.mine .cheer-who{text-align:right}
+.cheer span{font-size:13px;color:var(--text);font-variant-numeric:tabular-nums}
+.cheer button.pop{animation:cheer-pop .32s cubic-bezier(.2,.9,.3,1)}
+@keyframes cheer-pop{40%{transform:scale(1.28)}}
+@media (prefers-reduced-motion: reduce){ .cheer button.pop{animation:none} }
+.cheer-got{display:flex;flex-direction:column;align-items:flex-start;gap:2px;margin:4px 4px 0;font-size:13px;color:var(--text);max-width:100%}.msg.mine .cheer-got{align-items:flex-end}
+.cheer-got .got{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:12px;background:color-mix(in srgb,#d3344f 12%,var(--bg))}
+.cheer-got .got small{margin-left:4px;font-size:12px;color:var(--muted)}
+.note-fold>summary{display:inline-flex;align-items:center;min-height:36px;padding:0 10px;cursor:pointer;color:var(--muted);font-size:13px;list-style:none}
+.note-fold>summary::-webkit-details-marker{display:none}.note-fold>summary::after{content:"";width:6px;height:6px;margin:-3px 0 0 7px;border-right:1.5px solid;border-bottom:1.5px solid;transform:rotate(45deg)}
+.note-fold[open]>summary::after{margin-top:3px;transform:rotate(225deg)}
+.msg.mine .note-fold{text-align:right}
+.notes{margin:0 4px;padding:0;list-style:none;font-size:14px;line-height:1.55;text-align:left}.notes:empty{display:none}
+.notes li{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;margin:4px 0;padding:8px 12px;border-radius:12px;background:color-mix(in srgb,var(--text) 6%,var(--bg))}
+.notes li>span{flex:1 1 100%;overflow-wrap:anywhere}.notes b{margin-right:6px;font-weight:600}.notes small{flex:1;color:var(--muted);font-size:12px}
+.notes .note-del{min-height:32px;padding:0 4px;border:0;background:none;color:var(--muted);font-size:12px;text-decoration:underline;cursor:pointer}
+.note-form{display:flex;gap:6px;margin:2px 4px 6px}.note-form input{flex:1;min-width:0;min-height:42px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--text);font:inherit;font-size:16px}
+.note-form button{min-height:42px;padding:0 14px;border:0;border-radius:12px;background:var(--mine);color:var(--mine-text,#fff);font:inherit;font-size:15px}
+.msg .cheer-wrap,.msg .cheer-got{flex-basis:100%}
+#cheerTip{position:fixed;left:50%;transform:translateX(-50%);bottom:84px;z-index:60;max-width:calc(100% - 32px);padding:9px 15px;border-radius:12px;background:rgba(20,18,16,.9);color:#fff;font-size:14px}
+{% if cheers.who == 'fan' %}/* 亲友只能看：点了也没用的都收起来 */
+#compose,.msg-acts,.thread-more,.bar .quota,.fan-hide{display:none!important}{% endif %}
+</style>
+<div id="cheerTip" role="status" hidden></div>
+<script>
+(function () {
+  var tip = document.getElementById('cheerTip'), tt, tok = {{ token|tojson }};
+  function say(t) { tip.textContent = t; tip.hidden = false; clearTimeout(tt); tt = setTimeout(function () { tip.hidden = true; }, 3000); }
+  function post(url, data) {
+    var f = new FormData(); f.append('_csrf', tok); for (var k in data) f.append(k, data[k]);
+    return fetch(url, { method: 'POST', body: f, credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } }).then(function (r) { return r.json(); })
+      .catch(function () { return { ok: false, msg: '没弄上，检查一下网络' }; });
+  }
+  function row(n) {
+    var li = document.createElement('li'), s = document.createElement('span'), m = document.createElement('small'), b = document.createElement('button');
+    li.dataset.note = n.id; s.textContent = n.text; m.textContent = '刚刚'; b.type = 'button'; b.className = 'note-del'; b.textContent = '删除'; b.setAttribute('aria-label', '删除这条评论');
+    li.appendChild(s); li.appendChild(m); li.appendChild(b); return li;
+  }
+  document.addEventListener('click', function (e) {
+    var del = e.target.closest && e.target.closest('.note-del');
+    if (del) {
+      if (!confirm('删除这条评论？')) return;
+      var li = del.closest('li'), fold = li.closest('.note-fold');
+      post({{ url_for('fan_note')|tojson }}, { what: 'del', id: li.dataset.note }).then(function (d) {
+        if (!d.ok) return say(d.msg); li.remove();
+        if (fold) { var left = fold.querySelectorAll('li').length; if (left) fold.querySelector('summary').textContent = left + ' 条评论'; else fold.remove(); }
+      });
+      return;
+    }
+    var b = e.target.closest && e.target.closest('.cheer button'); if (!b || b.disabled) return;
+    var box = b.closest('.cheer-wrap');
+    if (b.dataset.what === 'note') {
+      var old = box.querySelector('.note-form'); if (old) { old.remove(); return; }
+      var form = document.createElement('form'), inp = document.createElement('input'), go = document.createElement('button');
+      form.className = 'note-form'; inp.maxLength = 60; inp.placeholder = {{ ('写给 TA，其他亲友也看得到' if cheers.shared else '写给 TA，只有 TA 看得到')|tojson }}; inp.setAttribute('aria-label', '评论'); go.textContent = '发送';
+      form.appendChild(inp); form.appendChild(go); box.appendChild(form); inp.focus(); form.scrollIntoView({ block: 'nearest' });
+      form.addEventListener('submit', function (ev) {
+        ev.preventDefault(); if (!inp.value.trim() || go.disabled) return; go.disabled = true;
+        post({{ url_for('fan_note')|tojson }}, { kind: box.dataset.kind, id: box.dataset.id, text: inp.value }).then(function (d) {
+          go.disabled = false; if (!d.ok) return say(d.msg || '没发出去，再试一次');
+          box.querySelector('.notes').appendChild(row(d.note)); form.remove();
+        });
+      });
+      return;
+    }
+    b.disabled = true;
+    post({{ url_for('fan_cheer')|tojson }}, { kind: box.dataset.kind, id: box.dataset.id, what: b.dataset.what }).then(function (d) {
+      b.disabled = false; if (!d.ok) return say(d.msg || '没点上，再试一次');
+      var r = box.querySelector('[data-what=rose]');
+      box.querySelector('[data-what=heart]').setAttribute('aria-pressed', String(!!d.heart)); r.querySelector('span').textContent = d.roses || ''; {% if cheers.shared %}box.querySelector('[data-what=heart] span').textContent = d.hearts || '';{% endif %} r.classList.toggle('has', !!d.rose);
+      b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop');
+    });
+  });
+})();
+</script>{% endif %}{% endmacro %}

@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 import threading
+import time
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -89,6 +90,52 @@ def fetch(rel: str) -> Path:
             raise MediaError("下载的文件校验不对，已丢弃")
         os.replace(tmp, target)
         return target
+
+
+# ---------- 提前下好：后台选了曲子、机器人启动后，先在后台把文件备好，第一个点播放的人不用干等 ----------
+
+RETRY = (30, 120, 600, 1800)                 # 没下成，隔多久再试（秒）；还不行就等下一次 6 小时的检查
+_prep: dict[str, str] = {}                    # rel → "loading" / "failed"
+
+
+def ready(rel: str) -> Path | None:
+    """本机已经有了就返回路径，没有不去下载。"""
+    from .layout import MEDIA_DIR
+    return next((p for p in (PKG_DIR / rel, MEDIA_DIR / rel, cache_dir() / rel) if p.is_file()), None)
+
+
+def state(rel: str) -> str:
+    """ready 备好了 / loading 正在下 / failed 没下成（会再试）/ none 还没开始。"""
+    return "ready" if ready(rel) else _prep.get(rel, "none")
+
+
+def version(rel: str) -> str:
+    """文件的短校验值：放进网址里，换了文件网址就变，手机可以放心缓存。"""
+    return str(manifest().get(rel, {}).get("sha256", ""))[:12]
+
+
+def prefetch(rel: str) -> None:
+    """在后台线程里备好，马上返回。已经有了、正在下的不重复。"""
+    if not is_remote(rel) or ready(rel):
+        return
+    with _locks_guard:
+        if _prep.get(rel) == "loading":
+            return
+        _prep[rel] = "loading"
+    threading.Thread(target=_prepare, args=(rel,), daemon=True, name="media-prefetch").start()
+
+
+def _prepare(rel: str) -> None:
+    for wait in (0, *RETRY):
+        if wait:
+            time.sleep(wait)
+        try:
+            fetch(rel)
+            _prep.pop(rel, None)
+            return
+        except Exception:  # noqa: BLE001  包括写不进磁盘：都等会儿再试
+            _prep[rel] = "loading"
+    _prep[rel] = "failed"
 
 
 def local_path(rel: str) -> Path:

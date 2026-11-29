@@ -33,7 +33,7 @@ def register(app, ctx):
         if not masquerade.is_on():
             return redirect(url_for("inbox"))
         m = masquerade.music()
-        m["url"] = url_for("static", filename="masquerade/" + m["file"])
+        m["url"] = ctx.media_url("masquerade/" + m["file"])
         return page("masquerade.html", role=role, mode="masq", masq_state=masquerade.state(role["id"], ro=ctx.share_viewing()), masq_music=m, open_dance=request.args.get("dance", type=int) or 0,
                     why=_masq_why(role), share_ro=ctx.share_viewing())
 
@@ -49,7 +49,7 @@ def register(app, ctx):
         st = masquerade.state(role["id"], ro=ctx.share_viewing())
         st["why"] = _masq_why(role)
         m = st["music"]
-        m["url"] = url_for("static", filename="masquerade/" + m["file"])
+        m["url"] = ctx.media_url("masquerade/" + m["file"])
         return jsonify(st)
 
     @app.post("/p/me/ball/mask")

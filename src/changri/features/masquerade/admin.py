@@ -8,7 +8,8 @@ def register(app, login_required):
     @app.route("/masquerade")
     @login_required
     def masq_admin_page():
-        return render_template("masquerade.html", v=masq_core.admin_view())
+        from changri.core import phonebgm
+        return render_template("masquerade.html", v=masq_core.admin_view(), music_status=phonebgm.status(phonebgm.masq_path()))
 
     @app.get("/masquerade/export/<int:no>.txt")
     @login_required

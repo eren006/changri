@@ -1015,6 +1015,8 @@ class PhoneThreads(Phone):
         self.assertEqual(d["total"], 3)
         inbox = self.c.get("/p/me").get_data(as_text=True)
         self.assertIn("未读消息", inbox); self.assertIn('aria-label="2 条未读"', inbox); self.assertIn('aria-label="1 条未读"', inbox)
+        self.assertEqual(inbox.count('class="un-face"'), 2); self.assertIn('data-name="神秘人"', inbox)      # 头像一排，匿名的只用署名，不带真名头像
+        self.assertIn('<details class="skin-fold">', self.c.get("/p/me/profile").get_data(as_text=True))        # 主题风格平时折起来
         self.assertEqual(self.c.get("/p/me/poll").get_json()["total"], 3)                   # 只看列表不算读
         self.c.get(f"/p/me/{self.a['id']}")
         d = self.c.get("/p/me/poll").get_json()

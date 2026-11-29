@@ -52,7 +52,7 @@ class PhoneShop(unittest.TestCase):
         r = self.c.post("/p/me/char/buy", data={"item": self.rose["code"], "n": "1", "price": "4", "currency": self.gold["code"], "_csrf": "tok"}, follow_redirects=True).get_data(as_text=True)
         self.assertIn("价格刚刚改过", r); self.assertIn("我有 52 金币", r)
         friend = self.client()
-        friend.get(f"/p/s/{phoneshare.reset(self.a['id'])}")
+        friend.get(f"/p/s/{phoneshare.reset(self.a['id'])}"); friend.post("/p/fan/join", data={"name": "小姨", "_csrf": "tok"})
         r = friend.post("/p/me/char/buy", data={"item": self.rose["code"], "n": "1", "price": "4", "currency": self.gold["code"], "_csrf": "tok"}, follow_redirects=True).get_data(as_text=True)
         self.assertIn("亲友只读", r)
 

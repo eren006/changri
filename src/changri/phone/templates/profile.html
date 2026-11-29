@@ -1,58 +1,7 @@
 {% extends 'base.html' %}
-{% block title %}我的 · {{ brand }}{% if https %}
-<script>
-  // 网页提醒（照老系统 _phone_push.html；表单提交，带 _csrf）
-  (function () {
-    var CSRF = {{ csrf()|tojson }};
-    var supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
-    var btn = document.getElementById('pushToggle'), test = document.getElementById('pushTest'), msg = document.getElementById('pushMsg');
-    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/p/sw.js', { scope: '/p/' }).catch(function () {});
-    var standalone = (window.navigator.standalone === true) || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
-    var ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    function say(t) { msg.textContent = t; }
-    function post(url, data) {
-      var b = new FormData(); b.append('_csrf', CSRF); Object.keys(data || {}).forEach(function (k) { b.append(k, data[k]); });
-      return fetch(url, { method: 'POST', credentials: 'same-origin', body: b }).then(function (r) { return r.json(); });
-    }
-    function b64(s) { var p = '='.repeat((4 - s.length % 4) % 4), raw = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')), a = new Uint8Array(raw.length); for (var i = 0; i < raw.length; i++) a[i] = raw.charCodeAt(i); return a; }
-    function current() { return navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription(); }); }
-    function refresh() {
-      if (!supported || (ios && !standalone)) {
-        btn.disabled = true; test.hidden = true;
-        say(ios && !standalone ? '苹果设备要先点浏览器的「分享」→「添加到主屏幕」，再从主屏幕的图标打开小手机，才能开启提醒（需要 iOS 16.4 以上）。'
-                               : '这个浏览器不支持网页提醒，换系统自带浏览器或 Chrome 试试；微信、QQ 里打开的页面一般不行。');
-        return;
-      }
-      if (Notification.permission === 'denied') { btn.disabled = true; test.hidden = true; say('通知权限被关掉了，要去系统或浏览器设置里重新允许。'); return; }
-      current().then(function (sub) {
-        btn.textContent = sub ? '关闭这台设备的提醒' : '开启消息提醒'; btn.dataset.on = sub ? '1' : ''; test.hidden = !sub;
-        say(sub ? '已开启：收到短信、礼物、心动信、关系线留言，或者有人动了你的图鉴时会弹通知（不显示是谁、写了什么）。' : '开启后，离开或关掉网页也能收到新消息提醒。');
-      });
-    }
-    btn.addEventListener('click', function () {
-      btn.disabled = true;
-      if (btn.dataset.on) {
-        current().then(function (sub) { if (!sub) return; var ep = sub.endpoint; return sub.unsubscribe().then(function () { return post('/p/push/unsubscribe', { endpoint: ep }); }); })
-          .then(function () { btn.disabled = false; refresh(); });
-        return;
-      }
-      Notification.requestPermission().then(function (perm) {
-        if (perm !== 'granted') { btn.disabled = false; refresh(); return; }
-        return fetch('/p/push/key', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (k) {
-          if (!k.ok) throw new Error(k.msg || '暂时开不了');
-          return navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(k.key) }); });
-        }).then(function (sub) { var j = sub.toJSON(); return post('/p/push/subscribe', { endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth }); })
-          .then(function (r) { btn.disabled = false; refresh(); if (!r.ok) say('❌ ' + (r.msg || '开启失败')); })
-          .catch(function (e) { btn.disabled = false; refresh(); say('❌ 开启失败：' + (e && e.message ? e.message : e)); });
-      });
-    });
-    test.addEventListener('click', function () { post('/p/push/test').then(function (r) { say((r.ok ? '✓ ' : '❌ ') + (r.msg || '')); }); });
-    refresh();
-  })();
-</script>
-{% endif %}
-{% endblock %}
+{% block title %}我的 · {{ brand }}{% endblock %}
 {% block body %}
+{% import '_phone_cheer.html' as ch with context %}
   <header class="bar tab-bar"><div class="tab-head"><h1>我的</h1></div></header>
   <div class="scroll profile-page">
     <section class="pf-card">
@@ -72,37 +21,66 @@
     {% endif %}
     <form class="pf-group" method="post" action="{{ url_for('set_skin') }}" style="padding:14px 16px">
       <input type="hidden" name="_csrf" value="{{ csrf() }}">
-      <div style="font-size:15px;font-weight:600;margin-bottom:10px">主题风格</div>
+      <details class="skin-fold"><summary><b>主题风格</b><span>{{ (skin.team.name if skin.picked == 'team' and skin.team else skin.style.name) if skin.picked else '跟随本季' }}</span><i aria-hidden="true"></i></summary>
       <div class="choices" style="display:flex;flex-wrap:wrap;gap:8px">
         <button class="choice" name="skin" value="" aria-pressed="{{ 'false' if skin.picked else 'true' }}">跟随本季</button>
         {% if skin.team %}<button class="choice team-choice" name="skin" value="team" aria-pressed="{{ 'true' if skin.picked == 'team' else 'false' }}" style="background:linear-gradient(120deg,{{ skin.team.fill[0] }},{{ skin.team.fill[1] }});color:{{ skin.team.on }}{% if skin.picked == 'team' %};box-shadow:0 0 0 2px var(--bg),0 0 0 4px {{ skin.team.accent }}{% endif %}">{{ skin.team.name }}</button>{% endif %}
         {% for key, t in phone_themes.items() %}<button class="choice" name="skin" value="{{ key }}" aria-pressed="{{ 'true' if skin.picked == key else 'false' }}">{{ t.name }}</button>{% endfor %}
       </div>
       <p style="margin:10px 0 0;font-size:13px;line-height:1.7;color:var(--muted)">只换外观，保存在这台设备；页面用语跟随本季设置。</p>
+      </details>
+      <style>
+        .skin-fold>summary{display:flex;align-items:center;gap:8px;min-height:44px;margin:-10px 0;cursor:pointer;list-style:none;font-size:15px}
+        .skin-fold>summary::-webkit-details-marker{display:none}
+        .skin-fold>summary b{font-weight:600;flex:1}.skin-fold>summary span{color:var(--muted);font-size:14px}
+        .skin-fold>summary i{width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:translateY(-2px) rotate(45deg)}
+        .skin-fold[open]>summary{margin-bottom:2px}.skin-fold[open]>summary i{transform:translateY(2px) rotate(225deg)}
+      </style>
     </form>
     {% if not readonly %}
     <div class="pf-group" id="shareBox" style="padding:14px 18px">
-      <div style="font-size:15px;font-weight:600;margin-bottom:6px">亲友链接</div>
-      <p style="margin:0 0 10px;font-size:13px;line-height:1.7;color:var(--muted)">发给想陪你看戏的亲友：点开就能看你的小手机，但只能看，不能替你发消息、送礼、点赞，看过也不算你已读。随时可以重置或关闭。</p>
+      <div style="font-size:15px;font-weight:600;margin-bottom:6px">亲友</div>
+      <p style="margin:0 0 10px;font-size:13px;line-height:1.7;color:var(--muted)">把亲友码告诉想陪你看戏的人：打开小手机或你们团的 App，在登录框输进去、写个称呼，就能看你的小手机；每位亲友会拿到自己的专属码，以后用它进来。只能看，不能替你发消息；可以给对话和戏录点爱心、送玫瑰、写评论，<b>对话的另一方看不到</b>。看过也不算你已读。</p>
       {% if share_link %}
+      <div class="fan-code"><span>亲友码</span><b id="fanCode">{{ share_code[:4] }}-{{ share_code[4:] }}</b></div>
+      <form method="post" action="{{ url_for('share_manage') }}" class="fan-sw"><input type="hidden" name="_csrf" value="{{ csrf() }}"><input type="hidden" name="op" value="shared"><label><span>亲友之间互相看得到<small>爱心、玫瑰、评论；留话始终只有你看得到</small></span><input type="checkbox" role="switch" name="on" value="1"{% if fans_shared %} checked{% endif %} onchange="this.form.submit()"></label><noscript><button class="choice">保存</button></noscript></form>
       <div class="share-link"><input id="shareUrl" value="{{ share_link }}" readonly aria-label="亲友链接"><button type="button" class="choice" id="shareCopy">复制</button></div>
       <form method="post" action="{{ url_for('share_manage') }}" style="display:flex;gap:8px;margin-top:10px">
         <input type="hidden" name="_csrf" value="{{ csrf() }}">
-        <button class="choice" name="op" value="reset" onclick="return confirm('重置后旧链接马上失效，确定？')">重置链接</button>
+        <button class="choice" name="op" value="reset" onclick="return confirm('重置后旧的码和链接马上失效，确定？')">重置链接</button>
         <button class="choice" name="op" value="close" onclick="return confirm('关闭后亲友就打不开了，确定？')">关闭</button>
       </form>
       {% else %}
-      <form method="post" action="{{ url_for('share_manage') }}"><input type="hidden" name="_csrf" value="{{ csrf() }}"><button class="choice" name="op" value="create">生成亲友链接</button></form>
+      <form method="post" action="{{ url_for('share_manage') }}"><input type="hidden" name="_csrf" value="{{ csrf() }}"><button class="choice" name="op" value="create">生成亲友码</button></form>
       {% endif %}
     </div>
-    <style>.share-link{display:flex;gap:8px}.share-link input{flex:1;min-width:0;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--theirs);color:var(--text);font:inherit;font-size:13px}</style>
+    {% if not readonly and fans %}
+    {{ ch.cheer_css() }}
+    <div class="pf-group" id="fanBox" style="padding:14px 18px">
+      <a href="{{ url_for('fans_page') }}" class="fan-top"><b>我的亲友</b><span class="fan-sum">{{ ch.heart() }} {{ fan_sum.heart }}　{{ ch.rose() }} {{ fan_sum.rose }}　评论 {{ fan_sum.notes + fan_sum.talks }} ›</span></a>
+      {% for f in fans %}<div class="fan-row"><span><b>{{ f.name }}</b><br><small>专属码 {{ f.code[:4] }}-{{ f.code[4:8] }}-{{ f.code[8:] }} · 上次来 {{ f.last }}</small></span>
+        <form method="post" action="{{ url_for('fan_remove') }}" onsubmit="return confirm('移除「{{ f.name }}」？TA 的专属码马上失效，看不了你的小手机；TA 点过的爱心、玫瑰、评论和留话会一起删掉。')"><input type="hidden" name="_csrf" value="{{ csrf() }}"><input type="hidden" name="suffix" value="{{ f.suffix }}"><button class="choice" type="submit">移除</button></form></div>{% endfor %}
+    </div>
+    {% endif %}
+    <style>.fan-sw label{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:52px;font-size:15px;cursor:pointer}.fan-sw small{display:block;font-size:13px;color:var(--muted)}.fan-sw{margin-bottom:10px}
+    .fan-sw input[role=switch]{appearance:none;-webkit-appearance:none;flex:none;width:48px;height:28px;border-radius:14px;background:color-mix(in srgb,var(--text) 22%,var(--bg));position:relative;cursor:pointer}.fan-sw input[role=switch]::after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff}.fan-sw input[role=switch]:checked{background:var(--mine)}.fan-sw input[role=switch]:checked::after{left:23px}
+    .fan-code{display:flex;align-items:center;justify-content:space-between;padding:8px 0 10px}.fan-code b{font:600 22px ui-monospace,Menlo,monospace;letter-spacing:.08em;user-select:all}
+    .fan-row form{flex:none}.fan-row .choice{white-space:nowrap}.fan-top{display:flex;align-items:center;justify-content:space-between;min-height:44px;color:inherit;text-decoration:none;font-size:15px}.fan-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line);color:inherit;text-decoration:none;font-size:14px;line-height:1.5}.fan-row small{color:var(--muted);font-size:13px}.fan-row>small{flex:none}
+    .share-link{display:flex;gap:8px}.share-link input{flex:1;min-width:0;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--theirs);color:var(--text);font:inherit;font-size:13px}</style>
     <script>(function(){var b=document.getElementById('shareCopy'),i=document.getElementById('shareUrl');if(!b)return;b.addEventListener('click',function(){i.select();var ok=false;try{ok=document.execCommand('copy');}catch(_){}if(navigator.clipboard)navigator.clipboard.writeText(i.value).then(function(){b.textContent='已复制';},function(){b.textContent=ok?'已复制':'长按复制';});else b.textContent=ok?'已复制':'长按复制';});})();</script>
+    {% if in_app %}
+    <div class="pf-group" style="padding:14px 18px">
+      <div style="font-size:15px;font-weight:600;margin-bottom:6px">消息提醒</div>
+      <p style="margin:0;font-size:13px;line-height:1.7;color:var(--muted)">你在用 App，不需要 HTTPS：回到「信息」页按手机的返回键，打开「App 设置」，开「新消息提醒」。</p>
+    </div>
+    {% else %}
     <div class="pf-group" id="pushBox" style="padding:14px 18px">
       <div style="font-size:15px;font-weight:600;margin-bottom:6px">消息提醒</div>
-      <p id="pushMsg" style="margin:0 0 10px;font-size:13px;line-height:1.7;color:var(--muted)">{% if not https %}网页提醒要 HTTPS 才能用，请管理员开通 HTTPS。{% else %}检查中…{% endif %}</p>
+      <p id="pushMsg" style="margin:0 0 10px;font-size:13px;line-height:1.7;color:var(--muted)">{% if not https %}浏览器规定网页提醒要 HTTPS 才能用，请管理员开通。用团专属 App 的话不需要。{% else %}检查中…{% endif %}</p>
       <button type="button" class="choice" id="pushToggle"{% if not https %} disabled{% endif %}>开启消息提醒</button>
       <button type="button" class="choice" id="pushTest" hidden>发一条测试通知</button>
     </div>
+    {% endif %}
     {% endif %}
     <div class="pf-group">
       <a class="pf-row" href="{{ url_for('guide') }}"><span class="tile">{{ phone_symbol('book') }}</span><span class="name">使用指南</span><span class="chev" aria-hidden="true">›</span></a>
@@ -151,7 +129,7 @@
     });
   })();
 </script>
-{% if https %}
+{% if https and not in_app and not readonly %}
 <script>
   // 网页提醒（照老系统 _phone_push.html；表单提交，带 _csrf）
   (function () {

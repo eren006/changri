@@ -27,6 +27,8 @@ def register(app, ctx):
         view = request.args.get("view", "deck")
         view = view if view in ("deck", "calls", "profile") else "deck"
         ok = precall.ready(role["id"])
+        if ctx.share_viewing():                                # 亲友只看通话：选人是匿名的，资料是本人的
+            view = "calls"
         if view == "deck" and not ok:
             view = "profile"
         cands = precall.candidates(role["id"]) if view == "deck" else []
@@ -107,7 +109,7 @@ def register(app, ctx):
         return page("precall_call.html", role=role, mode="thread", cfg=precall.cfg(), ses=dict(s), other_name=precall.name_of(other, reveal=True),
                     other_bio=prof["bio"] if prof else "", other_photo=_photo_url(prof),
                     msgs=[{"id": m["id"], "mine": m["from_id"] == role["id"], "text": m["text"]} for m in msgs], last_id=last_id,
-                    mine_n=precall.mine_count(session_id, role["id"]), why=phonegate.PAUSE_MSG if phonegate.comm_paused() else "")
+                    mine_n=precall.mine_count(session_id, role["id"]), why="亲友只能看" if ctx.share_viewing() else phonegate.PAUSE_MSG if phonegate.comm_paused() else "")
 
     @app.get("/p/me/precall/call/<int:session_id>/poll")
     def precall_poll(session_id):

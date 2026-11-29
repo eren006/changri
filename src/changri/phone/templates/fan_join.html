@@ -1,0 +1,39 @@
+{% extends 'base.html' %}
+{% set mode = 'entry' %}
+{% block title %}亲友 · {{ brand }}{% endblock %}
+{% block body %}
+{% import '_phone_cheer.html' as ch with context %}{{ ch.cheer_css() }}
+  <div class="welcome">
+    <div class="welcome-mark" aria-hidden="true">{{ ch.heart() }}</div>
+    {% if fan %}
+    <h1>{{ fan.name }}，欢迎</h1>
+    <p>这是你的专属码，记下来。<br>换手机、重装以后，在登录框输它就还是你。</p>
+    <b class="fan-own" id="ownCode">{{ code[:4] }}-{{ code[4:8] }}-{{ code[8:] }}</b>
+    {% else %}
+    <h1>你是「{{ owner }}」的亲友</h1>
+    <p>先写个称呼，TA 就知道爱心、玫瑰和评论<br>是谁送的。{% if shared %}TA 的其他亲友也会看到你的称呼。{% else %}别的人都看不到。{% endif %}</p>
+    {% endif %}
+  </div>
+  {% if fan %}
+  <div class="entry"><button type="button" id="ownCopy" class="quiet">复制专属码</button><a class="go" href="{{ url_for('inbox') }}">进去看看</a></div>
+  <script>(function(){var b=document.getElementById('ownCopy'),t=document.getElementById('ownCode');b.addEventListener('click',function(){var r=document.createRange();r.selectNodeContents(t);var s=getSelection();s.removeAllRanges();s.addRange(r);var ok=false;try{ok=document.execCommand('copy')}catch(_){}b.textContent=ok?'已复制':'长按上面的码复制'})})();</script>
+  {% else %}
+  <form class="entry" method="post" action="{{ url_for('fan_join') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf() }}">
+    <input name="name" maxlength="8" placeholder="你的称呼" aria-label="你的称呼" autocomplete="off" required autofocus style="letter-spacing:0">
+    <button type="submit">进去看看</button>
+    {% if error %}<div class="err">{{ error }}</div>{% endif %}
+    <p class="hint">最多 8 个字。已经有专属码的，<br>退出后在登录框输专属码。</p>
+  </form>
+  <form method="post" action="{{ url_for('logout') }}" style="text-align:center"><input type="hidden" name="_csrf" value="{{ csrf() }}"><button type="submit" style="min-height:44px;border:0;background:none;color:var(--muted);font:inherit;text-decoration:underline">退出</button></form>
+  {% endif %}
+  <style>
+    .welcome{display:flex;flex-direction:column;align-items:center;text-align:center;padding:64px 24px 8px}
+    .welcome-mark{display:flex;align-items:center;justify-content:center;width:84px;height:84px;border-radius:26px;background:color-mix(in srgb,#d3344f 14%,var(--bg))}
+    .welcome-mark .heart-i{width:42px;height:42px;color:#d3344f;fill:#d3344f}
+    .welcome h1{margin:22px 0 6px;font-size:24px;font-weight:700}.welcome p{margin:0;color:var(--muted);font-size:15px;line-height:1.7}
+    .fan-own{margin:20px 0 0;padding:14px 20px;border-radius:16px;background:var(--theirs);font:600 24px ui-monospace,Menlo,monospace;letter-spacing:.06em;user-select:all}
+    .entry .go{display:block;margin-top:10px;padding:14px;border-radius:14px;background:var(--mine);color:var(--mine-text,#fff);text-align:center;text-decoration:none;font-size:17px;font-weight:600}
+    .phone .entry button.quiet{background:var(--theirs)!important;color:var(--text)!important;box-shadow:none}
+  </style>
+{% endblock %}

@@ -277,7 +277,7 @@
   var audio = $('mqAudio'), playBtn = $('mqPlay'), seek = $('mqSeek'), timeEl = $('mqTime'), dragging = false;
   function fmt(s) { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); }
   playBtn.addEventListener('click', function () {
-    if (audio.paused) { audio.play().catch(function () { toast('播放被浏览器拦住了，再点一次'); }); } else { audio.pause(); }
+    if (audio.paused) { audio.play().catch(function (e) { toast(e && e.name === 'NotAllowedError' ? '播放被浏览器拦住了，再点一次' : '音乐还没准备好，过一会儿再点'); }); } else { audio.pause(); }
   });
   audio.addEventListener('play', function () { playBtn.classList.add('is-playing'); playBtn.setAttribute('aria-label', '暂停音乐'); });
   audio.addEventListener('pause', function () { playBtn.classList.remove('is-playing'); playBtn.setAttribute('aria-label', '播放音乐'); });

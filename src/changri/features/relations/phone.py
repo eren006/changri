@@ -8,6 +8,8 @@ def register(app, ctx):
     _ext_or_404, _fmt, _gate, _push, need_login, page = ctx._ext_or_404, ctx._fmt, ctx._gate, ctx._push, ctx.need_login, ctx.page
 
     def _rel_can(role) -> tuple[bool, str]:
+        if ctx.is_admin():                            # 管理员代看、亲友：只能看
+            return False, "只读"
         if not relations.enabled():
             return False, "关系线现在没有开放"
         if why := relations.closed_note():           # 过了截止时间：只能看
@@ -61,7 +63,7 @@ def register(app, ctx):
             flash("你们之间还没有关系线。")
             return redirect(url_for("rel_page"))
         tab = request.args.get("tab") if request.args.get("tab") in ("chat", "detail", "time") else "chat"
-        if tab in ("chat", "detail"):
+        if tab in ("chat", "detail") and not ctx.is_admin():          # 亲友、管理员看过不算本人已读
             relations.mark_seen(rel["id"], role["id"], tab)
         names = {role["id"]: role["name"], target["id"]: target["name"]}
         details = [{"id": d["id"], "from_role": d["from_name"], "text": d["text"], "edited_at": 0} for d in relations.details(rel["id"])]

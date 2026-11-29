@@ -76,6 +76,9 @@ def set_music(key: str) -> bool:
     if key not in MUSIC:
         return False
     set_config("masq_music", key)
+    from . import phonebgm
+    from ..platform import remote_media
+    remote_media.prefetch(phonebgm.rel(phonebgm.masq_path()))
     return True
 
 

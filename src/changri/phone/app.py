@@ -26,6 +26,7 @@ def _cookie() -> str:
 SKIN_COOKIE = "phone_skin"
 MAX_AGE = 30 * 86400
 LOCK_AFTER, LOCK_SECONDS = 5, 300
+_joins: dict[str, list[float]] = {}      # 亲友写称呼：一个 IP 一小时最多 10 次
 _fails = FailStore("phone")      # 存数据库，重启不清零
 
 def _sign(key: str, role_id: int, code: str, ts: int) -> str:
@@ -43,6 +44,13 @@ def _serve_media_fallback(app: Flask) -> None:
     media = MEDIA_DIR / "phone" / "static"
 
     def static(filename):
+        resp = _static(filename)
+        v = request.args.get("v", "")
+        if v and filename.endswith(".m4a") and resp.status_code in (200, 206, 304) and v == remote_media.version(f"phone/static/{filename}"):
+            resp.headers["Cache-Control"] = "public, max-age=2592000, immutable"
+        return resp
+
+    def _static(filename):
         if (HERE / "static" / filename).is_file():
             return plain(filename=filename)
         if (media / filename).is_file():
@@ -89,6 +97,11 @@ def create_phone_app(secret_key: str) -> Flask:
 
     def _base_url() -> str:
         return get_config("phone_base_url", "").rstrip("/")
+
+    def media_url(path: str) -> str:
+        """音乐的网址：带上文件的短校验值，手机可以长期缓存，换页不用每次回来核对。"""
+        from changri.platform import remote_media
+        return url_for("static", filename=path, v=remote_media.version("phone/static/" + path) or None)
 
     def _share_cookie() -> str:
         return _cookie().replace("phone_auth", "phone_share")
@@ -153,10 +166,17 @@ def create_phone_app(secret_key: str) -> Flask:
         ctx.setdefault("admin_viewing", role is not None and admin_viewing())
         ctx.setdefault("share_viewing", role is not None and share_viewing())
         ctx.setdefault("readonly", role is not None and readonly())
+        if ctx["share_viewing"]:
+            f = _fan_row(role)
+            if f:
+                from changri.core import phoneshare
+                ctx.setdefault("fan_name", f["name"])
+                ctx.setdefault("fans_shared", phoneshare.shared(role["id"]))
+                ctx.setdefault("fan_code", phoneshare.code(role["id"]) + f["suffix"])
         if role is not None and "bgm" not in ctx and ctx.get("mode") != "masq":       # 背景音乐：舞会有自己的曲子，不放
             from changri.core import phonebgm
             t = phonebgm.current()
-            ctx["bgm"] = {"key": t["key"], "url": url_for("static", filename=t["path"])} if t else None
+            ctx["bgm"] = {"key": t["key"], "url": media_url(t["path"])} if t else None
         if role is not None and "phone_unread" not in ctx:
             try:
                 ctx["phone_unread"] = sum(g["count"] for g in (ctx.get("updates") or _updates(role)))
@@ -230,7 +250,8 @@ def create_phone_app(secret_key: str) -> Flask:
 
     @app.after_request
     def headers(resp):
-        resp.headers["Cache-Control"] = "no-store"
+        if not (request.endpoint == "static" and "immutable" in resp.headers.get("Cache-Control", "")):    # 带校验值的音乐可以缓存（见 _serve_media_fallback），别的一律不留
+            resp.headers["Cache-Control"] = "no-store"
         resp.headers["X-Robots-Tag"] = "noindex, nofollow"
         resp.headers["Referrer-Policy"] = "no-referrer"
         resp.headers["X-Frame-Options"] = "DENY"
@@ -268,9 +289,12 @@ def create_phone_app(secret_key: str) -> Flask:
             flash(msg + "。")
             return redirect(request.referrer or url_for("inbox"))
         if request.method == "GET" and share_viewing() and request.path.startswith((
-                "/p/me/search", "/p/me/todo", "/p/me/appoint", "/p/me/lovemail", "/p/me/a/", "/p/me/bottles", "/p/me/ball", "/p/me/precall", "/p/me/rel")):
-            flash("亲友只读：这里不能用。")                     # 照老系统不开放搜索、待回、邀约；心动信、化名、漂流瓶、舞会、前置电话、关系线也不开放：亲友可能也是玩家，看了就掉马
+                "/p/me/search", "/p/me/todo", "/p/me/appoint", "/p/me/a/", "/p/me/bottles", "/p/me/ball")):
+            flash("亲友只读：这里不能用。")                     # 照老系统不开放搜索、待回、邀约；化名、漂流瓶、舞会也不开放：亲友可能也是玩家，看了就掉马。心动信（已派送的）、前置电话（通话）、关系线能看（作者 2026-11-28）
             return redirect(url_for("inbox"))
+
+        if share_viewing() and not admin_viewing() and request.path.startswith(("/p/me", "/p/r/")) and not _fan_row(current()):
+            return redirect(url_for("fan_join"))           # 亲友还没写称呼（或者被请出去了）：先去写
 
     def need_login():
         role = current()
@@ -305,9 +329,15 @@ def create_phone_app(secret_key: str) -> Flask:
                                     secure=get_config("phone_https", "0") == "1")
                     resp.delete_cookie(AS_COOKIE, path="/p")        # 自己用激活码登录：不再是管理员代看
                     return resp
+                from changri.core import phoneshare
+                tok = phoneshare.token_for_code(code)
+                if tok:                                             # 亲友码：只读进来
+                    _fails.pop(ip, None)
+                    who = phoneshare.role_for_token(tok)
+                    return _share_login(tok, phoneshare.fan_for_code(who["id"], code) if who else None)
                 n = (n + 1) if time.time() < until or n < LOCK_AFTER else 1
                 _fails[ip] = (n, time.time() + LOCK_SECONDS)
-                error = "激活码不对，请核对后再输入"
+                error = "激活码不对，请核对后再输入（激活码 10 位，亲友码 8 位，亲友的专属码 11 位）"
         return page("entry.html", error=error)
 
     @app.route("/p/as/<tok>")
@@ -353,12 +383,156 @@ def create_phone_app(secret_key: str) -> Flask:
         own = _current_own()
         if own and own["id"] == role["id"]:          # 自己点自己的链接：保持完整登录，不降成只读
             return resp
+        return _share_login(token)
+
+    def _fan_cookie(resp, fan: str):
+        resp.set_cookie(FAN_COOKIE, fan, max_age=365 * 86400, path="/p", httponly=True, samesite="Lax", secure=get_config("phone_https", "0") == "1")
+
+    def _share_login(token: str, fan: dict | None = None):
+        """亲友进来。fan：输的是专属码，直接认出是谁；只有亲友码 / 链接的，没写过称呼会被带去写（guard）。"""
+        resp = redirect(url_for("inbox"))
         resp.delete_cookie(_cookie(), path="/p")     # 这台设备登着别人的手机：换成亲友身份，免得一直看到之前那个人的
         resp.delete_cookie(AS_COOKIE, path="/p")
+        if fan:
+            _fan_cookie(resp, fan["fan"])
         sig = hmac.new(app.secret_key.encode(), f"share|{token}".encode(), hashlib.sha256).hexdigest()
         resp.set_cookie(_share_cookie(), f"{token}.{sig}", max_age=MAX_AGE, path="/p", httponly=True, samesite="Lax",
                         secure=get_config("phone_https", "0") == "1")
         return resp
+
+    # ---------- 亲友点爱心、送玫瑰：只有手机的主人看得到（core/phonefans.py） ----------
+
+    FAN_COOKIE = "phone_fan"
+
+    def _fan_row(role) -> dict | None:
+        """现在这位亲友（写过称呼、没被请出去）。"""
+        from changri.core import phonefans
+        if "fan_row" not in g:
+            g.fan_row = phonefans.get(role["id"], request.cookies.get(FAN_COOKIE, "")) if role is not None and share_viewing() else None
+            if g.fan_row:
+                phonefans.seen(g.fan_row["fan"])
+        return g.fan_row
+
+    def _fan() -> str:
+        f = _fan_row(current())
+        return f["fan"] if f else ""
+
+    def _fan_name() -> str:
+        f = _fan_row(current())
+        return f["name"] if f else ""
+
+    def cheers(role, kind: str) -> dict:
+        """页面上每一句旁边画什么：亲友看自己点过的，本人看合计；管理员代看什么都没有。"""
+        from changri.core import phonefans
+        if role is None or admin_viewing():
+            return {"who": "", "map": {}}
+        if share_viewing():
+            from changri.core import phoneshare
+            sh = phoneshare.shared(role["id"])
+            return {"who": "fan", "map": phonefans.for_fan(role["id"], _fan(), kind, sh), "kind": kind, "shared": sh}
+        return {"who": "me", "map": phonefans.totals(role["id"], kind), "kind": kind}
+
+    @app.post("/p/fan/cheer")
+    def fan_cheer():
+        from changri.core import phonefans
+        role = current()
+        if not role or not share_viewing() or admin_viewing():
+            return jsonify(ok=False, msg="只有亲友能点。"), 403
+        fan, ref = _fan(), request.form.get("id", "")
+        if not fan:
+            return jsonify(ok=False, msg="请重新输一次亲友码。"), 403
+        ok, msg, me = phonefans.cheer(role["id"], fan, _fan_name(), request.form.get("kind", ""), int(ref) if ref.isdigit() and len(ref) < 12 else 0, request.form.get("what", ""))
+        from changri.core import phoneshare
+        tot = phonefans.counts(role["id"], request.form.get("kind", ""), int(ref)) if ok and phoneshare.shared(role["id"]) else {"hearts": me.get("heart", 0), "roses": me.get("rose", 0)}
+        return jsonify(ok=ok, msg=msg, **me, **tot)
+
+    @app.post("/p/fan/note")
+    def fan_note():
+        """亲友写评论 / 删自己写的；本人删自己手机里的。"""
+        from changri.core import phonefans
+        role = current()
+        if not role or admin_viewing():
+            return jsonify(ok=False, msg="请重新进来。"), 403
+        ref = request.form.get("id", "")
+        ref = int(ref) if ref.isdigit() and len(ref) < 12 else 0
+        if request.form.get("what") == "del":
+            ok = phonefans.delete_note(role["id"], ref, _fan() if share_viewing() else None)
+            return jsonify(ok=ok, msg="" if ok else "这条已经不在了。")
+        if not share_viewing() or not _fan():
+            return jsonify(ok=False, msg="只有亲友能写。"), 403
+        text = request.form.get("text", "")
+        if phonegate.comm_paused():
+            return jsonify(ok=False, msg="通讯暂时关闭了，稍后再写。")
+        if phonegate.blocked_hit("亲友", "评论", text[:1000]):
+            return jsonify(ok=False, msg="里面有不能发的词，改一改再发。")
+        ok, msg, n = phonefans.comment(role["id"], _fan(), _fan_name(), request.form.get("kind", ""), ref, text)
+        return jsonify(ok=ok, msg=msg, note=n)
+
+    @app.route("/p/fan/join", methods=["GET", "POST"])
+    def fan_join():
+        """第一次进来：写称呼，拿到自己的专属码。"""
+        from changri.core import phonefans, phoneshare
+        role = current()
+        if not role or not share_viewing():
+            return redirect(url_for("entry"))
+        if _fan_row(role):
+            return redirect(url_for("inbox"))
+        error = ""
+        if request.method == "POST":
+            name = request.form.get("name", "")
+            ip = request.remote_addr or "?"
+            if phonefans.clean_name(name) and phonegate.blocked_hit("亲友", "称呼", phonefans.clean_name(name)):
+                error = "这个称呼里有不能用的词，换一个吧。"
+            elif len([t for t in _joins.get(ip, []) if time.time() - t < 3600]) >= 10:
+                error = "进来得太频繁了，过一会儿再试。"
+            else:
+                f, error = phonefans.join(role["id"], name)
+                if f:
+                    _joins[ip] = [t for t in _joins.get(ip, []) if time.time() - t < 3600] + [time.time()]
+                    if len(_joins) > 2000:
+                        _joins.clear()
+                    resp = make_response(page("fan_join.html", mode="entry", role=None, shared=phoneshare.shared(role["id"]), owner=role["name"], fan=f, code=phoneshare.code(role["id"]) + f["suffix"], error=""))
+                    _fan_cookie(resp, f["fan"])
+                    return resp
+        return page("fan_join.html", mode="entry", role=None, owner=role["name"], fan=None, code="", error=error, shared=phoneshare.shared(role["id"]))
+
+    @app.post("/p/fan/name")
+    def fan_name():
+        from changri.core import phonefans
+        role = current()
+        if not role or not share_viewing() or admin_viewing() or not _fan():
+            abort(403)
+        name = phonefans.clean_name(request.form.get("name", ""))
+        err = "这个称呼里有不能用的词，换一个吧。" if name and phonegate.blocked_hit("亲友", "称呼", name) else phonefans.rename(role["id"], _fan(), name)
+        flash(err or "称呼改好了")
+        return redirect(request.referrer if (request.referrer or "").startswith(request.host_url) else url_for("inbox"))
+
+    @app.post("/p/me/fans/remove")
+    def fan_remove():
+        from changri.core import phonefans
+        role, bad = need_login()
+        if bad:
+            return bad
+        flash("已移除，TA 点过的、写过的也清掉了。TA 要是还记得 8 位亲友码，能重新进来；不想的话再点「重置链接」。" if phonefans.remove(role["id"], request.form.get("suffix", "")) else "这位亲友已经不在了。")
+        return redirect(url_for("profile") + "#shareBox")
+
+    @app.route("/p/me/fans")
+    def fans_page():
+        """「亲友」会话：本人看到所有亲友点的、写的、留的话；亲友只看到自己的，下面有输入框。"""
+        from changri.core import phonefans
+        role, bad = need_login()
+        if bad:
+            return bad
+        if admin_viewing() or (share_viewing() and not _fan()):
+            return redirect(url_for("inbox"))
+        fan = _fan() if share_viewing() else ""                 # 亲友只看得到自己点的、写的
+        _read(role, "fans")
+        rows = phonefans.feed(role["id"], fan=fan)
+        for x in rows:
+            x["url"] = "" if x["kind"] == "talk" else (url_for("archive_view", rid=x["target"], _anchor=f"l{x['id']}") if x["kind"] == "line" else
+                        (url_for("thread", other=x["target"]) if x["kind"] == "r" else url_for("sign_thread", sign=x["target"])) + f"#m{x['id']}")
+            x["time"] = time.strftime("%m-%d %H:%M", time.localtime(x["ts"]))
+        return page("fans.html", role=role, mode="thread", rows=rows, sum=None if fan else phonefans.summary(role["id"]), owner=role["name"], talk_max=phonefans.TALK_MAX)
 
     def share_url(role_id: int) -> str:
         from changri.core import phoneshare
@@ -374,21 +548,24 @@ def create_phone_app(secret_key: str) -> Flask:
         op = request.form.get("op", "")
         if op in ("create", "reset"):
             phoneshare.reset(role["id"])
-            flash("已生成亲友链接，复制发给亲友吧" if op == "create" else "已重置，旧链接马上失效，新链接在下面")
+            flash("已生成亲友码和亲友链接，发给亲友吧" if op == "create" else "已重置，旧的码和链接马上失效，新的在下面")
+        elif op == "shared":
+            phoneshare.set_shared(role["id"], request.form.get("on") == "1")
+            flash("亲友之间能互相看到了" if request.form.get("on") == "1" else "已关，亲友各看各的")
         elif op == "close":
             phoneshare.close(role["id"])
-            flash("亲友链接已关闭，之前发出去的打不开了")
+            flash("亲友已关闭，之前发出去的码和链接都进不来了")
         return redirect(url_for("profile") + "#shareBox")
 
     def _updates(role):
         """未读（照老系统）：会话列表顶上的卡片、每行的未读数、底栏角标、新消息弹窗都用这一份。"""
         from changri.core import phoneunread
         rows = phoneunread.updates(role, song_on=extensions.is_enabled("song"), steal_on=gifts.enabled(),
-                                   lovemail_on=extensions.is_enabled("lovemail"), rel_on=extensions.is_enabled("relations") and relations.enabled())
+                                   lovemail_on=extensions.is_enabled("lovemail"), rel_on=extensions.is_enabled("relations") and relations.enabled(), fans_on=not readonly())
         for g in rows:
             g["url"] = {"r": lambda t: url_for("thread", other=t), "s": lambda t: url_for("sign_thread", sign=t),
                         "alias": lambda t: url_for("alias_thread", alias_id=t), "song": lambda t: url_for("sys_thread", kind="song"),
-                        "steal": lambda t: url_for("sys_thread", kind="steal"), "torn": lambda t: url_for("sys_thread", kind="torn"), "lovemail": lambda t: url_for("lovemail_page"),
+                        "steal": lambda t: url_for("sys_thread", kind="steal"), "fans": lambda t: url_for("fans_page"), "torn": lambda t: url_for("sys_thread", kind="torn"), "lovemail": lambda t: url_for("lovemail_page"),
                         "rel": lambda t: url_for("rel_line", other=t), "precall": lambda t: url_for("precall_call", session_id=t),
                         "bottle": lambda t: url_for("bottle_thread", bid=t)}[g["kind"]](g["target"])
         return rows
@@ -417,11 +594,11 @@ def create_phone_app(secret_key: str) -> Flask:
             return bad
         rid = role["id"]
         from changri.core import phoneview          # 按落款认人；匿名对话、点歌台、偷盗记录各自一个会话（照老系统）
-        threads = phoneview.inbox(role, song_on=extensions.is_enabled("song"), steal_on=gifts.steal_enabled() or bool(gifts.steal_log(rid, 1)))
+        threads = phoneview.inbox(role, song_on=extensions.is_enabled("song"), steal_on=gifts.steal_enabled() or bool(gifts.steal_log(rid, 1)), fans_on=not readonly())
         updates = _updates(role)
         if share_viewing():                            # 列表里也不露出化名对话和这些私密入口的摘要
-            threads = [t for t in threads if t["url_kind"] in ("r", "s")]
-            updates = [g for g in updates if g["kind"] in ("r", "s")]
+            threads = [t for t in threads if t["url_kind"] in ("r", "s", "precall")]
+            updates = [g for g in updates if g["kind"] in ("r", "s", "precall", "lovemail", "rel")]
         counts = {g["key"]: g["count"] for g in updates}
         for t in threads:
             t["unread"] = counts.get({"r": f"r:{t['key']}", "s": f"s:{t['key']}", "alias": f"a:{t['key']}", "precall": f"pc:{t['key']}"}.get(t["url_kind"], t["url_kind"]), 0)
@@ -451,7 +628,7 @@ def create_phone_app(secret_key: str) -> Flask:
             session.pop("msg_draft", None)
         else:
             d = {}
-        return page("thread.html", role=role, me=role["name"], other=who["name"], other_id=other, items=items, mode="thread",
+        return page("thread.html", cheers=cheers(role, "msg"), role=role, me=role["name"], other=who["name"], other_id=other, items=items, mode="thread",
                     blocked=blk, can_recall=bool(messaging.last_recallable(role["id"])),
                     recall_ids={r["id"] for r in messaging.recallable(role["id"])},
                     items_catalog=gifts.catalog(role["id"]), only_preset=gifts.only_preset(), draft_gift=request.args.get("gift", "") or d.get("gift", ""), draft_text=d.get("text", ""),
@@ -481,7 +658,7 @@ def create_phone_app(secret_key: str) -> Flask:
             with get_conn() as c:
                 who = sorted({c.execute("SELECT name FROM roles WHERE id=?", (m["from_role_id"],)).fetchone()["name"] for m in msgs})
             note += f"（管理员可见：实际是 {'、'.join(who)} 寄的）"
-        return page("special_thread.html", role=role, title=sign, items=_bubbles(msgs, role["id"]), mode="thread", note=note)
+        return page("special_thread.html", role=role, title=sign, items=_bubbles(msgs, role["id"]), mode="thread", note=note, cheers=cheers(role, "msg"))
 
     @app.route("/p/me/sys/<kind>")
     def sys_thread(kind: str):
@@ -974,7 +1151,15 @@ def create_phone_app(secret_key: str) -> Flask:
             return bad
         return page("profile.html", role=role, mode="profile", season=season.running(), https=get_config("phone_https", "0") == "1",
                     my_nick=profiles.nick_map().get(role["name"], ""), nick_max=profiles.NICK_MAX,
-                    share_link=share_url(role["id"]) if not readonly() else "")
+                    in_app="ChangriTeamApp/" in request.headers.get("User-Agent", ""), share_link=share_url(role["id"]) if not readonly() else "", **_fan_box(role))
+
+    def _fan_box(role) -> dict:
+        if readonly():
+            return {}
+        from changri.core import phonefans, phoneshare
+        code = phoneshare.code(role["id"])
+        return {"share_code": code, "fans_shared": phoneshare.shared(role["id"]), "fan_sum": phonefans.summary(role["id"]),
+                "fans": [{**f, "code": code + f["suffix"], "last": _fmt(f["last_ts"])} for f in phonefans.fans(role["id"])]}
 
     # ---------- 房间小工具（邀约、戏录、前置电话共用） ----------
 
@@ -1350,7 +1535,7 @@ self.addEventListener('notificationclick', function (e) {
     def health():
         return "ok"
 
-    ctx = SimpleNamespace(_chat_or_404=_chat_or_404, _csrf=_csrf, _ext_or_404=_ext_or_404, _fmt=_fmt, _gate=_gate, _mjson=_mjson, _push=_push, _room_for=_room_for, _room_row=_room_row, _send_fn=_send_fn, current=current, draft_done=draft_done, need_login=need_login, page=page, is_admin=readonly, share_viewing=share_viewing)
+    ctx = SimpleNamespace(cheers=cheers, media_url=media_url, _chat_or_404=_chat_or_404, _csrf=_csrf, _ext_or_404=_ext_or_404, _fmt=_fmt, _gate=_gate, _mjson=_mjson, _push=_push, _room_for=_room_for, _room_row=_room_row, _send_fn=_send_fn, current=current, draft_done=draft_done, need_login=need_login, page=page, is_admin=readonly, share_viewing=share_viewing)
     from changri.features import registry
     for mod in registry.phone_pages():          # 各功能自己的小手机页面：features/<功能>/phone.py
         importlib.import_module(mod).register(app, ctx)

@@ -12,7 +12,7 @@
     <nav class="song-tabs lm-tabs" aria-label="心动信箱">
       <a href="{{ url_for('lovemail_page') }}"{% if view == 'inbox' %} aria-current="page"{% endif %}>收到的 {{ recv|length }}</a>
       <a href="{{ url_for('lovemail_page', view='sent') }}"{% if view == 'sent' %} aria-current="page"{% endif %}>寄出的 {{ sent|length + lm.pending|length }}</a>
-      {% if true %}<a href="{{ url_for('lovemail_page', view='write') }}"{% if view == 'write' %} aria-current="page"{% endif %}>写信</a>{% endif %}
+      {% if not readonly %}<a href="{{ url_for('lovemail_page', view='write') }}"{% if view == 'write' %} aria-current="page"{% endif %}>写信</a>{% endif %}
     </nav>
     <div class="lm-note">{% if lm.ready %}{{ lm.game_day }} 已投 {{ lm.used }}/{{ lm.limit }}{% if lm.delivery_time %} · {{ lm.delivery_time }} 派送{% endif %}{% else %}匿名来信{% endif %}</div>
     {% for m in get_flashed_messages() %}<div class="notice lm-flash" role="status">{{ m }}</div>{% endfor %}

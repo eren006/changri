@@ -1,6 +1,8 @@
 {% extends 'base.html' %}
 {% block title %}{{ title }} · {{ brand }}{% endblock %}
 {% block body %}
+{% import '_phone_cheer.html' as ch with context %}
+{{ ch.cheer_assets(cheers|default(none), csrf()) }}
   {# 署名会话、点歌台、偷盗记录、匿名对话共用（照老系统的系统好友列表和化名对话） #}
   <header class="bar">
     <a class="back" href="{{ url_for('inbox') }}">{{ skin.words.messages }}</a>
@@ -12,13 +14,14 @@
       {% if note %}<div class="stamp">{{ note }}</div>{% endif %}
       {% for m in items %}
       <div class="stamp">{{ m.time }}</div>
-      <div class="msg {{ 'mine' if m.mine else 'theirs' }}">
+      <div class="msg {{ 'mine' if m.mine else 'theirs' }}" id="m{{ m.id }}">
         <div class="avatar bav" data-name="{{ role.name if m.mine else title }}">{{ (role.name if m.mine else title)[:1] }}</div>
         {% if m.kind == 'gift' %}
         <div class="gift"><div class="gname">{{ m.title }}</div>{% if m.text %}<div class="gnote">{{ m.text }}</div>{% endif %}</div>
         {% else %}
         <div class="bubble">{{ m.text }}{% for i in m.imgs %}<a href="{{ url_for('msg_image', img_id=i) }}" data-view><img class="msg-img" src="{{ url_for('msg_image', img_id=i) }}" alt="图片"></a>{% endfor %}{% if m.url %}<br><a href="{{ m.url }}" target="_blank" rel="noopener">去听</a>{% endif %}</div>
         {% endif %}
+        {{ ch.cheer_bar(cheers|default(none), m.id) }}
         {% if admin_viewing and m.id %}<form method="post" action="{{ url_for('admin_msg_delete', mid=m.id) }}" onsubmit="return confirm('删除这条？收发双方的小手机里都不再显示；已经发到 QQ 群里的撤不回来。')" style="align-self:center"><input type="hidden" name="_csrf" value="{{ csrf() }}"><button type="submit" class="linkbtn" style="font-size:12px;color:#c33">删除</button></form>{% endif %}{% if admin_viewing and m.song_id %}<form method="post" action="{{ url_for('admin_song_delete', sid=m.song_id) }}" onsubmit="return confirm('删除这条点歌？')" style="align-self:center"><input type="hidden" name="_csrf" value="{{ csrf() }}"><button type="submit" class="linkbtn" style="font-size:12px;color:#c33">删除</button></form>{% endif %}
       </div>
       {% else %}

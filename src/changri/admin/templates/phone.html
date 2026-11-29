@@ -106,7 +106,7 @@
     <div class="fgrid">
       <div><label for="pf-d">朋友圈：每人每天最多发几条（0=不限；图片额度在「图片管理 → 朋友圈」）</label><input id="pf-d" type="text" name="moment_daily_posts" value="{{ fcfg.moment_daily_posts }}" inputmode="numeric"></div>
       <div><label for="pf-g">小游戏：每人每款每天几次</label><input id="pf-g" type="text" name="game_daily_attempts" value="{{ fcfg.game_daily_attempts }}" inputmode="numeric"></div>
-      <div><label for="pf-bgm">背景音乐（小手机主页面标题右边的 ♪，玩家自己点了才放）</label><select id="pf-bgm" name="phone_bgm">{% for k, label in bgm_opts %}<option value="{{ k }}"{% if k == bgm_cur %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+      <div><label for="pf-bgm">背景音乐（小手机主页面标题右边的 ♪，玩家自己点了才放）</label><select id="pf-bgm" name="phone_bgm">{% for k, label in bgm_opts %}<option value="{{ k }}"{% if k == bgm_cur %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>{% if bgm_status.text %}<p class="note" style="margin:6px 0 0">现在这首：{{ bgm_status.text }}{% if bgm_status.state == 'failed' %}（服务器连不上 system.changri.work）{% endif %}</p>{% endif %}</div>
     </div>
     <div class="fpad" style="padding-top:8px">
       <p class="note" style="margin:0">改了立刻生效，不用重启。管理页：{% if feats.moments %}<a href="{{ url_for('moments_page') }}">朋友圈</a>{% endif %}{% if feats.masquerade %}　<a href="{{ url_for('masq_admin_page') }}">匿名舞会</a>{% endif %}</p>

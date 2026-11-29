@@ -16,7 +16,7 @@ def _reads(role_id: int) -> dict[str, int]:
         return {r["key"]: r["read_ts"] for r in c.execute("SELECT key, read_ts FROM phone_reads WHERE role_id=?", (role_id,))}
 
 
-def updates(role, song_on: bool = False, steal_on: bool = False, lovemail_on: bool = False, rel_on: bool = False) -> list[dict]:
+def updates(role, song_on: bool = False, steal_on: bool = False, lovemail_on: bool = False, rel_on: bool = False, fans_on: bool = False) -> list[dict]:
     """[{key, name, label, count, ts, kind, target}]，新的在前。kind/target 给页面拼链接：
     r→角色id、s→署名、alias→匿名对话id、song、steal、lovemail、rel→对方名字、bottle→瓶子编号。"""
     from . import aliases, gifts, phoneview
@@ -63,6 +63,11 @@ def updates(role, song_on: bool = False, steal_on: bool = False, lovemail_on: bo
             r = c.execute("SELECT COUNT(*) n, MAX(created_ts) ts FROM gift_steals WHERE victim_id=? AND created_ts>?", (rid, reads.get("steal", 0))).fetchone()
         if r["n"]:
             out.append({"key": "steal", "name": phoneview.STEAL_THREAD, "label": "有人动了你的图鉴", "count": r["n"], "ts": r["ts"], "kind": "steal", "target": ""})
+    if fans_on:                                      # 亲友的爱心、玫瑰、评论：只有本人打开时才算（亲友、管理员代看都没有）
+        from . import phonefans
+        n, ts = phonefans.unread(rid, reads.get("fans", 0))
+        if n:
+            out.append({"key": "fans", "name": phonefans.THREAD, "label": "亲友", "count": n, "ts": ts, "kind": "fans", "target": ""})
     from . import extensions
     if extensions.is_enabled("bottle"):              # 漂流瓶：对方的回信（捡到的新瓶子也算），一个瓶子一组；打开那个瓶子算读过
         with get_conn() as c:

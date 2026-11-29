@@ -8,7 +8,7 @@
   <div class="sec-head keep"><h2>开场与音乐</h2></div>
   <p>现在：<b>{{ '开场中' if v.on else '已打烊' }}</b>{% if v.mute %}　<b>（全员禁言中）</b>{% endif %}</p>
   <form class="form" method="post" action="{{ url_for('masq_admin_op') }}" style="margin-bottom:10px">{{ csrf() }}
-    <div class="fields"><div><label for="mq-m">背景音乐</label><select id="mq-m" name="music">{% for k, t in v.tracks.items() %}<option value="{{ k }}"{% if v.music.key == k %} selected{% endif %}>{{ t.label }}：{{ t.title }}</option>{% endfor %}</select></div></div>
+    <div class="fields"><div><label for="mq-m">背景音乐</label><select id="mq-m" name="music">{% for k, t in v.tracks.items() %}<option value="{{ k }}"{% if v.music.key == k %} selected{% endif %}>{{ t.label }}：{{ t.title }}</option>{% endfor %}</select><p class="note" style="margin:6px 0 0">现在这首：{{ music_status.text }}</p></div></div>
     <div class="actions">
       {% if v.on %}<button class="btn ghost" name="action" value="off" type="submit">打烊</button>{% else %}<button class="btn" name="action" value="on" type="submit">{{ '开场（接着上一场）' if v.has_data else '开场' }}</button>{% endif %}
       <button class="btn ghost" name="action" value="new" type="submit" onclick="return confirm('新开一场？上一场连真名对照存进往期，面具、昵称、记录清空，大家重新选面具。')">新开一场</button>

@@ -14,11 +14,13 @@ def register(app, ctx):
         if bad:
             return bad
         view = request.args.get("view") if request.args.get("view") in ("sent", "write") else "inbox"
+        if view == "write" and ctx.is_admin():
+            view = "inbox"
         if view == "inbox" and not ctx.is_admin():
             from changri.core import phoneunread
             phoneunread.mark_read(role["id"], "lovemail")
         recv, sent = lovemail.history(role["id"])
-        mine = lovemail.my_pool(role["id"])
+        mine = [] if ctx.share_viewing() else lovemail.my_pool(role["id"])      # 还没派送的信，亲友看不到
         pics = msgimages.mail_ids_by_mail([m["id"] for m in recv + sent] + [m["id"] for m in mine])
         recv = [{**m, "game_day": lovemail.day_text(m["day"]), "imgs": pics.get(m["id"], [])} for m in recv]
         sent = [{**m, "game_day": lovemail.day_text(m["day"]), "to": m["to_name"], "imgs": pics.get(m["id"], [])} for m in sent]
@@ -39,7 +41,7 @@ def register(app, ctx):
         if bad:
             return bad
         row = msgimages.mail_get(img_id)
-        if not row or not (role["id"] == row["from_role_id"] or (role["id"] == row["to_role_id"] and row["status"] == "sent")):
+        if not row or not (role["id"] == row["from_role_id"] or (role["id"] == row["to_role_id"] and row["status"] == "sent")) or (ctx.share_viewing() and row["status"] not in ("sent", "swallowed")):
             abort(404)
         resp = make_response(row["data"])
         resp.headers["Content-Type"] = row["mime"]

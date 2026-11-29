@@ -58,7 +58,7 @@ def _preview(m, rid: int) -> str:
     return ((text or "［图片］") if m["kind"] == "sms" else f"［礼物］{m['title'] or text}")[:40]
 
 
-def inbox(role, song_on: bool = False, steal_on: bool = False) -> list[dict]:
+def inbox(role, song_on: bool = False, steal_on: bool = False, fans_on: bool = False) -> list[dict]:
     """会话列表：{name, preview, ts, url_kind, key}。url_kind：'r'（角色）/'s'（署名）/'alias'/'song'/'steal'。新的在前。"""
     from . import aliases
     rid = role["id"]
@@ -83,6 +83,11 @@ def inbox(role, song_on: bool = False, steal_on: bool = False) -> list[dict]:
         st = steal_items(rid)
         if st:
             rows.append({"name": STEAL_THREAD, "preview": st[-1]["text"][:40], "ts": st[-1]["ts"], "url_kind": "steal", "key": ""})
+    if fans_on:
+        from . import phonefans
+        fd = phonefans.feed(rid, 5)
+        if fd:
+            rows.append({"name": phonefans.THREAD, "preview": fd[-1]["text"][:40], "ts": fd[-1]["ts"], "url_kind": "fans", "key": ""})
     from . import precall
     if precall.is_on():                                     # 前置电话的电话：跟普通对话一样排在里面，名字后面挂「前置电话」标签（照老系统）
         for x in precall.sessions_for(rid):

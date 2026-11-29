@@ -348,6 +348,8 @@ def clear_prep_records() -> dict[str, int]:
     out = {}
     with get_conn() as conn:
         out["短信和礼物"] = conn.execute("DELETE FROM messages").rowcount
+        for t in ("phone_cheers", "phone_cheer_notes"):                          # 亲友点在这些短信上的爱心、玫瑰、评论
+            conn.execute(f"DELETE FROM {t} WHERE kind='msg'")
         out["心动信"] = conn.execute("DELETE FROM lovemails").rowcount
         out["心愿"] = conn.execute("DELETE FROM wishes").rowcount
     from . import milestone

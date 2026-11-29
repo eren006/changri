@@ -146,13 +146,13 @@ def _bot_app(app_id: str):
 
 
 def _bot_for_code(code: str, bots: list[str]) -> str:
-    from . import phonecodes
+    from . import phonecodes, phoneshare
     code = code.strip().upper()
     if not code:
         return ""
     for bid in bots:
         with use_bot(bid):
-            if phonecodes.role_for_code(code):
+            if phonecodes.role_for_code(code) or phoneshare.token_for_code(code):
                 return bid
     return ""
 

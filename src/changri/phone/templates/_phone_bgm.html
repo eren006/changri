@@ -3,13 +3,19 @@
 <style>
 /* 放在主页面（信息、发现、桌面、我的）大标题的右侧；别的页面不显示按钮，音乐照常接着放 */
 .tab-head.has-bgm{display:flex;align-items:center;justify-content:space-between;gap:12px}
-#bgmBtn{flex:none;width:34px;height:34px;border-radius:50%;border:0;background:color-mix(in srgb,var(--mine) 12%,transparent);color:var(--mine);
+#bgmBtn{position:relative;z-index:2;flex:none;width:34px;height:34px;border-radius:50%;border:0;background:color-mix(in srgb,var(--mine) 16%,var(--bg));color:color-mix(in srgb,var(--mine) 55%,var(--text));
   font-size:15px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background .2s,color .2s}
 #bgmBtn[aria-pressed=true]{background:var(--mine);color:var(--mine-text,#fff)}
 #bgmBtn[hidden]{display:none}
+#bgmBtn.busy{animation:bgm-busy 1s ease-in-out infinite alternate}
+@keyframes bgm-busy{to{opacity:.4}}
+@media (prefers-reduced-motion:reduce){ #bgmBtn.busy{animation:none;opacity:.6}}
+#bgmTip{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 64px);z-index:60;padding:8px 14px;border-radius:12px;background:rgba(20,18,16,.88);color:#fff;font-size:14px;white-space:nowrap}
+#bgmTip[hidden]{display:none}
 .bar.tab-bar:not(.big) #bgmBtn{grid-row:1;grid-column:1 / -1;justify-self:end;align-self:center}
 </style>
 <button type="button" id="bgmBtn" aria-pressed="false" aria-label="播放背景音乐" title="背景音乐">♪</button>
+<div id="bgmTip" role="status" hidden></div>
 <audio id="bgmAudio" src="{{ bgm.url }}" data-key="{{ bgm.key }}" loop preload="none"></audio>
 <script>
 (function () {
@@ -29,7 +35,17 @@
   }
   var cur = a.getAttribute('data-key');
   function save(on) { put({ on: on, t: a.currentTime || 0, k: cur }); }
-  function start() { var p = a.play(); if (p && p.catch) p.catch(function () { paint(); }); }
+  var tip = document.getElementById('bgmTip'), tt;
+  function say(t) { tip.textContent = t; tip.hidden = !t; clearTimeout(tt); if (t) tt = setTimeout(function () { tip.hidden = true; }, 4000); }
+  function busy(on) { b.classList.toggle('busy', on); if (on) b.setAttribute('aria-label', '音乐加载中'); }
+  function failed(e) { busy(false); paint(); if (e && e.name === 'AbortError') return; say(e && e.name === 'NotAllowedError' ? '再点一次就能放' : '音乐还没准备好，过一会儿再点'); }
+  function start() {
+    if (a.error || a.networkState === 3) a.load();          // 上次没取到：重新取
+    busy(true); var p = a.play(); if (p && p.catch) p.catch(failed);
+  }
+  a.addEventListener('playing', function () { busy(false); say(''); paint(); });
+  a.addEventListener('waiting', function () { if (!a.paused) busy(true); });
+  a.addEventListener('pause', function () { busy(false); });
   var s = get();
   if (s.k !== cur) s = { on: s.on, t: 0 };
   if (s.t > 0) a.addEventListener('loadedmetadata', function () { try { a.currentTime = s.t; } catch (_) {} }, { once: true });
@@ -41,7 +57,8 @@
   if (s.on) {
     a.preload = 'auto';
     var p = a.play();
-    if (p && p.catch) p.catch(function () {        // 浏览器不让自己放：等玩家第一次碰页面时接上
+    if (p && p.catch) p.catch(function (e) {        // 浏览器不让自己放：等玩家第一次碰页面时接上；取不到就不吵，按钮停在 ♪
+      if (!e || e.name !== 'NotAllowedError') { paint(); return; }
       var go = function () { document.removeEventListener('pointerdown', go, true); if (get().on) start(); };
       document.addEventListener('pointerdown', go, true);
     });
