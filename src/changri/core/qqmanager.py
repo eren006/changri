@@ -118,6 +118,30 @@ def _make_recall_handler(app_id: str):
     return on_recall
 
 
+def _make_request_handler(app_id: str, link_id: int = 0):
+    async def on_request(gid: str, user_id: str, flag: str):
+        """有人申请加群：开着自动批准、群是归小号管的备用群、归这个号，才批。"""
+        from . import joinapprove
+        with use_bot(app_id):
+            if not joinapprove.allowed_qq(app_id, gid) or not qqpool.in_pool(gid):
+                return
+            owner = qqpool.owner_of(gid)
+        if owner and link_id and owner != link_id:
+            return
+        link = _links.get((app_id, link_id))
+        key = ("qq", app_id, gid, flag)
+        if not link or not joinapprove.claim(*key):
+            return
+        try:
+            await link.approve_join(flag)
+        except Exception as e:  # noqa: BLE001 连接刚断时 websockets 抛的不是 QQLinkError
+            joinapprove.release(*key)
+            log.warning(f"[自动入群] 群 {gid} 没批成 {user_id}（小号要是这个群的群主或管理员）：{e}")
+            return
+        log.info(f"[自动入群] 小号批准了 {user_id} 进群 {gid}")
+    return on_request
+
+
 def _keys(app_id: str) -> list[tuple[str, int]]:
     return [k for k in _links if k[0] == app_id]
 
@@ -129,7 +153,8 @@ def start(app_id: str) -> str:
         qqpool.ensure_links()
         rows = [r for r in qqpool.links() if r["enabled"]]
     for r in rows:
-        link = QQLink(r["url"], r["token"], on_group_message=_make_handler(app_id, r["id"]), on_group_join=_make_join_handler(app_id, r["id"]), on_group_recall=_make_recall_handler(app_id))
+        link = QQLink(r["url"], r["token"], on_group_message=_make_handler(app_id, r["id"]), on_group_join=_make_join_handler(app_id, r["id"]), on_group_recall=_make_recall_handler(app_id),
+                      on_group_request=_make_request_handler(app_id, r["id"]))
         _links[(app_id, r["id"])] = link
         _tasks[(app_id, r["id"])] = asyncio.get_running_loop().create_task(link.run())
     return ""

@@ -12,11 +12,12 @@ from nonebot.params import CommandArg
 from nonebot.rule import Rule
 from nonebot.typing import T_State
 
-from changri.core import attrs, dice, dicefun, longterm, messaging, roles, trpg, trpglog
+from changri.core import admins, attrs, dice, dicefun, longterm, messaging, roles, trpg, trpglog
 from changri.core.db import get_config, set_config
 from changri.core import dicecard
 from changri.core.errlog import is_dup_error
 from changri.core.qqsend import make_send, reply_long
+from changri.plugins._mentions import mentioned
 
 NEED_ROLE = "你还没有角色。在你的个人群里发「创建新角色 名字」就能创建。"
 MD_MAX_CHARS = 1500                       # 卡片再长就按纯文字发
@@ -115,7 +116,11 @@ def _lt_lookup(event: GroupMessageCreateEvent, proxy: str | None, name: str):
 
 
 def _lookup(event: MessageEvent):
-    proxy = _proxy_openid(event)
+    return _lookup_of(event, _proxy_openid(event))
+
+
+def _lookup_of(event: MessageEvent, proxy: str | None):
+    """读谁的卡：proxy 是那个人的 openid，None 就是发指令的人。"""
 
     def lookup(name: str):
         if isinstance(event, GroupMessageCreateEvent) and trpg.get_mode(event.group_openid) == "trpg":
@@ -165,14 +170,32 @@ def _turn_save(scope: str, turn: dict) -> None:
 
 # ---------- 发送：优先发 Markdown 小卡片，发不了就退回文字 ----------
 
-async def _reply(matcher, text) -> None:
+def _with_status(card: str, event: MessageEvent, proxy: bool) -> str:
+    """跑团群：卡片顶上加当前角色卡的状态栏。后台没开、没有卡、没录数值、加了会超长都原样返回；出错也不能影响骰子回复。"""
+    try:
+        if not trpg.status_on():
+            return card
+        who = _trpg_card(event, _proxy_openid(event) if proxy else None)
+        status = trpg.status_text(who) if who else ""
+        out = dicecard.with_status(card, who["name"], status) if status else card
+        return out if len(out) <= MD_MAX_CHARS else card
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"[骰子] 状态栏出错，这次不加：{e}")
+        return card
+
+
+async def _reply(matcher, text, event: MessageEvent | None = None, proxy: bool = False) -> None:
     """骰子结果。带 .card 的（core/dice.py 的 Rolled）先发 Markdown 小卡片：
     · QQ 明确拒绝（没开 Markdown 权限、内容不合法……）：消息一定没发出去，退回纯文字，一小时内不再试；
     · 其他异常（超时、回包出错）：消息可能已经发出去了，不补发，免得一条卡片 + 一条文字；
-    后台「跑团骰子」里的 dice_card 设成 0 可以整个关掉卡片。log 里记的永远是纯文字。"""
+    后台「跑团骰子」里的 dice_card 设成 0 可以整个关掉卡片。
+    传了 event 的才会加状态栏（一个人的骰子才传；对抗、队伍、成长批量掷涉及多人或多项，不传）；
+    proxy：这个指令认代骰，状态栏显示被 @ 的人。log 里记的永远是纯文字。"""
     global _md_off_until
     card = getattr(text, "card", None)
     if card and get_config("dice_card", "1") == "1" and time.time() >= _md_off_until and len(card) <= MD_MAX_CHARS:
+        if event is not None:
+            card = _with_status(card, event, proxy)
         try:
             await matcher.send(MessageSegment.markdown(card))
         except ActionFailed as e:
@@ -252,7 +275,7 @@ setcoc_cmd = _cmd("setcoc", {"房规"}, short=True)
 
 @rd_cmd.handle()
 async def _(event: MessageEvent, args=CommandArg()):
-    await _reply(rd_cmd, dice.rd(args.extract_plain_text(), _who(event)))
+    await _reply(rd_cmd, dice.rd(args.extract_plain_text(), _who(event)), event)
 
 
 rt_cmd = _cmd("rt", {"难度骰"}, short=True)
@@ -283,7 +306,7 @@ async def _(args=CommandArg()):
 
 @rt_cmd.handle()
 async def _(event: MessageEvent, args=CommandArg()):
-    await _reply(rt_cmd, dice.rt(args.extract_plain_text(), _lookup(event)))
+    await _reply(rt_cmd, dice.rt(args.extract_plain_text(), _lookup(event)), event, proxy=True)
 
 
 def _check_text(event: MessageEvent, raw: str, extra: int) -> str:
@@ -322,7 +345,7 @@ def _mark_growth(event: MessageEvent, res):
 
 
 async def _check(matcher, event: MessageEvent, raw: str, extra: int) -> None:
-    await _reply(matcher, _mark_growth(event, _check_text(event, raw, extra)))
+    await _reply(matcher, _mark_growth(event, _check_text(event, raw, extra)), event, proxy=True)
 
 
 def _in_trpg(event: MessageEvent) -> bool:
@@ -348,19 +371,19 @@ async def _whisper(event: MessageEvent, text: str) -> bool:
         return False
 
 
-def _who(event: MessageEvent) -> str:
+def _who(event: MessageEvent, member: str | None = None) -> str:
     """掷骰的人怎么称呼：跑团群用当前角色卡的名字，恋综群用角色名；都没有（或者私聊）返回空。
     官方机器人拿不到群昵称，所以没建角色的人只能不写名字。"""
     if not isinstance(event, GroupMessageCreateEvent):
         return ""
     if _in_trpg(event):
-        pid = trpg.player_for(event.author.member_openid, event.group_openid, create=False)
+        pid = trpg.player_for(member or event.author.member_openid, event.group_openid, create=False)
         card = trpg.active_card(event.group_openid, pid) if pid else None
         return card["name"] if card else ""
     if _in_lt(event):
-        _, m = _lt_member(event)
+        _, m = _lt_member(event, member)
         return m["name"] if m else ""
-    role = _role_of(event)
+    role = _role_of(event, member)
     return role["name"] if role else ""
 
 
@@ -407,26 +430,27 @@ async def _(event: MessageEvent, args=CommandArg()):
             res = _with_note(res, f"没能写回角色，请自己 /st 理智{res.san_left}")
         if rule == "dg" and raw_res.loss and not _proxy_openid(event):
             res = _breaking_point(event, raw_res, res)
-    await _reply(sc_cmd, res)
+    await _reply(sc_cmd, res, event, proxy=True)
 
 
 def _breaking_point(event: MessageEvent, sc, res):
     """绿色三角洲：理智降到崩溃点（含）以下，提醒获得精神障碍，并把崩溃点重设为 理智 - 意志。"""
     card = _trpg_card(event)
-    if not card:
-        return res
+    note = _breaking_note(card, sc, trpglog.recording_id(event.group_openid)) if card else ""
+    return _with_note(res, note) if note else res
+
+
+def _breaking_note(card: dict, sc, log_id: int | None) -> str:
     bp = trpg.skill_value(card["id"], "崩溃点")
     if not bp or sc.san_left > bp[0] or sc.san_before <= bp[0]:
-        return res
+        return ""
     pow_ = trpg.get_attr(card["id"], "意志")
     note = f"⚠️ 理智 {sc.san_left} 到了崩溃点 {bp[0]}：获得一种精神障碍（由 Handler 决定）。"
-    if pow_ is not None:
-        new_bp = max(0, sc.san_left - pow_)
-        _write_attr(event, "崩溃点", new_bp, "崩溃点重设")
-        note += f"崩溃点重设为 {sc.san_left} - {pow_} = {new_bp}。"
-    else:
-        note += "卡上没有意志，请自己 /st 崩溃点 设新的崩溃点（理智 - 意志）。"
-    return _with_note(res, note)
+    if pow_ is None:
+        return note + "卡上没有意志，请自己 /st 崩溃点 设新的崩溃点（理智 - 意志）。"
+    new_bp = max(0, sc.san_left - pow_)
+    trpg.apply_st(card["id"], [(trpg.canon("崩溃点"), str(new_bp))], source="崩溃点重设", log_id=log_id)
+    return note + f"崩溃点重设为 {sc.san_left} - {pow_} = {new_bp}。"
 
 
 @en_cmd.handle()
@@ -438,7 +462,7 @@ async def _(event: MessageEvent, args=CommandArg()):
         await _en_marks(event, text)
         return
     if _rule(event) == "dg":
-        await _reply(en_cmd, _dg_en_one(event, text))
+        await _reply(en_cmd, _dg_en_one(event, text), event, proxy=True)
         return
     res = dice.coc_growth(text, _lookup(event))
     if getattr(res, "from_lookup", False) and res.gain:       # 技能是从角色上读的：成长了就记上
@@ -448,7 +472,7 @@ async def _(event: MessageEvent, args=CommandArg()):
             res = _with_note(res, f"已写回：{res.who}的{res.label} {res.value} → {res.value + res.gain}")
         else:
             res = _with_note(res, f"没能写回角色，请自己 /st {res.label}{res.value + res.gain}")
-    await _reply(en_cmd, res)
+    await _reply(en_cmd, res, event, proxy=True)
 
 
 def _dg_en_one(event: MessageEvent, text: str):
@@ -533,7 +557,17 @@ async def _en_marks(event: MessageEvent, text: str) -> None:
 @rav_cmd.handle()
 async def _(event: MessageEvent, args=CommandArg()):
     await _need_coc(rav_cmd, event)
-    await _reply(rav_cmd, dice.coc_oppose(args.extract_plain_text(), _lookup(event), _house(event)))
+    raw, at = args.extract_plain_text(), mentioned(event)
+    if not at:
+        await _reply(rav_cmd, dice.coc_oppose(raw, _lookup(event), _house(event)))
+        return
+    if len(at) > 2:
+        await rav_cmd.finish("对抗最多 @ 两个人：@ 一个是你和 TA，@ 两个是他们俩。")
+    left, right = (at[0], at[1]) if len(at) == 2 else (None, at[0])      # @ 两个人：KP 替他们俩掷
+    if right == event.author.member_openid and left is None:
+        await rav_cmd.finish("不能和自己对抗，@ 对方就行。")
+    await _reply(rav_cmd, dice.coc_oppose(raw, _lookup_of(event, left), _house(event),
+                                          other=_lookup_of(event, right), names=(_who(event, left), _who(event, right))))
 
 
 @rh_cmd.handle()
@@ -633,7 +667,7 @@ async def _(event: MessageEvent, args=CommandArg()):
 @at_cmd.handle()
 async def _(event: MessageEvent, args=CommandArg()):
     await _need_dnd(at_cmd, event)
-    await _reply(at_cmd, dice.dnd_attack(args.extract_plain_text()))
+    await _reply(at_cmd, dice.dnd_attack(args.extract_plain_text()), event)
 
 
 # ---------- 规则与帮助 ----------
@@ -673,14 +707,84 @@ team_cmd = _cmd("team", {"队伍"})
 TEAM_ROLLS = {"ra": 0, "rc": 0, "检定": 0, "rb": 1, "rp": -1}
 
 
-def _mentioned(event: MessageEvent) -> list[str]:
-    out = []
-    for m in getattr(event, "mentions", None) or []:
-        if getattr(m, "scope", None) == "single" and not getattr(m, "bot", False) and not getattr(m, "is_you", False):
-            openid = getattr(m, "member_openid", "")
-            if openid and openid not in out:
-                out.append(openid)
-    return out
+def _is_admin(event: MessageEvent) -> bool:
+    return admins.is_admin(_bid(), event.author.member_openid)
+
+
+def _team_label(pid: int, card) -> str:
+    who = trpg.player_name(pid)
+    return f"{who}（{card['name']}）" if card and card["name"] != who else who
+
+
+async def _team_st(event: MessageEvent, name: str, rows: list, raw: str) -> None:
+    """/team 队伍 st 生命-1d6：全队每个人各改各的，带骰子的每人单独掷。"""
+    if not _is_admin(event):
+        await team_cmd.finish("改全队的卡需要机器人管理员。")
+    items = trpg.parse_st(raw)
+    if not items:
+        await team_cmd.finish(f"要改什么？例：/team {name} st 生命-1d6")
+    log_id, lines = trpglog.recording_id(event.group_openid), []
+    for pid, card in rows:
+        if not card:
+            lines.append(f"{_team_label(pid, card)}：还没有角色卡")
+            continue
+        ok, got = trpg.apply_st(card["id"], items, source=trpg.SOURCE_KP, log_id=log_id)
+        if ok and log_id:
+            trpglog.add_member(log_id, pid, card["id"])
+        lines.append(f"{_team_label(pid, card)}：" + ("　".join(got) if ok else "没改。" + got[0]))
+    await _reply(team_cmd, dice.Rolled(f"队伍「{name}」st {raw}：\n" + "\n".join(lines)))
+
+
+async def _team_sc(event: MessageEvent, name: str, rows: list, raw: str) -> None:
+    """/team 队伍 sc 1/1d6：全队各做一次理智检定，从各自的卡上读理智、扣完写回。"""
+    rule = _rule(event)
+    if rule == "dnd":
+        await team_cmd.finish("理智检定是 COC 和绿色三角洲的规矩，DND 里没有。")
+    if not _is_admin(event):
+        await team_cmd.finish("全队理智检定会扣每个人卡上的理智，需要机器人管理员。")
+    if not dice.sanity_usable(raw):
+        await team_cmd.finish(f"格式：/team {name} sc 成功损失/失败损失，例：/team {name} sc 1/1d6（理智从各自的卡上取，不用写）")
+    log_id, lines = trpglog.recording_id(event.group_openid), []
+    for pid, card in rows:
+        who = _team_label(pid, card)
+        if not card:
+            lines.append(f"{who}：还没有角色卡")
+            continue
+        got = trpg.skill_value(card["id"], "SAN")
+        if got is None:
+            lines.append(f"{who}：卡上没有理智")
+            continue
+        lookup = lambda _n, card=card, san=got[0]: (card["name"], san)  # noqa: E731
+        res = dice.dg_sanity(raw, lookup) if rule == "dg" else dice.coc_sanity(raw, lookup, _house(event))
+        line = f"{who}：" + str(res).split("\n")[0].split("：", 1)[1] + f"，理智 {res.san_before} → {res.san_left}"
+        if res.loss:
+            ok, err = trpg.apply_st(card["id"], [(trpg.canon("SAN"), str(res.san_left))], source="理智损失", log_id=log_id)
+            if not ok:
+                line += f"（没能写回：{err[0]}）"
+            elif rule == "dg":
+                note = _breaking_note(card, res, log_id)
+                line += "\n　" + note if note else ""
+        if res.san_left == 0:
+            line += "　⚠️ 理智归零，永久疯狂"
+        elif res.loss >= 5:
+            line += "　⚠️ 单次损失 ≥5，" + ("临时疯狂，由 Handler 决定反应" if rule == "dg" else "要做智力检定（/ra 智力）")
+        if log_id:
+            trpglog.add_member(log_id, pid, card["id"])
+        lines.append(line)
+    await _reply(team_cmd, dice.Rolled(f"队伍「{name}」sc {raw}：\n" + "\n".join(lines)))
+
+
+async def _team_rd(event: MessageEvent, name: str, rows: list, raw: str) -> None:
+    """/team 队伍 r 1d6：每人各掷一次，不看卡，谁都能用。"""
+    if "#" in raw:
+        await team_cmd.finish("全队一起掷时每人一次，不支持 3#。")
+    lines = []
+    for pid, card in rows:
+        res = dice.rd(raw, _team_label(pid, card))
+        if not isinstance(res, dice.Rolled):                 # 数目超范围之类：说一次就够
+            await team_cmd.finish(str(res))
+        lines.append("· " + str(res))
+    await _reply(team_cmd, dice.Rolled(f"队伍「{name}」r {raw}".rstrip() + "：\n" + "\n".join(lines)))
 
 
 @team_cmd.handle()
@@ -695,7 +799,7 @@ async def _(event: MessageEvent, args=CommandArg()):
                               else "本群还没有队伍。/team 名字 add @甲 @乙 建一个。\n" + dice.HELP_TEAM)
     name, sub, rest = parts[0], (parts[1].lower() if len(parts) > 1 else ""), parts[2:]
     if sub in ("add", "加", "加入"):
-        pids = [trpg.player_for(o, gid) for o in (_mentioned(event) or [event.author.member_openid])]
+        pids = [trpg.player_for(o, gid) for o in (mentioned(event) or [event.author.member_openid])]
         team, err = trpg.team_add(gid, name, pids)
         if not team:
             await team_cmd.finish(err)
@@ -706,7 +810,7 @@ async def _(event: MessageEvent, args=CommandArg()):
         await team_cmd.finish(f"本群没有「{name}」这个队伍。/team {name} add @甲 @乙 建一个，/team list 看已有的。")
     members = trpg.team_members(team["id"])
     if sub in ("del", "rm", "删", "移出"):
-        pids = [p for p in (trpg.player_for(o, gid, create=False) for o in (_mentioned(event) or [event.author.member_openid])) if p]
+        pids = [p for p in (trpg.player_for(o, gid, create=False) for o in (mentioned(event) or [event.author.member_openid])) if p]
         n = trpg.team_remove(team["id"], pids)
         await team_cmd.finish(f"从「{name}」移出 {n} 人。" if n else "这几位本来就不在队伍里。")
     if sub in ("clear", "clr", "解散"):
@@ -715,13 +819,13 @@ async def _(event: MessageEvent, args=CommandArg()):
     if not members:
         await team_cmd.finish(f"「{name}」里还没有人。/team {name} add @甲 @乙")
 
-    def label(pid: int, card) -> str:
-        who = trpg.player_name(pid)
-        return f"{who}（{card['name']}）" if card and card["name"] != who else who
-
     rows = [(pid, trpg.active_card(gid, pid)) for pid in members]
     if not sub:
-        await team_cmd.finish(f"队伍「{name}」：\n" + "\n".join(f"· {label(p, c)}" + ("" if c else "　还没有角色卡") for p, c in rows))
+        await team_cmd.finish(f"队伍「{name}」：\n" + "\n".join(f"· {_team_label(p, c)}" + ("" if c else "　还没有角色卡") for p, c in rows))
+    team_do = {"st": _team_st, "sc": _team_sc, "理智检定": _team_sc, "r": _team_rd, "rd": _team_rd}.get(sub)
+    if team_do:
+        await team_do(event, name, rows, " ".join(rest))
+        return
     if sub in TEAM_ROLLS:
         raw = " ".join(rest)
         if not raw:
@@ -730,7 +834,7 @@ async def _(event: MessageEvent, args=CommandArg()):
         lines = []
         for pid, card in rows:
             if not card:
-                lines.append(f"{label(pid, card)}：还没有角色卡")
+                lines.append(f"{_team_label(pid, card)}：还没有角色卡")
                 continue
             lookup = lambda n, card=card: _card_lookup(card, n)  # noqa: E731
             if rule == "dnd":
@@ -739,7 +843,7 @@ async def _(event: MessageEvent, args=CommandArg()):
                 res = dice.dg_check(raw, TEAM_ROLLS[sub], lookup)
             else:
                 res = dice.coc_check(raw, TEAM_ROLLS[sub], lookup, house=_house(event))
-            line = f"{label(pid, card)}：{res}"
+            line = f"{_team_label(pid, card)}：{res}"
             if _earns_mark(rule, res) and trpg.mark_growth(card["id"], res.label):
                 line += "　📌成长标记"
             lines.append(line)
@@ -749,11 +853,11 @@ async def _(event: MessageEvent, args=CommandArg()):
     out = []
     for pid, card in rows:
         if not card:
-            out.append((None, f"{label(pid, card)}：还没有角色卡"))
+            out.append((None, f"{_team_label(pid, card)}：还没有角色卡"))
             continue
         got = [trpg.skill_value(card["id"], a) for a in attrs_wanted]
         cells = [f"{a} {'—' if g is None else g[0]}{'（初始）' if g and g[1] else ''}" for a, g in zip(attrs_wanted, got)]
-        out.append((got[0][0] if got[0] else -1, f"{label(pid, card)}：" + "　".join(cells)))
+        out.append((got[0][0] if got[0] else -1, f"{_team_label(pid, card)}：" + "　".join(cells)))
     out.sort(key=lambda r: -2 if r[0] is None else r[0], reverse=True)       # 按第一项从高到低，没有卡的排最后
     await reply_long(team_cmd, f"队伍「{name}」的{'、'.join(attrs_wanted)}：\n" + "\n".join(t for _, t in out))
 

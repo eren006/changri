@@ -358,6 +358,138 @@ class CardE2E(unittest.TestCase):
         self.assertTrue(dice_lines[0].startswith("侦查 检定：D100="), dice_lines)   # log 里是文字，不是 Markdown
 
 
+class StatusLineE2E(unittest.TestCase):
+    """跑团群骰子卡片顶上的状态栏：默认关；只给单人的骰子加；log 里不带。"""
+
+    def setUp(self):
+        init_db()
+        with get_conn() as c:
+            for t in ("trpg_team_members", "trpg_teams", "trpg_growth_marks", "trpg_log_lines", "trpg_logs", "trpg_attr_history", "trpg_active",
+                      "trpg_card_attrs", "trpg_cards", "trpg_identities", "trpg_players", "role_attrs", "role_groups", "roles", "config"):
+                c.execute(f"DELETE FROM {t}")
+        import changri.plugins.dice as pd
+        from changri.core import trpg
+        self.pd, self.trpg = pd, trpg
+        pd._md_off_until = 0.0
+        SENT.clear()
+        self.bot = CardBot(nonebot.get_adapter(Adapter), "B1", BotInfo(id="B1", token="", secret="x" * 16))
+        trpg.set_mode("G1", "trpg")
+        set_config("dice_status", "1")
+        self.n = 400
+
+    def say(self, text, member="M1", group="G1", at=""):
+        self.n += 1
+        ev = GroupMessageCreateEvent.model_validate({
+            "id": f"s{self.n}", "content": " " + text, "timestamp": "2026-11-13T00:00:00+08:00",
+            "author": {"id": member, "member_openid": member, "union_openid": member, "bot": False},
+            "mentions": [{"id": at, "username": at, "member_openid": at, "scope": "single", "bot": False, "is_you": False}] if at else [],
+            "group_id": group, "group_openid": group})
+        before = len(SENT)
+        asyncio.new_event_loop().run_until_complete(handle_event(self.bot, ev))
+        return [_show(m) for m in SENT[before:]]
+
+    def card(self, member="M1", name="林晚", rule="coc", st=""):
+        pid = self.trpg.player_for(member, "G1")
+        card, err = self.trpg.new_card(pid, name, rule)
+        self.assertTrue(card, err)
+        self.trpg.set_active("G1", pid, card["id"])
+        if st:
+            self.assertTrue(self.trpg.apply_st(card["id"], self.trpg.parse_st(st))[0])
+        return card
+
+    def test_status_text_by_rule(self):
+        t = self.trpg
+        for name, rule, st, want in (
+                ("甲", "coc", "体质50 体型60 意志60 生命8 理智52 魔法12", "HP 8/11　SAN 52/99　MP 12/12"),
+                ("乙", "coc", "HP8 侦查60", "HP 8"),                                   # 算不出上限只写当前值，没录的不显示
+                ("丙", "coc", "意志50 侦查60", ""),                                    # 初始值不算录过
+                ("丁", "dnd", "HP20 AC15 力量14", "HP 20　AC 15"),
+                ("戊", "dg", "力量10 体质12 意志10 HP9 WP8 SAN45", "HP 9/11　意志力 8/10　SAN 45/99")):
+            self.assertEqual(t.status_text(self.card(name=name, rule=rule, st=st)), want, name)
+
+    def test_off_is_unchanged(self):
+        set_config("dice_status", "0")
+        self.card(st="生命8 侦查60")
+        self.assertTrue(self.say("/ra 侦查")[0].startswith("[MD]### "))
+        self.assertNotIn("当前", self.say("/st 生命-1")[0])
+
+    def test_single_rolls_have_status(self):
+        self.card(st="生命8 理智52 侦查60")
+        head = "[MD]*林晚　HP 8　SAN 52/99*\n\n### "
+        for cmd in ("/ra 侦查", "/rb 侦查", "/rp 侦查", "/rd 2d6", "/rt 20 10", "/en 侦查 50"):
+            out = self.say(cmd)
+            self.assertTrue(out[0].startswith(head), (cmd, out))
+        for cmd in ("/ww 5", "/rf"):                                                  # 骰池、命运骰本来就没有卡片
+            self.assertNotIn("HP 8", self.say(cmd)[0])
+        self.say("/切换规则 dnd")
+        for cmd in ("/ra 运动 +2 15", "/at 长剑 +5 15 1d8+3"):
+            out = self.say(cmd)
+            self.assertTrue(out[0].startswith(head), (cmd, out))
+
+    def test_sanity_shows_new_value(self):
+        self.card(st="理智60")
+        self.assertTrue(self.say("/sc 5/5")[0].startswith("[MD]*林晚　SAN 55/99*"))
+
+    def test_proxy_shows_the_mentioned_player(self):
+        self.card("M1", "林晚", st="生命8 侦查60")
+        self.card("M2", "阿北", st="生命5 侦查40")
+        self.assertTrue(self.say("/ra 侦查", at="M2")[0].startswith("[MD]*阿北　HP 5*"))
+        self.assertTrue(self.say("/rd 2d6", at="M2")[0].startswith("[MD]*林晚　HP 8*"))  # rd 不认代骰，写的是发指令的人
+        self.assertTrue(self.say("/ra 侦查 50", at="M3")[0].startswith("[MD]### "))      # 被 @ 的人没有卡：不拿自己的顶上
+
+    def test_not_on_multi_or_hidden(self):
+        self.card("M1", "林晚", st="生命8 侦查60 聆听50")
+        self.say("/team 一队 add")
+        with mock.patch("changri.core.dice.random.randint", lambda a, b: 1):
+            self.say("/ra 侦查")                                                         # 记下成长标记
+        for cmd in ("/rav 60 vs 50", "/rav 侦查 vs 聆听", "/team 一队 ra 侦查", "/team 一队 侦查", "/en", "/rh d20", "/rah 侦查"):
+            out = self.say(cmd)
+            self.assertTrue(out, cmd)
+            self.assertNotIn("HP 8", "".join(out), cmd)
+
+    def test_no_card_no_attrs_or_other_mode(self):
+        self.assertTrue(self.say("/ra 侦查 70")[0].startswith("[MD]### "))              # 没有角色卡
+        self.card(st="侦查60")
+        self.assertTrue(self.say("/ra 侦查")[0].startswith("[MD]### "))                 # 一项状态都没录
+        self.trpg.set_mode("G1", "romance")
+        self.assertTrue(self.say("/ra 侦查 70")[0].startswith("[MD]### "))
+
+    def test_too_long_drops_status_not_card(self):
+        self.card(st="生命8 侦查60")
+        with mock.patch("changri.core.dice.rd", lambda *a: self.pd.dice.Rolled("文字", "### " + "长" * 1490)):
+            out = self.say("/rd 2d6")[0]
+        self.assertTrue(out.startswith("[MD]### 长"), out[:60])
+
+    def test_error_does_not_break_reply(self):
+        self.card(st="生命8 侦查60")
+        with mock.patch.object(self.trpg, "status_text", side_effect=RuntimeError("x")):
+            self.assertTrue(self.say("/ra 侦查")[0].startswith("[MD]### "))
+            out = self.say("/st 生命-1")
+        self.assertIn("8 -1 → 7", out[0])
+
+    def test_name_is_escaped(self):
+        self.card(name="a*b", st="生命8 侦查60")
+        self.assertTrue(self.say("/ra 侦查")[0].startswith("[MD]*a＊b　HP 8*"))
+
+    def test_rejected_falls_back_to_plain_text(self):
+        self.card(st="生命8 侦查60")
+        self.bot.reject = True
+        out = self.say("/ra 侦查")
+        self.assertEqual(len(out), 1)
+        self.assertNotIn("HP 8", out[0])
+
+    def test_st_shows_status_and_log_stays_clean(self):
+        from changri.core import trpglog
+        self.card(st="生命8 侦查60")
+        self.say("/log new 状态栏")
+        self.assertTrue(self.say("/st 生命-3")[0].endswith("\n\n当前：HP 5"))
+        self.assertIn("HP 5", self.say("/ra 侦查")[0])
+        lines = [l["text"] for l in trpglog.lines(trpglog.current("G1")["id"])]
+        self.assertTrue(any("8 -3 → 5" in t for t in lines), lines)
+        self.assertTrue(any(t.startswith("侦查") for t in lines), lines)
+        self.assertNotIn("HP 5", "".join(lines))
+
+
 class TrpgE2E(unittest.TestCase):
     """跑团模式走真正的事件分发：不带前缀的指令、角色卡、log 记录、恋综指令被屏蔽。"""
 

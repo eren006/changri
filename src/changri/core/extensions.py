@@ -24,7 +24,7 @@ USER_DIR = Path(os.environ.get("CHANGRI_EXT_DIR") or DATA_DIR / "extensions")   
 API_VERSION = 4
 
 # 核心：别的功能的地基，不能关
-CORE_MODULES = ["changri.plugins.ping", "changri.plugins.botsync", "changri.plugins.social", "changri.plugins.charcard", "changri.plugins.core_admin", "changri.plugins.season", "changri.plugins.play", "changri.plugins.autoreply", "changri.plugins.trpg", "changri.plugins.trpglog", "changri.plugins.prefix", "changri.plugins.qqwatch", "changri.plugins.msgmon", "changri.plugins.decks", "changri.plugins.bindnag"]  # 季度与游戏天数是地基：短信礼物、心动信的每日次数都按它算「今天」
+CORE_MODULES = ["changri.plugins.ping", "changri.plugins.botsync", "changri.plugins.social", "changri.plugins.charcard", "changri.plugins.core_admin", "changri.plugins.season", "changri.plugins.play", "changri.plugins.autoreply", "changri.plugins.trpg", "changri.plugins.trpglog", "changri.plugins.prefix", "changri.plugins.qqwatch", "changri.plugins.msgmon", "changri.plugins.decks", "changri.plugins.bindnag", "changri.plugins.joinapprove"]  # 季度与游戏天数是地基：短信礼物、心动信的每日次数都按它算「今天」
 
 # 官方扩展：随包带的可选功能。settings_group = 设置页里属于它的那一组；nav = 左侧菜单里属于它的页面
 OFFICIAL = registry.official()        # 每个功能在 features/<功能>/__init__.py 里写 FEATURE 声明自己
@@ -207,7 +207,7 @@ def _mentions_role(expr) -> bool:
 
 
 def _job_rule_issues(path: str, n, api: int | None) -> list[str]:
-    """定时任务要加 @each_team（写在 @scheduler.scheduled_job 下面）：不加只会替第一个团跑，别的团的玩家什么都收不到、数据也对不上。"""
+    """定时任务要加 @each_team（写在 @scheduler.scheduled_job 下面）：不加只会替第一个恋综跑，别的恋综的玩家什么都收不到、数据也对不上。"""
     names = [_dotted(d.func if isinstance(d, ast.Call) else d).rsplit(".", 1)[-1] for d in n.decorator_list]
     out = []
     if "each_team" in names and api is not None and api < 3:
@@ -216,7 +216,7 @@ def _job_rule_issues(path: str, n, api: int | None) -> list[str]:
         return out
     job = names.index("scheduled_job")
     if "each_team" not in names:
-        out.append(f"{path} 第 {n.lineno} 行：定时任务 {n.name} 没加 @each_team。一台服务器可能有好几个团，不加只会替第一个团跑；"
+        out.append(f"{path} 第 {n.lineno} 行：定时任务 {n.name} 没加 @each_team。一台服务器可能有好几个恋综，不加只会替第一个恋综跑；"
                    "在 @scheduler.scheduled_job(...) 下面一行加 @each_team")
     elif names.index("each_team") < job:
         out.append(f"{path} 第 {n.lineno} 行：定时任务 {n.name} 的 @each_team 要写在 @scheduler.scheduled_job(...) 下面一行，顺序反了不起作用")
@@ -608,14 +608,14 @@ def ai_prompt() -> str:
         "每项带 label（人话）、desc（一句说明，数字注明 0 代表什么）、default，数字可加 unit；代码里用 setting(EXT_ID, key) 读。\n"
         "8. 扩展没有沙盒，写错会改坏全体玩家数据或让机器人卡死：改数据要限定范围、检查 set_attr 的返回值，不要写一条指令改全员的东西；不要读 .env、不要碰数据库文件；回答最后用一两句话提醒我「装之前先备份、先在测试群试」。\n"
         "9. 存数据分两种，按「管理员收尾、换下一季以后还要不要」选：跟角色有关的（按角色编号、角色名记的连签、积分、次数、本季排行……）一律用 "
-        "season_data_get / season_data_set / season_data_keys，收尾时自动清空；data_get / data_set 只存不指向具体角色、要跨季度留着的东西（比如整个团的累计次数）。"
+        "season_data_get / season_data_set / season_data_keys，收尾时自动清空；data_get / data_set 只存不指向具体角色、要跨季度留着的东西（比如整个恋综的累计次数）。"
         "键名用角色编号 role[\"id\"]，不要用角色名。装的时候会检查：用 data_set 按角色存数据会被拒绝安装。"
         "要跨季度跟着人走的（总签到天数、历史最高分……）用 player_data_get / player_data_set，玩家编号用 sender_player(bot, event) 拿（\"api\": 4）。"
         "注意认人：官方机器人给的玩家标识每个群不一样，同一个人在两个群里本来是两个人。有恋综角色的会自动认成同一位；没有角色的，"
         "要先在一个群发「认人」拿码、5 分钟内到另一个群发「认人 码」，两边才算同一个人（跟「绑定QQ」无关）。"
         "用了 player_data_* 的插件，manifest 的 description 和找不到记录时的回复里都要提醒玩家这一步。\n"
-        "10. 一台服务器可能接了好几个机器人（好几个团），数据各存各的。不要用全局变量、自己写文件来记玩家的东西，一律用上面的存数据接口。"
-        "定时任务一律在 @scheduler.scheduled_job(...) 下面一行加 @each_team（manifest 写 \"api\": 3），这样每个团各跑一遍；不加、或者两行顺序反了，装的时候会被拒绝。\n"
+        "10. 一台服务器可能接了好几个机器人（好几个恋综），数据各存各的。不要用全局变量、自己写文件来记玩家的东西，一律用上面的存数据接口。"
+        "定时任务一律在 @scheduler.scheduled_job(...) 下面一行加 @each_team（manifest 写 \"api\": 3），这样每个恋综各跑一遍；不加、或者两行顺序反了，装的时候会被拒绝。\n"
     )
 
 
@@ -646,9 +646,9 @@ _BASICS = [
      "async def _(bot: Bot, event: GroupMessageCreateEvent, args: Message = CommandArg()):\n    text = args.extract_plain_text().strip()"),
     ("reply_long", "await reply_long(matcher, text)", "回复触发指令的人，太长自动转成图片。",
      "await reply_long(cmd, \"很长的一段……\")"),
-    ("scheduler", "@scheduler.scheduled_job(...)", "定时任务。下面一行一定加 @each_team（每个团各跑一遍），不加装不上。别在里面写 time.sleep。",
+    ("scheduler", "@scheduler.scheduled_job(...)", "定时任务。下面一行一定加 @each_team（每个恋综各跑一遍），不加装不上。别在里面写 time.sleep。",
      "@scheduler.scheduled_job(\"cron\", hour=20, minute=0)\n@each_team\nasync def nightly(): ..."),
-    ("API_VERSION", "", "当前接口版本号。用到版本 2、3、4 新加的接口时，在 manifest.json 写对应的 \"api\": 2、3 或 4，旧版主程序会提示先更新。版本 3 加了 season_data_get / season_data_set / season_data_keys（本季数据，收尾时清空）和 each_team（定时任务每个团各跑一遍）；版本 4 加了 sender_player 和 player_data_get / player_data_set / player_data_all / player_name（按玩家本人存，跨季度不清）。", ""),
+    ("API_VERSION", "", "当前接口版本号。用到版本 2、3、4 新加的接口时，在 manifest.json 写对应的 \"api\": 2、3 或 4，旧版主程序会提示先更新。版本 3 加了 season_data_get / season_data_set / season_data_keys（本季数据，收尾时清空）和 each_team（定时任务每个恋综各跑一遍）；版本 4 加了 sender_player 和 player_data_get / player_data_set / player_data_all / player_name（按玩家本人存，跨季度不清）。", ""),
 ]
 
 

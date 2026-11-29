@@ -140,6 +140,21 @@ async def _(event: GroupMessageCreateEvent, args=CommandArg()):
             tail = "\n" + _link_text(log) + await _link_warning(log) + tail
         await reply_long(log_cmd, ("已强制停止（不生成网页链接）。" if halt else "已结束。") + "\n" + trpglog.stats_text(log) + tail)
         return
+    if sub in ("code", "续接码"):
+        log = trpglog.find(scope, rest) if rest else (trpglog.current(scope) or (trpglog.list_logs(scope) or [None])[-1])
+        if not log:
+            await log_cmd.finish("没有找到 log，看 /log list。")
+        if not _may_manage(event, log):
+            await log_cmd.finish("续接码只有开启这个 log 的人或机器人管理员能拿。")
+        await log_cmd.finish(f"「{log['name']}」的续接码：{trpglog.make_move_code(log)}\n1 小时内到新群（要先 /模式 跑团）发「/log 续接 码」，"
+                             "整场 log 会搬到那个群接着记，这个群就不再记这场了。码只能用一次。")
+    if sub in ("续接", "resume", "continue"):
+        if not rest:
+            await log_cmd.finish("格式：/log 续接 码（在原来的群发 /log code 拿）。")
+        log, note = trpglog.use_move_code(scope, rest)
+        if not log:
+            await log_cmd.finish(note)
+        await log_cmd.finish(f"续上了：「{log['name']}」已搬到这个群，前面有 {len(trpglog.lines(log['id']))} 条，从现在起接着记。{note}")
     if sub in ("list", "列表"):
         logs = trpglog.list_logs(scope)
         if not logs:

@@ -232,6 +232,35 @@ async def send_at(bot, group_openid: str, member_openid: str, name: str, text: s
     return getattr(r, "id", "") or ""
 
 
+def at_markdown(text: str, at: list[tuple[str, str]]) -> str:
+    """开头 @ 一串人 [(名字, openid)] 的 markdown：有 openid 的真 @，没有的写「@名字」。正文里玩家写的字去掉格式效果。"""
+    from .dicecard import md_escape
+    tags = " ".join([f'<qqbot-at-user id="{o}" />' for _, o in at if o] + [f"@{md_escape(n)}" for n, o in at if not o])
+    return (tags + "\n" if tags else "") + md_escape(text)
+
+
+async def send_at_many(bot, group_openid: str, at: list[tuple[str, str]], text: str) -> str:
+    """主动发到群里，开头 @ 一串人（send_at 的多人版，退回纯文字的规矩一样）。
+    只有 QQ 明确说不行才改发纯文字；没开主动发言、限频、超时照样抛出去，由调用方决定重发还是算了。"""
+    global _md_off_until
+    from nonebot.adapters.qq.exception import ActionFailed, RateLimitException
+
+    if any(o for _, o in at) and time.time() >= _md_off_until:
+        try:
+            r = await bot.send_to_group(group_openid=group_openid, message=MessageSegment.markdown(at_markdown(text, at)))
+            return getattr(r, "id", "") or ""
+        except RateLimitException:
+            raise
+        except ActionFailed as e:
+            if is_dup_error(str(e)) or ("主动消息失败" in str(e) and "无权限" in str(e)):
+                raise
+            _md_off_until = time.time() + 3600
+            logger.warning(f"[@] markdown 发送失败（多半是机器人没有群 markdown 权限），一小时内改发纯文字 @：{e}")
+    head = " ".join(f"@{n}" for n, _ in at)
+    r = await bot.send_to_group(group_openid=group_openid, message=(head + "\n" if head else "") + text)
+    return getattr(r, "id", "") or ""
+
+
 async def _send_with_buttons(bot, group_openid: str, text: str, btns) -> str | None:
     """主动发到群、下面挂按钮（短信、礼物、关系线通知的「回复」）。文本开头的 {{AT:…}} 变成 Markdown 里的真 @。
     发不了（没开按钮、QQ 拒绝过、内容太长）返回 None，调用方照原来的方式发；QQ 连续拒绝时暂停一会儿（和 reply_buttons 共用计数）。"""

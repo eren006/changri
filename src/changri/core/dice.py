@@ -655,23 +655,59 @@ def coc_check(raw: str, extra: int, lookup: Lookup, proxy: bool = False, house: 
                   label=spec["label"], verdict="成功" if wins else "失败", from_card=spec.get("from_card", False))
 
 
-def coc_oppose(raw: str, lookup: Lookup, house: str = DEFAULT_HOUSE) -> str:
+OPPOSE_AT_USAGE = ("格式：/rav 力量 @某人（两边都用力量）\n/rav 潜行 侦查 @某人（你用潜行，TA 用侦查）\n"
+                   "/rav b 力量 vs 困难 敏捷 @某人；@ 两个人就是他们俩对抗")
+
+
+def _oppose_split(raw: str) -> list[str]:
+    """没写 vs 的对抗：按技能名切段，「潜行 侦查」是两段；修正、数值跟着前面的技能，b/p、困难跟着后面的。"""
+    out: list[list[str]] = []
+    named = True
+    for t in raw.split():
+        lead = _BP_TOKEN_RE.match(t) or t in _DIFFICULTY
+        if not lead and out and named and re.fullmatch(r"[+-]?\d{1,3}|[+-]", t):
+            out[-1].append(t)
+            continue
+        if not out or named:
+            out.append([])
+            named = False
+        out[-1].append(t)
+        named = not lead
+    return [" ".join(p) for p in out]
+
+
+def _skill_only(part: str) -> str:
+    """只留技能名：我这边写的数值、修正、奖励骰、难度不能算到对方头上。"""
+    tokens = part.split()
+    while tokens and (_BP_TOKEN_RE.match(tokens[0]) or tokens[0] in _DIFFICULTY):
+        tokens.pop(0)
+    return re.sub(r"[\s\d+-]+$", "", " ".join(tokens))
+
+
+def coc_oppose(raw: str, lookup: Lookup, house: str = DEFAULT_HOUSE, other: Lookup | None = None,
+               names: tuple[str, str] = ("", "")) -> str:
     """/rav 甲 vs 乙：各掷一次，比成功等级，等级一样比数值，数值也一样算平局。
-    每一边的写法和 /ra 一样（侦查 70、b 力量 60、困难 …），例：/rav 力量 60 vs 力量 50。"""
-    parts = re.split(r"\s+(?:vs|VS|Vs|对|对抗)\s+|\s*(?:vs|VS)\s*", raw.strip(), maxsplit=1)
+    每一边的写法和 /ra 一样（侦查 70、b 力量 60、困难 …），例：/rav 力量 60 vs 力量 50。
+    @ 了人时 other 读乙方的卡，可以不写 vs：「力量」两边都用力量，「潜行 侦查」各用各的。"""
+    raw = raw.strip()
+    parts = re.split(r"\s+(?:vs|VS|Vs|对|对抗)\s+|\s*(?:vs|VS)\s*", raw, maxsplit=1)
+    if other and len(parts) == 1:
+        parts = _oppose_split(raw)
+        if len(parts) == 1:
+            parts.append(_skill_only(parts[0]))
     if len(parts) != 2 or not all(p.strip() for p in parts):
-        return "格式：/rav 甲方检定 vs 乙方检定\n例：/rav 力量 60 vs 力量 50、/rav b 侦查 70 vs 潜行 55\n每边的写法和 /ra 一样。"
+        return OPPOSE_AT_USAGE if other else "格式：/rav 甲方检定 vs 乙方检定\n例：/rav 力量 60 vs 力量 50、/rav b 侦查 70 vs 潜行 55\n每边的写法和 /ra 一样。"
     sides = []
-    for tag, part in zip(("甲", "乙"), parts):
-        spec = _coc_parse(part, 0, lookup, False)
+    for tag, part, look in zip(("甲", "乙"), parts, (lookup, other or lookup)):
+        spec = _coc_parse(part, 0, look, False)
         if isinstance(spec, str):
             return f"{tag}方：{spec}"
         sides.append(spec)
     rs = [_coc_roll(sp, house) for sp in sides]
     lv = [LEVEL_RANK[r.level] for r in rs]
     lines = []
-    for tag, sp, r in zip(("甲", "乙"), sides, rs):
-        lines.append(f"{tag}方 {sp['label'] + ' ' if sp['label'] else ''}D100={r.roll}/{sp['target']} —— {r.level}")
+    for tag, sp, r, who in zip(("甲", "乙"), sides, rs, names):
+        lines.append(f"{tag}方{f'（{who}）' if who else ''} {sp['label'] + ' ' if sp['label'] else ''}D100={r.roll}/{sp['target']} —— {r.level}")
     if lv[0] != lv[1]:
         win = "甲" if lv[0] > lv[1] else "乙"
         verdict = f"{win}方胜出（成功等级更高）"
@@ -690,6 +726,12 @@ def _roll_loss(expr: str):
     detail, total = roll_terms(terms)
     lo, hi = expr_range(terms)
     return max(total, 0), max(hi, 0), detail, max(lo, 0)
+
+
+def sanity_usable(raw: str) -> bool:
+    """「1/1d6」这种写法看得懂、且没带理智数值（全队一起掷时理智从各自的卡上取）。"""
+    m = re.fullmatch(r"([^\s/]+)/([^\s/]+)", raw.strip())
+    return bool(m) and _roll_loss(m.group(1)) is not None and _roll_loss(m.group(2)) is not None
 
 
 def coc_sanity(raw: str, lookup: Lookup, house: str = DEFAULT_HOUSE) -> str:
@@ -1308,7 +1350,8 @@ HELP_COC = (
     "/ra b2 困难 射击　b 奖励骰、p 惩罚骰，困难/极难；/rb、/rp 是简写\n"
     "/ra 侦查+10　临时修正；/ra 3#侦查　连掷3次\n"
     "/ra 侦查 @某人　代骰，取 TA 的数值\n"
-    "/rav 力量 60 vs 力量 50　对抗；/rah 侦查　暗检定\n"
+    "/rav 力量 @某人　和 TA 对抗，各读各的卡；/rav 潜行 侦查 @某人　各用各的技能；/rav 力量 60 vs 力量 50　直接写数值\n"
+    "/rah 侦查　暗检定\n"
     "/setcoc 0-5　房规（大成功/大失败的范围）"
 )
 HELP_COC2 = (
@@ -1349,6 +1392,7 @@ HELP_CARD = (
     "【角色卡】跑团模式的群里用；卡跟着你走，换群也能用\n"
     "/st 力量60 敏捷70　录属性；/st 生命-3　增减；/st　看卡（含上限、DB）\n"
     "/st del 力量、/st clr　删一项 / 清空\n"
+    "/st 生命-3 @某人　管理员（KP）改别人的卡；/st @某人　看 TA 的卡\n"
     "/pc new 名字 [coc|dnd|dg]　多建一张；/pc list；/pc 切换 名字；/pc del 名字\n"
     "/nn 名字　设你在 log 里显示的名字\n"
     "/en list　看成长标记；/en+ 侦查、/en- 侦查　手动加减；/en clr　清空\n"
@@ -1358,7 +1402,8 @@ HELP_TEAM = (
     "【队伍】跑团模式的群里用\n"
     "/team 调查员 add @甲 @乙　加人（不 @ 是加自己，队伍没有会自动建）\n"
     "/team 调查员 侦查 聆听　列出全队的数值，按第一项排\n"
-    "/team 调查员 ra 聆听　全队各掷一次\n"
+    "/team 调查员 ra 聆听　全队各检定一次；/team 调查员 r 1d6　全队各掷一次\n"
+    "/team 调查员 sc 1/1d6　全队理智检定，扣完写回；/team 调查员 st 生命-1d6　全队改属性（这两条要管理员）\n"
     "/team list；/team 调查员 del @甲；/team 调查员 clear　解散"
 )
 HELP_LOG = (
@@ -1366,6 +1411,7 @@ HELP_LOG = (
     "/log new 名字　开始记；/log off 暂停；/log on 继续；/log on 名字　接着记以前的\n"
     "/log end　结束（给网页链接）；/log halt　强制停止（不给链接）\n"
     "/log list；/log stat [名字]；/log get 名字；/log export 名字；/log del 名字\n"
+    "换群接着记：/log code [名字] 拿续接码，到新群发 /log 续接 码（整场 log 搬过去，链接不变）\n"
     "/说 台词　记一条角色发言（开了自动听取就不用）；/ob　切换旁观\n"
     "括号开头的话默认不记"
 )

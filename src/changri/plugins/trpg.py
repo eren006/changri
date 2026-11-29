@@ -5,7 +5,7 @@
 """
 import hashlib
 
-from nonebot import on_command
+from nonebot import logger, on_command
 from nonebot.adapters.qq import GroupMessageCreateEvent, MessageEvent
 from nonebot.exception import IgnoredException
 from nonebot.matcher import Matcher, current_bot
@@ -16,6 +16,7 @@ from nonebot.rule import Rule
 from changri.core import admins, roles, trpg, trpglog
 from changri.core.roles import bind_qq as roles_bind
 from changri.plugins._logtap import tap_reply
+from changri.plugins._mentions import mentioned
 from changri.core.qqsend import reply_long
 
 # 跑团模式的群里不响应的插件（恋综玩法）
@@ -154,12 +155,64 @@ async def _(event: GroupMessageCreateEvent):
 
 # ---------- 角色卡 ----------
 
+def _status_tail(card: dict) -> str:
+    """改完数值后面带的一行状态（后台开了才有）；出错不能影响 /st 的回复。"""
+    try:
+        status = trpg.status_text(card) if trpg.status_on() else ""
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"[跑团] 状态栏出错，这次不加：{e}")
+        return ""
+    return f"\n\n当前：{status}" if status else ""
+
+
 st_cmd = _cmd("st", {"录卡", "录属性", "设置属性", "看卡", "角色卡"})
+ST_DEL = ("del ", "rm ", "删 ", "删除 ")
+
+
+async def _st_other(event: GroupMessageCreateEvent, text: str, others: list[str]) -> None:
+    """管理员看、改被 @ 的人当前的卡。不替 TA 建卡（@ 错人会凭空多一张），也不能清空别人的卡。"""
+    if not admins.is_admin(current_bot.get().self_id, event.author.member_openid):
+        await st_cmd.finish("看、改别人的卡需要机器人管理员。没有改动任何人的卡。")
+    if len(others) > 1:
+        await st_cmd.finish("一次只能 @ 一个人。要一起改全队，用 /team 队伍名 st 生命-3。")
+    pid = trpg.player_for(others[0], event.group_openid, create=False)
+    card = trpg.active_card(event.group_openid, pid) if pid else None
+    if not card:
+        await st_cmd.finish("被 @ 的这位还没有角色卡，让 TA 先 /st 录属性。")
+    low = text.lower()
+    if low in ("", "show", "查看", "看"):
+        await reply_long(st_cmd, trpg.format_card(card))
+        return
+    if low in ("clr", "clear", "清空"):
+        await st_cmd.finish("不能清空别人的卡，让 TA 自己 /st clr。")
+    for key in ST_DEL:
+        if low.startswith(key):
+            name = text[len(key):].strip()
+            ok = bool(name) and trpg.delete_attr(card["id"], name, source=trpg.SOURCE_KP)
+            await st_cmd.finish(f"已删掉「{card['name']}」的「{name}」。" if ok else f"「{card['name']}」没有「{name}」这个属性。")
+    items = trpg.parse_st(text)
+    if not items:
+        val = trpg.get_attr(card["id"], text)
+        await st_cmd.finish(f"「{card['name']}」的{trpg.canon(text)}：{val}" if val is not None
+                            else "格式：/st 生命-3 @某人（增减）　/st 理智50 @某人（改成）　/st @某人（看卡）")
+    log_id = trpglog.recording_id(event.group_openid)
+    ok, lines = trpg.apply_st(card["id"], items, source=trpg.SOURCE_KP, log_id=log_id)
+    if not ok:
+        await st_cmd.finish(lines[0])
+    if log_id:
+        trpglog.add_member(log_id, pid, card["id"])
+    out = f"「{card['name']}」（管理员修改）\n" + "\n".join(lines)
+    tap_reply(st_cmd, out)
+    await st_cmd.finish(out + _status_tail(card))            # 状态栏只给群里看，不进 log
 
 
 @st_cmd.handle()
 async def _(event: GroupMessageCreateEvent, args=CommandArg()):
     text = args.extract_plain_text().strip()
+    others = [o for o in mentioned(event) if o != event.author.member_openid]
+    if others:                                                # /st 生命-3 @某人：KP（机器人管理员）看、改别人的卡
+        await _st_other(event, text, others)
+        return
     pid = _me(event)
     low = text.lower()
     if low in ("", "show", "查看", "看"):
@@ -174,7 +227,7 @@ async def _(event: GroupMessageCreateEvent, args=CommandArg()):
         await st_cmd.finish("建卡失败了，请稍后再试。")
     if low in ("clr", "clear", "清空"):
         await st_cmd.finish(f"已清空「{card['name']}」的 {trpg.clear_attrs(card['id'])} 项属性。")
-    for key in ("del ", "rm ", "删 ", "删除 "):
+    for key in ST_DEL:
         if low.startswith(key):
             name = text[len(key):].strip()
             ok = bool(name) and trpg.delete_attr(card["id"], name)
@@ -193,6 +246,7 @@ async def _(event: GroupMessageCreateEvent, args=CommandArg()):
     text_out = f"「{card['name']}」\n" + "\n".join(lines) if ok else lines[0]
     if ok:
         tap_reply(st_cmd, text_out)                       # 开着 log 时，属性变化也记进去
+        text_out += _status_tail(card)                    # 状态栏只给群里看，放在记 log 之后
     await st_cmd.finish(text_out)
 
 

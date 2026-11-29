@@ -162,6 +162,7 @@ kbd{font-family:var(--mono);font-size:11px;border:1px solid var(--line2);border-
 .chip{font-family:var(--mono);font-size:11.5px;padding:3px 10px;border-radius:999px;border:1px solid var(--line2);color:var(--mute);background:rgba(255,255,255,.4);cursor:pointer;white-space:nowrap}
 .chip:hover{color:var(--ink);border-color:var(--lav)}
 :root[data-theme="dark"] .chip{background:rgba(255,255,255,.04)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .chip{background:rgba(255,255,255,.04)}}
 
 /* season strip */
 .season{display:grid;grid-template-columns:repeat(5,1fr);gap:0;border-radius:24px;overflow:hidden}
@@ -221,6 +222,8 @@ hr.orn{border:0;height:1px;background:linear-gradient(90deg,transparent,var(--li
 .tbl th{font-weight:600;text-align:left;font-size:11.5px;color:var(--faint);letter-spacing:.1em;padding:11px 16px;border-bottom:1px solid var(--hair);background:rgba(255,255,255,.25)}
 .tbl td{padding:12px 16px;border-top:1px solid var(--hair);vertical-align:top}
 .tbl tr:nth-child(2) td{border-top:0}
+:root[data-theme="dark"] .tbl th{background:rgba(255,255,255,.04);color:var(--mute)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .tbl th{background:rgba(255,255,255,.04);color:var(--mute)}}
 .tbl td:first-child{white-space:nowrap;color:var(--ink);font-weight:600}
 .tblwrap{overflow-x:auto}
 
@@ -285,8 +288,17 @@ body[data-role="player"] .only-admin,body[data-role="admin"] .only-player{displa
 .appid{display:flex;align-items:center;gap:14px;margin:16px 0}
 .appid img{border-radius:16px}
 .appid small{display:block;color:var(--mute)}
+.pickup{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:22px 0;padding:18px 20px;border-radius:18px;color:inherit;text-decoration:none}
+.pickup b{display:block;font-size:17px}.pickup small{color:var(--mute);font-size:14px}.pickup .btn{flex:none}
+@media (max-width:480px){.pickup{flex-direction:column;align-items:stretch;text-align:center}.pickup .btn{justify-content:center}}
 .shots{display:flex;gap:14px;overflow-x:auto;padding:4px 2px 14px;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch}
 .shots figure{flex:0 0 210px;margin:0;scroll-snap-align:start}
+.cheerband{display:grid;grid-template-columns:1fr 300px;gap:32px;align-items:center;margin-top:16px;color:inherit;text-decoration:none;padding-bottom:0;padding-top:0}
+.cheerband>div{padding:26px 0}.cheerband h3{margin-top:10px}.cheerband .go{display:inline-block;margin-top:14px;font-size:15px;font-weight:600}
+.cheerband img{display:block;width:100%;height:250px;object-fit:cover;object-position:50% 29%;border-radius:20px 20px 0 0;align-self:end;margin-top:24px;border:1px solid var(--line2);border-bottom:0}
+.cheer-shots{margin-top:18px}
+.cheer-tbl td,.cheer-tbl th{white-space:nowrap}
+@media(max-width:640px){.cheerband{grid-template-columns:1fr;gap:0}.cheerband>div{padding-bottom:0}}
 .shots img{display:block;width:100%;height:auto;border-radius:20px;border:1px solid var(--line2)}
 #qqcopy{border-color:var(--line2);color:var(--ink);background:var(--glass2)}
 .shots figcaption,.shotn figcaption{font-size:14px;color:var(--mute);margin-top:8px;text-align:center}
@@ -671,6 +683,10 @@ article h2 .n::after{top:-9px;width:6px;height:7px}
       </div>
       <img class="deco float b" src="assets/snowflake.svg" alt="" aria-hidden="true" style="width:58px;right:-6px;top:-30px">
       <div class="grid3" id="feats"></div>
+      <a class="feat cheerband" href="#/season#s-cheer">
+        <div><span class="tag x">新</span><h3>亲友</h3><p>玩家把小手机分享给想看的人。每一句对话和戏录，TA 都能点爱心、送玫瑰、写评论，对话的另一方看不到。</p><span class="go">看看怎么用 →</span></div>
+        <img src="assets/cheer-line.webp" loading="lazy" width="540" height="1008" alt="亲友看到的对话，每句下面有爱心、玫瑰、评论">
+      </a>
     </div>
   </div>
 
@@ -1132,8 +1148,33 @@ article h2 .n::after{top:-9px;width:6px;height:7px}
         <div class="feat"><h3>商城</h3><p>「发现 → RPG → 商城」看商品、价格和余额，直接买。</p></div>
         <div class="feat"><h3>时间线 · 统计</h3><p>排期之外，还有今天的数量、本季跟每个人的往来、自己的弧长。</p></div>
         <div class="feat"><h3>背景音乐</h3><p>主页面标题右边的 ♪，点了才放，换页接着放。</p></div>
-        <div class="feat"><h3>亲友</h3><p>「我的 → 亲友」生成 8 位亲友码发给亲友，TA 在登录框输码、写个称呼，拿到自己的专属码，就能看你的小手机。只能看，可以给对话和戏录点爱心、送玫瑰、写评论、留话，对话的另一方看不到。化名、漂流瓶、舞会、搜索不开放。可以移除、重置、关闭。</p></div>
+        <div class="feat"><h3>亲友</h3><p>把小手机分享给想看的人，TA 可以读，也可以点爱心、送玫瑰、写评论、留话。<a href="#/season#s-cheer">怎么用</a></p></div>
       </div>
+      <h3 id="s-cheer">亲友 <span class="tag p">玩家</span></h3>
+      <p>把自己的小手机分享给想看的人。网页和恋综专属 App 都能用，机器人要更新到 0.23.2 以上。</p>
+      <div class="grid3" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">
+        <div class="feat"><h3>1 生成亲友码</h3><p>小手机选「我的 → 亲友」，拿到 8 位激活码，发给你想要分享的 TA。</p></div>
+        <div class="feat"><h3>2 激活亲友码</h3><p>TA 打开该本的小手机或 App，在登录框输码，再写上称呼，就会获得自己的专属亲友码。</p></div>
+        <div class="feat"><h3>3 得到专属码</h3><p>换手机、重装以后，TA 在登录框输专属码，还是原来那位亲友。</p></div>
+      </div>
+      <div class="shots cheer-shots" tabindex="0" role="region" aria-label="亲友功能示例图，可以左右滑动">
+          <figure><img src="assets/cheer-line.webp" loading="lazy" width="540" height="1008" alt="亲友看到的对话，每句下面有爱心、玫瑰、评论三个按钮"><figcaption>亲友：双方说的每一句都能回应</figcaption></figure>
+          <figure><img src="assets/cheer-mine.webp" loading="lazy" width="540" height="1008" alt="本人看到的对话，那一句下面写着爱心和玫瑰的数量、评论"><figcaption>你：在那一句下面看到</figcaption></figure>
+          <figure><img src="assets/cheer-thread.webp" loading="lazy" width="540" height="1008" alt="「亲友」会话，列出谁给哪一句点了什么、写了什么"><figcaption>你：都汇总在「亲友」会话</figcaption></figure>
+      </div>
+      <ul>
+        <li><b>亲友能做什么</b>：对话和戏录里，每句下面有爱心、玫瑰、评论，玫瑰一句最多 9 朵、一天 30 朵。还能在「留话」里写长一点的评论。</li>
+        <li><b>你看到什么</b>：那一句下面写着谁送了几朵；评论平时折起来，不想要的可以删除。「信息」里的「亲友」会话有提醒，点一下直接到那一句。</li>
+        <li><b>亲友能看什么</b>：对话、戏录、已派送的心动信、前置电话、关系线。化名对话、漂流瓶、匿名舞会、搜索不开放。</li>
+        <li><b>亲友只能阅读</b>：不能替你发消息，TA 看过也不算你已读。</li>
+        <li><b>亲友管理</b>：可以移除任意一位；重置以后，旧的码和链接全部失效。</li>
+      </ul>
+      <div class="tblwrap"><table class="tbl cheer-tbl"><tr><th>谁</th><th>爱心、玫瑰、评论</th><th>留话</th></tr>
+        <tr><td>你自己</td><td>看得到</td><td>看得到</td></tr>
+        <tr><td>写的那位亲友</td><td>看得到</td><td>看得到</td></tr>
+        <tr><td>你的别的亲友</td><td>看得到<br>（可以关）</td><td>看不到</td></tr>
+        <tr><td>其他嘉宾<br>管理员代看</td><td>看不到</td><td>看不到</td></tr>
+        <tr><td>QQ 群</td><td>不会发</td><td>不会发</td></tr></table></div>
       <div class="only-admin">
         <h3>管理员手机 <span class="tag a">管理员</span></h3>
         <ul>
@@ -1142,7 +1183,7 @@ article h2 .n::after{top:-9px;width:6px;height:7px}
           <li><b>在专属 App 里进</b>：后台「小手机」页点「给 App 用的管理员链接」，复制到 App 的「App 设置 → 管理员入口」。</li>
         </ul>
       </div>
-      <p>想要安卓 App？可以<a href="#/app">申请一个你们团专属的</a>。</p>
+      <p>想要安卓 App？可以<a href="#/app">申请一个你们恋综专属的</a>。</p>
 
       <h2 id="s-extras"><span class="n">09</span>可选玩法</h2>
       <p>这些在后台「功能与设置」「扩展」里按需打开，没开的指令不会响应，无需设置。</p>
@@ -1349,7 +1390,7 @@ article h2 .n::after{top:-9px;width:6px;height:7px}
       <p>想要什么功能？许个愿。审核通过后会出现在下面的墙上；看到别人许的愿你也想要，点「我也想要」，想要的人越多越靠前。</p>
       <form id="wishf" class="form glass" autocomplete="off">
         <div class="row"><label for="wtext">想要的功能 <small>一两句话就行，最多 200 字</small></label><textarea id="wtext" rows="3" maxlength="200" required placeholder="例如：心动信能定时在第二天早上送达"></textarea></div>
-        <div class="row"><label for="wname">怎么称呼你 <small>选填，会显示在墙上</small></label><input id="wname" type="text" maxlength="12" placeholder="例如：某团主持人"></div>
+        <div class="row"><label for="wname">怎么称呼你 <small>选填，会显示在墙上</small></label><input id="wname" type="text" maxlength="12" placeholder="例如：某恋综主持人"></div>
         <button class="btn pri" type="submit">许愿 <span aria-hidden="true">→</span></button>
         <p class="wmsg" id="wmsg" role="status"></p>
       </form>
@@ -1462,28 +1503,29 @@ article h2 .n::after{top:-9px;width:6px;height:7px}
     <aside class="toc"></aside>
     <article>
       <h1 class="ptitle">申请专属 App</h1>
-      <p class="psub">我们不提供通用的安卓安装包。每个团有自己的名字、颜色和图标，由我们按你的信息单独打包，再发给你。</p>
+      <p class="psub">我们不提供通用的安卓安装包。每个恋综有自己的名字、颜色和图标，由我们按你的信息单独打包，再发给你。</p>
+      <a class="pickup glass" href="/app/"><span><b>已经有领取码？</b><small>输入恋综发的码，下载你们恋综的 App</small></span><span class="btn pri">去领取 <span aria-hidden="true">→</span></span></a>
       <ul>
         <li><b>就是你们的小手机</b>：装一次就行。后台改了设置，网页和 App 下次打开页面都是新的，不用重新发包。</li>
-        <li><b>你们团的样子</b>：团名、图标配色、开场动画、默认主题都跟着主题色走。玩家可以在「我的 → 主题风格」换成别的。</li>
+        <li><b>你们恋综的样子</b>：恋综名、图标配色、开场动画、默认主题都跟着主题色走。玩家可以在「我的 → 主题风格」换成别的。</li>
         <li><b>新消息提醒</b>：玩家自己打开，约每 30 秒检查一次，有专属提示音，通知里不显示发信人和内容。手机系统限制后台时可能会晚到。</li>
         <li><b>需要</b>：安卓手机，小手机已经开启、外网能打开。没有域名也可以。</li>
       </ul>
       <h2 id="a-demo"><span class="n">01</span>装好是什么样</h2>
-      <p>下面是用默认的长日配色打的示例。你们的团名、主题色会换掉里面的名字和颜色。</p>
-      <div class="appid"><img src="assets/app-icon.webp" width="64" height="64" alt="示例 App 的图标"><div><b>长日</b><small>图标所有团同一个造型，颜色跟着你们的主题色走</small></div></div>
+      <p>下面是用默认的长日配色打的示例。你们的恋综名、主题色会换掉里面的名字和颜色。</p>
+      <div class="appid"><img src="assets/app-icon.webp" width="64" height="64" alt="示例 App 的图标"><div><b>长日</b><small>图标所有恋综同一个造型，颜色跟着你们的主题色走</small></div></div>
       <div class="shots" tabindex="0" role="region" aria-label="App 示例图，可以左右滑动">
-          <figure><img src="assets/app-splash.webp" loading="lazy" width="540" height="1069" alt="开场画面，深色底上金色光点拼出长日两个字"><figcaption>开场：光点拼出团名</figcaption></figure>
+          <figure><img src="assets/app-splash.webp" loading="lazy" width="540" height="1069" alt="开场画面，深色底上金色光点拼出长日两个字"><figcaption>开场：光点拼出恋综名</figcaption></figure>
           <figure><img src="assets/app-inbox.webp" loading="lazy" width="540" height="1069" alt="信息页，列出未读消息和会话"><figcaption>信息</figcaption></figure>
           <figure><img src="assets/app-chat.webp" loading="lazy" width="540" height="1069" alt="短信对话页"><figcaption>短信</figcaption></figure>
           <figure><img src="assets/app-shop.webp" loading="lazy" width="540" height="1069" alt="商城页，列出商品、价格和购买按钮"><figcaption>商城</figcaption></figure>
           <figure><img src="assets/app-theme.webp" loading="lazy" width="540" height="1069" alt="我的页，主题风格里选中了专属配色"><figcaption>主题风格，默认专属配色</figcaption></figure>
       </div>
       <figure class="shotn"><img src="assets/app-notice.webp" loading="lazy" width="660" height="147" alt="通知：收到新消息，共 8 条未读"><figcaption>新消息提醒：只写有几条未读</figcaption></figure>
-      <div class="callout"><p><b>怎么拿到安装包：</b>填好下面的信息 → 复制 → 加 <b>QQ 3052553938</b> 发给我们。<b>网页不会自动提交，发到 QQ 才算申请。</b>打包好以后，我们在 QQ 上把你们团的安装包单独发给你，官网不提供下载。</p></div>
+      <div class="callout"><p><b>怎么拿到安装包：</b>填好下面的信息 → 复制 → 加 <b>QQ 3052553938</b> 发给我们。<b>网页不会自动提交，发到 QQ 才算申请。</b>打包好以后，我们在 QQ 上把你们恋综的<b>领取码</b>发给你，到<a href="/app/">领取页</a>输码下载；以后更新，码不变。没有码下载不到。</p></div>
       <h2 id="a-form"><span class="n">02</span>填写信息</h2>
       <form id="appf" class="form glass" autocomplete="off">
-        <div class="row"><label for="team">团的名字 <small>也是 App 的名字</small></label><input id="team" type="text" maxlength="12" required placeholder="例如：长日将尽"></div>
+        <div class="row"><label for="team">恋综的名字 <small>也是 App 的名字</small></label><input id="team" type="text" maxlength="12" required placeholder="例如：长日将尽"></div>
         <div class="row"><label for="host">小手机地址 <small>玩家打开小手机的网址，域名或 IP 都可以</small></label><input id="host" type="text" required placeholder="例如：https://phone.example.com 或 http://1.2.3.4:5092"></div>
         <div class="row"><label for="color">主题色 <small>图标和界面都按它配，打包后固定</small></label><div class="colorrow"><input id="color" type="color" value="#b8892a"><span id="cv">#b8892a</span><span class="swatch" id="sw"></span></div></div>
         <div class="row"><label for="qq">你的 QQ 号 <small>方便我们联系你</small></label><input id="qq" type="text" inputmode="numeric" required></div>
@@ -1666,8 +1708,15 @@ var C = [
  ["领取甜点 / 送甜点 / 我的甜点","","送甜点 林深 柠檬杏仁塔","入座的人在自己的个人群领 3 道甜点（2 毒 1 真），偷偷送给别人。","p","dinner"],
  ["全部甜点 / 揭晓甜点","","揭晓甜点","看每个人手里的真假；公布全部真假并排名。","a","dinner"],
  ["开始我有你没有","我有你没有状态","开始我有你没有","入座的人都能开局，每人 10 根手指，按座位轮流出题。","p","dinner"],
- ["发言 / 折手指 / 不折","补折、补不折","发言 我在海边看过日出","轮到的人说一件自己做过的事；没做过的折手指。表态不回执，下一轮前能改。","p","dinner"],
- ["下一轮","结束我有你没有","下一轮","结算这一轮并 @ 没表态的人；管理员或这轮出题的人可以发。","p","dinner"],
+ ["发言 / 折手指 / 不折","补折、补不折","发言 我在海边看过日出","轮到的人说一件自己做过的事；没做过的折手指。表态不回执，结算前能改。漏了的「补折 轮次 折/不折」。","p","dinner"],
+ ["下一轮","结束我有你没有","下一轮","不等到点，马上结算；管理员或这轮出题的人可以发。平时每轮 3 分钟自动结算。","p","dinner"],
+ ["开始偏执狂","偏执狂状态","开始偏执狂","入座的人都能开局，随机排成一圈，每人悄悄问下一位一个问题。","p","dinner"],
+ ["提问 / 回答","看问题","提问 在座的谁最会说谎","提问在自己的个人群发，只有下一位看得到；回答在晚餐群或个人群发，大家都看得到。","p","dinner"],
+ ["喝酒","喝酒 第 2 问","喝酒","喝一杯，刚才那一问就悄悄送到你的个人群，群里播一句你喝了酒。","p","dinner"],
+ ["偏执狂下一位","结束偏执狂","偏执狂下一位","不等到点，跳到下一位；提前收。","a","dinner"],
+ ["开始叫号","","开始叫号 随机 5分钟","座位 / 随机 / 每轮随机；后面可写时长或「不限时」。只管轮到谁，配什么游戏都行。","p","dinner"],
+ ["下一位 / 继续叫号","","下一位","轮到的人说完了，叫下一位；一整圈没人应会暂停，用「继续叫号」接着叫。","p","dinner"],
+ ["跳过 / 叫号时长 / 结束叫号","","叫号时长 5分钟","跳过正轮到的人；改这一局的时长；停止叫号。发起的人也能用。","a","dinner"],
  ["加入喝酒游戏 / 开始喝酒游戏","","加入喝酒游戏","大家先加入，有人开始。","p","dinner"],
  ["上酒 / 喝酒","可喝酒","喝酒 7","上酒摆 24 杯，每人盲选一杯喝。","p","dinner"],
  ["喝酒状态 / 醉酒名单","喝酒游戏状态","醉酒名单","","p","dinner"],
@@ -1881,11 +1930,25 @@ var F = [
  ["dinner","我有你没有","说一件你做过的事，没做过的折手指","每人 10 根手指，按座位轮流出题：说一件自己做过的事，在场没做过的人折一根手指，折完出局。所有人都出完题后公布每人还剩几根。",
   [["p","晚餐群里，入座的人（或管理员）开局，开局时在座的人参加",["开始我有你没有"]],
    ["p","轮到的人说一件自己做过的事，说错了可以重发",["发言 我在海边看过日出"]],
-   ["p","其他人：没做过的折手指，做过的不折。机器人不回执，下一轮前可以改",["折手指","不折"]],
-   ["p","管理员或这轮出题的人结算：折了的扣一根，公布还剩几根，@ 没表态的人和下一个出题人",["下一轮"]],
-   ["p","上一轮漏了的，在这一轮里补",["补折","补不折"]],
+   ["p","其他人：没做过的折手指，做过的不折。机器人不回执，结算前可以改",["折手指","不折"]],
+   ["p","题目发出 3 分钟自动结算，全员表态就提前结算：折了的扣一根，公布还剩几根、谁哪一轮未选择，请下一位出题。管理员或这轮出题的人也能手动结算",["下一轮"]],
+   ["p","漏了的轮次，这局结束前都能补",["补折 3 折","补折 3 不折"]],
    ["a","所有人出完题自动结束并发统计；也可以提前收",["结束我有你没有"]]],
   "随时看这一轮谁已经表态、每人还剩几根：「我有你没有状态」（只显示谁表了态，不显示折没折）。",["开始我有你没有","发言 / 折手指 / 不折","下一轮"]],
+ ["dinner","偏执狂","悄悄问，当众答，喝酒才知道问了什么","在座的人随机排成一圈，每人悄悄问下一位一个问题，回答公开，问题保密，想知道就喝酒。至少 3 人。",
+  [["p","晚餐群里，入座的人（或管理员）开局，机器人随机排顺序",["开始偏执狂"]],
+   ["p","轮到的人在自己的个人群提问，问题只送到下一位的个人群",["提问 在座的谁最会说谎"]],
+   ["p","被问的人在晚餐群或个人群回答，大家都看得到，接着轮到 TA 问下一位",["回答 当然是林深"]],
+   ["p","其他人在晚餐群或个人群喝酒，问题送到自己的个人群，群里播一句",["喝酒","喝酒 第 2 问"]],
+   ["p","没收到问题，或者想再看一遍，在个人群发",["看问题"]],
+   ["a","4 分钟没提问或没回答自动跳到下一位；也可以手动跳、提前收",["偏执狂下一位","结束偏执狂"]]],
+  "问完一圈再留 4 分钟喝酒，最后公布每人喝了几杯。等几分钟在设置「晚餐」组里调。",["开始偏执狂","提问 / 回答","喝酒","偏执狂下一位"]],
+ ["dinner","叫号","轮到谁就 @ 谁，配什么游戏都行","只管按顺序叫人，不收内容。接龙、真心话、轮流说话都能用。至少 2 人入座。",
+  [["p","晚餐群里，入座的人（或管理员）开局，选座位、随机（开局打乱一次）或每轮随机",["开始叫号 座位","开始叫号 每轮随机 5分钟"]],
+   ["p","轮到的人说完，叫下一位",["下一位"]],
+   ["a","跳过正轮到的人；改这一局的时长；停止（发起的人也能用）",["跳过","叫号时长 5分钟","结束叫号"]],
+   ["p","一整圈都超时会暂停，接着叫",["继续叫号"]]],
+  "每人默认 3 分钟，到点自动叫下一位。时长和自动的开关在设置「晚餐」组里调。",["开始叫号","下一位","跳过","结束叫号"]],
  ["dinner","喝酒游戏","盲选 24 杯，看谁先醉","桌上摆 24 杯酒，每人盲选一杯喝，醉酒值到线就进醉酒名单。每个群一局。",
   [["p","大家先加入",["加入喝酒游戏"]],
    ["p","人齐了，任何人开始",["开始喝酒游戏"]],
@@ -2165,7 +2228,7 @@ $("#menu").onclick=function(){$("#drawer").classList.toggle("on");this.classList
 
 // ---------- command palette ----------
 var PI=[];
-[["#/install","安装","Linux / Windows / 第一次使用"],["#/how","工作原理","官方机器人和 QQ 小号怎么配合"],["#/season","恋综指南","一季从头到尾"],["#/commands","指令大全","全部群指令"],["#/dice","跑团骰子","COC7 / DND5e / 绿色三角洲"],["#/plugins","插件","签到、摇汽水、自定义回复、自己写插件"],["#/faq","问答与许愿","不在线、打不开小手机…；想要什么功能，许个愿"],["#/app","申请专属 App","专属安卓 App 打包"]].forEach(function(p){PI.push({k:"页面",t:p[1],s:p[2],go:p[0]})});
+[["#/install","安装","Linux / Windows / 第一次使用"],["#/how","工作原理","官方机器人和 QQ 小号怎么配合"],["#/season","恋综指南","一季从头到尾"],["#/season#s-cheer","亲友","亲友码、爱心、玫瑰、评论、留话"],["#/commands","指令大全","全部群指令"],["#/dice","跑团骰子","COC7 / DND5e / 绿色三角洲"],["#/plugins","插件","签到、摇汽水、自定义回复、自己写插件"],["#/faq","问答与许愿","不在线、打不开小手机…；想要什么功能，许个愿"],["#/app","申请专属 App","专属安卓 App 打包"]].forEach(function(p){PI.push({k:"页面",t:p[1],s:p[2],go:p[0]})});
 $$("[data-page] article h2[id]").forEach(function(h){var pg=h.closest("[data-page]").dataset.page;PI.push({k:"章节",t:h.textContent.replace(/^\d+/,""),s:{install:"安装",season:"恋综指南",dice:"跑团骰子",plugins:"插件",faq:"问答与许愿",app:"申请 App",how:"工作原理"}[pg],go:"#/"+pg+"#"+h.id})});
 C.forEach(function(c){PI.push({k:c[4]==="a"?"管理":"指令",t:c[0],s:c[2].split("\n")[0]+(c[1]?" · "+c[1]:""),cp:c[2],f:c[0]+c[1]+c[3]})});
 var sel=0,res=[];
@@ -2200,7 +2263,7 @@ document.addEventListener("keydown",function(e){
   f.addEventListener("submit",function(e){
     e.preventDefault();
     var v=function(id){return $("#"+id).value.trim()};
-    $("#appmsg").textContent=["【专属 App 申请】","团的名字："+v("team"),"小手机地址："+v("host"),"主题色："+col.value,"联系 QQ："+v("qq")].join("\n");
+    $("#appmsg").textContent=["【专属 App 申请】","恋综的名字："+v("team"),"小手机地址："+v("host"),"主题色："+col.value,"联系 QQ："+v("qq")].join("\n");
     $("#appout").hidden=false;buildToc();
     $("#appout").scrollIntoView({behavior:"smooth",block:"nearest"});
   });

@@ -186,7 +186,7 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     text = roomlog.review_text(room["id"])
     if not text:
         logger.info(f"[复盘] R{room['id']} 没有戏文：房间群里要有官方机器人（开着「接收全部消息」），或者有监听的 QQ 号（说话的人要绑定过 QQ）")
-        await review_cmd.finish("这场没有记到戏文。戏文要按「角色名：正文」的格式写；格式没问题还是没有的话，可以找管理员看看。")
+        await review_cmd.finish("这场没有记到戏文。戏文要按「角色名：正文」的格式写" + ("，电话里也可以不写名字、直接冒号开头" if room["kind"] in roomlog.COLON_KINDS else "") + "；格式没问题还是没有的话，可以找管理员看看。")
     await reply_long(review_cmd, IMG + text)
 
 

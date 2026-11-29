@@ -75,6 +75,11 @@ def check_card(label: str, roll: int, target: int, verdict: str, remark: str, *,
     return "\n".join(out)
 
 
+def with_status(card: str, who: str, status: str) -> str:
+    """卡片最上面加一行状态栏：*林晚　HP 8/11　SAN 52/99*"""
+    return f"*{md_escape(who)}　{md_escape(status)}*\n\n{card}"
+
+
 # ── 其余检定类指令：同一套版式（标题 / 数字行 / 小斜体说明 / 台词引用块）─────────────────
 
 def _card(title: str, rows: list[str], notes: list[str], remark: str) -> str:

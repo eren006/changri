@@ -19,6 +19,7 @@ MAX_ATTRS = 80
 MAX_NAME = 12
 MAX_VALUE = 999
 SOURCE_ST = "st"
+SOURCE_KP = "管理员修改"          # KP（机器人管理员）改别人的卡：/st … @某人、/team 队伍 st
 
 # 常用属性的别名组：第一个是存的名字，其余只在查找时当同一个
 ALIAS_GROUPS = [
@@ -506,6 +507,24 @@ def growth_marks(card_id: int) -> list[str]:
     with get_conn() as c:
         names = [r["name"] for r in c.execute("SELECT name FROM trpg_growth_marks WHERE card_id=? ORDER BY ts, rowid", (card_id,))]
     return [n for n in names if skill_value(card_id, n) is not None]
+
+
+# 状态栏显示哪几项：（卡上存的名字，显示的名字）
+STATUS_BY_RULE = {"coc": (("生命", "HP"), ("理智", "SAN"), ("魔法", "MP")),
+                  "dnd": (("生命", "HP"), ("AC", "AC")),
+                  "dg": (("生命", "HP"), ("意志力", "意志力"), ("理智", "SAN"))}
+
+
+def status_text(card: dict) -> str:
+    """状态栏：「HP 8/11　SAN 52/99」。只显示卡上录过的（初始值不算），算得出上限的带上限；一项都没有返回空串。"""
+    vals = {n: get_attr(card["id"], n) for n, _ in STATUS_BY_RULE.get(card["rule"], ())}
+    caps = derived(card["id"])
+    return "　".join(f"{label} {vals[n]}" + (f"/{caps[n]}" if n in caps else "")
+                     for n, label in STATUS_BY_RULE.get(card["rule"], ()) if vals[n] is not None)
+
+
+def status_on() -> bool:
+    return get_config("dice_status", "0") == "1"
 
 
 def format_card(card: dict, with_derived: bool = True) -> str:

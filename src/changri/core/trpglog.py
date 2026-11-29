@@ -2,11 +2,12 @@
 不依赖 QQ / NoneBot，可单独测试。设计见 docs/跑团模块设计.md。"""
 from __future__ import annotations
 
+import json
 import re
 import secrets
 import time
 
-from .db import get_config, get_conn
+from .db import get_config, get_conn, set_config
 
 MAX_LINES = 20000
 MAX_NAME = 20
@@ -138,6 +139,62 @@ def finish(scope: str, halt: bool = False) -> tuple[dict | None, str]:
         return None, "这个群没有在记的 log。"
     _set(cur["id"], "halted" if halt else "ended")
     return get(cur["id"]), ""
+
+
+MOVE_TTL = 3600                   # 续接码几秒内有效：KP 要有时间建新群、拉机器人
+_MOVE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"          # 去掉了 0/O、1/I/L 这些容易看错的
+
+
+def _move_key(code: str) -> str:
+    return f"log_move:{code.strip().upper()}"
+
+
+def _move_drop(key: str) -> None:
+    with get_conn() as c:
+        c.execute("DELETE FROM config WHERE key=?", (key,))
+
+
+def make_move_code(log: dict) -> str:
+    """续接码：在别的群用它把这场 log 搬过去接着记。一场 log 同时只有最新的一个码有效。"""
+    with get_conn() as c:
+        old = c.execute("SELECT key, value FROM config WHERE key LIKE 'log_move:%'").fetchall()
+    for r in old:                                         # 顺手清掉过期的，和这场 log 以前发的
+        d = _move_data(r["value"])
+        if not d or d["exp"] < time.time() or d["log"] == log["id"]:
+            _move_drop(r["key"])
+    code = "".join(secrets.choice(_MOVE_CHARS) for _ in range(8))
+    set_config(_move_key(code), json.dumps({"log": log["id"], "exp": int(time.time()) + MOVE_TTL}))
+    return code
+
+
+def _move_data(raw: str) -> dict | None:
+    try:
+        d = json.loads(raw or "")
+        return {"log": int(d["log"]), "exp": int(d["exp"])}
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
+def use_move_code(scope: str, code: str) -> tuple[dict | None, str]:
+    """把码对应的 log 搬到这个群并开始记录。行、成员、统计、网页链接都跟着走，原来的群不再记这场。
+    返回 (log, 说明)；这个群还有没结束的 log 时不搬，码留着还能用。"""
+    key = _move_key(code)
+    d = _move_data(get_config(key, ""))
+    log = get(d["log"]) if d and d["exp"] >= time.time() else None
+    if not log:
+        return None, "续接码不对或者过期了（1 小时内有效，用一次就作废）。回原来的群重新发 /log code 拿一个。"
+    if log["scope"] == scope:
+        return None, f"「{log['name']}」本来就在这个群，直接 /log on {log['name']} 就能接着记。"
+    cur = current(scope)
+    if cur:
+        return None, f"这个群还有一个没结束的 log「{cur['name']}」（{STATUS_TEXT[cur['status']]}），先 /log end 结束它，再发一次。"
+    name, n = log["name"], 2
+    while _row("SELECT 1 AS x FROM trpg_logs WHERE scope=? AND name=?", (scope, name)):      # 这个群有同名的：后面加编号
+        name, n = f"{log['name'][:MAX_NAME - len(str(n))]}{n}", n + 1
+    with get_conn() as c:
+        c.execute("UPDATE trpg_logs SET scope=?, name=?, status='on', ended_ts=NULL WHERE id=?", (scope, name, log["id"]))
+    _move_drop(key)
+    return get(log["id"]), f"（这个群已经有「{log['name']}」，这场改叫「{name}」）" if name != log["name"] else ""
 
 
 def delete(log_id: int) -> None:

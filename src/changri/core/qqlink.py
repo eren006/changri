@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 
 log = logging.getLogger("qqlink")
 
-ALLOWED_ACTIONS = {"set_group_name", "get_group_list", "get_login_info", "get_group_member_list", "send_group_msg", "get_msg", "get_forward_msg"}     # 只放行这几个：不踢人、不禁言；send_group_msg 只给房间群提示用；get_msg / get_forward_msg 只读（补录合并转发）
+ALLOWED_ACTIONS = {"set_group_name", "get_group_list", "get_login_info", "get_group_member_list", "send_group_msg", "get_msg", "get_forward_msg", "set_group_add_request"}     # 只放行这几个：不踢人、不禁言；set_group_add_request 只用来批准加群申请；send_group_msg 只给房间群提示用；get_msg / get_forward_msg 只读（补录合并转发）
 
 
 class QQLinkError(Exception):
@@ -108,9 +108,10 @@ def forward_nodes(data) -> list[dict]:
 
 
 class QQLink:
-    def __init__(self, url: str, token: str = "", on_group_message=None, on_group_join=None, on_group_recall=None):
+    def __init__(self, url: str, token: str = "", on_group_message=None, on_group_join=None, on_group_recall=None, on_group_request=None):
         self.url, self.token = url, token
         self.on_group_message = on_group_message
+        self.on_group_request = on_group_request    # fn(group_id, user_id, flag)：有人申请加群（OneBot 的 request/group/add；邀请机器人进群的 invite 不管）
         self.on_group_recall = on_group_recall      # fn(group_id, message_id)：有人撤回了群消息（OneBot 的 group_recall 通知）
         self.on_group_join = on_group_join          # fn(group_id, user_id)：有人进群（OneBot 的 group_increase 通知）
         self.self_id = ""                  # 连上后从事件里得到
@@ -218,6 +219,15 @@ class QQLink:
             except Exception:
                 log.exception("处理进群通知出错")
             return
+        if data.get("post_type") == "request":
+            if data.get("request_type") == "group" and data.get("sub_type") == "add" and data.get("group_id") and data.get("flag") and self.on_group_request:
+                try:
+                    res = self.on_group_request(str(data["group_id"]), str(data.get("user_id") or ""), str(data["flag"]))
+                    if inspect.isawaitable(res):
+                        await res
+                except Exception:
+                    log.exception("处理加群申请出错")
+            return
         if data.get("post_type") == "notice" and data.get("notice_type") == "group_recall" and data.get("message_id") and self.on_group_recall:
             try:
                 res = self.on_group_recall(str(data.get("group_id") or ""), str(data["message_id"]))
@@ -260,6 +270,10 @@ class QQLink:
         if not name:
             raise QQLinkError("群名不能为空")
         await self.call("set_group_name", {"group_id": int(group_id), "group_name": name})
+
+    async def approve_join(self, flag: str) -> None:
+        """批准一条加群申请（只批准，没有拒绝）。"""
+        await self.call("set_group_add_request", {"flag": flag, "sub_type": "add", "approve": True})
 
     async def send_group_text(self, group_id: str, text: str, at_qqs: list[str] | None = None) -> None:
         """在群里发一条文字，开头 @ 指定的人（QQ 号）。"""

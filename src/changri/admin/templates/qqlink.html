@@ -172,6 +172,15 @@
   </div>
 </section>
 
+<section id="join-approve">
+  <div class="sec-head keep"><h2>自动批准入群</h2></div>
+  <form class="form" method="post" action="{{ url_for('qqlink_join_approve') }}">{{ csrf() }}
+    <label class="check"><span class="sw"><input type="checkbox" name="join_approve" value="1" {{ 'checked' if join_on }}><i></i></span>有人申请进备用群，自动通过</label>
+    <p class="note">归小号的群由小号批，归官方机器人的群由官方机器人批，负责批的那个要是群管理员。只管备用群，别的群不碰。群已经设成「允许任何人加群」的不会有申请，开着也没影响。连了小号默认就是开的；切换时官方机器人会断开几秒重连。</p>
+    <div class="actions"><button class="btn" type="submit">保存</button></div>
+  </form>
+</section>
+
 <section>
   <div class="sec-head keep"><h2>QQ 号掉线时</h2></div>
   {% if fallback_active %}<div class="callout bad" role="status"><b>QQ 号掉线中，已切到小手机。</b> 玩家已收到通知和激活码，进行中的戏在小手机上写；QQ 号恢复后会自动切回来并通知大家。</div>{% endif %}

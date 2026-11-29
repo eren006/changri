@@ -34,9 +34,9 @@ def register(app, login_required):
             tpl = "auto"
         sample = {"kind": "约会", "id": 12, "day": 3, "start_hm": "20:00", "end_hm": "21:00", "place": "海边咖啡馆"}
         presets = list(qqpool_core.ROOM_NAME_PRESETS)
-        from changri.core import outage
+        from changri.core import joinapprove, outage
         view = request.args.get("view") or ("settings" if link_rows else "guide")     # 还没连过小号：先看教程（连上以后表单提交回来留在设置）
-        return render_template("qqlink.html", view=view, fallback_missing=outage.ready(), fallback_active=outage.active(),
+        return render_template("qqlink.html", view=view, fallback_missing=outage.ready(), fallback_active=outage.active(), join_on=joinapprove.enabled(),
                                fb_on=outage.enabled(), backfill_on=get_config("qq_backfill_enabled", "1") == "1",
                                alert_min=max(1, get_int("qqlink_alert_secs", 120) // 60), conf=qqpool_core.conf(), pool=[g for g in qqpool_core.list_groups() if g["kind"] != "room"], kinds=qqpool_core.KINDS,
                                st=st, link_rows=link_rows, multi=multi, has_token=bool(get_config("qqlink_token", "")), skip="\n".join(sorted(qqpool_core.skip_users())),
@@ -104,6 +104,15 @@ def register(app, login_required):
             loopbridge.run(qqmanager_core.restart(current_bot()))
             flash("设置已保存，连接已按新设置重启")
         return redirect(url_for("qqlink_page"))
+
+    @app.post("/qqlink/join-approve")
+    @login_required
+    def qqlink_join_approve():
+        """自动批准入群的开关。"""
+        from changri.core import joinapprove
+        joinapprove.save(request.form.get("join_approve") == "1")
+        flash("已保存")
+        return redirect(url_for("qqlink_page", view="settings"))
 
     @app.post("/qqlink/outage")
     @login_required

@@ -21,7 +21,7 @@
   {% if room.web %}
   <form class="compose" id="sayForm" method="post" action="{{ url_for('room_say', rid=room.id) }}">
     <input type="hidden" name="_csrf" value="{{ csrf() }}">
-    <textarea aria-label="发言" name="text" maxlength="2000" placeholder="用「角色名：正文」写戏，其余算闲聊" rows="1" required data-draft="room:{{ room.id }}"></textarea>
+    <textarea aria-label="发言" name="text" maxlength="2000" placeholder="{{ '用「角色名：正文」或「：正文」说话，其余算闲聊' if room.kind in ('电话', '前置电话') else '用「角色名：正文」写戏，其余算闲聊' }}" rows="1" required data-draft="room:{{ room.id }}"></textarea>
     <button type="submit">发送</button>
   </form>
   {% endif %}

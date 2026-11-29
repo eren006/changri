@@ -1,6 +1,7 @@
 """晚餐（额外）：管理员开一桌 N 个座位，玩家入座，相邻座位（首尾也算相邻）可以「戳你一下」。
 状态存在 config 的 dinner_state（JSON）里：{"max": 座位数, "era": 风格, "dishes": [...], "seats": [角色名或 null], "bot", "group"（开在哪个群，送甜点播报用）}。
-开始、结束晚餐都会清掉这局的送甜点（core/dinner_dessert.py，config 的 dessert_game）和我有你没有（core/dinner_ihave.py，ihave_game）。"""
+开始、结束晚餐都会清掉这局的送甜点（core/dinner_dessert.py，config 的 dessert_game）和我有你没有（core/dinner_ihave.py，ihave_game）、偏执狂（core/dinner_paranoia.py，paranoia_game）、叫号（core/dinner_callnum.py，callnum_game）。
+openids：{角色名: 在晚餐群的 member_openid}，入座、发叫号指令时记，@ 人用。"""
 import json
 import random
 import time
@@ -36,6 +37,8 @@ def start(n: int, era: str = "现代中餐", bot_id: str = "", group: str = "") 
     _save({"max": n, "era": era, "dishes": dishes, "seats": [None] * n, "bot": bot_id, "group": group})
     set_config("dessert_game", "")
     set_config("ihave_game", "")
+    set_config("paranoia_game", "")
+    set_config("callnum_game", "")
     return True, render(state(), "🍽️ 【晚餐开始】")
 
 
@@ -44,6 +47,8 @@ def stop() -> bool:
     _save(None)
     set_config("dessert_game", "")
     set_config("ihave_game", "")
+    set_config("paranoia_game", "")
+    set_config("callnum_game", "")
     return had
 
 
@@ -73,6 +78,14 @@ def sit(name: str, seat_no: int) -> tuple[bool, str]:
     s["seats"][i] = name
     _save(s)
     return True, render(s)
+
+
+def note_openid(name: str, openid: str, group: str) -> None:
+    """记下角色在晚餐群的 openid（同一个人在别的群 openid 不一样，别的群发的不记）。"""
+    s = state()
+    if s and openid and s.get("group") == group and (s.get("openids") or {}).get(name) != openid:
+        s.setdefault("openids", {})[name] = openid
+        _save(s)
 
 
 def free_seats() -> list[int]:

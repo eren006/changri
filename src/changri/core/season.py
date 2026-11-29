@@ -478,8 +478,8 @@ def _archive(season_id: int) -> None:
         logging.getLogger(__name__).exception("季度档案没存下来")
 
 
-SEASON_CONFIG_KEYS = ("dinner_state", "dessert_game", "ihave_game", "dinner_game", "guard_state", "hunt_scores",
-                      "drink_game", "official_plans")       # 晚餐 / 送甜点 / 我有你没有 / 围猎 / 巡逻 / 狩猎排行 / 喝酒 / 计划官约
+SEASON_CONFIG_KEYS = ("dinner_state", "dessert_game", "ihave_game", "paranoia_game", "callnum_game", "dinner_game", "guard_state", "hunt_scores",
+                      "drink_game", "official_plans")       # 晚餐 / 送甜点 / 我有你没有 / 偏执狂 / 叫号 / 围猎 / 巡逻 / 狩猎排行 / 喝酒 / 计划官约
 
 
 def wipe() -> None:

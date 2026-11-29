@@ -40,7 +40,7 @@
     {% if not readonly %}
     <div class="pf-group" id="shareBox" style="padding:14px 18px">
       <div style="font-size:15px;font-weight:600;margin-bottom:6px">亲友</div>
-      <p style="margin:0 0 10px;font-size:13px;line-height:1.7;color:var(--muted)">把亲友码告诉想陪你看戏的人：打开小手机或你们团的 App，在登录框输进去、写个称呼，就能看你的小手机；每位亲友会拿到自己的专属码，以后用它进来。只能看，不能替你发消息；可以给对话和戏录点爱心、送玫瑰、写评论，<b>对话的另一方看不到</b>。看过也不算你已读。</p>
+      <p style="margin:0 0 10px;font-size:13px;line-height:1.7;color:var(--muted)">把亲友码告诉想陪你看戏的人：打开小手机或你们恋综的 App，在登录框输进去、写个称呼，就能看你的小手机；每位亲友会拿到自己的专属码，以后用它进来。只能看，不能替你发消息；可以给对话和戏录点爱心、送玫瑰、写评论，<b>对话的另一方看不到</b>。看过也不算你已读。</p>
       {% if share_link %}
       <div class="fan-code"><span>亲友码</span><b id="fanCode">{{ share_code[:4] }}-{{ share_code[4:] }}</b></div>
       <form method="post" action="{{ url_for('share_manage') }}" class="fan-sw"><input type="hidden" name="_csrf" value="{{ csrf() }}"><input type="hidden" name="op" value="shared"><label><span>亲友之间互相看得到<small>爱心、玫瑰、评论；留话始终只有你看得到</small></span><input type="checkbox" role="switch" name="on" value="1"{% if fans_shared %} checked{% endif %} onchange="this.form.submit()"></label><noscript><button class="choice">保存</button></noscript></form>
@@ -71,12 +71,12 @@
     {% if in_app %}
     <div class="pf-group" style="padding:14px 18px">
       <div style="font-size:15px;font-weight:600;margin-bottom:6px">消息提醒</div>
-      <p style="margin:0;font-size:13px;line-height:1.7;color:var(--muted)">你在用 App，不需要 HTTPS：回到「信息」页按手机的返回键，打开「App 设置」，开「新消息提醒」。</p>
+      <p style="margin:0;font-size:13px;line-height:1.7;color:var(--muted)">你在用 App，不需要 HTTPS：点本页最下面的「App 设置」，开「新消息提醒」。没有这一行的话，回「信息」页一直按返回键，也能打开「App 设置」。</p>
     </div>
     {% else %}
     <div class="pf-group" id="pushBox" style="padding:14px 18px">
       <div style="font-size:15px;font-weight:600;margin-bottom:6px">消息提醒</div>
-      <p id="pushMsg" style="margin:0 0 10px;font-size:13px;line-height:1.7;color:var(--muted)">{% if not https %}浏览器规定网页提醒要 HTTPS 才能用，请管理员开通。用团专属 App 的话不需要。{% else %}检查中…{% endif %}</p>
+      <p id="pushMsg" style="margin:0 0 10px;font-size:13px;line-height:1.7;color:var(--muted)">{% if not https %}浏览器规定网页提醒要 HTTPS 才能用，请管理员开通。用恋综专属 App 的话不需要。{% else %}检查中…{% endif %}</p>
       <button type="button" class="choice" id="pushToggle"{% if not https %} disabled{% endif %}>开启消息提醒</button>
       <button type="button" class="choice" id="pushTest" hidden>发一条测试通知</button>
     </div>

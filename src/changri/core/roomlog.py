@@ -1,6 +1,7 @@
 """房间复盘：房间群里的发言存下来，事后按房间、按人查看。两条路进来：QQ 号听到的（record），
 官方机器人在房间群里收到的（record_official，大家默认开了「接收全部消息」）。一个群里只会有其中一个，都按 R 号存。
 戏文格式跟长日系统一致：首行「角色名」+ 换行/空格/冒号（：或:）+ 正文才算戏文（计字数），其余是闲聊，只存不计。
+电话里可以不写名字，直接冒号开头：记在发言的人名下，存的时候补上名字（with_name）。
 只记正在进行的房间群；房间被清掉（季度收尾）时发言一起清掉，要留的话先在后台导出文本。"""
 import re
 import time
@@ -75,6 +76,21 @@ def clean(text: str, names) -> tuple[str, tuple[str, str] | None]:
     return f"{rp[0]}{sep}{rp[1]}", rp
 
 
+COLON_KINDS = ("电话", "前置电话")          # 只有电话认「只写冒号」（作者 2026-11-28）
+_COLON = re.compile(r"^\s*[：:]\s*(.+)$", re.S)
+
+
+def with_name(room, text: str, speaker: str | None) -> str:
+    """电话里「：在吗」→「小满：在吗」。不是电话、不知道是谁说的、只有符号或单个字母数字（:)、:D、:3 这类颜文字），原样返回。"""
+    m = _COLON.match(text) if speaker and room and room["kind"] in COLON_KINDS else None
+    if not m:
+        return text
+    body = strip_ooc(m[1])
+    if not re.search(r"[^\W_]", body) or re.fullmatch(r"[A-Za-z0-9]", body):
+        return text
+    return f"{speaker}：{m[1]}"
+
+
 def record(app_id: str, msg) -> bool:
     """听到一条房间群发言：房间在进行中、不是指令、不是官方机器人自己，就存下来。返回是否存了。"""
     from . import qqpool, roles
@@ -86,7 +102,9 @@ def record(app_id: str, msg) -> bool:
         return False
     mem = rooms.members(room["id"])
     mine = {r["id"] for r in roles.roles_by_qq(msg.user_id)}
-    who = next((m for m in mem if m["role_id"] in mine), None)
+    here = [m for m in mem if m["role_id"] in mine]
+    who = here[0] if here else None
+    text = with_name(room, text, who["name"] if len(here) == 1 else None)      # 一个 QQ 有两个角色在场，分不清是谁，还是要写名字
     text, rp = clean(text, names_of(mem))
     name = who["name"] if who else (msg.nickname or msg.user_id)
     ts = msg.time or int(time.time())
@@ -121,6 +139,7 @@ def record_official(bot_id: str, group_openid: str, member_openid: str, text: st
     mem = rooms.members(room["id"])
     r = roles.find_role_for_sender(bot_id, group_openid, member_openid)       # 每人同期只有一个活跃角色
     who = {"role_id": r["id"], "name": r["name"]} if r else None
+    text = with_name(room, text, who["name"] if who and any(m["role_id"] == who["role_id"] for m in mem) else None)
     text, rp = clean(text, names_of(mem))
     name = who["name"] if who else "群友" + member_openid[-4:]
     key = OFFICIAL + member_openid
@@ -171,8 +190,9 @@ def lines(room_id: int) -> list:
         return c.execute("SELECT * FROM room_lines WHERE room_id=? ORDER BY ts, id", (room_id,)).fetchall()      # 按时间：补录的旧消息插回原位
 
 
-def _classify(room_id: int, text: str) -> tuple[str, int, int]:
+def _classify(room_id: int, text: str, speaker: str | None = None) -> tuple[str, int, int]:
     """按房间参与者名判断是不是戏文：返回 (要存的文字, is_rp, 戏文字数)。"""
+    text = with_name(rooms.get(room_id), text, speaker)
     text, rp = clean(text, names_of(rooms.members(room_id)))
     return (text, 1, len(rp[1])) if rp else (text, 0, 0)
 
@@ -185,7 +205,7 @@ def add_line(room_id: int, role_id: int | None, text: str, ts: int | None = None
     mem = {m["role_id"]: m["name"] for m in rooms.members(room_id)}
     if role_id not in mem:
         return False, "说话的人要是这个房间的参与者。"
-    text, is_rp, chars = _classify(room_id, text)
+    text, is_rp, chars = _classify(room_id, text, mem[role_id])
     with get_conn() as c:
         c.execute("INSERT INTO room_lines(room_id, ts, qq, role_id, name, text, is_rp, chars) VALUES(?,?,?,?,?,?,?,?)",
                   (room_id, ts or int(time.time()), "", role_id, mem[role_id], text, is_rp, chars))
@@ -207,7 +227,7 @@ def edit_line(room_id: int, line_id: int, text: str, role_id: int | None = None,
         if role_id not in mem:
             return False, "说话的人要是这个房间的参与者。"
         rid, name = role_id, mem[role_id]
-    text, is_rp, chars = _classify(room_id, text)
+    text, is_rp, chars = _classify(room_id, text, mem.get(rid))
     with get_conn() as c:
         c.execute("UPDATE room_lines SET text=?, role_id=?, name=?, ts=?, is_rp=?, chars=? WHERE id=?", (text, rid, name, ts or old["ts"], is_rp, chars, line_id))
     return True, "已修改。"
@@ -417,8 +437,11 @@ def backfill_quoted(room_id: int, items: list[dict], now: int | None = None) -> 
     have = {}
     for ln in lines(room_id):
         have.setdefault(_norm(ln["text"]), ln["ts"])
+        if room["kind"] in COLON_KINDS and ln["is_rp"]:      # 电话里只写冒号的，存的时候补了名字；转发里没有名字，按正文对
+            have.setdefault(_norm("：" + body_of(ln["name"], ln["text"])), ln["ts"])
     for it in items:                           # 跟平时记的一样：戏文去掉场外话、首行换成本名，这样才对得上已经存的
-        it["text"] = clean((it.get("text") or "").strip(), names)[0]
+        raw = with_name(room, (it.get("text") or "").strip(), names.get(it.get("nickname", "")))
+        it["text"] = clean(raw, names)[0]
     now = int(now or time.time())
     seq = []                                   # [(item, 已有的时间 或 None)]
     empty = 0
@@ -427,7 +450,8 @@ def backfill_quoted(room_id: int, items: list[dict], now: int | None = None) -> 
         if not t:
             empty += 1
             continue
-        seq.append((it, have.get(_norm(t))))
+        m = _COLON.match(t)
+        seq.append((it, have.get(_norm("：" + strip_ooc(m[1]) if m else t))))
     known = [i for i, (_, ts) in enumerate(seq) if ts is not None]
     added = 0
     with get_conn() as c:

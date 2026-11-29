@@ -1,20 +1,22 @@
 """晚餐（额外扩展，默认关闭）：管理员「开始晚餐 座位数 [风格]」，玩家「入座 座位号」，相邻座位「戳你一下 角色名」。规则在 core/dinner.py。
-晚餐上的小游戏（开了晚餐就能玩）：围猎、巡逻，规则在 core/dinner_games.py；送甜点在 core/dinner_dessert.py；我有你没有在 core/dinner_ihave.py。"""
+晚餐上的小游戏（开了晚餐就能玩）：围猎、巡逻，规则在 core/dinner_games.py；送甜点在 core/dinner_dessert.py；我有你没有在 core/dinner_ihave.py；偏执狂在 core/dinner_paranoia.py；叫号在 core/dinner_callnum.py。"""
 import asyncio
 
 import nonebot
 from nonebot import logger, on_command
 from nonebot.rule import Rule
 from nonebot.adapters.qq import Bot, GroupMessageCreateEvent
+from nonebot.adapters.qq.exception import ActionFailed, ApiNotAvailable
 from nonebot.params import CommandArg
 from nonebot_plugin_apscheduler import scheduler
 
-from changri.core import dinner, dinner_dessert as dessert, dinner_ihave as ihave, dinner_games as games, drinking, messaging, roles
+from changri.core import dinner, dinner_callnum as callnum, dinner_dessert as dessert, dinner_ihave as ihave, dinner_games as games, dinner_paranoia as paranoia, drinking, messaging, roles
 from changri.core.db import per_bot
 from nonebot.adapters.qq import MessageSegment
 
 from changri.core.buttons import Btn
-from changri.core.qqsend import make_send, make_send_image, reply_buttons, reply_long
+from changri.core.errlog import is_dup_error, is_no_push_error, note_no_push
+from changri.core.qqsend import at_markdown, make_send, make_send_image, reply_buttons, reply_long, send_at_many
 from changri.plugins.play import NEED_ROLE, _cmd, _is_admin, _me
 from changri.core.textutil import parse_id
 
@@ -66,6 +68,7 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     ok, msg = dinner.sit(me["name"], n)
     if not ok and not dinner.state():
         await sit_cmd.finish("❌ " + msg)
+    dinner.note_openid(me["name"], event.author.member_openid, event.group_openid)
     await _with_seats(sit_cmd, msg if ok else "❌ " + msg)
 
 
@@ -75,7 +78,7 @@ async def _(bot: Bot, event: GroupMessageCreateEvent):
         await end_cmd.finish("❌ 这条指令只有管理员能用。")
     hunted = games.hunt_end()
     ihave_on = ihave.active() is not None
-    also = "、".join(x for x, on in (("围猎", hunted), ("我有你没有", ihave_on)) if on)
+    also = "、".join(x for x, on in (("围猎", hunted), ("我有你没有", ihave_on), ("偏执狂", paranoia.active() is not None), ("叫号", callnum.active() is not None)) if on)
     await end_cmd.finish(("🏁 晚餐已结束。" + (f"进行中的{also}也一起结束了。" if also else "")) if dinner.stop() else "现在没有进行中的晚餐。")
 
 
@@ -407,6 +410,11 @@ def _in_ihave_group(event: GroupMessageCreateEvent) -> bool:
     return bool(g) and g["group"] == event.group_openid
 
 
+def _in_make_up_group(event: GroupMessageCreateEvent) -> bool:
+    """补选：刚结束的那局所在的群也认，好告诉 TA 已经结束了。"""
+    return _in_ihave_group(event) or ihave.over_in(event.group_openid)
+
+
 def _icmd(name: str):
     return on_command(name, rule=Rule(_in_ihave_group), priority=10, block=True)
 
@@ -415,15 +423,15 @@ ihave_start = _cmd("开始我有你没有")
 ihave_speak = _icmd("发言")
 ihave_fold = _icmd("折手指")
 ihave_keep = _icmd("不折")
-ihave_fold_up = _icmd("补折")
-ihave_keep_up = _icmd("补不折")
+ihave_fold_up = on_command("补折", rule=Rule(_in_make_up_group), priority=10, block=True)
+ihave_keep_up = on_command("补不折", rule=Rule(_in_make_up_group), priority=10, block=True)
 ihave_next = _icmd("下一轮")
 ihave_status = _cmd("我有你没有状态")
 ihave_end = _cmd("结束我有你没有")
 
 
 def _ihave_seen(me, event) -> None:
-    """玩家在开局的群里发指令时记下 openid，「下一轮」@ 人要用。"""
+    """玩家在开局的群里发指令时记下 openid，结算 @ 人要用。"""
     g = ihave.active()
     if g and me and g["group"] == event.group_openid:
         ihave.note_openid(me["name"], event.author.member_openid)
@@ -431,17 +439,32 @@ def _ihave_seen(me, event) -> None:
 
 async def _reply_at(matcher, text: str, at: list[tuple[str, str]]) -> None:
     """回复里 @ 一串人：有 openid 的用 markdown 真 @，发不了或没记到 openid 就写「@名字」。"""
-    real = [(n, o) for n, o in at if o]
-    if real:
-        tags = " ".join(f'<qqbot-at-user id="{o}" />' for _, o in real)
-        plain = " ".join(f"@{n}" for n, o in at if not o)
+    if any(o for _, o in at):
         try:
-            await matcher.send(MessageSegment.markdown(f"{tags} {plain}\n{text}".replace(" \n", "\n")))
+            await matcher.send(MessageSegment.markdown(at_markdown(text, at)))
             return
         except Exception as e:  # noqa: BLE001
             logger.warning(f"[我有你没有] markdown @ 发不出去，改发纯文字：{e}")
     head = " ".join(f"@{n}" for n, _ in at)
     await reply_long(matcher, (head + "\n" if head else "") + text, as_image=False)
+
+
+async def _ihave_post(matcher, msg: dict) -> None:
+    """借回复发一条结算 / 提醒。没发出去就留着，定时任务接着发。"""
+    try:
+        await _reply_at(matcher, msg["text"], msg["at"])
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"[我有你没有] 结算没发出去，稍后重试：{e}")
+        ihave.undelivered(msg["id"])
+        return
+    ihave.delivered(msg["id"])
+
+
+async def _ihave_catch_up(matcher, event) -> None:
+    """之前主动发没发出去的结算（群里没打开主动发言、限频……），借这条指令的回复补发。"""
+    msg = ihave.unsent(event.group_openid)
+    if msg:
+        await _ihave_post(matcher, msg)
 
 
 @ihave_start.handle()
@@ -463,39 +486,71 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     if not me:
         await ihave_speak.finish(NEED_ROLE)
     _ihave_seen(me, event)
+    await _ihave_catch_up(ihave_speak, event)
     ok, text = ihave.speak(me["name"], args.extract_plain_text())
     await ihave_speak.finish(text if ok else "❌ " + text)
 
 
-def _ihave_vote(matcher, fold: bool, make_up: bool):
+def _ihave_vote(matcher, fold: bool):
     @matcher.handle()
     async def _(bot: Bot, event: GroupMessageCreateEvent):
         me = _me(bot, event)
         if not me:
             await matcher.finish(NEED_ROLE)
         _ihave_seen(me, event)
-        why = (ihave.make_up if make_up else ihave.vote)(me["name"], fold)
-        await matcher.finish(("❌ " + why) if why else None)   # 成功不回执：人多时消息太多
+        await _ihave_catch_up(matcher, event)
+        why = ihave.vote(me["name"], fold)
+        if why:
+            await matcher.finish("❌ " + why)
+        msg = ihave.settle_if_ready()                   # 成功不回执（人多时消息太多）；这是最后一个表态的就直接结算
+        if msg:
+            await _ihave_post(matcher, msg)
+        await matcher.finish()
 
 
-_ihave_vote(ihave_fold, True, False)
-_ihave_vote(ihave_keep, False, False)
-_ihave_vote(ihave_fold_up, True, True)
-_ihave_vote(ihave_keep_up, False, True)
+_ihave_vote(ihave_fold, True)
+_ihave_vote(ihave_keep, False)
+
+
+def _ihave_make_up(matcher, fold: bool):
+    @matcher.handle()
+    async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
+        me = _me(bot, event)
+        if not me:
+            await matcher.finish(NEED_ROLE)
+        _ihave_seen(me, event)
+        await _ihave_catch_up(matcher, event)
+        want = ihave.parse_make_up(args.extract_plain_text(), fold)
+        if not want:
+            await matcher.finish("❌ " + ihave.MAKE_UP_HELP)
+        ok, text = ihave.make_up(me["name"], want[1], want[0])
+        if not ok:
+            await matcher.finish("❌ " + text)
+        msg = ihave.settle_if_ready()
+        await matcher.send(text)
+        if msg:
+            await _ihave_post(matcher, msg)
+        await matcher.finish()
+
+
+_ihave_make_up(ihave_fold_up, True)
+_ihave_make_up(ihave_keep_up, False)
 
 
 @ihave_next.handle()
 async def _(bot: Bot, event: GroupMessageCreateEvent):
     me = _me(bot, event)
     _ihave_seen(me, event)
+    await _ihave_catch_up(ihave_next, event)
     ok, r = ihave.next_round(me["name"] if me else "", _is_admin(bot, event))
     if not ok:
         await ihave_next.finish("❌ " + r)
-    await _reply_at(ihave_next, r["text"], r["at"])
+    await _ihave_post(ihave_next, r)
 
 
 @ihave_status.handle()
-async def _():
+async def _(event: GroupMessageCreateEvent):
+    await _ihave_catch_up(ihave_status, event)
     await ihave_status.finish(ihave.status())
 
 
@@ -505,6 +560,283 @@ async def _(bot: Bot, event: GroupMessageCreateEvent):
         await ihave_end.finish("❌ 这条指令只有管理员能用。")
     ok, text = ihave.end()
     await ihave_end.finish(text if ok else "❌ " + text)
+
+
+async def _push_game(game, bot, msg: dict) -> None:
+    """主动发小游戏的一条消息到群里。被 QQ 拦下、限频就存着（见 core/dinner_ihave.py 开头）。game：dinner_ihave / dinner_paranoia。"""
+    try:
+        await send_at_many(bot, msg["group"], msg["at"], msg["text"])
+    except (ActionFailed, ApiNotAvailable) as e:        # QQ 明确拒收：一定没发出去
+        if not is_dup_error(str(e)):
+            game.undelivered(msg["id"])
+            if is_no_push_error(str(e)):
+                note_no_push("晚餐小游戏的自动消息")
+            else:
+                logger.warning(f"[晚餐小游戏] 主动消息没发出去，稍后重试：{e}")
+            return
+    except Exception as e:  # noqa: BLE001 超时这类可能已经发出去了，不补发，免得重复
+        logger.warning(f"[晚餐小游戏] 发送出现异常（可能已发出）：{type(e).__name__} {e}")
+    game.delivered(msg["id"])
+
+
+@scheduler.scheduled_job("interval", seconds=5, id="ihave_tick", max_instances=1, coalesce=True)
+@per_bot
+async def _ihave_tick():
+    """到点结算、提醒出题，发回开局的群。"""
+    g = ihave.active() or ihave.unsent_game()
+    bot = nonebot.get_bots().get(g["bot"]) if g else None
+    if not bot:                                         # 没开局，或机器人掉线：先不动，回来接着算
+        return
+    msg = ihave.tick()
+    if msg:
+        await _push_game(ihave, bot, msg)
+
+
+# ================= 偏执狂 =================
+
+def _para_player(bot: Bot, event: GroupMessageCreateEvent):
+    """发指令的人在这局里、而且是在晚餐群或自己的个人群发的，返回 (角色, 是不是个人群)；否则 None。"""
+    g = paranoia.active()
+    me = _me(bot, event) if g else None
+    if not me or me["name"] not in g["order"]:
+        return None
+    if event.group_openid == g["group"]:
+        return me, False
+    return (me, True) if roles.is_own_group(me["id"], bot.self_id, event.group_openid) else None
+
+
+def _can_ask(bot: Bot, event: GroupMessageCreateEvent) -> bool:
+    """「提问」「回答」是常用词：只认这局里的人；在晚餐群还得正轮到 TA，不然当普通发言放过去。"""
+    p = _para_player(bot, event)
+    g = paranoia.active() if p else None
+    return bool(p) and (p[1] or (g["phase"] == "ask" and p[0]["name"] == paranoia.asker(g)))
+
+
+def _can_answer(bot: Bot, event: GroupMessageCreateEvent) -> bool:
+    p = _para_player(bot, event)
+    g = paranoia.active() if p else None
+    return bool(p) and (p[1] or (g["phase"] == "answer" and p[0]["name"] == paranoia.target(g)))
+
+
+def _can_drink(bot: Bot, event: GroupMessageCreateEvent) -> bool:
+    """「喝酒 7」留给喝酒游戏。"""
+    return bool(paranoia.DRINK_RE.fullmatch(event.get_plaintext())) and _para_player(bot, event) is not None
+
+
+def _only_see(event: GroupMessageCreateEvent) -> bool:
+    """「看问题的角度……」是普通发言，只认光发这三个字。"""
+    return event.get_plaintext().strip().lstrip("/.。").strip() == "看问题"
+
+
+para_start = _cmd("开始偏执狂")
+para_ask = on_command("提问", rule=Rule(_can_ask), priority=10, block=True)
+para_answer = on_command("回答", rule=Rule(_can_answer), priority=10, block=True)
+para_drink = on_command("喝酒", rule=Rule(_can_drink), priority=9, block=True)
+para_see = on_command("看问题", rule=Rule(_only_see), priority=10, block=True)
+para_skip = _cmd("偏执狂下一位")
+para_status = _cmd("偏执狂状态")
+para_end = _cmd("结束偏执狂")
+
+
+async def _para_flush(bot: Bot, event: GroupMessageCreateEvent, matcher) -> None:
+    """把要发到晚餐群的发出去：指令就是在晚餐群发的，用回复发（不占主动消息）；在个人群发的，主动发到晚餐群。"""
+    here = paranoia.group_of_last() == event.group_openid
+    msg = paranoia.take(force=here)
+    if not msg:
+        return
+    if not here:
+        await _push_game(paranoia, bot, msg)
+        return
+    try:
+        await _reply_at(matcher, msg["text"], msg["at"])
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"[偏执狂] 没发出去，稍后重试：{e}")
+        paranoia.undelivered(msg["id"])
+        return
+    paranoia.delivered(msg["id"])
+
+
+def _para_seen(me, event) -> None:
+    g = paranoia.active()
+    if g and me and g["group"] == event.group_openid:
+        paranoia.note_openid(me["name"], event.author.member_openid)
+
+
+@para_start.handle()
+async def _(bot: Bot, event: GroupMessageCreateEvent):
+    me = _me(bot, event)
+    admin = _is_admin(bot, event)
+    if not me and not admin:
+        await para_start.finish(NEED_ROLE)
+    ok, text = paranoia.start(me["name"] if me else "", admin, bot.self_id, event.group_openid)
+    if not ok:
+        await para_start.finish("❌ " + text)
+    _para_seen(me, event)
+    await para_start.finish(text)
+
+
+@para_ask.handle()
+async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
+    me, own = _para_player(bot, event)
+    if not own:
+        _para_seen(me, event)
+        await para_ask.finish("🤫 去你自己的个人群提问，这里大家都看得到。")
+    ok, text, to = paranoia.ask(me["name"], args.extract_plain_text())
+    if not ok:
+        await para_ask.finish("❌ " + text)
+    role = roles.get_role_by_name(to)
+    sent, _ = await messaging.push_to_role(role["id"], paranoia.question_text(), make_send()) if role else (False, "")
+    await _para_flush(bot, event, para_ask)
+    await para_ask.finish(text + ("" if sent else f"\n没推送到 {to} 的个人群，群里会请 TA 到个人群发「看问题」自己看。"))
+
+
+@para_answer.handle()
+async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
+    me, own = _para_player(bot, event)
+    _para_seen(me, event)
+    ok, text = paranoia.answer(me["name"], args.extract_plain_text())
+    if not ok:
+        await para_answer.finish("❌ " + text)
+    await _para_flush(bot, event, para_answer)
+    await para_answer.finish(text if own else None)
+
+
+@para_drink.handle()
+async def _(bot: Bot, event: GroupMessageCreateEvent):
+    me, own = _para_player(bot, event)
+    _para_seen(me, event)
+    m = paranoia.DRINK_RE.fullmatch(event.get_plaintext())
+    no = next((int(x) for x in m.groups() if x), None)
+    ok, text, _t = paranoia.drink(me["name"], no)
+    if not ok:
+        await para_drink.finish("❌ " + text)
+    if own:
+        await para_drink.send(text)
+        await _para_flush(bot, event, para_drink)
+        await para_drink.finish()
+    sent, _ = await messaging.push_to_role(me["id"], text, make_send())
+    await _para_flush(bot, event, para_drink)
+    await para_drink.finish(None if sent else "问题没推送到你的个人群，去个人群发「看问题」就能看到。")
+
+
+@para_see.handle()
+async def _(bot: Bot, event: GroupMessageCreateEvent):
+    me = await _dessert_me(para_see, bot, event)
+    await para_see.finish(paranoia.my_questions(me["name"]))
+
+
+@para_skip.handle()
+async def _(bot: Bot, event: GroupMessageCreateEvent):
+    if not _is_admin(bot, event):
+        await para_skip.finish("❌ 这条指令只有管理员能用。")
+    if not paranoia.skip():
+        await para_skip.finish("❌ 现在没有进行中的偏执狂。")
+    await _para_flush(bot, event, para_skip)
+    await para_skip.finish()
+
+
+@para_status.handle()
+async def _(bot: Bot, event: GroupMessageCreateEvent):
+    await _para_flush(bot, event, para_status)
+    await para_status.finish(paranoia.status())
+
+
+@para_end.handle()
+async def _(bot: Bot, event: GroupMessageCreateEvent):
+    if not _is_admin(bot, event):
+        await para_end.finish("❌ 这条指令只有管理员能用。")
+    ok, text = paranoia.end()
+    await para_end.finish(text if ok else "❌ " + text)
+
+
+@scheduler.scheduled_job("interval", seconds=5, id="paranoia_tick", max_instances=1, coalesce=True)
+@per_bot
+async def _paranoia_tick():
+    """到点跳到下一位，没发出去的重试。"""
+    bot = nonebot.get_bots().get(paranoia.game_bot())
+    if not bot:
+        return
+    paranoia.tick()
+    msg = paranoia.take()
+    if msg:
+        await _push_game(paranoia, bot, msg)
+
+
+# ================= 叫号 =================
+
+def _call_word(word: str):
+    """「下一位」「跳过」是常用词：叫号进行中、在晚餐群、而且整条就这一个词才算指令。"""
+    def check(event: GroupMessageCreateEvent) -> bool:
+        g = callnum.active()
+        return bool(g) and g["group"] == event.group_openid and event.get_plaintext().strip().lstrip("/.。").strip() == word
+    return on_command(word, rule=Rule(check), priority=9, block=True)
+
+
+call_start = _cmd("开始叫号")
+call_next = _call_word("下一位")
+call_skip = _call_word("跳过")
+call_min = _cmd("叫号时长")
+call_resume = _cmd("继续叫号")
+call_end = _cmd("结束叫号")
+
+
+async def _call_post(matcher, msg: dict) -> None:
+    """借回复发。没发出去就留着，定时任务接着发。"""
+    try:
+        await _reply_at(matcher, msg["text"], msg["at"])
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"[叫号] 没发出去，稍后重试：{e}")
+        callnum.undelivered(msg["id"])
+        return
+    callnum.delivered(msg["id"])
+
+
+def _call_handler(matcher, act):
+    """act(名字, 是不是管理员, bot, event, 参数) → (成功, 要回的文字 或 要发的消息)"""
+    @matcher.handle()
+    async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
+        me = _me(bot, event)
+        admin = _is_admin(bot, event)
+        if not me and not admin:
+            await matcher.finish(NEED_ROLE)
+        g = callnum.active()
+        if g and g["group"] != event.group_openid:
+            await matcher.finish("❌ 叫号在晚餐那个群里用，回那个群再发。")
+        name = me["name"] if me else ""
+        if me:
+            dinner.note_openid(name, event.author.member_openid, event.group_openid)
+        late = callnum.unsent(event.group_openid)           # 之前没发出去的，借这条回复先补发
+        if late:
+            await _call_post(matcher, late)
+        ok, r = act(name, admin, bot, event, args.extract_plain_text())
+        if ok and isinstance(r, dict):
+            await _call_post(matcher, r)
+        elif ok:
+            await matcher.send(r)
+        elif not late:                                      # 刚补发过「轮到谁」，不用再说一遍不是你
+            await matcher.send("❌ " + r)
+        await matcher.finish()
+
+
+_call_handler(call_start, lambda n, a, bot, ev, t: callnum.start(n, a, bot.self_id, ev.group_openid, t))
+_call_handler(call_next, lambda n, a, bot, ev, t: callnum.next_one(n))
+_call_handler(call_skip, lambda n, a, bot, ev, t: callnum.skip(n, a))
+_call_handler(call_min, lambda n, a, bot, ev, t: callnum.set_minutes(n, a, t))
+_call_handler(call_resume, lambda n, a, bot, ev, t: callnum.resume(n, a))
+_call_handler(call_end, lambda n, a, bot, ev, t: callnum.end(n, a))
+
+
+@scheduler.scheduled_job("interval", seconds=5, id="callnum_tick", max_instances=1, coalesce=True)
+@per_bot
+async def _callnum_tick():
+    """到点叫下一位，没发出去的重试。"""
+    g = callnum.active()
+    bot = nonebot.get_bots().get(g["bot"]) if g else None
+    if not bot:                                             # 没开局，或机器人掉线：先不动
+        return
+    msg = callnum.tick()
+    if msg:
+        await _push_game(callnum, bot, msg)
 
 
 # ================= 喝酒游戏（每个群一局） =================

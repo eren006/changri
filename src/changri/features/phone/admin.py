@@ -96,7 +96,7 @@ def register(app, login_required):
             return redirect(url_for("phone_page"))
         tok = _sec.token_urlsafe(24)
         set_config(f"phone_admin:{tok}", str(int(_time.time()) + 600))
-        flash("管理员链接（10 分钟内、只能用一次，别发给玩家）。复制到团专属 App 的「App 设置 → 管理员入口」：")
+        flash("管理员链接（10 分钟内、只能用一次，别发给玩家）。复制到恋综专属 App 的「App 设置 → 管理员入口」：")
         flash(f"{base}/p/admin/enter/{tok}?b={current_bot()}")
         return redirect(url_for("phone_page"))
 

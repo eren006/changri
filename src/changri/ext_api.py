@@ -400,12 +400,12 @@ def today_add(ext_id: str, name: str, role_id: int, n: int = 1) -> int:
         return counts[str(role_id)]
 
 
-# ---------- 定时任务：每个团各跑一遍 ----------
+# ---------- 定时任务：每个恋综各跑一遍 ----------
 
 def each_team(fn):
-    """定时任务专用（版本 3）：一台服务器可能接了好几个机器人（好几个团），定时任务本身不知道是替哪个团跑的，
-    只会落在第一个团上。加上它，就对每个启用的团各跑一遍，里面的 all_roles、data_get、season_data_get、announce_group 都是那个团自己的；
-    一个团出错不影响别的团。写在 @scheduler.scheduled_job 下面一行（顺序反了不起作用）。
+    """定时任务专用（版本 3）：一台服务器可能接了好几个机器人（好几个恋综），定时任务本身不知道是替哪个恋综跑的，
+    只会落在第一个恋综上。加上它，就对每个启用的恋综各跑一遍，里面的 all_roles、data_get、season_data_get、announce_group 都是那个恋综自己的；
+    一个恋综出错不影响别的恋综。写在 @scheduler.scheduled_job 下面一行（顺序反了不起作用）。
     例：@scheduler.scheduled_job("cron", hour=20, minute=0)
     @each_team
     async def nightly():

@@ -9,9 +9,12 @@ from nonebot.adapters.qq.config import BotInfo
 nonebot.require("nonebot_plugin_apscheduler")
 from nonebot_plugin_apscheduler import scheduler  # noqa: E402
 
+from changri.core import joinapprove, qq_compat  # noqa: E402
 from changri.core.botconf import qq_bots_config  # noqa: E402
+from changri.core.db import use_bot  # noqa: E402
 
 _started: dict[str, str] = {b["id"]: b["secret"] for b in qq_bots_config()}
+_join_on: dict[str, bool] = {}           # 各机器人的「自动批准入群」开关：改了要重连一次，订阅是登录时定的
 
 
 def _stop(adapter, bot_id: str) -> None:
@@ -33,6 +36,16 @@ def _start(adapter, cfg: dict) -> None:
 async def _sync():
     want = {b["id"]: b for b in qq_bots_config()}
     adapter = nonebot.get_adapter(QQAdapter)
+    for bot_id in want:
+        with use_bot(bot_id):
+            on = joinapprove.enabled()
+        if _join_on.setdefault(bot_id, on) != on:
+            _join_on[bot_id] = on
+            qq_compat.intent_blocked.discard(bot_id)      # 重新开一次就再试一次
+            if bot_id in _started:
+                _stop(adapter, bot_id)
+                del _started[bot_id]
+                logger.info(f"[机器人] {bot_id} 的自动批准入群{'开' if on else '关'}了，重连一次")
     for bot_id, old_secret in list(_started.items()):
         if bot_id not in want or want[bot_id]["secret"] != old_secret:
             _stop(adapter, bot_id)
