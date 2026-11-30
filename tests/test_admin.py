@@ -59,6 +59,26 @@ class AdminTests(unittest.TestCase):
         self.assertNotIn('id="cq"', html)
         self.assertEqual(errlog.contact_qq(), "123456789")
 
+    def test_terms_page(self):
+        """「叫法」页：七个词一起存；有一个不行就都不存，填的留在页面上；能一键换回默认。「恢复默认设置」也会换回。"""
+        from changri.core import terms
+        terms.forget()
+        self.addCleanup(terms.forget)
+        self.login()
+        html = self.c.get("/terms").get_data(as_text=True)
+        for w in terms.WORDS:
+            self.assertIn(f'name="{w}"', html)
+        self.post("/terms", 约会="密会", 电话="传音")
+        self.assertEqual(terms.custom(), {"约会": "密会", "电话": "传音"})
+        html = self.post("/terms", 约会="幽会", 电话="幽会").get_data(as_text=True)
+        self.assertIn("没有保存", html)
+        self.assertIn('value="幽会"', html)
+        self.assertEqual(terms.custom(), {"约会": "密会", "电话": "传音"})
+        self.post("/terms", 约会="电话粥", 电话="")                         # 一起改：空的换回默认
+        self.assertEqual(terms.custom(), {"约会": "电话粥"})
+        self.post("/terms/reset")
+        self.assertEqual(terms.custom(), {})
+
     def test_notice_group_card(self):
         """总览最下面有长日bot 通知群：群号 + 二维码图片能打开。"""
         self.login()

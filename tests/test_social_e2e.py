@@ -225,6 +225,25 @@ class SocialE2E(unittest.TestCase):
         out = self.say("送礼 乙 玫瑰\n".replace("\n", ""))
         self.assertTrue(any("[GB]" in o and "甲 送了你「玫瑰」" in o for o in out))
 
+    def test_reply_to_anonymous_by_name(self):
+        set_config("allow_custom_sign", "1")
+        set_config("sms_cooldown_sec", "0")
+        self.say("黑猫短信 乙 你猜我是谁")
+        out = self.say("短信 黑猫 猜不到", member="MB", group="GB")
+        self.assertTrue(any("[GA]" in o and "猜不到" in o for o in out), out)
+        self.assertTrue(any("已送达「黑猫」" in o for o in out), out)
+        self.assertFalse(any("甲" in o for o in out if "[GA]" not in o), out)
+        self.assertIn("只能回短信", self.say("送礼 黑猫 玫瑰", member="MB", group="GB")[0])
+        self.assertIn("不能再署名", self.say("白狗短信 黑猫 汪", member="MB", group="GB")[0])
+        self.assertIn("没有叫「灰狼」", self.say("短信 灰狼 在吗", member="MB", group="GB")[0])
+        self.assertIn("是别人", self.say("乙短信 乙 我是你")[0])
+        self.assertTrue(any("黑猫" in o and "甲" not in o for o in self.say("我的匿名", member="MB", group="GB")))
+        self.assertTrue(any("黑猫 → 乙" in o for o in self.say("我的匿名")))
+        self.assertIn("只能在你自己的个人群", (self.say("我的匿名", group="GX") or ["只能在你自己的个人群"])[0])
+        set_config("allow_custom_sign", "0")                                      # 关了：已经在用的还能接着回，新的不行
+        self.assertTrue(any("[GB]" in o and "黑猫" in o for o in self.say("黑猫短信 乙 再猜")))
+        self.assertEqual(self.say("灰狼短信 乙 嗷"), [])
+
     def test_gift_forms_and_album(self):
         self.say("送礼 乙 一束玫瑰 生日快乐")
         self.say("【送礼】\n对象：乙\n礼物：一束玫瑰")

@@ -8,6 +8,7 @@ from nonebot.params import CommandArg
 from changri.core import admins, blocks, roles
 from changri.core.db import get_int
 from changri.core import announce as announce_core
+from changri.core.terms import tr
 
 NEED_ROLE = "你还没有角色。在你的个人群里发「创建新角色 名字」就能创建。"
 
@@ -175,7 +176,7 @@ async def _(event: GroupMessageCreateEvent):
     if not admins.is_admin(_bid(), _sender(event)):
         await set_water.finish(_admin_only("设为水群"))
     announce_core.set_water(_bid(), event.group_openid)
-    await set_water.finish("✅ 已把这个群设为水群：这个群不会被放进群池当约会房间。" + _also(event, "水群") + announce_core.PUSH_HINT)
+    await set_water.finish(f"✅ 已把这个群设为水群：这个群不会被放进群池当{tr('约会')}房间。" + _also(event, "水群") + announce_core.PUSH_HINT)
 
 
 unset_water = _cmd("取消水群")

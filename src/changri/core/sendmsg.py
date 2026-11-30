@@ -69,7 +69,14 @@ async def send(me, target, kind: str, gift: str, content: str, sign: str, send_f
     bad = precheck(me, target, kind, gift, content, has_image=bool(images), photo=photo)
     if bad:
         return False, bad
-    sign = sign if sign and sign != me["name"] else ""
+    sign = sign.strip() if sign and sign.strip() != me["name"] else ""
+    aid = None
+    if sign:                                                 # 自定义署名：登记成化名，收件人才能按名字回；名字不能冒充人、不能和别人重
+        from . import aliases
+        ok, why, aid = aliases.claim(me["id"], target["id"], sign)
+        if not ok:
+            return False, why
+        sign = aliases.get(aid)["alias"]
     lim = messaging.daily_limit(kind)
     used = messaging.day_count(me["id"], kind)
     chaos = _chaos(me, target, kind, content, sign)
@@ -77,11 +84,19 @@ async def send(me, target, kind: str, gift: str, content: str, sign: str, send_f
     to_id = target["id"]
     if chaos:
         content, to_id = chaos["shown"], chaos["true_to"]
-        sign = chaos["sign"] if chaos["sign"] != me["name"] else sign
+        if aid:                                              # 落款就是匿名，不出「落款写错」：换成真名会串线（同 aliases._chaos）
+            chaos["sign"] = sign
+        else:
+            sign = chaos["sign"] if chaos["sign"] != me["name"] else sign
     lost = False
     if kind == "gift":
         lost, to_id = _gift_chaos(me, target)
-    mid = messaging.queue_message(kind, me["id"], to_id, gift, content, sign, photo=photo)
+    stray = bool(aid) and to_id != target["id"]               # 误投：第三个人不在这段匿名对话里
+    mid = messaging.queue_message(kind, me["id"], to_id, gift, content, sign, alias_id=None if stray else aid, photo=photo)
+    if stray:
+        from .db import get_conn
+        with get_conn() as conn:
+            conn.execute("UPDATE messages SET orig_alias=? WHERE id=?", (aid, mid))
     if to_id != target["id"] or content != original:          # 出了岔子：发件人的小手机按他原本写的、原本发给谁显示，不穿帮
         messaging.set_original(mid, target["id"] if to_id != target["id"] else 0, original if content != original else None)
     for data in images:
@@ -137,6 +152,8 @@ def _chaos(me, target, kind: str, content: str, sign: str):
         return None
     shown_from = dict(me) if not sign else {**dict(me), "name": sign}       # 自定义署名的，落款写错时换掉的是署名
     c = chaosletter.compose(shown_from, target, content)
+    if sign:
+        c["sign"], c["effects"] = sign, [e for e in c["effects"] if e != "落款写错"]
     if not c["effects"]:
         return None
     c["log_id"] = chaosletter.log(me["id"], target["id"], c, content)

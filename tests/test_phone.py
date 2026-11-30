@@ -570,7 +570,7 @@ class PhoneExtras(Phone):
         self._login(self.a)
         html = self.c.get("/p/me/appoint").get_data(True)
         self.assertIn('<input id="apPlace" name="place"', html)              # 没开地点：照旧手填
-        self.assertNotIn("<option>踩点</option>", html)
+        self.assertNotIn('<option value="踩点">踩点</option>', html)
         set_config("ext:places", "1"); set_config("ext:stakeout", "1")
         rpg.save_place("花园"); rpg.save_place("密室", locked=True); rpg.save_place("钟楼", locked=True)
         rpg.set_key(self.a["id"], next(x["id"] for x in rpg.places() if x["name"] == "钟楼"), True)
@@ -579,7 +579,7 @@ class PhoneExtras(Phone):
         self.assertIn('<option value="密室" disabled>🔒 密室（要钥匙）</option>', html)
         self.assertIn('<option value="钟楼">🔑 钟楼</option>', html)
         self.assertIn('value="__own__"', html)                               # 没开「只能用预设地点」：可以自己写
-        self.assertIn("<option>踩点</option>", html)
+        self.assertIn('<option value="踩点">踩点</option>', html)
         set_config("place_system_enabled", "1")
         self.assertNotIn('value="__own__"', self.c.get("/p/me/appoint").get_data(True))
         set_config("place_system_enabled", "0")

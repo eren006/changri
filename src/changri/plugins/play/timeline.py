@@ -8,11 +8,12 @@ from nonebot.params import CommandArg
 
 from changri.core import pool, qqmanager, qqpool, roles, rooms, season, storycal
 from changri.core.buttons import Btn
-from changri.core.qqsend import reply_buttons, reply_long
+from changri.core.qqsend import BTN_MD_MAX, IMG, reply_buttons, reply_long, reply_parts
 from changri.core.textutil import hm_text, join_time_range
 
 from .common import NEED_ROLE, _cmd, _is_admin, _me, _push
 from .finish import _finish_room, _room_arg, remove_room
+from changri.core.terms import tr
 
 
 # ================= 时间线 / 待回 =================
@@ -20,35 +21,106 @@ from .finish import _finish_room, _room_arg, remove_room
 tl = _cmd("时间线")
 
 
-def _timeline_text(role) -> str:
-    rs = rooms.timeline(role["id"])
+def _timeline_text(role, day: int | None = None) -> str:
+    """day 给了就只要这一天的。没有安排返回空串。"""
+    rs = rooms.timeline(role["id"], day)
     if not rs:
         return ""
-    lines, day = [f"📅 {role['name']} 的时间线"], None
+    lines, cur = [f"📅 {role['name']} 的时间线"], None
     for r in rs:
-        if r["day"] != day:
-            day = r["day"]; lines.append(f"\nD{day}")
+        if r["day"] != cur:
+            cur = r["day"]; lines.append(f"\nD{cur}" + ("（今天）" if cur == season.current_day() else ""))
         others = "、".join(m["name"] for m in rooms.members(r["id"]) if m["role_id"] != role["id"])
         st = {"open": "进行中", "ended": "已结束"}.get(r["status"], r["status"])
-        lines.append(f"  {hm_text(r['start_hm'], r['end_hm'])} {r['kind']}{' @' + r['place'] if r['place'] else ''} 与 {others}（R{r['id']} {st}）")
+        lines.append(f"  {hm_text(r['start_hm'], r['end_hm'])} {tr(r['kind'])}{' @' + r['place'] if r['place'] else ''} 与 {others}（R{r['id']} {st}）")
     return "\n".join(lines)
+
+
+ALL_WORDS = {"全部", "完整", "所有"}
+IMG_WORDS = {"图片", "长图"}
+
+
+def parse_tl(text: str) -> tuple[str, str, bool]:
+    """「乙 D2 图片」→ (角色名, "D2" / "全部" / ""（今天）, 要不要图片)。D2图片、d2 也认。"""
+    name, which, img = [], "", False
+    for w in re.sub(r"(图片|长图)\s*$", r" \1", text or "").split():
+        if w in IMG_WORDS:
+            img = True
+        elif w in ALL_WORDS:
+            which = "全部"
+        elif re.fullmatch(r"[DdＤｄ]\d{1,4}", w):
+            which = f"D{int(w[1:])}"
+        else:
+            name.append(w)
+    return " ".join(name), which, img
+
+
+async def _show_timeline(matcher, bot: Bot, group_openid: str, role, which: str, img: bool, other: str = "") -> None:
+    """默认只发今天的；D几 = 那一天；全部 = 整季。下面的按钮能换别的天、看全部、要长图。other：管理员看别人的，按钮里要带上名字。"""
+    days: dict[int, int] = {}
+    for r in rooms.timeline(role["id"]):
+        days[r["day"]] = days.get(r["day"], 0) + 1
+    if not days:
+        await matcher.finish(f"{other} 的时间线还是空的。" if other else "你的时间线还是空的。")
+    today = season.current_day()
+    if which.startswith("D"):
+        day = int(which[1:])
+    else:
+        day = None if which == "全部" else today           # 筹备期还没有「今天」：直接发全部
+    text = _timeline_text(role, day)
+    pre = f"时间线 {other} ".replace("  ", " ") if other else "时间线 "
+    now = "全部" if day is None else f"D{day}"
+    if img:
+        if not text:
+            await matcher.finish(f"D{day} 没有安排。")
+        await reply_long(matcher, IMG + text)
+        return
+    if not text:
+        text = f"📅 {role['name']} 的时间线\n\nD{day}" + ("（今天）" if day == today else "") + " 没有安排。"
+    rest = [d for d in days if d != day] if day is not None else []
+    if rest:
+        text += "\n\n别的天：" + "、".join(f"D{d}（{days[d]} 场）" for d in rest) + f"\n看某一天：{pre}D{rest[0]}　看全部：{pre}全部"
+    near = sorted(rest, key=lambda d: (d < (day or 0), abs(d - (day or 0))))[:8]      # 按钮放不下那么多天：先放后面最近的几天
+    btns = [Btn(f"D{d}", f"{pre}D{d}") for d in sorted(near)]
+    if rest:
+        btns.append(Btn("全部", pre + "全部", style="secondary"))
+    btns.append(Btn("图片", f"{pre}{now} 图片", style="secondary"))
+    if len(text) <= BTN_MD_MAX:
+        await reply_buttons(matcher, text, btns, per_row=5)
+        return
+    from changri.core import recapmd
+    from changri.core.buttons import markdown
+    segs = [("", markdown(b) if i == 0 else markdown("\n" + b).strip()) for i, b in enumerate(text.split("\n\n"))]     # 一天一段，不拆开
+    await reply_parts(matcher, bot, group_openid, recapmd.pack(segs), btns, text, f"{pre}{now} 图片")
+
+
+async def _timeline_cmd(matcher, bot: Bot, event: GroupMessageCreateEvent, raw: str) -> None:
+    name, which, img = parse_tl(raw)
+    if name:                                             # 管理员：时间线 角色名，看别人的
+        if not _is_admin(bot, event):
+            await matcher.finish("❌ 只有管理员能看别人的时间线。看自己某一天的发「时间线 D2」。")
+        who = roles.get_role_by_name(name)
+        if not who:
+            await matcher.finish(f"❌ 找不到角色「{name}」。")
+        await _show_timeline(matcher, bot, event.group_openid, who, which, img, who["name"])
+        return
+    me = _me(bot, event)
+    if not me:
+        await matcher.finish(NEED_ROLE)
+    await _show_timeline(matcher, bot, event.group_openid, me, which, img)
 
 
 @tl.handle()
 async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
-    target = args.extract_plain_text().strip()
-    if target:                                           # 管理员：时间线 角色名，看别人的
-        if not _is_admin(bot, event):
-            await tl.finish("❌ 只有管理员能看别人的时间线。")
-        who = roles.get_role_by_name(target)
-        if not who:
-            await tl.finish(f"❌ 找不到角色「{target}」。")
-        await reply_long(tl, _timeline_text(who) or f"{target} 的时间线还是空的。")
-        return
-    me = _me(bot, event)
-    if not me:
-        await tl.finish(NEED_ROLE)
-    await reply_long(tl, _timeline_text(me) or "你的时间线还是空的。")
+    await _timeline_cmd(tl, bot, event, args.extract_plain_text())
+
+
+full_tl = _cmd("完整时间线", {"全部时间线"})
+
+
+@full_tl.handle()
+async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
+    await _timeline_cmd(full_tl, bot, event, args.extract_plain_text() + " 全部")
 
 
 del_slot = _cmd("删除时间线")
@@ -100,7 +172,7 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     here = rooms.room_of_group(bot.self_id, event.group_openid)
     room = rooms.get(rid) if rid else here
     if not room:
-        await chg.finish(("❌ 没有房间 R%d。" % rid if rid else "请在约会房间的群里发，或带上房间号。\n") + CHG_USAGE.format(t=storycal.example_time()))
+        await chg.finish(("❌ 没有房间 R%d。" % rid if rid else f"请在{tr('约会')}房间的群里发，或带上房间号。\n") + CHG_USAGE.format(t=storycal.example_time()))
     me = _me(bot, event)
     if not me or not any(m["role_id"] == me["id"] for m in rooms.members(room["id"])):
         await chg.finish("你不是这个房间的参与者。")
@@ -124,7 +196,7 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
                             [Btn("同意时间线", "同意时间线")], per_row=2)
         await chg.finish()
     for m in others:                        # 在个人群发的：房间里的人看不到，推到他们各自的个人群
-        await _push(m["role_id"], f"📝 {me['name']} 申请把 R{r} {room['kind']}的时间线改成 {new}（原来 {old}）。\n"
+        await _push(m["role_id"], f"📝 {me['name']} 申请把 R{r} {tr(room['kind'])}的时间线改成 {new}（原来 {old}）。\n"
                                   f"同意发「同意时间线 R{r}」，全部同意后生效；不同意就不用理，时间不变。", buttons=vote_btns)
     await chg.finish(f"📝 已申请把 R{r} 的时间线从 {old} 改成 {new}，已通知" + "、".join(m["name"] for m in others) + "，全部同意后生效。\n"
                      f"在那之前时间线还是 {old}。")
@@ -155,7 +227,7 @@ async def _vote_result(room, me, agree: bool, in_room: bool) -> str:
         wait = [m["name"] for m in rooms.members(rid) if not m["agree"]]
         return f"已记下你同意改到 {new}。还在等：{'、'.join(wait)}。全部同意后生效。"
     for m in rooms.members(rid):
-        await _push(m["role_id"], f"✅ R{rid} {room['kind']}的时间线已从 {old} 改为 {new}，所有人的时间线都已更新。")
+        await _push(m["role_id"], f"✅ R{rid} {tr(room['kind'])}的时间线已从 {old} 改为 {new}，所有人的时间线都已更新。")
     r2 = rooms.get(rid)
     gi = rooms.group_info(r2) if r2 else None
     if gi and gi[1].startswith(pool.QQ_PREFIX):             # 房间群群名里带着时间，改了要跟着改
@@ -168,7 +240,7 @@ async def _vote_result(room, me, agree: bool, in_room: bool) -> str:
 
 def _propose_in_room(me, room, others, day: int, hm) -> str:
     return (f"📝 {me['name']} 申请把时间线改成 D{day} {hm[0]}-{hm[1]}（原来 {_when(room)}）。\n"
-            f"要 {'、'.join(m['name'] for m in others)} 都发「同意时间线」才生效；不同意就不用理，时间不变。（「拒绝约会」是整场取消，不是不同意改时间。）")
+            f"要 {'、'.join(m['name'] for m in others)} 都发「同意时间线」才生效；不同意就不用理，时间不变。（「拒绝{tr('约会')}」是整场取消，不是不同意改时间。）")
 
 
 async def _decline(room, me, in_room: bool) -> str:
@@ -190,7 +262,7 @@ async def _vote(matcher, bot: Bot, event: GroupMessageCreateEvent, args, agree: 
         rid = _room_arg(args.extract_plain_text()) if args else None
         room = rooms.get(rid) if rid else None
     if not me or not room:
-        await matcher.finish(f"请在约会房间的群里发（或带上房间号：{'同意时间线' if agree else '拒绝约会'} R12）。")
+        await matcher.finish(f"请在{tr('约会')}房间的群里发（或带上房间号：{'同意时间线' if agree else tr('拒绝约会')} R12）。")
     if not any(m["role_id"] == me["id"] for m in rooms.members(room["id"])):
         await matcher.finish("你不是这个房间的参与者。")
     in_room = rooms.room_of_group(bot.self_id, event.group_openid) is not None
@@ -205,7 +277,7 @@ old_reject = _cmd("拒绝时间线")
 def old_reject_hint(room) -> str:
     """老指令「拒绝时间线」不再取消房间，只回一句该怎么做。有人申请改时间时先说不同意怎么办。"""
     rid = f" R{room['id']}" if room else " R房间号"
-    cancel = f"整场取消请发「拒绝约会{rid}」（只能在开始写戏之前）。"
+    cancel = f"整场取消请发「拒绝{tr('约会')}{rid}」（只能在开始写戏之前）。"
     if room and room["pending_change"]:
         return f"不同意改时间就不用理它，时间不变。\n{cancel}"
     return f"「拒绝时间线」已改名。{cancel}"

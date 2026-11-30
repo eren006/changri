@@ -108,7 +108,7 @@ def _room_item(r: dict) -> dict:
     counted = [] if r["kind"] == "微信" else rp                     # 微信不算字数、段数（作者 2026-11-27）
     label = r.get("day_label") or (f"D{r['day']}" if r.get("day") is not None else time.strftime("%m-%d", time.localtime(r["created_ts"])))
     num = r.get("day_num", r["day"] if r.get("day") is not None else 10 ** 6)
-    return {"type": "room", "id": r["id"], "kind": r["kind"], "tag": KIND_TAG.get(r["kind"], "private"), "place": r.get("place") or "",
+    return {"type": "room", "id": r["id"], "kind": r["kind"], "kind_name": r["kind_name"], "tag": KIND_TAG.get(r["kind"], "private"), "place": r.get("place") or "",
             "who": r["members"], "time": "" if r["kind"] in NO_TIME else f"{hm_text(r['start_hm'], r['end_hm'])}", "story": "",
             "ts": r["created_ts"], "ended_ts": r.get("ended_ts") or (rp[-1]["ts"] if rp else r["created_ts"]),
             "day_num": num, "day_label": label, "rp_n": len(counted), "rp_chars": sum(_chars(x) for x in counted), "raw": r}
@@ -183,7 +183,7 @@ def all_text_zip(season_id: int) -> bytes:
             if r["status"] != "ended":
                 continue
             it = _room_item(r)
-            fname = f"{it['day_label']}_R{r['id']}_{r['kind']}" + (f"_{r['place']}" if r.get("place") else "") + ".txt"
+            fname = f"{it['day_label']}_R{r['id']}_{r['kind_name']}" + (f"_{r['place']}" if r.get("place") else "") + ".txt"
             z.writestr(re.sub(r'[\\/:*?"<>|]', "_", fname), seasonarchive.room_text(name, r))
     return buf.getvalue()
 

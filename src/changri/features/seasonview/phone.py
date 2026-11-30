@@ -34,7 +34,7 @@ def register(app, ctx):  # noqa: ARG001
         rs = [e for e in evts if e["type"] == "room"]
         kinds: dict[str, int] = {}
         for r in rs:
-            kinds[r["kind"]] = kinds.get(r["kind"], 0) + 1
+            kinds[r["kind_name"]] = kinds.get(r["kind_name"], 0) + 1
         return _page("sv/day.html", tok, sid, nav="rooms", label=label, rooms=rs, kinds=sorted(kinds.items()),
                      evs=[e for e in evts if e["type"] != "room"])
 

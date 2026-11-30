@@ -9,6 +9,7 @@ import time
 from . import blocks, rooms, season, storycal, windows
 from .db import get_conn, get_int
 from .textutil import hm_text
+from changri.core.terms import tr
 
 
 EXPIRE = 24 * 3600
@@ -55,8 +56,8 @@ def taker_busy(w, role_id: int) -> bool:
 
 def broadcast_text(w) -> str:
     """挂心愿时发到公告群的那段（开了 wish_public_send 才发）。"""
-    return (f"🌠 新心愿 [{w['id']}]\n{label(w)}\n📅 {w['start_hm']} ~ {w['end_hm']}（谁摘走，就约在摘的那天）\n📍 {w['place']}\n💌 {w['content']}\n"
-            f"✨ 摘取：摘心愿 {w['id']}")
+    return (f"🌠 新{tr('心愿')} [{w['id']}]\n{label(w)}\n📅 {w['start_hm']} ~ {w['end_hm']}（谁摘走，就约在摘的那天）\n📍 {w['place']}\n💌 {w['content']}\n"
+            f"✨ 摘取：摘{tr('心愿')} {w['id']}")
 
 
 async def broadcast(w, send) -> None:
@@ -88,7 +89,7 @@ def parse_id(text: str) -> int | None:
 
 
 def post_ok_text(w) -> str:
-    return f"✅ 心愿已漂走！编号：{w['id']}\n有效期：24小时" + (f"\n🏷️ 显示昵称：{w['sign']}" if w["sign"] else "")
+    return f"✅ {tr('心愿')}已漂走！编号：{w['id']}\n有效期：24小时" + (f"\n🏷️ 显示昵称：{w['sign']}" if w["sign"] else "")
 
 
 def day_count(role_id: int, col: str) -> int:
@@ -105,7 +106,7 @@ def post(poster_id: int, time_text: str, place: str, content: str, sign: str = "
         what = "、".join(x for x, bad in (("时间", time_text.strip() == "时间"), ("地点", place.strip() == "地点")) if bad)
         return False, f"「{what}」两个字还没换：把它换成真的{what}再发。"
     if season.phase() != "playing":
-        return False, "现在不是进行中的季度，不能挂心愿。"
+        return False, f"现在不是进行中的季度，不能挂{tr('心愿')}。"
     from . import godmode
     closed = windows.check("wish") or godmode.check(poster_id, "wish")
     if closed:
@@ -130,20 +131,20 @@ def post(poster_id: int, time_text: str, place: str, content: str, sign: str = "
         with get_conn() as c:
             open_n = c.execute("SELECT COUNT(*) FROM wishes WHERE poster_id=? AND status='open' AND created_ts>=?", (poster_id, alive_since())).fetchone()[0]
         if open_n >= cap:
-            return False, f"最多同时挂 {cap} 个心愿，先撤掉或等人摘走一条。"
+            return False, f"最多同时挂 {cap} 个{tr('心愿')}，先撤掉或等人摘走一条。"
     hit_cap = rooms.date_cap_hit(poster_id)                    # 私约 + 心愿合计上限
     if hit_cap:
         return False, hit_cap
     lim = get_int("limit_挂心愿", 0)
     if lim and day_count(poster_id, "post") >= lim:
-        return False, f"今天挂心愿的次数用完了（每天 {lim} 次）。"
+        return False, f"今天挂{tr('心愿')}的次数用完了（每天 {lim} 次）。"
     day = season.current_day()
     closed_h = rooms.blocked_hit(day, hm[0], hm[1])             # 禁约的钟点，心愿也一样不能挂
     if closed_h:
         return False, closed_h
     hit = rooms.conflict(poster_id, day, hm[0], hm[1])          # 已有的约会（含已结束的）和自己别的心愿都算
     if hit:
-        return False, f"你在 {rooms.clash_when(hit, day)} 已经有安排了（{hit['kind']}）。"
+        return False, f"你在 {rooms.clash_when(hit, day)} 已经有安排了（{tr(hit['kind'])}）。"
     from . import letters                       # 写信综开着、设了「挂心愿要几个写信币」时先看够不够
     why = letters.check_cost(poster_id, "wish")
     if why:
@@ -152,7 +153,7 @@ def post(poster_id: int, time_text: str, place: str, content: str, sign: str = "
         cur = c.execute("INSERT INTO wishes(poster_id, day, start_hm, end_hm, place, content, reward, sign, dkey, created_ts) VALUES(?,?,?,?,?,?,?,?,?,?)",
                         (poster_id, day, hm[0], hm[1], place.strip(), content.strip(), "", sign, season.day_key(), int(time.time())))
         wid = cur.lastrowid
-    letters.pay(poster_id, "wish", f"挂心愿 #{wid}")
+    letters.pay(poster_id, "wish", f"挂{tr('心愿')} #{wid}")
     return True, str(wid)
 
 
@@ -183,34 +184,34 @@ def take(wish_id: int, taker_id: int) -> tuple[bool, str, int]:
         return False, closed, 0
     w = get(wish_id)
     if not is_alive(w):
-        return False, "心愿不存在或已过期（也可能已经被摘走了）。", 0
+        return False, f"{tr('心愿')}不存在或已过期（也可能已经被摘走了）。", 0
     if w["poster_id"] == taker_id:
-        return False, "不能摘自己挂的心愿，要撤回请发「撤心愿 编号」。", 0
+        return False, f"不能摘自己挂的{tr('心愿')}，要撤回请发「撤{tr('心愿')} 编号」。", 0
     if blocks.get_block(w["poster_id"], taker_id):
-        return False, "这条心愿你摘不了。", 0
+        return False, f"这条{tr('心愿')}你摘不了。", 0
     hit_cap = rooms.date_cap_hit(taker_id)
     if hit_cap:
         return False, hit_cap, 0
     lim = get_int("limit_摘心愿", 0)
     if lim and day_count(taker_id, "take") >= lim:
-        return False, f"今天摘心愿的次数用完了（每天 {lim} 次）。", 0
+        return False, f"今天摘{tr('心愿')}的次数用完了（每天 {lim} 次）。", 0
     # 心愿没过期就能摘，不管挂的是哪一天：房间开在「摘的那一天」，钟点不变（D0 晚上挂的，D1 早上摘，就是 D1 的那个钟点）
     day = season.current_day()
     if day is None:
-        return False, "现在不是进行中的季度，不能摘心愿。", 0
+        return False, f"现在不是进行中的季度，不能摘{tr('心愿')}。", 0
     closed_h = rooms.blocked_hit(day, w["start_hm"], w["end_hm"])
     if closed_h:
         return False, closed_h, 0
     hit = rooms.conflict(taker_id, day, w["start_hm"], w["end_hm"], ignore_wish=wish_id)
     if hit:
-        return False, f"你在 {rooms.clash_when(hit, day)} 已经有安排了（{hit['kind']}），摘不了这条心愿。", 0
+        return False, f"你在 {rooms.clash_when(hit, day)} 已经有安排了（{tr(hit['kind'])}），摘不了这条{tr('心愿')}。", 0
     hit = rooms.conflict(w["poster_id"], day, w["start_hm"], w["end_hm"], locks=False, ignore_wish=wish_id)
     if hit:
-        return False, f"挂这条心愿的人在 {rooms.clash_when(hit, day)} 已经有别的安排了，这条心愿暂时摘不了。", 0
+        return False, f"挂这条{tr('心愿')}的人在 {rooms.clash_when(hit, day)} 已经有别的安排了，这条{tr('心愿')}暂时摘不了。", 0
     # 先占下这条心愿再开房：小手机和群里同时摘时，只有一边能把 open 改成 taken，另一边直接告诉 TA 被摘走了
     with get_conn() as c:
         if c.execute("UPDATE wishes SET status='taken', taker_id=? WHERE id=? AND status='open'", (taker_id, wish_id)).rowcount == 0:
-            return False, "这条心愿刚刚被别人摘走了。", 0
+            return False, f"这条{tr('心愿')}刚刚被别人摘走了。", 0
     ok, info, room_id = rooms.create("心愿", w["poster_id"], [taker_id], f"{w['start_hm']}-{w['end_hm']}", w["place"], w["content"],
                                      official=True, day=day, wish_id=wish_id)
     if not ok:
@@ -231,9 +232,9 @@ def untake(wish_id: int) -> None:
 def withdraw(wish_id: int, role_id: int) -> tuple[bool, str]:
     w = get(wish_id)
     if not w or w["poster_id"] != role_id:
-        return False, "没有这条心愿，或者不是你挂的。"
+        return False, f"没有这条{tr('心愿')}，或者不是你挂的。"
     if not is_alive(w):
-        return False, "这条心愿已经被摘走、撤回或过期了。"
+        return False, f"这条{tr('心愿')}已经被摘走、撤回或过期了。"
     with get_conn() as c:
         c.execute("UPDATE wishes SET status='withdrawn' WHERE id=?", (wish_id,))
     return True, ""

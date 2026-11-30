@@ -35,9 +35,9 @@ def public() -> bool:
 
 
 def closed(kind: str) -> bool:
-    """公知过了截止时间：玩家不能再交、不能再改。二表没有截止。"""
+    """公知、二表过了截止时间（没设就没有截止）：玩家不能再交、不能再改。"""
     from . import deadlines
-    return kind == "gongzhi" and deadlines.locked("gongzhi")
+    return kind in KINDS and deadlines.locked(kind)
 
 
 def normalize_image(data: bytes) -> tuple[bytes, str] | None:

@@ -1,4 +1,5 @@
 """小手机 · 角色（背包、属性、抽卡）。由 changri.phone.app.create_phone_app 调用 register(app, ctx) 挂上路由（路由名不变）。"""
+from changri.core import specials
 from changri.core import extensions, gacha, rpg
 from changri.core.db import get_conn
 from flask import flash, jsonify, redirect, request, url_for
@@ -18,7 +19,7 @@ def register(app, ctx):
             if x["kind"] == "currency":
                 continue
             eff = _json.loads(x["attr_effects"] or "{}")
-            items.append({"name": x["name"], "count": x["count"], "desc": x["description"] or "", "effect": "、".join(f"{k}{'+' if v > 0 else ''}{v}" for k, v in eff.items()),
+            items.append({"name": x["name"], "count": x["count"], "desc": specials.shown_desc(x["description"]), "effect": "、".join(f"{k}{'+' if v > 0 else ''}{v}" for k, v in eff.items()),
                           "uses": x["remaining_uses"] if x["remaining_uses"] >= 0 else None})
         return {"currencies": [{"name": x["name"], "count": x["count"]} for x in inv if x["kind"] == "currency"], "attrs": attrs, "items": items}
 

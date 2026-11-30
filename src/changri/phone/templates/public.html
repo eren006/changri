@@ -26,7 +26,7 @@
           <div class="bc-head">{{ phone_symbol('music') }} {{ it.head }}<span class="bc-time">{{ it.time[6:] }}</span></div>
           <div class="song-card"><div class="song-info"><b>{{ it.song.title }}</b>{% if it.song.artist %} · {{ it.song.artist }}{% endif %}</div>{% if it.song.url %}<a class="song-link" href="{{ it.song.url }}" target="_blank" rel="noopener noreferrer">打开</a>{% endif %}</div>
           {% else %}
-          <div class="bc-head">{{ phone_symbol('gift' if it.kind == 'gift' else 'mail') }} {{ {'gift':'礼物','wish':'心愿','lovemail':'心动信'}.get(it.kind, '播报') }}<span class="bc-time">{{ it.time[6:] }}</span></div>
+          <div class="bc-head">{{ phone_symbol('gift' if it.kind == 'gift' else 'mail') }} {{ {'gift':'礼物','wish':tr('心愿'),'lovemail':'心动信'}.get(it.kind, '播报') }}<span class="bc-time">{{ it.time[6:] }}</span></div>
           {% endif %}
           {% if it.text %}<div class="bc-text">{{ it.text }}</div>{% endif %}
         </div>

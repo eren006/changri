@@ -21,7 +21,7 @@
       <div class="ch-list">{% for x in shop %}
         <div class="ch-item sh-item" id="it-{{ x.item_code }}">
           <div class="top"><span class="nm">{{ x.name }}</span><span class="sh-price">{{ x.price }} <small>{{ x.currency_name }}</small></span></div>
-          {% if x.description %}<div class="ds">{{ x.description }}</div>{% endif %}
+          {% if x.description %}<div class="ds">{{ shown_desc(x.description) }}</div>{% endif %}
           <form method="post" action="{{ url_for('char_buy') }}" class="sh-buy" onsubmit="var b=this.querySelector('button');if(b.dataset.busy)return false;b.dataset.busy=1;b.textContent='…'">
             <input type="hidden" name="_csrf" value="{{ csrf() }}"><input type="hidden" name="item" value="{{ x.item_code }}"><input type="hidden" name="price" value="{{ x.price }}"><input type="hidden" name="currency" value="{{ x.currency_code }}">
             <span class="sh-have">我有 {{ x.have }} {{ x.currency_name }}</span>

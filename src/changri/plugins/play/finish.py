@@ -8,10 +8,11 @@ from changri.core import announce, pool, qqmanager, qqpool, roles, rooms, season
 from changri.core.buttons import Btn
 from changri.core.db import get_config, get_conn, get_int
 from changri.core.overview import slot_text as _slot
-from changri.core.qqsend import reply_buttons, reply_long
+from changri.core.qqsend import push_parts, reply_buttons, reply_long, reply_parts
 from changri.core.textutil import hm_text, parse_id
 
 from .common import NEED_ROLE, NOT_ADMIN, _cmd, _is_admin, _me, _push, _to_group
+from changri.core.terms import tr
 
 
 async def _finish_room(room_id: int, status: str, why: str, timeout: bool = False) -> None:
@@ -26,15 +27,10 @@ async def _finish_room(room_id: int, status: str, why: str, timeout: bool = Fals
     verb = "已经结束" if status == "ended" else "已经取消"
     if status != "ended":                                                # 正常结束不再往个人群发通知；取消、超时这类参与者不一定在场，才通知
         for m in mem:
-            await _push(m["role_id"], f"🔚 R{room_id} {room['kind']}{verb}{why}。" + ("请退出那个群，管理员清场后才能再给别人用。" if gi else ""))
+            await _push(m["role_id"], f"🔚 R{room_id} {tr(room['kind'])}{verb}{why}。" + ("请退出那个群，管理员清场后才能再给别人用。" if gi else ""))
     if status == "ended" and room["kind"] != "微信":                     # 微信不复盘（照老系统：微信群不走存档 / 字数那一套），不发复盘图也不发统计回执
         from changri.core import roomlog
-        from changri.core.qqsend import IMG
-        if get_config("room_auto_review", "0") == "1":                   # 自动复盘开着：把本场复盘画成图发给每个参与者
-            text = roomlog.review_text(room_id)
-            for m in (mem if text else []):
-                await _push(m["role_id"], IMG + text)
-        else:                                                            # 关着：发一条统计回执，带「复盘 R编号」的查看提示
+        if get_config("room_auto_review", "0") != "1":                   # 自动复盘开着的放到最后发（长的要发好一会儿）；关着：发一条统计回执，带「复盘 R编号」的查看提示
             text = roomlog.receipt_text(room_id)
             for m in (mem if text else []):
                 await _push(m["role_id"], text)
@@ -48,8 +44,36 @@ async def _finish_room(room_id: int, status: str, why: str, timeout: bool = Fals
             except Exception as e:  # noqa: BLE001
                 logger.warning(f"[结戏奖励] R{room_id} 结算失败：{e}")
     pg = pool.get(room["pool_id"]) if room["pool_id"] else None
-    await _leave_group(room, gi, pg, "结戏限时已到~请及时离开！" if timeout else f"{room['kind']}{verb}{why}，请退群！",
-                       ("结戏限时已到~" if timeout else f"{room['kind']}{verb}{why}，") + "请退群！管理员确认人都退了，这个群才会给下一场用。")
+    await _leave_group(room, gi, pg, "结戏限时已到~请及时离开！" if timeout else f"{tr(room['kind'])}{verb}{why}，请退群！",
+                       ("结戏限时已到~" if timeout else f"{tr(room['kind'])}{verb}{why}，") + "请退群！管理员确认人都退了，这个群才会给下一场用。")
+    if status == "ended" and room["kind"] != "微信" and get_config("room_auto_review", "0") == "1":     # 自动复盘：发给每个参与者
+        for m in mem:
+            await _push_review(m["role_id"], room_id)
+
+
+def _review_btns(room_id: int) -> list[Btn]:
+    return [Btn("图片", f"复盘 R{room_id} 图片", style="secondary")]
+
+
+async def _push_review(role_id: int, room_id: int) -> None:
+    """自动复盘：发到一个参与者的个人群，开头 @ 本人，超字数发多条。没有戏文不发。"""
+    from changri.core import recapmd, roomlog
+    from changri.core.dicecard import md_escape
+    parts = recapmd.parts(room_id)
+    if not parts:
+        return
+    role = roles.get_role(role_id)
+    for g in roles.list_groups(role_id):
+        if not g["group_openid"]:
+            continue
+        at = f'<qqbot-at-user id="{g["member_openid"]}" />' if g["member_openid"] else f"@{md_escape(role['name'])}" if role else ""
+        mine = [[("", at), *parts[0]], *parts[1:]] if at else parts
+        try:
+            await push_parts(g["bot_id"], g["group_openid"], mine, _review_btns(room_id), roomlog.review_text(room_id),
+                             f"复盘 R{room_id} 图片", lambda i: f"复盘 R{room_id} 第{i + 1}页")
+            return
+        except Exception as e:  # noqa: BLE001 一个人的发不出去不能影响别人、不能拦住结束房间
+            logger.warning(f"[复盘] R{room_id} 自动复盘没发到角色 {role_id}：{e}")
 
 
 async def _leave_group(room, gi, pg, qq_text: str, official_text: str) -> None:
@@ -78,9 +102,9 @@ async def remove_room(role_id: int, room_id: int) -> tuple[bool, str]:
     ok, msg = godmode.delete_slot(role_id, room_id)
     if ok and live:
         for m in mem:
-            await _push(m["role_id"], f"🗑 R{room_id} {room['kind']}（{_slot(room)}）已被管理员删除，时间线上也拿掉了。" + ("请退出那个群。" if gi else ""))
-        await _leave_group(room, gi, pg, f"{room['kind']}已被管理员删除，请退群！",
-                           f"{room['kind']}已被管理员删除，请退群！管理员确认人都退了，这个群才会给下一场用。")
+            await _push(m["role_id"], f"🗑 R{room_id} {tr(room['kind'])}（{_slot(room)}）已被管理员删除，时间线上也拿掉了。" + ("请退出那个群。" if gi else ""))
+        await _leave_group(room, gi, pg, f"{tr(room['kind'])}已被管理员删除，请退群！",
+                           f"{tr(room['kind'])}已被管理员删除，请退群！管理员确认人都退了，这个群才会给下一场用。")
     return ok, msg
 
 
@@ -91,7 +115,7 @@ async def _warn_expiring() -> None:
     for r in rooms.expiring_soon():
         rooms.mark_expire_warned(r["id"])
         mem = rooms.members(r["id"])
-        text = f"⏰ R{r['id']} {r['kind']}离结戏限时还有 {left} 小时，可以开始收尾啦~"
+        text = f"⏰ R{r['id']} {tr(r['kind'])}离结戏限时还有 {left} 小时，可以开始收尾啦~"
         gi = rooms.group_info(r)
         sent = False
         if gi and gi[1].startswith(pool.QQ_PREFIX):                      # 监听 QQ 号管的群：按 QQ 号 @
@@ -158,26 +182,28 @@ REVIEW_LIST = 15
 def _review_line(r, my_id: int) -> str:
     """复盘名单的一行：R12 约会 · D2 14:00-15:00 · 咖啡厅 · 和 小满、阿川"""
     others = "、".join(m["name"] for m in rooms.members(r["id"]) if m["role_id"] != my_id) or "自己"
-    return f"R{r['id']} {r['kind']} · D{r['day']} {hm_text(r['start_hm'], r['end_hm'])}" + (f" · {r['place']}" if r["place"] else "") + f" · 和 {others}"
+    return f"R{r['id']} {tr(r['kind'])} · D{r['day']} {hm_text(r['start_hm'], r['end_hm'])}" + (f" · {r['place']}" if r["place"] else "") + f" · 和 {others}"
 
 
 @review_cmd.handle()
 async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
-    """发「复盘 R12」：把那一场房间的戏文画成图发出来（只有参与者和管理员能看）。不带编号先列出我结束了的场次（房间号、和谁、几点、在哪），点按钮看。"""
-    from changri.core import roomlog
+    """发「复盘 R12」：把那一场房间的戏文发出来（只有参与者和管理员能看），默认是能复制的文字，后面加「图片」发长图，超字数发多条；没发完的加「第3页」接着发。不带编号先列出我结束了的场次（房间号、和谁、几点、在哪），点按钮看。"""
+    from changri.core import recapmd, roomlog
     from changri.core.qqsend import IMG
     me = _me(bot, event)
     if not me and not _is_admin(bot, event):
         await review_cmd.finish(NEED_ROLE)
-    rid = _room_arg(args.extract_plain_text())
+    arg, as_img, page = recapmd.parse_arg(args.extract_plain_text())
+    rid = _room_arg(arg)
+    tail = " 图片" if as_img else ""
     room = rooms.get(rid) if rid else None
     if not room and not rid and me:
         mine = [r for r in rooms.timeline(me["id"]) if r["status"] == "ended"][-REVIEW_LIST:][::-1]     # 最近的在上面
         if not mine:
-            await review_cmd.finish("你还没有结束了的场次。约会、电话结束以后才能复盘。")
+            await review_cmd.finish(f"你还没有结束了的场次。{tr('约会')}、{tr('电话')}结束以后才能复盘。")
         lines = [_review_line(r, me["id"]) for r in mine]
-        await reply_buttons(review_cmd, "📖 你可以复盘的场次（最近的在上面）\n" + "\n".join(lines) + "\n\n发「复盘 房间号」看那一场，例：复盘 R" + str(mine[0]["id"]),
-                            [Btn(f"复盘 R{r['id']}", f"复盘 R{r['id']}") for r in mine[:6]], per_row=3)
+        await reply_buttons(review_cmd, "📖 你可以复盘的场次（最近的在上面）\n" + "\n".join(lines) + "\n\n发「复盘 房间号」看那一场，例：复盘 R" + str(mine[0]["id"]) + "\n要长图就在后面加「图片」，例：复盘 R" + str(mine[0]["id"]) + " 图片",
+                            [Btn(f"复盘 R{r['id']}", f"复盘 R{r['id']}{tail}") for r in mine[:6]], per_row=3)
         await review_cmd.finish()
     if not room:
         await review_cmd.finish("用法：复盘 R12（房间号在邀请和回执里）。不带编号看你最近结束的一场。")
@@ -186,8 +212,16 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     text = roomlog.review_text(room["id"])
     if not text:
         logger.info(f"[复盘] R{room['id']} 没有戏文：房间群里要有官方机器人（开着「接收全部消息」），或者有监听的 QQ 号（说话的人要绑定过 QQ）")
-        await review_cmd.finish("这场没有记到戏文。戏文要按「角色名：正文」的格式写" + ("，电话里也可以不写名字、直接冒号开头" if room["kind"] in roomlog.COLON_KINDS else "") + "；格式没问题还是没有的话，可以找管理员看看。")
-    await reply_long(review_cmd, IMG + text)
+        await review_cmd.finish("这场没有记到戏文。戏文要按「角色名：正文」的格式写" + (f"，{tr('电话')}里也可以不写名字、直接冒号开头" if room["kind"] in roomlog.COLON_KINDS else "") + "；格式没问题还是没有的话，可以找管理员看看。")
+    if as_img:
+        await reply_long(review_cmd, IMG + text)
+        await review_cmd.finish()
+    r = room["id"]
+    parts = recapmd.parts(r)
+    parts[-1] = parts[-1] + [("", f"长图：复盘 R{r} 图片")]
+    start = min(max(1, page), len(parts)) - 1              # 「第3页」= 从第 3 条接着发
+    await reply_parts(review_cmd, bot, event.group_openid, parts[start:], _review_btns(r), text, f"复盘 R{r} 图片",
+                      lambda i: f"复盘 R{r} 第{start + i + 1}页")
 
 
 end_room = _cmd("结束约会", {"结束私约", "结束电话", "结束官约", "结束微信", "结束心愿", "结束前置电话", "结束踩点"})
@@ -202,7 +236,7 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
         if room and room["status"] != "open":
             room = None
     if not room:
-        await end_room.finish("这里没有进行中的约会房间。在自己的群里结束，要带房间号：结束约会 R12。")
+        await end_room.finish(f"这里没有进行中的{tr('约会')}房间。在自己的群里结束，要带房间号：结束{tr('约会')} R12。")
     me = _me(bot, event)
     if not me and not _is_admin(bot, event):
         await end_room.finish(NEED_ROLE)
@@ -260,7 +294,7 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     rid = _room_arg(args.extract_plain_text())
     room = rooms.get(rid) if rid else None
     if not room or room["status"] != "open":
-        await force_end.finish("用法：强结约会 R房间号，例：强结约会 R12（只能结束进行中的）。")
+        await force_end.finish(f"用法：强结{tr('约会')} R房间号，例：强结{tr('约会')} R12（只能结束进行中的）。")
     await _finish_room(rid, "ended", "（管理员强制结束）")
     await force_end.finish(f"✅ R{rid} 已强制结束。")
 
@@ -275,6 +309,6 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     rid = _room_arg(args.extract_plain_text())
     room = rooms.get(rid) if rid else None
     if not room or room["status"] != "open":
-        await cancel_official.finish("用法：取消官约 R房间号，例：取消官约 R12（取消后不算发生过，从时间线上拿掉）。")
+        await cancel_official.finish(f"用法：取消{tr('官约')} R房间号，例：取消{tr('官约')} R12（取消后不算发生过，从时间线上拿掉）。")
     await _finish_room(rid, "cancelled", "（管理员取消）")
     await cancel_official.finish(f"✅ R{rid} 已取消。")

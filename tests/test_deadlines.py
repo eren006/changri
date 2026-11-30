@@ -1,4 +1,5 @@
 """公知、关系线的截止时间（core/deadlines.py）：不填就和以前一样；到点后公知自动展示、关系线不能新发起，已有的线还能写。"""
+import asyncio
 import os
 import re
 import sys
@@ -14,7 +15,7 @@ os.environ["ADMIN_PASSWORD"] = ""
 
 from changri.admin import create_app  # noqa: E402
 from changri.core import deadlines, relations, sheets, webusers  # noqa: E402
-from changri.core.db import get_config, get_conn, init_db  # noqa: E402
+from changri.core.db import get_config, get_conn, init_db, set_config  # noqa: E402
 
 PAST, FUTURE = "2000-01-01 00:00", "2099-01-01 00:00"
 
@@ -182,6 +183,121 @@ class AdminPage(unittest.TestCase):
         html = c.get("/relations?view=sheets").get_data(as_text=True)
         self.assertNotIn("公知现在没有对玩家展示", html)
         self.assertIn("已经自动对所有人展示", html)
+
+class Nag(unittest.TestCase):
+    """截止前催交：只发给没交的玩家的个人群，每个点一次，失败会重试，改时间重新算。"""
+
+    def setUp(self):
+        self.a, self.b, self.d = setup_data()
+        with get_conn() as c:
+            c.execute("DELETE FROM role_groups")
+            for i, rid in enumerate((self.a, self.b, self.d), 1):
+                c.execute("INSERT INTO role_groups(role_id,bot_id,group_openid,member_openid,kind,created_ts) VALUES(?,'B1',?,?,'main',1)", (rid, f"G{i}", f"M{i}"))
+            c.execute("UPDATE roles SET is_npc=1 WHERE id=?", (self.d,))
+        self.end = time.mktime(time.strptime("2099-01-02 20:00", "%Y-%m-%d %H:%M"))
+        self.got, self.fail = [], False
+
+    def run_at(self, hours_left):
+        async def send(bot, gid, text):
+            if self.fail:
+                raise RuntimeError("没开主动发言")
+            self.got.append((gid, text))
+        self.got = []
+        asyncio.run(deadlines.nag(send, self.end - hours_left * 3600))
+        return [g for g, _ in self.got]
+
+    def test_flow(self):
+        sheets.submit(self.a, "erbiao", "交了")
+        deadlines.set("erbiao", "2099-01-02 20:00")
+        self.assertEqual(self.run_at(13), [])
+        self.assertEqual(self.run_at(12), ["G2"])                 # 甲交了、丙是 NPC
+        self.assertIn("二表还有 12 小时截止", self.got[0][1])
+        self.assertEqual(self.run_at(11.9), [])
+        self.assertEqual(self.run_at(1), ["G2"])
+        self.assertEqual(self.run_at(0), [])                      # 到点了不再催
+
+    def test_retry_and_late(self):
+        deadlines.set("gongzhi", "2099-01-02 20:00")
+        self.fail = True
+        self.run_at(12); self.run_at(12)
+        self.fail = False
+        self.assertEqual(self.run_at(11.9), ["G1", "G2"])
+        deadlines.set("gongzhi", "2099-01-02 20:00")              # 同一个时间再存一次：不重发
+        self.assertEqual(self.run_at(11.8), [])
+        set_config("gongzhi_deadline_set_ts", str(self.end - 5 * 3600))
+        set_config("gongzhi_nag_state", "")
+        self.assertEqual(self.run_at(4), [])                      # 离截止 5 小时才设的：12 小时那次不补
+        self.assertEqual(self.run_at(1), ["G1", "G2"])
+
+    def test_off_and_hours(self):
+        deadlines.set("gongzhi", "2099-01-02 20:00")
+        set_config("sheet_nag", "0")
+        self.assertEqual(self.run_at(1), [])
+        set_config("sheet_nag", "1")
+        set_config("sheet_nag_hours", "3，乱写, -1、0.5")
+        self.assertEqual(deadlines.nag_hours(), [3.0, 0.5])
+        self.assertEqual(self.run_at(3), ["G1", "G2"])
+        self.assertIn("30 分钟", (self.run_at(0.5), self.got[0][1])[1])
+
+    def test_nag_now(self):
+        sheets.submit(self.a, "gongzhi", "交了")
+        with get_conn() as c:
+            c.execute("DELETE FROM role_groups WHERE role_id=?", (self.d,))
+            c.execute("UPDATE roles SET is_npc=0 WHERE id=?", (self.d,))
+            c.execute("INSERT INTO roles(name,member_openid,created_ts) VALUES('丁','M4',1)")
+            e = c.execute("SELECT id FROM roles WHERE name='丁'").fetchone()[0]
+            c.execute("INSERT INTO role_groups(role_id,bot_id,group_openid,member_openid,kind,created_ts) VALUES(?,'B1','G4','M4','main',1)", (e,))
+        got = []
+
+        async def send(bot, gid, text):
+            if gid == "G4":
+                raise RuntimeError("没开")
+            got.append((gid, text))
+        self.assertEqual(deadlines.now_wait("gongzhi", 1000.0), 0)
+        self.assertEqual(asyncio.run(deadlines.nag_now("gongzhi", send, 1000.0)), (["乙"], ["丁"]))
+        self.assertEqual([g for g, _ in got], ["G2"])
+        self.assertNotIn("截止", got[0][1])                          # 没设截止时间不瞎写
+        self.assertEqual(deadlines.unreachable("gongzhi"), ["丙"])
+        self.assertEqual((deadlines.now_wait("gongzhi", 1000.0), deadlines.now_wait("gongzhi", 1599.0), deadlines.now_wait("gongzhi", 1600.0)), (10, 1, 0))
+        deadlines.set("gongzhi", "2099-01-02 20:00")
+        asyncio.run(deadlines.nag_now("gongzhi", send, self.end - 7200))
+        self.assertIn("还有 2 小时", got[-1][1])
+
+    def test_nag_button(self):
+        with get_conn() as c:
+            c.execute("DELETE FROM web_users")
+        webusers.create_user("boss", "longenough1", "owner")
+        c = create_app().test_client()
+        tok = lambda p: re.search(r'name="_csrf" value="([^"]+)"', c.get(p).get_data(as_text=True)).group(1)
+        c.post("/login", data={"username": "boss", "password": "longenough1", "_csrf": tok("/login")})
+        P = "/relations?view=sheets"
+        self.assertIn("催交公知（2 人", c.get(P).get_data(as_text=True))
+        called = []
+
+        async def fake(which, send, now=None):
+            called.append(which)
+            set_config(f"{which}_nag_now_ts", str(time.time()))
+            return ["甲"], ["乙"]
+        from unittest import mock
+        with mock.patch.object(deadlines, "nag_now", fake):
+            t = tok(P)
+            page = c.post("/sheets/gongzhi/nag", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
+            self.assertIn("已在个人群催公知：甲", page); self.assertIn("没发出去：乙", page)
+            self.assertIn("分钟后可再催", page)
+            self.assertIn("刚催过公知", c.post("/sheets/gongzhi/nag", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True))
+            deadlines.set("erbiao", PAST)
+            self.assertIn("已经截止", c.post("/sheets/erbiao/nag", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True))
+            self.assertNotIn("催交二表", c.get(P).get_data(as_text=True))
+            self.assertEqual(c.post("/sheets/rel/nag", data={"_csrf": t}).status_code, 404)
+        self.assertEqual(called, ["gongzhi"])
+
+    def test_erbiao_lock(self):
+        deadlines.set("erbiao", PAST)
+        self.assertTrue(sheets.closed("erbiao"))
+        self.assertFalse(sheets.public())
+        deadlines.set_reopened("erbiao", True)
+        self.assertFalse(sheets.closed("erbiao"))
+
 
 if __name__ == "__main__":
     unittest.main()

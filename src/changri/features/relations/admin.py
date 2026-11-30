@@ -29,7 +29,8 @@ def register(app, login_required):
         view = "relations" if request.args.get("view") == "relations" else "sheets"
         from changri.core import deadlines
         dl = {k: {"at": deadlines.get(k), "passed": deadlines.passed(k), "reopened": deadlines.reopened(k)} for k in deadlines.KEYS}
-        return render_template("relations.html", view=view, rels=rels, people=sorted(people.values(), key=lambda x: x["name"]), stats=relations_core.stats(), waits=waits,
+        nag = {k: {"n": len(deadlines.missing(k)), "wait": deadlines.now_wait(k), "locked": deadlines.locked(k)} for k in deadlines.NAG_KINDS}
+        return render_template("relations.html", nag=nag, view=view, rels=rels, people=sorted(people.values(), key=lambda x: x["name"]), stats=relations_core.stats(), waits=waits,
                                late=relations_core.overdue(), limit=relations_core.alert_hours(), sheets=sheets, dl=dl,
                                sheets_public=get_config("gongzhi_public", "0") == "1",
                                n_gz=sum(1 for x in sheets if x["gongzhi"]), n_eb=sum(1 for x in sheets if x["erbiao"]))
@@ -85,19 +86,48 @@ def register(app, login_required):
         from changri.core import deadlines
         if which not in deadlines.KEYS:
             abort(404)
-        back = redirect(url_for("relations_page", view="sheets" if which == "gongzhi" else "relations"))
+        back = redirect(url_for("relations_page", view="relations" if which == "rel" else "sheets"))
         raw = "" if request.form.get("clear") else request.form.get("at", "")
         if not deadlines.set(which, raw):
             flash("时间看不懂，请用页面上的日期时间选择器选，或者写成 2026-11-25 20:00", "error")
             return back
-        name = "公知" if which == "gongzhi" else "关系线"
+        name = deadlines.NAMES[which]
         at = deadlines.get(which)
         if not at:
             flash(f"已取消{name}截止时间")
         elif which == "gongzhi":
             flash(f"公知 {at} 截止：到点自动对所有人展示、公告群播一句，玩家不能再交或修改（后台还能改文字）")
+        elif which == "erbiao":
+            flash(f"二表 {at} 截止：到点玩家不能再交或修改，不展示、不播报")
         else:
             flash(f"关系线 {at} 截止：到点后全部锁定，只能看")
+        return back
+
+    @app.post("/sheets/<which>/nag")
+    @login_required
+    def sheets_nag(which):
+        """「催没交的人」：在个人群 @ 还没交的玩家，不发公告群。"""
+        from changri.core import deadlines, loopbridge
+        from changri.core.qqsend import make_send
+        if which not in deadlines.NAG_KINDS:
+            abort(404)
+        back = redirect(url_for("relations_page", view="sheets"))
+        name = deadlines.NAMES[which]
+        if deadlines.locked(which):
+            flash(f"{name}已经截止，玩家交不了。要催先按「重新开放{name}」", "error")
+        elif wait := deadlines.now_wait(which):
+            flash(f"刚催过{name}，{wait} 分钟后再催", "error")
+        else:
+            far = deadlines.unreachable(which)
+            tail = f"；{'、'.join(far)} 还没有个人群，催不到" if far else ""
+            try:
+                ok, bad = loopbridge.run(deadlines.nag_now(which, make_send()), timeout=60)
+            except loopbridge.StillRunning:
+                flash(f"人比较多，{name}还在一个个催，不用再按{tail}")
+                return back
+            if bad:
+                tail = f"；没发出去：{'、'.join(bad)}（看看他们的个人群开没开「机器人主动在群聊内发言」）" + tail
+            flash((f"已在个人群催{name}：{'、'.join(ok)}" if ok else f"没有催到人（{name}）") + tail, "error" if bad and not ok else "message")
         return back
 
     @app.post("/deadlines/<which>/reopen")
@@ -109,10 +139,10 @@ def register(app, login_required):
             abort(404)
         on = request.form.get("on") == "1"
         deadlines.set_reopened(which, on)
-        name = "公知" if which == "gongzhi" else "关系线"
-        flash(f"已重新开放{name}：玩家又可以{'交和改' if which == 'gongzhi' else '写、改、撤回'}了。要锁回去，按「重新关闭{name}」。" if on
+        name = deadlines.NAMES[which]
+        flash(f"已重新开放{name}：玩家又可以{'交和改' if which != 'rel' else '写、改、撤回'}了。要锁回去，按「重新关闭{name}」。" if on
               else f"已重新关闭{name}：玩家只能看。")
-        return redirect(url_for("relations_page", view="sheets" if which == "gongzhi" else "relations"))
+        return redirect(url_for("relations_page", view="relations" if which == "rel" else "sheets"))
 
     @app.post("/relations/alert")
     @login_required

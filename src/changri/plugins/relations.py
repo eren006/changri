@@ -5,7 +5,7 @@ from nonebot.adapters.qq import Bot, GroupMessageCreateEvent
 from nonebot.matcher import current_bot
 from nonebot.params import CommandArg
 
-from changri.core.qqsend import finish_usage, make_send, reply_buttons, reply_long, send_card  # noqa: E402
+from changri.core.qqsend import IMG, finish_usage, make_send, reply_buttons, reply_long, reply_parts, send_card  # noqa: E402
 from changri.core.buttons import Btn
 from changri.core import admins, charprofile, messaging, relations, roles, season
 from changri.core.db import get_config, get_int
@@ -131,7 +131,7 @@ view_rel = _cmd("查看关系线")
 
 
 @view_rel.handle()
-async def _(event: GroupMessageCreateEvent, args=CommandArg()):
+async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     me = _me(event)
     if not me:
         await view_rel.finish("你还没有角色。在你的个人群里发「创建新角色 名字」就能创建。")
@@ -153,11 +153,28 @@ async def _(event: GroupMessageCreateEvent, args=CommandArg()):
                 + "\n".join(f"\n【{d['from_name']}】" + (f" #{mine_no[d['id']]}" if d["id"] in mine_no else "") + f"\n{d['text']}" for d in ds))
         if mine_no:
             text += f"\n\n想撤回自己写的一段：撤回关系 {target['name']} 编号（# 后面的数字）"
-        await reply_long(view_rel, text)
-        # 细节后面跟一条挂按钮：「接着写」把「拉线 名字 」填进输入框；截止锁上了就只给回列表
+        from changri.core import recapmd
+        raw = args.extract_plain_text().replace(parts[0], "", 1)
+        _, as_img, page = recapmd.parse_arg(raw)
+        if as_img:
+            await reply_long(view_rel, IMG + text)
+            await view_rel.finish()
+        from changri.core.dicecard import md_escape
+        segs = [("", f"## 我和{md_escape(target['name'])}\n关系线　{len(ds)} 段")]
+        segs += [(d["from_name"] + (f" #{mine_no[d['id']]}" if d["id"] in mine_no else ""), recapmd.body_md(d["text"])) for d in ds]
+        tail = f"长图：查看关系线 {target['name']} 图片"
+        segs.append(("", "***\n" + md_escape(tail + (f"\n撤回自己写的一段：撤回关系 {target['name']} 编号（# 后面的数字）" if mine_no else "")).replace("\n", "  \n")))
+        # 最后一条下面跟一条挂按钮：「接着写」把「拉线 名字 」填进输入框；截止锁上了就只给回列表
         btns = [] if relations.closed_note() else [Btn("接着写", f"拉线 {target['name']} ", enter=False)]
         btns.append(Btn("回列表", "查看关系线", style="secondary"))
-        await reply_buttons(view_rel, "接下来", btns, per_row=2, fallback=False)
+        btns.append(Btn("图片", f"查看关系线 {target['name']} 图片", style="secondary"))
+        packed = recapmd.pack(segs)
+        start = min(max(1, page), len(packed)) - 1
+
+        async def plain_text():                  # 机器人没有 Markdown 权限：照旧发文字 / 长图
+            await reply_long(view_rel, text)
+        await reply_parts(view_rel, bot, event.group_openid, packed[start:], btns, text, f"查看关系线 {target['name']} 图片",
+                          lambda i: f"查看关系线 {target['name']} 第{start + i + 1}页", plain_text)
         await view_rel.finish()
     items = relations.list_for(me["id"])
     max_rel = get_int("max_relationships_per_user", 20)
@@ -316,6 +333,55 @@ async def _show(matcher, sh: dict | list, kind: str, page: int = 1, again: str =
         await matcher.send("\n\n".join(f"【{x['name']} 的{label}】\n{x['text'] or '（只有图片，图片没发出来）'}" for x in many))
 
 
+def _segs(sh: dict, kind: str, others: bool = False) -> list[tuple[str, str]]:
+    """一个人的公知 / 二表排成段。others：和别人的放在一起发，图不跟着发，写一句怎么看。"""
+    import time as _t
+    from changri.core import recapmd
+    from changri.core.dicecard import md_escape
+    label = sheets.KINDS[kind]
+    body = recapmd.body_md(sh["text"]) if sh["text"] else "（只有图片）"
+    note = f"\n\n（有 {len(sh['images'])} 张图，发「查看{label} {md_escape(sh['name'])}」看）" if others and sh["images"] else ""
+    when = _t.strftime("%m-%d %H:%M", _t.localtime(sh["updated_ts"]))
+    return [("", f"## {md_escape(sh['name'])}的{label}\n更新于 {when}\n\n{body}{note}")]       # 一个人的是一段，不拆开
+
+
+IMG_LEFT = 3               # 文字占一两条，后面最多再发 3 张图，留一次说「还有」
+
+
+async def _show_text(matcher, bot, event, sh: dict | list, kind: str, page: int, again: str) -> None:
+    """文字版：一串人的按人装进几条；一个人的文字发完，他交的图另外拼成图跟在后面。
+    只交了图的直接发图。机器人没有 Markdown 权限的，照旧发长图。page：一串人的，从第几条接着发。"""
+    import asyncio
+    from changri.core import recapmd
+    many = sh if isinstance(sh, list) else [sh]
+    single = not isinstance(sh, list)
+    if single and not sh["text"]:
+        await _show(matcher, sh, kind, 1, again + " 图片")
+        return
+
+    rejected = False
+
+    async def as_image():
+        nonlocal rejected
+        rejected = True
+        await _show(matcher, sh, kind, 1, again + " 图片")
+    packed = recapmd.pack([s for x in many for s in _segs(x, kind, not single)])
+    start = min(max(1, page), len(packed)) - 1
+    done = await reply_parts(matcher, bot, event.group_openid, packed[start:], [Btn("图片", again + " 图片", style="secondary")], "", again + " 图片",
+                             (lambda i: f"{again} 第{start + i + 1}页") if not single else None, as_image)
+    if not (single and done and sh["images"]) or rejected:
+        return
+    try:
+        imgs, more = await asyncio.to_thread(_pages, [{**sh, "text": ""}], kind, 0, IMG_LEFT)
+        for png in imgs:
+            await matcher.send(MessageSegment.file_image(png))
+        if more:
+            await matcher.send(f"图没发完，发「{again} 图片」看全部。")
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"[{sheets.KINDS[kind]}] 图没发出去：{e}")
+        await matcher.send(f"图没发出来，发「{again} 图片」再试。")
+
+
 async def _tell_group(which: str, text: str) -> None:
     """往公告群（announce）或后台群（backstage，带内容给管理员备份）发一条普通消息。
     没设那个群就不发——后台群不能退回公告群，二表内容不能让大家看到。"""
@@ -342,7 +408,7 @@ def _make_submit(kind: str):
             await cmd.finish(NEED_ROLE)
         if sheets.closed(kind):                   # 过了公知截止时间：不收也不改（管理员在后台能改文字）
             from changri.core import deadlines
-            await cmd.finish(f"🔒 公知已于 {deadlines.label('gongzhi')} 截止，不能再提交或修改了。要改请找管理员。")
+            await cmd.finish(f"🔒 {label}已于 {deadlines.label(kind)} 截止，不能再提交或修改了。要改请找管理员。")
         text = args.extract_plain_text().strip()
         images = await download_images(args, limit=sheets.IMG_MAX)
         first = sheets.get(me["id"], kind) is None
@@ -361,7 +427,7 @@ def _make_submit(kind: str):
             dl = deadlines.label("gongzhi")
             extra = (f"；公知 {dl} 截止，截止前可以重复提交修改，截止后自动对所有人展示" if dl
                      else "；别人要等管理员开启「展示公知」才能看")
-        await cmd.finish(f"✅ 「{me['name']}」的{label}已提交（{info}）。发「查看{label}」可以看到做成的长图{extra}。")
+        await cmd.finish(f"✅ 「{me['name']}」的{label}已提交（{info}）。发「查看{label}」可以看{extra}。")
     return cmd
 
 
@@ -375,9 +441,15 @@ def _make_view(kind: str):
         me = _me(event)
         name = args.extract_plain_text().strip()
         page = 1
+        as_img = False
+        if not roles.get_role_by_name(name) and (m := re.fullmatch(r"(.*?)\s*(?:图片|长图)(\s*第\s*\d{1,3}\s*页)?", name)):      # 「查看公知 名字 图片」「… 图片 第2页」：发长图
+            as_img, name = True, (m.group(1) + (m.group(2) or "")).strip()
         if m := re.fullmatch(r"(.*?)\s*第\s*(\d{1,3})\s*页", name):     # 「查看公知 第2页」「查看公知 名字 第2页」：翻页
             name, page = m.group(1).strip(), int(m.group(2))
         again = f"查看{label}" + (f" {name}" if name else "")
+        whole = name in ("全部", "合集") and kind == "gongzhi"           # 「查看公知 全部」：所有人的文字一次发完
+        if whole:
+            name = ""
         is_admin = admins.is_admin(_bid(), _sender(event)) if hasattr(admins, "is_admin") else False
         if kind == "gongzhi" and not name and (is_admin or sheets.public()):
             everyone = sheets.all_of(kind)       # 不带名字：看所有人的；带名字：只看这一个人
@@ -386,20 +458,27 @@ def _make_view(kind: str):
             players = [x for x in everyone if not x.get("is_npc")]
             npcs = [x for x in everyone if x.get("is_npc")]
             everyone = players + npcs            # 长图也是玩家在前、NPC 在后
-            if len(everyone) > 1 and page == 1:  # 能发按钮：列名字，点谁看谁（带他自己的图），不再拼一整张长图；玩家、NPC 分两条发
+            if len(everyone) > 1 and page == 1 and not whole and not as_img:  # 能发按钮：列名字，点谁看谁（带他自己的图），不再拼一整张长图；玩家、NPC 分两条发
                 groups = [(t, g) for t, g in (("玩家", players), ("NPC", npcs)) if g]
                 sent = False
                 for title, group in groups:
                     ok = await reply_buttons(
-                        cmd, f"📜 公知 · {title}\n{len(group)} 位，点下面的名字查看（或发「查看公知 名字」）",
+                        cmd, f"📜 公知 · {title}\n{len(group)} 位，点下面的名字查看（或发「查看公知 名字」）\n一次看全部：查看公知 全部",
                         [Btn(charprofile.btn_name_of(x["name"]), f"查看公知 {x['name']}") for x in group], per_row=3, fallback=False)
                     if not ok:
                         break
                     sent = True
                 if sent:
                     await cmd.finish()
-            await _show(cmd, everyone, kind, page, again)
+            if whole and not as_img:
+                await _show_text(cmd, bot, event, everyone, kind, page, again)
+            elif len(everyone) == 1 and not as_img:
+                await _show_text(cmd, bot, event, everyone[0], kind, 1, again)
+            else:
+                await _show(cmd, everyone, kind, page, again + " 图片" if as_img else again)
             await cmd.finish()
+        if whole and not name:
+            await cmd.finish("🔒 公知暂未开放展示，只能看自己的（发「查看公知」）。")
         target = roles.get_role_by_name(name) if name else me
         if name and not target:
             await cmd.finish(f"❌ 找不到角色「{name}」。")
@@ -412,7 +491,10 @@ def _make_view(kind: str):
         sh = sheets.get(target["id"], kind)
         if not sh:
             await cmd.finish(f"「{target['name']}」还没有提交{label}。" + (f"发「提交{label} 内容」就能提交。" if mine else ""))
-        await _show(cmd, sh, kind, page, again)
+        if as_img or page > 1:
+            await _show(cmd, sh, kind, page, again + " 图片" if as_img else again)
+        else:
+            await _show_text(cmd, bot, event, sh, kind, 1, again)
         await cmd.finish()
     return cmd
 

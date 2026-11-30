@@ -121,8 +121,19 @@ def render(kind: str, from_name: str, title: str, content: str) -> str:
 
 def reply_buttons(m) -> list:
     """短信、礼物送到时下面的「回复」按钮：把「短信 对方名 」「送礼 对方名 」填进输入框，内容让收件人自己写。
-    匿名或自定义署名（署名不是本人名字）的不挂：按钮里写的是真名，挂了就把匿名的人暴露了。"""
+    匿名的（alias_id 不为空）按钮里只写匿名：收件人回「短信 黑猫」；收件人回过来的，化名主人用「黑猫短信 对方」接着匿名回。
+    没登记成化名的匿名、自定义署名（误投的、升级前的）不挂：按钮里写的是真名，挂了就把匿名的人暴露了。"""
     from .buttons import Btn
+    if "alias_id" in m.keys() and m["alias_id"]:
+        import re
+
+        from . import aliases
+        a = aliases.get(m["alias_id"])
+        if not a or a["blocked_by"] or re.search(r"[\s【】]|短信|送礼", a["alias"]):     # 这些写进指令会认错
+            return []
+        if aliases.side(a, m["to_role_id"]) == "owner":
+            return [Btn(f"用「{a['alias']}」回", f"{a['alias']}短信 {a['target_name']} ", enter=False)]
+        return [Btn("回短信", f"短信 {a['alias']} ", enter=False)]
     name = m["from_name"]
     if (m["sign"] and m["sign"] != name) or not name:
         return []

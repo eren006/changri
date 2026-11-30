@@ -7,6 +7,7 @@
   你「羽毛笔修改 序号 新内容」改完才发出去（寄给你自己的信不截）。两种都有时，先用的先生效。
 - 写信币、望远镜、羽毛笔第一次用到时自动在物品库里建好（ensure_items）。"""
 import re
+from changri.core.terms import tr
 import time
 
 from . import rpg, season
@@ -209,7 +210,7 @@ def check_cost(role_id: int, kind: str) -> str:
     if c <= 0:
         return ""
     have = coins(role_id)
-    return "" if have >= c else f"{COST_KEY[kind][1]}要花 {c} 个写信币，你只有 {have} 个（寄信可以赚写信币）。"
+    return "" if have >= c else f"{tr(COST_KEY[kind][1])}要花 {c} 个写信币，你只有 {have} 个（寄信可以赚写信币）。"
 
 
 def paid_note(role_id: int, kind: str) -> str:

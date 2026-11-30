@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from .buttons import CARD_PER_ROW, MAX_ROWS
 from .db import get_config, get_conn
+from changri.core.terms import tr
 
 PLACE_HOLDER = "地点"
 TIME_HOLDER = "时间"
@@ -50,7 +51,7 @@ def only_preset() -> bool:
 
 
 def fill_for(kind: str, name: str, place: str = PLACE_HOLDER) -> str:
-    return f"约会 {TIME_HOLDER} {place} {name}" if kind == "约会" else f"电话 {TIME_HOLDER} {name}"
+    return f"{tr('约会')} {TIME_HOLDER} {place} {name}" if kind == "约会" else f"{tr('电话')} {TIME_HOLDER} {name}"
 
 
 def people(me_id: int, limit: int | None = MAX_ITEMS) -> tuple[list[dict], int]:
@@ -77,11 +78,11 @@ def form_card(kind: str, me_id: int) -> tuple[str, list[tuple[str, str, bool]], 
     shown, more = people(me_id)
     btns = [(charprofile.btn_name(r["name"], r["short"]), formats.form_to(kind, r["name"]), False) for r in shown]
     rest = {"短信": "写上内容再发", "送礼": "写上礼物（留言选填）再发", "心动信": "写上内容再发；署名不写就是匿名"}[kind]
-    lines = [f"{kind} · 选一个人", f"点名字会把格式填进输入框，对象已经写好，{rest}"]
+    lines = [f"{tr(kind)} · 选一个人", f"点名字会把格式填进输入框，对象已经写好，{rest}"]
     if more:
         lines.append(f"还有 {more} 位没放下：点「自己写」，对象那里填名字")
     btns += [("自己写", formats.fill(kind), False), ("帮助", "帮助", True)]
-    plain = f"{kind} · 写给谁\n可以写给：{_all_names(me_id)}\n\n照这个格式发：\n{formats.template(kind)[1]}"
+    plain = f"{tr(kind)} · 写给谁\n可以写给：{_all_names(me_id)}\n\n照这个格式发：\n{formats.template(kind)[1]}"
     return "\n".join(lines), btns, plain
 
 
@@ -103,18 +104,18 @@ def card(kind: str, me_id: int) -> tuple[str, list[tuple[str, str, bool]], str]:
     two_step = kind == "约会" and bool(places_for(me_id))
     shown, more = people(me_id)
     if two_step:
-        btns = [(charprofile.btn_name(r["name"], r["short"]), f"约会 {r['name']}", True) for r in shown]
-        lines = [f"{kind} · 选一个人", "点名字，下一步选地点"]
+        btns = [(charprofile.btn_name(r["name"], r["short"]), f"{tr('约会')} {r['name']}", True) for r in shown]
+        lines = [f"{tr(kind)} · 选一个人", "点名字，下一步选地点"]
     else:
         btns = [(charprofile.btn_name(r["name"], r["short"]), fill_for(kind, r["name"]), False) for r in shown]
         holders = "「时间」「地点」" if kind == "约会" else "「时间」"
-        lines = [f"{kind} · 选一个人", f"点名字会把指令填进输入框，把{holders}换成你要的再发",
+        lines = [f"{tr(kind)} · 选一个人", f"点名字会把指令填进输入框，把{holders}换成你要的再发",
                  f"时间这样写：{storycal.example_time()}"]
     lines.append("想约好几个人：名字后面接 /李四")
     if more > 0:
         lines.append(f"还有 {more} 位没放下，直接发「{fill_for(kind, '名字')}」")
     btns += [("自己写", formats.fill(kind), False), ("帮助", "帮助", True)]
-    plain = [f"{kind} · 可以约：{_all_names(me_id)}"]
+    plain = [f"{tr(kind)} · 可以约：{_all_names(me_id)}"]
     if two_step:
         plain.append("地点：" + "、".join(places_for(me_id)))
     plain += ["", "照这个格式发：", formats.template(kind)[1]]
@@ -130,14 +131,14 @@ def place_card(me_id: int, names: str, label: str) -> tuple[str, list[tuple[str,
     cap = capacity(1 if only_preset() else 2)         # 底下「换个人」，没限定预设地点时还有「别的地方」
     shown, more = ps[:cap], len(ps) - cap
     btns = [(p, fill_for("约会", names, p), False) for p in shown]
-    lines = [f"约会 · 和 {label} 去哪儿？", "点地点会把指令填进输入框，把「时间」换掉再发",
+    lines = [f"{tr('约会')} · 和 {label} 去哪儿？", "点地点会把指令填进输入框，把「时间」换掉再发",
              f"时间这样写：{storycal.example_time()}"]
     if more > 0:
         lines.append(f"还有 {more} 个地点没放下，发「地点 查看」看全部")
     if not only_preset():
         btns.append(("别的地方", fill_for("约会", names), False))
-    btns.append(("换个人", "约会", True))
-    plain = [f"约会 · 和 {label} 去哪儿？", "地点：" + "、".join(ps)]
+    btns.append(("换个人", tr("约会"), True))
+    plain = [f"{tr('约会')} · 和 {label} 去哪儿？", "地点：" + "、".join(ps)]
     if not only_preset():
         plain.append("（别的地方也行）")
     plain += ["", "照这样发：", fill_for("约会", names, "地点"), f"时间这样写：{storycal.example_time()}"]

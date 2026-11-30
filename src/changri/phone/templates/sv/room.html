@@ -1,5 +1,5 @@
 {% extends "sv/base.html" %}
-{% block title %}{{ name }} · R{{ s.id }} {{ s.place or s.kind }}{% endblock %}
+{% block title %}{{ name }} · R{{ s.id }} {{ s.place or s.kind_name }}{% endblock %}
 {% block head %}
 <style>
 .sess-header{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:18px 20px;margin-bottom:20px}
@@ -20,7 +20,7 @@
 <div class="page">
   <div class="back"><a href="{{ root }}/day/{{ s.day_label|urlencode }}">← {{ s.day_label }}</a></div>
   <div class="sess-header">
-    <h2>{{ s.place or s.kind }} <span class="tag tag-{{ s.tag }}">{{ s.kind }}</span><span style="color:var(--muted);font-size:13px;font-weight:400">R{{ s.id }}</span>
+    <h2>{{ s.place or s.kind_name }} <span class="tag tag-{{ s.tag }}">{{ s.kind_name }}</span><span style="color:var(--muted);font-size:13px;font-weight:400">R{{ s.id }}</span>
       <a class="dl" href="{{ root }}/room/{{ s.id }}.txt" download>下载 TXT</a></h2>
     <div class="meta-row">
       {% if s.story or s.time %}<span>🕐 <b>{{ s.story or s.time }}</b></span>{% endif %}

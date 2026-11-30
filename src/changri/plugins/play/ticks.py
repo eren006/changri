@@ -19,6 +19,7 @@ from .timeline import _decline, _propose_in_room, _vote_result, old_reject_hint
 
 nonebot.require("nonebot_plugin_apscheduler")
 from nonebot_plugin_apscheduler import scheduler  # noqa: E402
+from changri.core.terms import to_base, tr
 
 
 # ================= 定时：过期结束、给还没分到群的房间补群 =================
@@ -46,7 +47,7 @@ async def _tick_pool_alert() -> None:
         return
     c = pool.counts()
     await _to_group(staff[0], staff[1],
-                    f"⚠️ 备用群池用完了：最近有 {hit['n']} 次发起没开成（最后一次是{hit['kind']}），玩家已收到「没能开成」。\n"
+                    f"⚠️ 备用群池用完了：最近有 {hit['n']} 次发起没开成（最后一次是{tr(hit['kind'])}），玩家已收到「没能开成」。\n"
                     f"现在：空闲 {c['free']}，占用中 {c['occupied']}，等人退群 {c['cleaning']}。"
                     "可以把退光人的群放回池（「放回备用群」或后台「群池」页），或者多准备几个备用群。"
                     + ("\n（显示有空闲却还是没分到：多半是管这些群的 QQ 小号掉线了。）" if c["free"] else ""))
@@ -75,7 +76,7 @@ async def _tick_assign() -> None:
             await _report_official_missed(room, await _send_official_invites(rid))
             continue
         for m in rooms.members(rid):
-            await _push(m["role_id"], f"🔔 R{rid} {room['kind']}有空群了。\n{_slot(room)}" + _qq_hint(m["role_id"], room))
+            await _push(m["role_id"], f"🔔 R{rid} {tr(room['kind'])}有空群了。\n{_slot(room)}" + _qq_hint(m["role_id"], room))
             await _push_group(m["role_id"], room)
         await _announce_in_room(rid)
 
@@ -87,7 +88,7 @@ async def _report_official_missed(room, missed: list) -> None:
     """到那天才开房的官约：管理员不在场，没发到邀请的人告诉后台群（没设后台群就不发）。"""
     staff = announce.get_backstage()
     if missed and staff:
-        await _to_group(staff[0], staff[1], f"📮 R{room['id']} {'官电' if room['kind'] == '电话' else '官约'}（{_slot(room)}）已开房、发了邀请。\n{_missed_line(missed)}")
+        await _to_group(staff[0], staff[1], f"📮 R{room['id']} {tr('官电' if room['kind'] == '电话' else '官约')}（{_slot(room)}）已开房、发了邀请。\n{_missed_line(missed)}")
 
 
 async def _tick_deferred() -> None:
@@ -99,7 +100,7 @@ async def _tick_deferred() -> None:
             staff = announce.get_backstage()
             if key not in _defer_waiting_told and staff:
                 _defer_waiting_told.add(key)
-                await _to_group(staff[0], staff[1], f"⚠️ R{r['id']} 官约（{_slot(r)}）今天该开房了，但备用群池没有空群，还在等。"
+                await _to_group(staff[0], staff[1], f"⚠️ R{r['id']} {tr('官约')}（{_slot(r)}）今天该开房了，但备用群池没有空群，还在等。"
                                                     "放回或添加备用群后会自动分群、发邀请。")
             continue
         if not await _ensure_clean(r["id"], drop=False):                # 分到的小号群里有外人：退回等群，_tick_assign 分到后照样发完整邀请
@@ -116,21 +117,21 @@ async def _receipt_all_here(room) -> None:
     if gi and gi[1].startswith(pool.QQ_PREFIX):
         qqs = [q for m in mem for q in roles.qqs_of_role(m["role_id"])[:1]]
         names = "、".join(m["name"] for m in mem)
-        text = (f"✅ 人都到齐了：R{room['id']} {room['kind']}\n时间地点：{_slot(room)}\n参与者：{names}\n"
-                f"聊完了，直接在这个群里发「结束{room['kind']}」就行。")
+        text = (f"✅ 人都到齐了：R{room['id']} {tr(room['kind'])}\n时间地点：{_slot(room)}\n参与者：{names}\n"
+                f"聊完了，直接在这个群里发「结束{tr(room['kind'])}」就行。")
         err = await qqmanager.room_say(current_bot(), gi[1][len(pool.QQ_PREFIX):], text, qqs)
         if not err:
             return
         logger.warning(f"[房间] R{room['id']} 群里发人齐提示失败，改发各人自己的群：{err}")
     elif gi:                                          # 官方机器人的房间群：由它在群里说（要群主开了「主动在群聊内发言」）
         names = "、".join(m["name"] for m in mem)
-        text = (f"✅ 人都到齐了：R{room['id']} {room['kind']}\n时间地点：{_slot(room)}\n参与者：{names}\n"
-                f"聊完了，直接在这个群里发「结束{room['kind']}」就行。")
+        text = (f"✅ 人都到齐了：R{room['id']} {tr(room['kind'])}\n时间地点：{_slot(room)}\n参与者：{names}\n"
+                f"聊完了，直接在这个群里发「结束{tr(room['kind'])}」就行。")
         if await _to_group(gi[0], gi[1], text):
             return
         logger.warning(f"[房间] R{room['id']} 官方机器人在群里发人齐提示失败，改发各人自己的群")
     for m in mem:
-        await _push(m["role_id"], f"✅ R{room['id']} {room['kind']}：人都到齐了。\n{_slot(room)}\n聊完了发「结束{room['kind']} R{room['id']}」。")
+        await _push(m["role_id"], f"✅ R{room['id']} {tr(room['kind'])}：人都到齐了。\n{_slot(room)}\n聊完了发「结束{tr(room['kind'])} R{room['id']}」。")
 
 
 async def _check_presence(only_gid: str = "") -> None:
@@ -161,7 +162,7 @@ def _cmd_text(text: str) -> str:
 async def _listen_cmd(app_id, msg) -> bool:
     """房间群里没有卡拉：有监听的 QQ 号时，群里发「结束约会 / 修改时间线 / 同意时间线 / 拒绝约会」由 QQ 号听到，
     按发言人绑定的 QQ 认出他是房间的哪位参与者，照常处理，结果由 QQ 号在群里回。返回是否是房间指令。"""
-    m = _ROOM_CMD.fullmatch(_cmd_text(msg.text))
+    m = _ROOM_CMD.fullmatch(to_base(_cmd_text(msg.text)))
     if not m:
         return False
     room = rooms.room_of_group(app_id, pool.QQ_PREFIX + msg.group_id)

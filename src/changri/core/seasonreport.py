@@ -6,6 +6,7 @@
 心动信是匿名的，所以只报数量，不说是谁写的；对方用了自定义署名的短信，按署名算。
 """
 import asyncio
+from changri.core.terms import tr
 import logging
 
 from .db import get_config, get_conn
@@ -113,7 +114,7 @@ def build(role_id: int, d: dict | None = None) -> str:
             " UNION ALL SELECT m2.role_id, COUNT(*) FROM room_members m1 JOIN room_members m2 ON m1.room_id=m2.room_id AND m2.role_id!=m1.role_id "
             "  JOIN rooms rm ON rm.id=m1.room_id AND rm.status='ended' WHERE m1.role_id=?1 GROUP BY m2.role_id"
             ") x JOIN roles r ON r.id=x.other GROUP BY x.other ORDER BY n DESC, r.id LIMIT 3", (role_id,)).fetchall()
-    lines = [f"📖 {d['role_name']} 的本季小结", f"约会：{d['sessions']} 场", f"短信：发出 {d['sms_sent']} 条，收到 {d['sms_recv']} 条",
+    lines = [f"📖 {d['role_name']} 的本季小结", f"{tr('约会')}：{d['sessions']} 场", f"短信：发出 {d['sms_sent']} 条，收到 {d['sms_recv']} 条",
              f"礼物：送出 {d['gift_sent']} 份，收到 {d['gift_recv']} 份", f"心动信：写了 {d['lovemail_sent']} 封，收到 {d['lovemail_recv']} 封"]
     if top:
         lines.append("互动最多的人：" + "、".join(f"{t['name']}（{t['n']}）" for t in top))

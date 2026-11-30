@@ -11,9 +11,11 @@ from __future__ import annotations
 
 import time
 
+from .buttons import CARD_PER_ROW, MAX_ROWS
 from .db import get_conn
+from changri.core.terms import tr
 
-LIST_MAX = 24             # 25 个按钮 - 「帮助」
+LIST_MAX = MAX_ROWS * CARD_PER_ROW - 1             # 一条消息放得下的按钮 - 「帮助」（以前写死 24，20 个以后的和「帮助」会被挤掉）
 
 
 def list_card(me_id: int | None) -> tuple[str, list[tuple[str, str, bool]]]:
@@ -24,7 +26,7 @@ def list_card(me_id: int | None) -> tuple[str, list[tuple[str, str, bool]]]:
         return text, []
     shown, more = datepick.people(me_id, LIST_MAX)
     btns = [(charprofile.btn_name(r["name"], r["short"]), f"好友列表 {r['name']}", True) for r in shown]
-    hint = "👇 点名字，看能和 TA 做什么（发短信、送礼、约会……）"
+    hint = f"👇 点名字，看能和 TA 做什么（发短信、送礼、{tr('约会')}……）"
     if more:
         hint += f"\n还有 {more} 位没放下：发「好友列表 名字」"
     return text + "\n\n" + hint, btns + [("帮助", "帮助", True)]
@@ -66,10 +68,10 @@ def person_card(me, target) -> tuple[str, list[tuple[str, str, bool]]]:
     if formats._lovemail():
         btns.append(("心动信", formats.form_to("心动信", name), False))
     if datepick.places_for(me["id"]):
-        btns.append(("约会", f"约会 {name}", True))                       # 下一步选地点
+        btns.append((tr("约会"), f"{tr('约会')} {name}", True))                       # 下一步选地点
     else:
-        btns.append(("约会", datepick.fill_for("约会", name), False))
-    btns.append(("电话", datepick.fill_for("电话", name), False))
+        btns.append((tr("约会"), datepick.fill_for("约会", name), False))
+    btns.append((tr("电话"), datepick.fill_for("电话", name), False))
     if formats._relations():
         if rel:
             btns.append(("看关系线", f"查看关系线 {name}", True))

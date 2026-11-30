@@ -12,6 +12,7 @@ import time
 
 from . import arclen, rooms
 from .db import get_config, get_conn, set_config
+from changri.core.terms import tr
 
 PHONE_KINDS = {"电话", "前置电话"}
 SKIP_KINDS = {"踩点", "微信"}        # 微信不记弧长，也就没有「轮到谁回」
@@ -111,7 +112,7 @@ def text_for(items: list[dict]) -> str:
     """一个人的提醒正文（items 都是同一个人的）。"""
     def room(it):
         who = "、".join(it["others"]) or "大家"
-        return f"R{it['room_id']} {it['kind']}（和 {who}）"
+        return f"R{it['room_id']} {tr(it['kind'])}（和 {who}）"
     if len(items) == 1:
         it = items[0]
         return f"⏰ 你已经 {arclen.fmt(it['hours'])}没有回复 {room(it)}的群了，有空记得回一下哦。"

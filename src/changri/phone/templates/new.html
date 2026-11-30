@@ -20,6 +20,19 @@
     </form>
   </details>
   {% include '_flash.html' %}
+  {% if anon and (anon.received or anon.mine) %}
+  <style>
+    .anon-list a.row{display:flex;flex-direction:row;align-items:center;gap:12px;padding:8px 0;min-height:56px}
+    .anon-list a.row .body{flex:1;min-width:0;border:0;padding:0;min-height:0}
+  </style>
+  <section class="anon-list" aria-label="我的匿名">
+    <h2 class="recipient-heading">我的匿名</h2>
+    {% for x in anon.received + anon.mine %}<a class="row" href="{{ url_for('alias_thread', alias_id=x.id) }}">
+      <div class="avatar" data-name="{{ x.alias }}">{{ x.alias[:1] }}</div>
+      <div class="body"><div class="top"><span class="name">{{ x.alias }}</span></div>
+        <div class="preview">{% if x.blocked %}已结束{% elif x.other %}你用这个匿名找 {{ x.other }}{% else %}匿名找过你，点开就能回{% endif %}</div></div></a>{% endfor %}
+  </section>
+  {% endif %}
   {% endif %}
   {% if counts %}{% set mine, totals = counts %}
   <section class="count-card" aria-label="今天的数量">

@@ -55,6 +55,10 @@ class PhoneShare(unittest.TestCase):
         friend.post("/p/fan/join", data={"name": "小姨", "_csrf": "tok"})
         inbox = friend.get("/p/me").get_data(as_text=True)
         self.assertIn("亲友只读", inbox); self.assertIn("悄悄话", inbox)
+        from changri.core import aliases
+        aliases.claim(self.a["id"], self.b["id"], "黑猫")
+        self.assertIn("黑猫", me.get("/p/me/new").get_data(as_text=True))                                       # 「我的匿名」本人看得到
+        self.assertNotIn("黑猫", friend.get("/p/me/new", follow_redirects=True).get_data(as_text=True))          # 亲友看不到
         friend.get(f"/p/me/{self.b['id']}")
         self.assertEqual([u for u in phoneunread.updates(self.a) if u["kind"] == "r"][0]["count"], 1)   # 亲友看过不算已读
         r = friend.post("/p/me/send", data={"to": str(self.b["id"]), "kind": "sms", "text": "冒充", "_csrf": "tok"}, follow_redirects=True)

@@ -202,5 +202,10 @@ def history(role_id: int, limit: int = 20) -> list[dict]:
             "SELECT l.*, p.name AS pool_name, i.name AS item_name, i.description AS item_desc, "
             "COALESCE((SELECT g.rare FROM gacha_prizes g WHERE g.pool_id=l.pool_id AND g.item_code=l.item_code), 0) AS rare "
             "FROM gacha_log l JOIN gacha_pools p ON p.id=l.pool_id JOIN rpg_items i ON i.code=l.item_code WHERE l.role_id=? ORDER BY l.id DESC LIMIT ?", (role_id, limit)).fetchall()
-    return [{"id": r["id"], "pool": r["pool_name"], "ok": True, "done": True, "name": f"{r['item_name']}×{r['n']}", "desc": r["item_desc"] or "",
+    return [{"id": r["id"], "pool": r["pool_name"], "ok": True, "done": True, "name": f"{r['item_name']}×{r['n']}", "desc": _shown_desc(r["item_desc"]) or "",
              "tier": "稀有" if r["rare"] else "", "pity": bool(r["pity"]), "msg": ""} for r in rows]
+
+
+def _shown_desc(text) -> str:
+    from .specials import shown_desc
+    return shown_desc(text)

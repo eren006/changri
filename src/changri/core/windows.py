@@ -1,6 +1,7 @@
 """功能开放时段：每个功能可以只在几点到几点开放（按服务器现在的钟点，和游戏天数无关）。
 设置里写成「10-23」「20:00-02:00」（跨午夜也行），留空 = 全天开放。官方发起的（官约、官电）不受限。"""
 import re
+from changri.core.terms import tr
 import time
 
 from .db import get_config
@@ -34,6 +35,7 @@ def _fmt(minute: int) -> str:
 
 def is_open(feature: str, now_minute: int | None = None) -> tuple[bool, str]:
     key, name = FEATURES[feature]
+    name = tr(name)
     rng = parse(get_config(key, ""))
     if not rng:
         return True, ""

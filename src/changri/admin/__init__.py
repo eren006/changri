@@ -8,6 +8,7 @@ from flask import Flask, Response, abort, flash, g, redirect, render_template, r
 from functools import wraps
 from markupsafe import Markup
 from changri import config as _config
+from changri.core import terms
 from changri.core import botconf, extensions as ext_core, loopbridge, netcheck, pool as pool_core, qqmanager as qqmanager_core, roles as roles_core, roomnotify as roomnotify_core, rooms as rooms_core, season as season_core, setupcode, updater, webusers
 from changri.core import notices as author_notices
 from changri.core.db import LEGACY_SINGLE, DB_PATH, current_bot, enter_bot, get_config, get_conn, init_db, leave_bot, list_bot_ids, set_config, use_bot
@@ -36,6 +37,7 @@ def create_app() -> Flask:
     app.config.update(SESSION_COOKIE_NAME="changri_admin", SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax")
     app.jinja_env.filters["datetimefmt"] = lambda ts: time.strftime("%m-%d %H:%M", time.localtime(ts))
     app.jinja_env.globals["csrf"] = lambda: Markup(f'<input type="hidden" name="_csrf" value="{_csrf_token()}">')
+    app.jinja_env.globals["tr"] = terms.tr             # 后台一律显示默认词；只有填好要发给玩家的话才用
     app.jinja_env.globals["next_day"] = next_day_mark            # 跨午夜的约会在结束时间前显示「次日」
     app.jinja_env.globals["NOTICE_GROUP"] = "120287262"       # 长日bot 通知群（作者的 QQ 群）；二维码在 static/notice-group-qr.png，换群要两个一起换
 
@@ -731,6 +733,7 @@ def create_app() -> Flask:
                 set_config(key, default)
                 n += 1
         if mode == "reset":
+            terms.reset()                  # 叫法单独一页，不在 SETTINGS 里
             ext_core.reset_personal()      # 个性化模块每次重置都回到关闭
         what = "、".join(made) if made else "基础内容都在"
         flash(("已恢复全部设置为默认" if mode == "reset" else "已补齐没设过的设置") + f"（{n} 项）；{what}。")

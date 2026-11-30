@@ -9,6 +9,7 @@ import re
 import time
 
 from .db import get_config, get_conn, set_config
+from changri.core.terms import tr
 
 SEP = re.compile(r"[、,，\s]+")
 
@@ -337,7 +338,7 @@ def start(name: str = "", clear: bool = False, now: str | None = None) -> tuple[
     if t >= s["start_date"]:
         enter_d0(t)
         return True, f"✅ 「{s['name']}」开始了，档期已经开始，直接进入 D0（自动天数、心动信已打开）。"
-    return True, f"✅ 「{s['name']}」开始了，现在是筹备期；{s['start_date']} 自动进入 D0。\n玩家和 NPC 可以先「创建新角色 名字」。筹备期的短信、礼物、心动信、心愿不会留下记录，进入 D0 时会清零；关系线和房间（包括已经结束的）会一直留着。"
+    return True, f"✅ 「{s['name']}」开始了，现在是筹备期；{s['start_date']} 自动进入 D0。\n玩家和 NPC 可以先「创建新角色 名字」。筹备期的短信、礼物、心动信、{tr('心愿')}不会留下记录，进入 D0 时会清零；关系线和房间（包括已经结束的）会一直留着。"
 
 
 def clear_prep_records() -> dict[str, int]:
@@ -390,7 +391,7 @@ def save_reminder() -> str:
         return ""
     phone = get_config("phone_enabled", "0") == "1"
     return ("📦 管理员「收尾」以后，本季的角色、时间线" + ("、小手机" if phone else "") + "都会清空。趁现在：\n"
-            "· 复盘 R12：把喜欢的那场戏存成长图（房间号见「时间线」）\n"
+            "· 复盘 R12 图片：把喜欢的那场戏存成长图（不加「图片」是文字；房间号见「时间线」）\n"
             "· 时间线：回看这一季的每一场" + ("\n· 小手机里想留的聊天、朋友圈，截图存好" if phone else ""))
 
 
@@ -507,7 +508,8 @@ def wipe() -> None:
         # 存在设置里、记着本季角色的小游戏和计划：上季没「结束晚餐」等的话，新季的入座表里还是上季的人
         conn.execute(f"DELETE FROM config WHERE key IN ({','.join('?' * len(SEASON_CONFIG_KEYS))})", SEASON_CONFIG_KEYS)
         conn.execute("DELETE FROM config WHERE key LIKE 'poke_at:%' OR key LIKE 'alarm_last:%'")
-    from . import milestone
+    from . import milestone, terms
+    terms.reset()                                                             # 叫法换季回到默认词（档案里存了这一季的）
     milestone.reset()                                                         # 「第 N 次记录」的计数跟着季度清零
     from . import extdata
     try:
@@ -538,9 +540,9 @@ def stage_warnings() -> list[str]:
         out.append("没设戏群：「开始出场」用不了。在出场用的群发「设为戏群」。")
     free = pool.counts()["free"]
     if free == 0:
-        out.append("备用群池没有空群：约会、电话开不了（不会排队）。在空群里发「设为备用群 群号」。")
+        out.append(f"备用群池没有空群：{tr('约会')}、{tr('电话')}开不了（不会排队）。在空群里发「设为备用群 群号」。")
     elif free < 3:
-        out.append(f"备用群池只剩 {free} 个空群，约会多的时候可能不够。")
+        out.append(f"备用群池只剩 {free} 个空群，{tr('约会')}多的时候可能不够。")
     if running() and not role_count():
         out.append("还没有玩家建角色：让玩家在自己的个人群发「创建新角色 名字」。")
     return out
@@ -563,11 +565,11 @@ def day_summary_line() -> str:
         msg = {r[0]: r[1] for r in c.execute(
             "SELECT kind, COUNT(*) FROM messages WHERE day=? AND error!='已撤回' GROUP BY kind", (key,))}
         wish = c.execute("SELECT COUNT(*) FROM wishes WHERE dkey=?", (key,)).fetchone()[0]
-    parts = [f"{k} {room.pop(k, 0)} 场" for k in ("约会", "电话", "官约")]
-    parts += [f"{k} {n} 场" for k, n in room.items() if n]             # 微信、踩点、前置电话……有才显示
+    parts = [f"{tr(k)} {room.pop(k, 0)} 场" for k in ("约会", "电话", "官约")]
+    parts += [f"{tr(k)} {n} 场" for k, n in room.items() if n]             # 微信、踩点、前置电话……有才显示
     parts += [f"短信 {msg.get('sms', 0)} 条", f"礼物 {msg.get('gift', 0)} 份"]
     if wish:
-        parts.append(f"心愿 {wish} 个")
+        parts.append(f"{tr('心愿')} {wish} 个")
     return "🌐 全员今天：" + "｜".join(parts)
 
 
@@ -592,7 +594,7 @@ async def tick(send, announce, now: time.struct_time | None = None) -> str:
         enter_d0(t, skip_tonight=False)            # 到开始日自动进 D0：当天就是 D0，当晚 23:59 进 D1
         from . import storycal
         sl = storycal.stage_line(0)
-        await say(f"📜 「{s['name']}」档期开始，现在是 D0。" + (f"\n🕰️ {sl}" if sl else "") + "\n⚙️ 已自动打开：自动天数（每天 23:59 加一天）、心动信。\n🧹 筹备期的短信、礼物、心动信、心愿已清零，从今天重新算（关系线和房间保留）。")
+        await say(f"📜 「{s['name']}」档期开始，现在是 D0。" + (f"\n🕰️ {sl}" if sl else "") + f"\n⚙️ 已自动打开：自动天数（每天 23:59 加一天）、心动信。\n🧹 筹备期的短信、礼物、心动信、{tr('心愿')}已清零，从今天重新算（关系线和房间保留）。")
         return "d0"
     if t > last_end(s) and get_config("season_closed_notice") != str(s["id"]):
         set_config("season_closed_notice", str(s["id"]))

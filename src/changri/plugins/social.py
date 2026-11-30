@@ -194,6 +194,14 @@ async def _(event: GroupMessageCreateEvent, args=CommandArg()):
 KIND_NAME = {"sms": "短信", "gift": "礼物"}
 
 
+def _own_alias(me, p) -> bool:
+    """署名是自己对这位收件人已经在用的匿名（小手机里建的也算）：没开放自定义署名也能接着用它回。"""
+    from changri.core import aliases
+    target = roles.get_role_by_name(p["to"]) if p["to"] else None
+    return bool(target) and any(x["other"] == target["name"] and aliases.norm(x["alias"]) == aliases.norm(p["sign"])
+                                for x in aliases.overview(me["id"])["mine"])
+
+
 async def _social_rule(bot: Bot, event: GroupMessageCreateEvent, state: T_State) -> bool:
     """认「短信 …」「署名短信 …」「【短信】…」「送礼 …」。带署名前缀的，署名得是自己的角色名（或管理员开放了自定义署名），
     否则多半是聊天里碰巧带了「短信」两个字，不理。
@@ -203,7 +211,7 @@ async def _social_rule(bot: Bot, event: GroupMessageCreateEvent, state: T_State)
         return False
     if p["sign"]:
         me = roles.find_role_for_sender(bot.self_id, event.group_openid, event.author.member_openid)
-        if not (me and p["sign"] == me["name"]) and get_config("allow_custom_sign", "0") != "1":
+        if not (me and (p["sign"] == me["name"] or _own_alias(me, p))) and get_config("allow_custom_sign", "0") != "1":
             if not p.get("form"):
                 return False
             p = {**p, "sign": "", "sign_dropped": True}
@@ -237,12 +245,52 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, state: T_State):
         await social_msg.finish("你还没有角色。在你的个人群里发「创建新角色 名字」就能创建。")
     target = roles.get_role_by_name(p["to"])
     if not target:
-        await social_msg.finish(f"没有叫「{p['to']}」的角色。")
+        await _reply_alias(me, p, images, lost_note)          # 收信人写的是匿名：回给背后那个人；不是匿名就往下走
+        await social_msg.finish(f"没有叫「{p['to']}」的角色，也没有叫这个的匿名给你发过消息。")
     if target["id"] == me["id"]:
         await social_msg.finish("不能发给自己。")
     ok, text = await sendmsg.send(me, target, kind, p["gift"], p["content"], p["sign"], _make_send(), images)
     await social_msg.finish(text + ("\n🖼 图片已一起发送。" if images and ok else "") + lost_note
                             + ("\n（管理员没有开放自定义署名，这条用你的角色名发出。）" if ok and p.get("sign_dropped") else ""))
+
+
+async def _reply_alias(me, p: dict, images: list, lost_note: str) -> None:
+    """「短信 黑猫 内容」：黑猫是匿名给我发过消息的人，送回 TA 那里，落款是我的名字。回执只写匿名，不露真名。"""
+    from changri.core import aliases, phonegate
+    a = aliases.find_for(me["id"], p["to"])
+    if not a:
+        return
+    if p["kind"] == "gift":
+        await social_msg.finish(f"「{a['alias']}」是匿名，只能回短信，不能回礼。发「短信 {a['alias']} 内容」。")
+    if p["sign"] and p["sign"] != me["name"]:
+        await social_msg.finish(f"回匿名要用自己的名字，不能再署名。发「短信 {a['alias']} 内容」。")
+    if images and not p["content"].strip():
+        await social_msg.finish("回匿名只能发文字。")
+    gate = phonegate.check_send(me["name"], "匿名短信", "", p["content"], "")
+    if gate:
+        await social_msg.finish(gate)
+    ok, text = await aliases.send(me, a["id"], p["content"], _make_send())
+    await social_msg.finish(text + ("\n（回匿名只能发文字，图片没有带上。）" if ok and images else lost_note if ok else ""))
+
+
+my_anon = _cmd("我的匿名", {"匿名列表"})
+
+
+@my_anon.handle()
+async def _(event: GroupMessageCreateEvent):
+    """一眼看全：谁匿名找过我（点按钮就回）、我在用哪些匿名找谁。"""
+    from changri.core import aliases
+    role = _sender_role(event)
+    if not role:
+        await my_anon.finish("你还没有角色。在你的个人群里发「创建新角色 名字」就能创建。")
+    if not roles.is_own_group(role["id"], _bid(), event.group_openid):
+        await my_anon.finish("「我的匿名」只能在你自己的个人群里看：在这里发，别人就知道你用过哪些匿名了。")
+    text, btns = formats.anon_card(aliases.overview(role["id"]))
+    if btns:
+        await reply_buttons(my_anon, text, btns, per_row=2)
+    else:
+        await my_anon.send(text)
+    await my_anon.finish()
 
 
 recall = _cmd("撤回")

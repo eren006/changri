@@ -5,6 +5,7 @@
 - 群和角色的对应，靠「认群码」：在目标群里发「认群 码」，机器人就拿到这个群的 openid。
 """
 import re
+from changri.core.terms import tr
 import secrets
 import sqlite3
 import time
@@ -35,8 +36,10 @@ def name_problem(name: str, kind: str = "角色名") -> str:
     if re.fullmatch(r"[RrDd]?\d+", name):
         return f"「{name}」会被当成房间号或天数，换一个{kind}。"
     with get_conn() as conn:
-        if conn.execute("SELECT 1 FROM phone_aliases WHERE alias=?", (name,)).fetchone():
-            return f"「{name}」是小手机里有人在用的化名，换一个{kind}。"
+        used = [r["alias"] for r in conn.execute("SELECT alias FROM phone_aliases")]
+    from .aliases import norm
+    if norm(name) in {norm(x) for x in used}:
+        return f"「{name}」是有人在用的匿名（化名），换一个{kind}。"
     return ""
 
 
@@ -57,7 +60,7 @@ def create_role(name: str, bot_id: str, group_openid: str, member_openid: str, r
     now = int(time.time())
     from . import pool
     if pool.is_room_group(bot_id, group_openid):
-        return False, ROOM_GROUP_MSG
+        return False, tr(ROOM_GROUP_MSG)
     from .announce import special_label
     sp = special_label(bot_id, group_openid)
     if sp:                                                  # 公告群 / 后台群 / 水群 / 戏群：大家都在，不能当个人群（短信、手机码会发到这里）
@@ -299,7 +302,7 @@ def consume_bind_code(code: str, bot_id: str, group_openid: str, member_openid: 
     now = int(time.time())
     from . import pool
     if pool.is_room_group(bot_id, group_openid):
-        return False, ROOM_GROUP_MSG
+        return False, tr(ROOM_GROUP_MSG)
     from .announce import special_label
     sp = special_label(bot_id, group_openid)
     with get_conn() as conn:

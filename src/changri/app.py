@@ -41,6 +41,10 @@ async def _handle_event_in_workspace(self, event):
 
 _QQBot.handle_event = _handle_event_in_workspace
 
+from changri.core import terms  # noqa: E402
+
+terms.install()                             # 管理员改过的叫法（「密会」）在认指令之前换回默认指令（「约会」）
+
 from changri.core import extensions  # noqa: E402
 
 extension_failures = extensions.load_all()     # 核心 + 开着的官方扩展 + 开着的用户扩展（extensions/ 文件夹）

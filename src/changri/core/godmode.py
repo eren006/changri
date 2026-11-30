@@ -9,11 +9,16 @@ import time
 from . import rooms, season, storycal
 from .db import get_config, get_conn, set_config
 from .textutil import hm_text
+from changri.core.terms import chat_name, tr
 
 # 功能 → 给玩家看的名字。官约是管理员发起的，不在里面。
 # 「微信」这种房间现在只有小手机的多人群聊会建（群里的「微信」指令已经改成去小手机），所以对外叫「多人群聊」；键名不改，库里存的还是「微信」。
 FEATURES = {"sms": "短信", "gift": "礼物", "约会": "约会", "电话": "电话", "微信": "多人群聊", "lovemail": "心动信", "wish": "心愿", "forum": "论坛"}
 ROOM_KINDS = ("约会", "电话", "微信")
+
+
+def feature_name(key: str) -> str:
+    return chat_name() if key == "微信" else tr(FEATURES.get(key, key))
 
 
 def shown_features() -> dict[str, str]:
@@ -36,10 +41,10 @@ def shown_features() -> dict[str, str]:
 def check(role_id: int, feature: str, who: str = "你") -> str:
     """能用返回空串，被关了返回要告诉玩家的话。"""
     if global_off(feature):
-        return f"🚫 「{FEATURES[feature]}」功能现在被管理员暂时关闭了（所有人）。"
+        return f"🚫 「{feature_name(feature)}」功能现在被管理员暂时关闭了（所有人）。"
     with get_conn() as c:
         off = c.execute("SELECT 1 FROM role_perms WHERE role_id=? AND feature=?", (role_id, feature)).fetchone()
-    return f"🚫 {who}的「{FEATURES[feature]}」功能被管理员暂时关闭了。" if off else ""
+    return f"🚫 {who}的「{feature_name(feature)}」功能被管理员暂时关闭了。" if off else ""
 
 
 # ---------- 全体：一次对所有人生效 ----------
@@ -194,4 +199,4 @@ def delete_slot(role_id: int, room_id: int) -> tuple[bool, str]:
         for t in ("room_lines", "room_members"):
             c.execute(f"DELETE FROM {t} WHERE room_id=?", (room_id,))
         c.execute("DELETE FROM rooms WHERE id=?", (room_id,))
-    return True, f"已删除 D{r['day']} {hm_text(r['start_hm'], r['end_hm'])} 的{r['kind']}（共 {n} 人的时间线和这场的复盘记录一起没了）"
+    return True, f"已删除 D{r['day']} {hm_text(r['start_hm'], r['end_hm'])} 的{tr(r['kind'])}（共 {n} 人的时间线和这场的复盘记录一起没了）"

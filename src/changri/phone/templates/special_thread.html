@@ -40,7 +40,7 @@
     {% else %}
       <form class="compose" method="post" action="{{ url_for('alias_send', alias_id=alias.id) }}">
         <input type="hidden" name="_csrf" value="{{ csrf() }}">
-        <div class="input-wrap"><textarea name="text" rows="1" maxlength="500" placeholder="匿名短信" aria-label="内容" required data-draft="alias:{{ alias.id }}"></textarea></div>
+        <div class="input-wrap"><textarea name="text" rows="1" maxlength="500" placeholder="{{ '匿名短信' if alias_side == 'owner' else '回复（写你的名字）' }}" aria-label="内容" required data-draft="alias:{{ alias.id }}"></textarea></div>
         <button class="icon send" type="submit" aria-label="发送"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg></button>
       </form>
       <form method="post" action="{{ url_for('alias_block', alias_id=alias.id) }}" style="padding:4px 16px 10px" onsubmit="return confirm('拉黑并结束这段匿名对话？只作用于这个化名，满 2 小时后才能解除。')"><input type="hidden" name="_csrf" value="{{ csrf() }}"><button type="submit" class="pick-tab" style="font-size:13px">拉黑并结束</button></form>

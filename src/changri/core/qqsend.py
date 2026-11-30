@@ -186,6 +186,140 @@ async def reply_buttons(matcher, text: str, btns, per_row: int = 3, tail: str = 
     return True
 
 
+PASSIVE_MAX = 4            # 一条指令最多被动回 5 次：第 5 次留着说「没发完怎么办」，再往后的主动发
+PART_PAUSE = 1.0           # 主动发好几条，中间歇一下，免得限频
+RATE_WAITS = (5, 15)       # 限频了等几秒再试
+_md_max = 0                # 试出来的长度：这么长的 QQ 收，再长的先拆开（0 = 还没被拒过；重启后重新试）
+
+
+async def _send_parts(passive, active, parts, btns) -> tuple[int, int, str]:
+    """一条一条发到完，按钮挂在最后一条。passive 用完 PASSIVE_MAX 次后改用 active（主动发）；passive 可以是 None。
+    某一条 QQ 不收就拆短（recapmd.split：先按段）再发。返回 (发出去几条, 停在原来第几条（发完了就是总数）, 停下的原因)。
+    原因："" 发完了 / "reject" 不收 / "noauth" 没开主动发言 / "busy" 限频、超时。"""
+    global _md_max
+    from nonebot.adapters.qq import Message
+    from nonebot.adapters.qq.exception import ActionFailed, RateLimitException
+    from nonebot.adapters.qq.models import MessageKeyboard
+
+    from changri.core import buttons, recapmd
+
+    used = sent = 0
+
+    async def one(message) -> None:
+        nonlocal used
+        if passive and used < PASSIVE_MAX:
+            used += 1
+            await passive(message)
+            return
+        if sent:
+            await asyncio.sleep(PART_PAUSE)
+        for wait in (*RATE_WAITS, None):
+            try:
+                await active(message)
+                return
+            except RateLimitException:
+                if wait is None:
+                    raise
+                await asyncio.sleep(wait)
+
+    async def put(part, last: bool) -> bool:
+        """发一条；不收就拆。True = 全发出去了。"""
+        nonlocal sent, used
+        global _md_max
+        md = recapmd.render(part)
+        pieces = recapmd.split(part) if _md_max and len(md) > _md_max else []
+        if not pieces:
+            kb = [MessageSegment.keyboard(MessageKeyboard.model_validate(buttons.keyboard(buttons.fitted(btns, 5)[0])))] \
+                if last and btns and buttons.enabled() and time.time() >= _btn_off_until else []
+            for extra in ([kb, []] if kb else [[]]):
+                try:
+                    await one(Message([MessageSegment.markdown(md), *extra]))
+                    sent += 1
+                    if extra:
+                        _btn_sent()
+                    return True
+                except RateLimitException:
+                    raise
+                except ActionFailed as e:
+                    if "主动消息失败" in str(e) and "无权限" in str(e):
+                        raise
+                    used = max(0, used - 1)             # 被拒的没占回复次数
+                    logger.warning(f"[长文] {len(md)} 字的 Markdown{'带按钮' if extra else ''}被 QQ 拒绝：" + ascii(str(e))[:200])
+            pieces = recapmd.split(part)
+            if not pieces:
+                return False
+            learn = True
+        else:
+            learn = False
+        for k, p in enumerate(pieces):
+            if not await put(p, last and k == len(pieces) - 1):
+                return False
+        if learn:                                       # 拆短以后每一条都收 = 确实是太长，后面的直接拆好再发
+            _md_max = max(recapmd.PART_SMALL, *(len(recapmd.render(p)) for p in pieces))
+        return True
+
+    for i, part in enumerate(parts):
+        try:
+            if not await put(part, i == len(parts) - 1):
+                return sent, i, "reject"
+        except RateLimitException:
+            return sent, i, "busy"
+        except ActionFailed:
+            return sent, i, "noauth"
+        except Exception as e:  # noqa: BLE001 超时、断线
+            logger.warning(f"[长文] 发到第 {i + 1} 条出错：{type(e).__name__} " + ascii(str(e))[:200])
+            return sent, i, "busy"
+    return sent, len(parts), ""
+
+
+def _stopped(why: str, i: int, more_cmd, img_cmd: str) -> str:
+    head = {"reject": "后面有一段 QQ 没让发。", "noauth": "后面的没发完：群主还没打开「机器人主动在群聊内发言」，一次只能回这么多条。"}.get(why, "发得太快被 QQ 拦了一下，后面的没发完。")
+    return head + (f"接着看发「{more_cmd(i + (why == 'reject'))}」，" if more_cmd else "") + f"长图发「{img_cmd}」。"
+
+
+async def reply_parts(matcher, bot, group_openid: str, parts, btns, plain: str, img_cmd: str, more_cmd=None, on_reject=None) -> bool:
+    """回复一份长文（复盘、时间线），超字数就发多条。一条都发不出去（机器人没有 Markdown 权限）改发长图；没发完说一声怎么接着看。
+    more_cmd(i)：从第 i 条（从 0 数）接着发的指令。on_reject()：一条都不收时改做什么（默认把 plain 画成长图）。返回是不是发到完了。"""
+    async def active(message):
+        await bot.send_to_group(group_openid=group_openid, message=message)
+
+    sent, i, why = await _send_parts(matcher.send, active, parts, btns)
+    if not sent and why == "reject":
+        await (on_reject() if on_reject else reply_long(matcher, IMG + plain))
+    elif why:
+        more = more_cmd if more_cmd and i + (why == "reject") < len(parts) else None
+        await matcher.send(_stopped(why, i, more, img_cmd))
+    return not why
+
+
+async def push_parts(bot_id: str, group_openid: str, parts, btns, plain: str, img_cmd: str, more_cmd=None) -> None:
+    """同 reply_parts，主动发到群里（自动复盘）。一条都没发出去、又不是被拒，抛错给调用方记日志。"""
+    import nonebot
+    bot = nonebot.get_bots().get(bot_id)
+    if bot is None:
+        raise RuntimeError(f"机器人 {bot_id} 当前不在线")
+
+    async def active(message):
+        await bot.send_to_group(group_openid=group_openid, message=message)
+
+    sent, i, why = await _send_parts(None, active, parts, btns)
+    if not sent and why == "reject":
+        await send_to_group(bot, group_openid, IMG + plain)
+    elif not sent and why:
+        raise RuntimeError("群里没打开机器人主动在群聊内发言" if why == "noauth" else "限频或超时")
+    elif why:
+        more = more_cmd if more_cmd and i + (why == "reject") < len(parts) else None
+        await active(_stopped(why, i, more, img_cmd))
+
+
+async def reply_card(bot, event, card: dict) -> None:
+    """回复一张图文卡片（msg_type 8，适配器还不认识，直接调原始接口）。发不出去抛错。"""
+    from nonebot.drivers import Request
+    event._reply_seq += 1                          # 跟适配器自己的回复共用序号，重了会被 QQ 去重
+    body = {"msg_type": 8, "card": card, "msg_id": event.id, "msg_seq": event._reply_seq}
+    await bot._request(Request("POST", bot.adapter.get_api_base().joinpath("v2", "groups", event.group_openid, "messages"), json=body))
+
+
 async def finish_usage(matcher, text: str, fill: str) -> None:
     """「用法：……」下面挂一个「填入输入框」，把指令开头填好，玩家照着补完再发。发不了按钮就照旧只有文字。"""
     from .buttons import Btn

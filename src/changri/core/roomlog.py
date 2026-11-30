@@ -4,6 +4,7 @@
 电话里可以不写名字，直接冒号开头：记在发言的人名下，存的时候补上名字（with_name）。
 只记正在进行的房间群；房间被清掉（季度收尾）时发言一起清掉，要留的话先在后台导出文本。"""
 import re
+from changri.core.terms import to_base, tr
 import time
 
 from . import pool, rooms, storycal
@@ -11,7 +12,12 @@ from .db import get_conn, get_int
 from .textutil import hm_text
 
 _RP = re.compile(r"^\s*(\S{1,12}?)\s*[：:\s]\s*(.+)$", re.S)
-_ROOM_CMD = re.compile(r"(?:@\S+\s*)*[/.。]?(结束(?:约会|私约|电话|官约|微信|心愿|前置电话)|修改时间线|同意时间线|拒绝时间线|拒绝约会|取消约会|绑定qq|绑定QQ|补录)\s*.*", re.S)
+_ROOM_CMD = re.compile(r"(?:@\S+\s*)*[/.。]?(结束(?:约会|私约|电话|官约|微信|心愿|前置电话|踩点)|修改时间线|同意时间线|拒绝时间线|拒绝约会|取消约会|绑定qq|绑定QQ|补录)\s*.*", re.S)
+
+
+def _is_cmd(text: str) -> bool:
+    """房间指令，管理员改过的叫法（「结束密会」）也算。"""
+    return bool(_ROOM_CMD.fullmatch(text) or _ROOM_CMD.fullmatch(to_base(re.sub(r"^(?:@\S+\s*)+", "", text))))
 
 
 def body_of(name: str, text: str) -> str:
@@ -98,7 +104,7 @@ def record(app_id: str, msg) -> bool:
     if not text or getattr(msg, "forward_ids", None):          # 合并转发本身不存（要补录就回复它发「补录」）
         return False
     room = rooms.room_of_group(app_id, pool.QQ_PREFIX + msg.group_id)
-    if not room or _ROOM_CMD.fullmatch(text) or msg.user_id in qqpool.skip_users() or msg.nickname in qqpool.skip_users():
+    if not room or _is_cmd(text) or msg.user_id in qqpool.skip_users() or msg.nickname in qqpool.skip_users():
         return False
     mem = rooms.members(room["id"])
     mine = {r["id"] for r in roles.roles_by_qq(msg.user_id)}
@@ -126,7 +132,7 @@ def record_official(bot_id: str, group_openid: str, member_openid: str, text: st
     发言人按 openid 认角色（每人同期只有一个活跃角色）。"""
     from . import qqpool, roles
     text = (text or "").strip()
-    if not text or _ROOM_CMD.fullmatch(text):
+    if not text or _is_cmd(text):
         return False
     room = rooms.room_of_group(bot_id, group_openid)
     if not room:
@@ -273,7 +279,7 @@ def export_text(room_id: int) -> str:
     if not room:
         return ""
     from .overview import slot_text
-    head = [f"R{room['id']} {room['kind']}　{slot_text(room)}", "参与者：" + "、".join(m["name"] for m in rooms.members(room_id)), ""]
+    head = [f"R{room['id']} {tr(room['kind'])}　{slot_text(room)}", "参与者：" + "、".join(m["name"] for m in rooms.members(room_id)), ""]
     body = []
     for ln in lines(room_id):
         t = time.strftime("%H:%M", time.localtime(ln["ts"]))
@@ -289,7 +295,7 @@ def review_text(room_id: int) -> str:
         return ""
     from .overview import slot_text
     st = stats(room_id)
-    head = f"📖 R{room['id']} {room['kind']} 复盘\n{slot_text(room)}\n" + "　".join(f"{x['name']} {x['chars'] or 0}字" for x in st if x["rp"])
+    head = f"📖 R{room['id']} {tr(room['kind'])} 复盘\n{slot_text(room)}\n" + "　".join(f"{x['name']} {x['chars'] or 0}字" for x in st if x["rp"])
     return head + "\n\n" + "\n".join(f"{x['name']}：{body_of(x['name'], x['text'])}" for x in rp)
 
 
@@ -337,9 +343,9 @@ def receipt_text(room_id: int) -> str:
     if not room or not st:
         return ""
     from .overview import slot_text
-    return (f"📊 R{room['id']} {room['kind']}已经结束\n{slot_text(room)}\n"
+    return (f"📊 R{room['id']} {tr(room['kind'])}已经结束\n{slot_text(room)}\n"
             + "　".join(f"{x['name']} {x['rp']}条/{x['chars'] or 0}字" for x in st)
-            + f"\n\n查看复盘 ➜ 发「复盘 R{room['id']}」" + _phone_hint())
+            + f"\n\n查看复盘 ➜ 发「复盘 R{room['id']}」，要长图发「复盘 R{room['id']} 图片」" + _phone_hint())
 
 
 # ---------- 复盘：按天整理房间、短信、礼物 ----------

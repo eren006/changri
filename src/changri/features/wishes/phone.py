@@ -2,6 +2,7 @@
 from changri.core import loopbridge, rooms as rooms_core, rpg, season, wishes
 from flask import flash, redirect, request, url_for
 from changri.core.textutil import hm_text
+from changri.core.terms import tr
 
 
 def register(app, ctx):
@@ -14,7 +15,7 @@ def register(app, ctx):
         if bad:
             return bad
         from changri.core import godmode, windows
-        why = ("现在不是进行中的季度，不能挂心愿。" if season.phase() != "playing" else "") or windows.check("wish") or godmode.check(role["id"], "wish")
+        why = (f"现在不是进行中的季度，不能挂{tr('心愿')}。" if season.phase() != "playing" else "") or windows.check("wish") or godmode.check(role["id"], "wish")
         wall = [{"id": w["id"], "who": wishes.label(w), "mine": w["poster_id"] == role["id"], "day": "摘的当天", "time": f"{hm_text(w['start_hm'], w['end_hm'])}",
                  "place": w["place"], "content": w["content"], "left": wishes.left_hours(w)} for w in wishes.list_open()]
         return page("wishes.html", role=role, mode="wishes", why=why, wall=wall, places=[p["name"] for p in rpg.places()], max_content=200, rewards=[], room_on=True)
@@ -51,7 +52,7 @@ def register(app, ctx):
         if bad:
             return bad
         ok, why = wishes.withdraw(wid, role["id"])
-        flash(f"心愿 #{wid} 已撤回。" if ok else why)
+        flash(f"{tr('心愿')} #{wid} 已撤回。" if ok else why)
         return redirect(url_for("wishes_page"))
 
     @app.post("/p/me/wishes/<int:wid>/pick")
@@ -71,12 +72,12 @@ def register(app, ctx):
             if not ok:
                 return info
             if not await play.settle_wish_room(wid, room_id):
-                return play.NO_GROUP_TEXT.format(kind="心愿")
+                return play.NO_GROUP_TEXT.format(kind=tr("心愿"))
             w, room = wishes.get(wid), rooms_core.get(room_id)
-            await play._push(w["poster_id"], f"🌠 你的心愿 #{wid} 被 {role['name']} 摘走了！")
-            await play._invite(w["poster_id"], room, fix=("💌 心愿", "💌 心愿约会"))
+            await play._push(w["poster_id"], f"🌠 你的{tr('心愿')} #{wid} 被 {role['name']} 摘走了！")
+            await play._invite(w["poster_id"], room, fix=(f"💌 {tr('心愿')}", f"💌 {tr('心愿')}{tr('约会')}"))
             await play._announce_in_room(room_id)
-            return f"✅ 你摘了心愿 #{wid}，对方已收到通知。\n{play._slot(room)}\n{play._group_line(room)}\n房间号 R{room_id}" + play._qq_hint(role["id"], room)
+            return f"✅ 你摘了{tr('心愿')} #{wid}，对方已收到通知。\n{play._slot(room)}\n{play._group_line(room)}\n房间号 R{room_id}" + play._qq_hint(role["id"], room)
         try:
             flash(loopbridge.run(go()))
         except Exception as e:  # noqa: BLE001

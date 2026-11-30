@@ -2,6 +2,7 @@
 其余功能和玩家一样。「创建NPC」建出来时还没有个人群（不占群池），回执里带一个认群码：
 在给 NPC 用的群里发「认群 码」，之后 NPC 就在那个群里发短信、约会，跟玩家一样。"""
 import time
+from changri.core.terms import tr
 
 from .db import get_conn
 from .roles import name_problem
@@ -76,7 +77,7 @@ def delete(name: str, confirmed: bool) -> tuple[bool, str]:
         return False, f"「{r['name']}」不是 NPC。玩家角色请在后台「角色」页删除。"
     if not confirmed:
         return False, (f"要彻底删除 NPC「{r['name']}」吗？会删掉它的个人群绑定、短信、关系线、背包、时间线，"
-                       f"它发起的约会/电话整场删除。不能撤销。\n确认请发：删除NPC {r['name']} 确认")
+                       f"它发起的{tr('约会')}/{tr('电话')}整场删除。不能撤销。\n确认请发：删除NPC {r['name']} 确认")
     res = delete_role(r["id"])
     if not res:
         return False, "这个 NPC 已经不在了。"

@@ -7,6 +7,7 @@ import time
 from . import blocks, pool, rpg, season, windows
 from .db import get_conn, get_config, get_int
 from .textutil import hm_text, norm_time
+from changri.core.terms import tr
 
 ROOM_KINDS_GATED = ("约会", "电话", "微信")
 KINDS = {"约会": True, "电话": False, "官约": True, "微信": False, "心愿": True, "前置电话": False, "踩点": True}   # 值：是否需要地点
@@ -92,7 +93,7 @@ def too_short(kind: str, a: str, b: str) -> str:
     if need <= 0 or x is None or y is None or y - x >= need:
         return ""
     eg = f"{a.replace(':', '')}-{(x + need) // 60 % 24:02d}{(x + need) % 60:02d}"
-    return f"{kind}的时间至少要 {need} 分钟，请重新写（如 {eg}）。"
+    return f"{tr(kind)}的时间至少要 {need} 分钟，请重新写（如 {eg}）。"
 
 
 def blocked_hours() -> dict[int, list[int]]:
@@ -126,7 +127,7 @@ def blocked_hit(day: int | None, a: str, b: str) -> str:
         return ""
     days = sorted({d for d, _ in hit})
     parts = [f"D{d} 的 {'、'.join(f'{hh}点' for dd, hh in hit if dd == d)}" for d in days]
-    return f"{'，'.join(parts)} 不开放约会，请换个时间。"
+    return f"{'，'.join(parts)} 不开放{tr('约会')}，请换个时间。"
 
 
 _missed: dict[int, dict] = {}
@@ -200,7 +201,7 @@ def conflict(role_id: int, day: int, a: str, b: str, ignore_room: int = 0, locks
                            (role_id, days[0], days[-1], ignore_wish, int(time.time()) - 24 * 3600)).fetchall()     # 心愿 24 小时过期，过期的不占
     for w in ws:
         if spans_overlap(day, a, b, w["day"], w["start_hm"], w["end_hm"]):
-            return {"id": 0, "kind": f"心愿 #{w['id']}，还没被摘", "day": w["day"], "start_hm": w["start_hm"], "end_hm": w["end_hm"], "status": "open"}
+            return {"id": 0, "kind": f"{tr('心愿')} #{w['id']}，还没被摘", "day": w["day"], "start_hm": w["start_hm"], "end_hm": w["end_hm"], "status": "open"}
     if locks:                                              # 上帝模式的时间锁定
         from . import godmode
         return godmode.lock_hit(role_id, day, a, b)
@@ -231,7 +232,7 @@ def date_cap_hit(role_id: int) -> str:
     """私约 + 心愿合计到上限了就返回提示（发私约、挂心愿、摘心愿都查这个），没到返回空串。"""
     cap = get_int("date_open_cap", 0)
     if cap and open_date_count(role_id) >= cap:
-        return f"你已经有 {cap} 个没结束的私约 / 心愿了（挂着没人摘的心愿也算），先结束或撤掉几个再来。官约不受影响。"
+        return f"你已经有 {cap} 个没结束的{tr('约会')} / {tr('心愿')}了（挂着没人摘的{tr('心愿')}也算），先结束或撤掉几个再来。{tr('官约')}不受影响。"
     return ""
 
 
@@ -293,11 +294,11 @@ def create(kind: str, creator_id: int, target_ids: list[int], time_text: str, pl
         return False, "不认识的类型", 0
     if kind in SOLO_KINDS:
         if not official and not stakeout_enabled():
-            return False, "踩点没有开放。", 0
+            return False, f"{tr('踩点')}没有开放。", 0
         if target_ids:
-            return False, "踩点是一个人的群，不能带别人。", 0
+            return False, f"{tr('踩点')}是一个人的群，不能带别人。", 0
         if not place.strip():
-            return False, "踩点要写地点。", 0
+            return False, f"{tr('踩点')}要写地点。", 0
     closed = "" if official else windows.check("date")
     if closed:
         return False, closed, 0
@@ -345,7 +346,7 @@ def create(kind: str, creator_id: int, target_ids: list[int], time_text: str, pl
     if not official:
         lim = daily_limit(kind)
         if lim and day_count(creator_id, kind) >= lim:
-            return False, f"今天的{kind}次数用完了（每天 {lim} 次）。", 0
+            return False, f"今天的{tr(kind)}次数用完了（每天 {lim} 次）。", 0
         single = len(ids) == 1
         for t in list(ids):
             b = blocks.get_block(t, creator_id)
@@ -364,15 +365,15 @@ def create(kind: str, creator_id: int, target_ids: list[int], time_text: str, pl
             full = [t for t in ids if date_cap_hit(t)]                 # 被约的人到了上限也约不了（多人邀约里有一个满了，整场都不发）
             if full:
                 who = "、".join(f"「{names.get(t, '对方')}」" for t in full)
-                return False, f"{who}没结束的私约 / 心愿已经到上限了（{get_int('date_open_cap', 0)} 个），现在约不了。", 0
+                return False, f"{who}没结束的{tr('约会')} / {tr('心愿')}已经到上限了（{get_int('date_open_cap', 0)} 个），现在约不了。", 0
         if kind == "电话":
             cap = get_int("phone_open_cap", 5)
             if cap and open_phone_count(creator_id) >= cap:
-                return False, f"你有 {cap} 个电话还没结束，先结束几个再打。", 0
+                return False, f"你有 {cap} 个{tr('电话')}还没结束，先结束几个再打。", 0
     if kind == "微信":
         dup = open_wechat_with([creator_id] + ids)
         if dup:
-            return False, f"你们这几个人已经有一个没结束的微信（R{dup}），直接在那里聊；想重开，先把它结束。", 0
+            return False, f"你们这几个人已经有一个没结束的{tr('微信')}（R{dup}），直接在那里聊；想重开，先把它结束。", 0
         cap = get_int("wechat_max_groups", 0) if uses_qq_group(kind) else 0
         if cap and wechat_groups_in_use() >= cap:
             return False, f"微信群已经开满了（最多同时 {cap} 个），等别人结束一个再开，或联系管理员。", 0
@@ -388,7 +389,7 @@ def create(kind: str, creator_id: int, target_ids: list[int], time_text: str, pl
                     _missed[creator_id] = {"role_id": rid, "kind": kind, "day": day, "start_hm": hm[0], "end_hm": hm[1]}
                 # 官约由管理员发起，creator 只是名单上的第一个人：写「你」管理员会以为是自己撞了
                 who = "你" if rid == creator_id and not official else f"「{names.get(rid, '对方')}」"
-                return False, f"{who}在 {clash_when(hit, day)} 已经有安排（{hit['kind']}），时间撞了。", 0
+                return False, f"{who}在 {clash_when(hit, day)} 已经有安排（{tr(hit['kind'])}），时间撞了。", 0
     with get_conn() as c:
         cur = c.execute("INSERT INTO rooms(kind, creator_id, day, start_hm, end_hm, place, note, dkey, created_ts) VALUES(?,?,?,?,?,?,?,?,?)",
                         (kind, creator_id, day, hm[0], hm[1], place, note, "" if defer else season.day_key(), int(time.time())))
@@ -401,7 +402,7 @@ def create(kind: str, creator_id: int, target_ids: list[int], time_text: str, pl
             with get_conn() as c:
                 c.execute("DELETE FROM rooms WHERE id=?", (rid_,))                   # 成员、发言连带删除（外键级联）
             pool.note_exhausted(kind)                                                # 定时任务会提醒后台群
-            return False, f"备用群池暂时没有空闲的群，这次{kind}没能开成，请稍后再试，或联系管理员多准备几个备用群。", 0
+            return False, f"备用群池暂时没有空闲的群，这次{tr(kind)}没能开成，请稍后再试，或联系管理员多准备几个备用群。", 0
     from . import milestone
     if not defer:                                                 # 提前排的到那天开房时再数
         milestone.bump(kind)                                      # 「第 N 次记录」公告（只数电话、约会、官约、心愿）
@@ -426,13 +427,13 @@ def join_problem(r, role_id: int, by_applicant: bool = True) -> str:
     """能不能把 role_id 加进房间 r：申请时查一次，同意时（join）再查一次——等对方同意的这段时间里可能被拉黑、被关了功能。没问题返回空串。
     by_applicant=False：同意的人看到的话（同意时才发现加不进来），不写「你」，也不说是谁拉黑的。"""
     if is_official(r):
-        return "官约 / 官电由管理员安排人选，不能申请加入。"
+        return f"{tr('官约')} / {tr('官电')}由管理员安排人选，不能申请加入。"
     feat = JOIN_GOD_FEATURE.get(r["kind"])
     if feat:
         from . import godmode
         if godmode.check(role_id, feat):
-            fn = godmode.FEATURES[feat]
-            return (f"你的「{fn}」功能被管理员暂时关闭了，不能加入别人的{r['kind']}。" if by_applicant
+            fn = godmode.feature_name(feat)
+            return (f"你的「{fn}」功能被管理员暂时关闭了，不能加入别人的{tr(r['kind'])}。" if by_applicant
                     else f"申请人的「{fn}」功能被管理员暂时关闭了，加不进来。")
     for m in members(r["id"]):
         b = blocks.get_block(m["role_id"], role_id)
@@ -453,7 +454,7 @@ def join(room_id: int, role_id: int) -> tuple[bool, str]:
     if r["kind"] not in NO_TIMELINE and conflict(role_id, r["day"], r["start_hm"], r["end_hm"]):
         return False, "这个时间你已经有安排了。"
     if r["kind"] in ("约会", "心愿") and date_cap_hit(role_id):          # 申请加入私约 / 心愿也算进私约 + 心愿上限
-        return False, "申请人没结束的私约 / 心愿已经到上限了，现在加不进来。"
+        return False, f"申请人没结束的{tr('约会')} / {tr('心愿')}已经到上限了，现在加不进来。"
     with get_conn() as c:
         c.execute("INSERT OR IGNORE INTO room_members(room_id, role_id, agree) VALUES(?,?,1)", (room_id, role_id))
     return True, ""
@@ -656,7 +657,7 @@ def propose_change(room_id: int, by_id: int, day: int, a: str, b: str) -> tuple[
     if not r or r["status"] != "open" or r["kind"] in NO_TIMELINE:
         return False, "这个房间没有时间线可改。"
     if is_official(r):                                   # 作者定的：官约 / 官电的时间由管理员定，玩家不能改（也不能取消）
-        return False, f"{'官电' if r['kind'] == '电话' else '官约'}的时间由管理员定，不能改。需要调整请联系管理员。"
+        return False, f"{tr('官电' if r['kind'] == '电话' else '官约')}的时间由管理员定，不能改。需要调整请联系管理员。"
     bad = too_short(r["kind"], a, b) or blocked_hit(day, a, b)
     if bad:
         return False, bad
@@ -691,7 +692,7 @@ def vote_change(room_id: int, role_id: int, agree: bool) -> tuple[str, dict | No
         if hit:
             with get_conn() as c:
                 c.execute("UPDATE rooms SET pending_change='' WHERE id=?", (room_id,))
-            return "conflict", {**ch, "clash": f"「{m['name']}」在 {clash_when(hit, ch['day'])} 已有安排（{hit['kind']}）"}
+            return "conflict", {**ch, "clash": f"「{m['name']}」在 {clash_when(hit, ch['day'])} 已有安排（{tr(hit['kind'])}）"}
     with get_conn() as c:
         c.execute("UPDATE rooms SET day=?, start_hm=?, end_hm=?, pending_change='' WHERE id=?", (ch["day"], ch["a"], ch["b"], room_id))
     return "applied", ch
@@ -716,11 +717,11 @@ def decline_check(room, role_id: int) -> str:
     if not any(m["role_id"] == role_id for m in members(room["id"])):
         return "你不是这个房间的参与者。"
     if is_official(room):
-        return "官约 / 官电是节目组安排的，不能拒绝；有事请找管理员。"
+        return f"{tr('官约')} / {tr('官电')}是节目组安排的，不能拒绝；有事请找管理员。"
     if room["kind"] in NO_DECLINE_KINDS:
-        return f"{room['kind']}不能拒绝；不想去了请「结束{room['kind']}」，或找管理员。"
+        return f"{tr(room['kind'])}不能拒绝；不想去了请「结束{tr(room['kind'])}」，或找管理员。"
     if started(room["id"]):
-        return f"这场戏已经开始写了，不能拒绝了；不想继续请「结束{room['kind']}」。"
+        return f"这场戏已经开始写了，不能拒绝了；不想继续请「结束{tr(room['kind'])}」。"
     return ""
 
 

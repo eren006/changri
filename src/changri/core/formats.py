@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import Callable
 
 from . import forms
+from changri.core.terms import base_of, tr
 
 
 def _ext(fid: str) -> Callable[[], bool]:
@@ -51,7 +52,7 @@ ENTRIES: list[tuple[str, Callable[[], bool], str]] = [
     ("约会", _always, "约会 时间 地点 对方（多人用 / 隔开）\n例：约会 1400-1500 咖啡厅 张三\n例：约会 1400-1500 咖啡厅 张三/李四\n\n聊完在约会群里发「结束约会」。"),
     ("电话", _always, "电话 时间 对方（多人用 / 隔开）\n例：电话 1400-1500 张三\n\n电话里说话，写「角色名：正文」，或者不写名字、直接冒号开头（比如「：喂？是我」），都进复盘。\n聊完在群里发「结束电话」。"),
     ("关系线", _relations, "拉线 对方名 内容\n例：拉线 张三 那天在花园里，你递给我一把伞……\n\n查看：查看关系线（列表）／查看关系线 名字（细节）\n撤回：撤回关系 对方名 内容里的一句"),
-    ("公知", _ext("relations"), "提交公知 你的内容（可以同时发图片）\n重复提交会覆盖上一次。\n\n查看：查看公知／查看公知 名字"),
+    ("公知", _ext("relations"), "提交公知 你的内容（可以同时发图片）\n重复提交会覆盖上一次。\n\n查看：查看公知／查看公知 名字／查看公知 全部（后面加「图片」发长图）"),
     ("二表", _ext("relations"), "提交二表 你的内容（可以同时发图片）\n重复提交会覆盖上一次。二表只有本人和管理员能看。\n\n查看：查看二表"),
     ("心愿", _ext("wishes"), "挂心愿 时间 地点 内容 [| 昵称]\n例：挂心愿 1400-1500 花园 一起散步 | 神秘人A\n"
      "（昵称最多 10 个字；对外只显示性别和昵称，不显示真名；24 小时没人摘自动消失）\n\n看心愿／摘心愿 编号／撤心愿 [编号]"),
@@ -78,7 +79,8 @@ FILL = {"短信": "【短信】\n对象：\n内容：", "送礼": "【送礼】\
 
 def fill(name: str) -> str:
     """填进输入框的格式（时间、地点玩家自己写，不替他们填）。"""
-    return FILL.get(ALIASES.get(name, name), "")
+    name = base_of(name)
+    return tr(FILL.get(ALIASES.get(name, name), ""))
 
 
 FORM_TARGET = {"短信": "对象：", "送礼": "对象：", "心动信": "【发送对象】"}
@@ -96,15 +98,16 @@ def sms_to(name: str) -> str:
 
 def available() -> list[str]:
     """现在开着的功能的模板名，按菜单顺序。"""
-    return [name for name, on, _t in ENTRIES if on()]
+    return [tr(name) for name, on, _t in ENTRIES if on()]
 
 
 def template(name: str) -> tuple[str, str]:
     """(状态, 文字)：状态 ok = 给出模板；off = 这个功能没开；unknown = 没有这个模板。"""
+    name = base_of(name)
     name = ALIASES.get(name, name)
     for n, on, t in ENTRIES:
         if n == name:
-            return ("ok", t) if on() else ("off", f"「{n}」现在没有开放。")
+            return ("ok", tr(t)) if on() else ("off", f"「{tr(n)}」现在没有开放。")
     return "unknown", ""
 
 
@@ -122,6 +125,7 @@ MINE: list[tuple[str, str, Callable[[], bool]]] = [
     ("统计", "本场统计", _always),
     ("关系线", "查看关系线", _relations),
     ("心动信", "我的心动信", _lovemail),
+    ("匿名", "我的匿名", _always),
     ("背包", "背包", _ext("rpg")),
     ("图鉴", "我的图鉴", _always),
     ("小手机", "手机码", _ext("phone")),
@@ -132,12 +136,13 @@ MINE: list[tuple[str, str, Callable[[], bool]]] = [
 # 「我的」速查里每条的一句话说明（照老系统「我的」：说明 + 用法）
 MINE_DESC = {
     "名片": "角色卡：档案、属性",
-    "时间线": "自己今天和以后的约会安排",
+    "时间线": "今天的约会安排；看某天「时间线 D2」，看全部「完整时间线」",
     "我的待回": "开场了还没进的群、进行中的房间、要你同意的改时间和加入申请、轮到你回的关系线、今天的心动信",
     "我的数量": "今天发起的约会/电话/短信/礼物/心愿次数，以及全服今天的总数",
     "本场统计": "这一场 RP 你的互动数据",
     "查看关系线": "你和别人之间的关系线",
     "我的心动信": "收到和寄出的心动信",
+    "我的匿名": "匿名找过你的人、你在用的匿名（只能在个人群看）",
     "背包": "你有的物品和货币",
     "我的图鉴": "逛礼品店收集到的礼物（可以无限送）",
     "手机码": "打开小手机的登录码",
@@ -145,8 +150,27 @@ MINE_DESC = {
 }
 
 
+def anon_card(ov: dict) -> tuple[str, list]:
+    """「我的匿名」的文字和按钮（core/aliases.overview 的结果）。按钮最多 10 个：先是能回的，再是我在用的。"""
+    import re
+
+    from .buttons import Btn
+    lines = ["🎭 我的匿名", "", "匿名找过你的：" if ov["received"] else "还没有人匿名找过你。"]
+    lines += [f"· {x['alias']}" + ("（已结束）" if x["blocked"] else "") for x in ov["received"]]
+    lines += ["", "你在用的：" if ov["mine"] else "你还没有用过匿名。"]
+    lines += [f"· {x['alias']} → {x['other']}" + ("（已结束）" if x["blocked"] else "") for x in ov["mine"]]
+    lines += ["", "回匿名：短信 匿名 内容"]
+    btns = []
+    for x in ov["received"] + ov["mine"]:
+        if x["blocked"] or re.search(r"[\s【】]|短信|送礼", x["alias"]):
+            continue
+        btns.append(Btn(f"{x['alias']} → {x['other']}", f"{x['alias']}短信 {x['other']} ", enter=False, style="secondary") if x["other"]
+                    else Btn(f"回 {x['alias']}", f"短信 {x['alias']} ", enter=False))
+    return "\n".join(lines), btns[:10]
+
+
 def mine_text() -> str:
-    return "\n".join(f"· {cmd}：{MINE_DESC.get(cmd, label)}" for label, cmd in mine())
+    return "\n".join(f"· {cmd}：{tr(MINE_DESC.get(cmd, label))}" for label, cmd in mine())
 
 
 def mine() -> list[tuple[str, str]]:
@@ -158,7 +182,7 @@ def mine() -> list[tuple[str, str]]:
 HUB: list[tuple[str, str, str, Callable[[], bool]]] = [
     ("格式", "格式", "短信、约会、拉线、交公知……各种指令怎么写", _always),
     ("我的", "我的", "角色卡、待回、数量这些自查", _always),
-    ("时间线", "时间线", "自己今天和以后的约会安排", _always),
+    ("时间线", "时间线", "今天的约会安排（时间线 D2 看某天，完整时间线看全部）", _always),
     ("看公知", "查看公知", "公知（开放展示以后能看所有人的）", _ext("relations")),
     ("看关系线", "查看关系线", "你和别人之间的关系线", _relations),
     ("好友列表", "好友列表", "所有嘉宾；点名字发短信、送礼、约会……", _always),
@@ -188,7 +212,7 @@ def _hub_items(role_id: int | None) -> list[tuple[str, str, str]]:
             from . import relations
             if not relations.list_for(role_id) and not relations.closed_note():
                 label, cmd, desc = "开始关系线", "格式关系线", "你还没有关系线，点这里看怎么拉线"
-        out.append((label, cmd, desc))
+        out.append((tr(label), tr(cmd) if cmd in ("看心愿",) else cmd, tr(desc)))
     return out
 
 
@@ -252,7 +276,7 @@ def welcome(role, head: str = "") -> str:
     from .db import get_config
     qqs = roles.qqs_of_role(role["id"])
     lines = [head or f"✅ 角色「{role['name']}」创建好了，这个群就是你的个人群。"] + ([f"🔗 绑定的 QQ：{'、'.join(qqs)}"] if qqs else []) + ["", "你的初始档案：", *charprofile.summary_lines(role),
-             "", charprofile.HELP, "", "📎 其他可以填的："]
+             "", tr(charprofile.HELP), "", "📎 其他可以填的："]
     lines.append("  提交公知 内容（可以带图，重复提交会覆盖）")
     lines.append("  提交二表 内容（同上）")
     if get_config("dice_enabled", "1") == "1":
@@ -262,5 +286,5 @@ def welcome(role, head: str = "") -> str:
     lines.append("  换绑码：以后要换个人群时用")
     lines += ["", "📋 发「我的」随时查看时间线、待回、数量这些自查。",
               "👥 发「好友列表」看所有角色、点名字跟 TA 互动，「查看皮相墙」看大家的皮相。",
-              "📝 发「格式」看短信、约会等指令怎么写。"]
+              f"📝 发「格式」看短信、{tr('约会')}等指令怎么写。"]
     return "\n".join(lines)

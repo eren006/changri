@@ -5,7 +5,7 @@
 {{ ch.cheer_assets(cheers|default(none), csrf()) }}
   {% include '_form_css.html' %}
   <header class="bar"><a class="back" href="{{ back }}">{{ back_name }}</a>
-    <div class="title">R{{ room.id }} {{ '多人群聊' if room.kind == '微信' else room.kind }}<small>{{ room.slot }} · {{ room.who }}</small></div><div class="right"></div></header>
+    <div class="title">R{{ room.id }} {{ kind_name(room.kind) }}<small>{{ room.slot }} · {{ room.who }}</small></div><div class="right"></div></header>
   <div class="scroll bottle-thread">
     {% include '_flash.html' %}
     {% if room.status == 'open' %}<div class="notice">这场还在进行，下面是目前记到的。</div>{% endif %}

@@ -1,6 +1,7 @@
 """群号池：每个官方机器人可以连一个或多个 QQ 号（连到 SnowLuma 等 OneBot 11 客户端），这些号所在的群放进同一个池子。
 池里的群才会被监听、才能改群名；池外的群一律不处理。数据放在各机器人自己的工作区。"""
 import re
+from changri.core.terms import tr
 import time
 
 from .db import get_config, get_conn, set_config
@@ -373,7 +374,7 @@ def room_name(room, names, template: str = "") -> str:
     """房间占用时的群名。默认（auto）跟长日系统一样：类型 D几 时间 地点 人名，超长逐步缩短。
     也可以自己写模板，能用 {kind} {day} {time} {place} {names} {id}。"""
     tpl = template or get_config("qqlink_room_name", ROOM_NAME_AUTO)
-    kind, day = KIND_IN_NAME.get(room["kind"], room["kind"]), (room["day"] if "day" in room.keys() else None)
+    kind, day = tr(KIND_IN_NAME.get(room["kind"], room["kind"])), (room["day"] if "day" in room.keys() else None)
     start = (room["start_hm"] if "start_hm" in room.keys() else "") or ""
     end = (room["end_hm"] if "end_hm" in room.keys() else "") or ""
     place = (room["place"] if "place" in room.keys() else "") or ""

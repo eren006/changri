@@ -85,7 +85,12 @@ class PlayE2E(unittest.TestCase):
             "group_id": group, "group_openid": group, **extra})
         before = len(SENT)
         asyncio.new_event_loop().run_until_complete(handle_event(self.bot, ev))
-        return [m if isinstance(m, str) else "<图>" for m in SENT[before:]]
+        def show(m):                              # Markdown 看正文，图片记成 <图>
+            if isinstance(m, str):
+                return m
+            md = [s.data["markdown"].content for s in ([m] if hasattr(m, "type") else m) if s.type == "markdown"]
+            return md[0] if md else "<图>"
+        return [show(m) for m in SENT[before:]]
 
     def add_pool(self, n=1, real="123456"):
         for i in range(n):
@@ -209,10 +214,13 @@ class PlayE2E(unittest.TestCase):
         self.assertIn("没有内容", self.say("提交公知")[0])
         self.assertIn("已提交", self.say("提交公知 我是甲，今年二十五")[0])
         self.assertIn("已提交", self.say("提交公知 改一版")[0])                     # 覆盖
-        self.assertEqual(self.say("查看公知"), ["<图>"])                          # 自己的：一张长图
+        self.assertIn("改一版", self.say("查看公知")[0])                          # 自己的：文字
+        self.assertEqual(self.say("查看公知 图片"), ["<图>"])
         self.assertIn("暂未开放", self.say("查看公知 甲", member="M1", group="P1")[0])
         set_config("gongzhi_public", "1")
-        self.assertEqual(self.say("查看公知 甲", member="M1", group="P1"), ["<图>"])
+        out = self.say("查看公知 甲", member="M1", group="P1")
+        self.assertIn("## 甲的公知", out[0]); self.assertEqual(len(out), 1)
+        self.assertEqual(self.say("查看公知 甲 图片", member="M1", group="P1"), ["<图>"])
         # 不带名字 = 所有人的；带名字 = 只看这一个人
         self.assertIn("已提交", self.say("提交公知 我是乙", member="M1", group="P1")[0])
         from unittest import mock
@@ -227,7 +235,7 @@ class PlayE2E(unittest.TestCase):
             await matcher.send("<图>")
         with mock.patch.object(rel, "_show", spy):
             self.say("查看公知", member="M1", group="P1")
-            self.say("查看公知 甲", member="M1", group="P1")
+            self.say("查看公知 甲 图片", member="M1", group="P1")
         self.assertIsInstance(seen[0], list); self.assertEqual({x["name"] for x in seen[0]}, {"甲", "乙"})
         self.assertIsInstance(seen[1], dict); self.assertEqual(seen[1]["name"], "甲")
         with mock.patch.object(rel, "_show", spy):                    # 翻页：全员第 2 页、一个人的第 3 页
@@ -239,12 +247,16 @@ class PlayE2E(unittest.TestCase):
         del seen[-2:]
         set_config("gongzhi_public", "0")
         with mock.patch.object(rel, "_show", spy):
-            self.say("查看公知", member="M1", group="P1")                 # 没开放：只看自己的
+            self.say("查看公知 图片", member="M1", group="P1")                 # 没开放：只看自己的
         self.assertEqual(seen[2]["name"], "乙")
+        self.assertIn("暂未开放", self.say("查看公知 全部", member="M1", group="P1")[0])
         set_config("gongzhi_public", "1")
         self.say("提交二表 二表内容")
         self.assertIn("只有本人", self.say("查看二表 甲", member="M1", group="P1")[0])
-        self.assertEqual(self.say("查看二表"), ["<图>"])
+        self.assertIn("二表内容", self.say("查看二表")[0])
+        self.assertIn("只有本人", self.say("查看二表 甲 图片", member="M1", group="P1")[0])
+        out = "\n".join(self.say("查看公知 全部", member="M1", group="P1"))
+        self.assertIn("## 甲的公知", out); self.assertIn("## 乙的公知", out); self.assertNotIn("二表内容", out)
         self.assertIn("还没有提交", self.say("查看二表", member="M1", group="P1")[0])
 
     def test_allocation_skips_group_with_leftover_players(self):
@@ -602,21 +614,42 @@ class PlayE2E(unittest.TestCase):
         self.say("约会 1000-1100 咖啡厅 乙")                                        # 甲 1、乙 1
         self.say("发起官约 1200-1300 后山 甲/乙", member="ADMIN", group="ADM")       # 官约不算
         self.say("挂心愿 1600-1700 花园 一起散步")                                    # 甲 2（挂着的心愿）
-        self.assertIn("没结束的私约 / 心愿", self.say("约会 1800-1900 咖啡厅 丙")[0])
-        self.assertIn("没结束的私约 / 心愿", self.say("挂心愿 2000-2100 花园 再散一次")[0])
+        self.assertIn("没结束的约会 / 心愿", self.say("约会 1800-1900 咖啡厅 丙")[0])
+        self.assertIn("没结束的约会 / 心愿", self.say("挂心愿 2000-2100 花园 再散一次")[0])
         wid = get_conn().execute("SELECT MAX(id) FROM wishes").fetchone()[0]
         self.say(f"摘心愿 {wid}", member="M1", group="P1")                         # 乙摘走：乙 2，甲还是 2
         self.assertEqual(get_conn().execute("SELECT status FROM wishes WHERE id=?", (wid,)).fetchone()[0], "taken")
-        self.assertIn("没结束的私约 / 心愿", self.say("约会 1800-1900 咖啡厅 丙", member="M1", group="P1")[0])
+        self.assertIn("没结束的约会 / 心愿", self.say("约会 1800-1900 咖啡厅 丙", member="M1", group="P1")[0])
         out = self.say("发起官约 1800-1900 后山 甲/乙", member="ADMIN", group="ADM")  # 到上限了官约照样能发
-        self.assertFalse(any("没结束的私约" in o for o in out), out)
-        self.assertIn("「乙」没结束的私约 / 心愿已经到上限了", self.say("约会 1800-1900 咖啡厅 乙", member="M2", group="P2")[0])  # 丙约乙：被约的人满了也拦
+        self.assertFalse(any("没结束的约会" in o for o in out), out)
+        self.assertIn("「乙」没结束的约会 / 心愿已经到上限了", self.say("约会 1800-1900 咖啡厅 乙", member="M2", group="P2")[0])  # 丙约乙：被约的人满了也拦
         out = self.say("约会 1800-1900 咖啡厅 甲/乙", member="M2", group="P2")[0]      # 多人邀约里有人满了，整场不发
         self.assertIn("「甲」、「乙」", out)
         self.assertEqual(get_conn().execute("SELECT COUNT(*) FROM rooms r JOIN room_members m ON m.room_id=r.id "
                                             "WHERE m.role_id=? AND r.kind='约会'", (roles.get_role_by_name("丙")["id"],)).fetchone()[0], 0)
         set_config("date_open_cap", "0")                                            # 0 = 不限
-        self.assertNotIn("没结束的私约", self.say("约会 2000-2100 咖啡厅 丙")[0])
+        self.assertNotIn("没结束的约会", self.say("约会 2000-2100 咖啡厅 丙")[0])
+
+    def test_custom_word_whole_flow(self):
+        """改了叫法：新词、老词都能发起，通知里只出现新词，库里还存默认词，「结束密会」能结束。"""
+        from types import SimpleNamespace
+        from changri.core import roomlog, terms
+        from changri.plugins.play import ticks
+        terms.install()
+        self.addCleanup(terms.forget)
+        self.assertEqual(terms.save({"约会": "密会"}), "")
+        self.add_pool(2)
+        out = "\n".join(self.say("密会 1400-1500 咖啡厅 乙"))
+        self.assertIn("密会已发起", out)
+        self.assertNotIn("约会", out)
+        self.assertIn("密会 1400-1500 咖啡厅 张三", self.say("格式 密会")[0])
+        self.assertIn("密会已发起", "\n".join(self.say("约会 1600-1700 咖啡厅 乙")))          # 老词一直能用
+        rs = rooms.open_rooms()
+        self.assertEqual({r["kind"] for r in rs}, {"约会"})
+        self.say(f"结束密会 R{rs[0]['id']}")
+        self.assertEqual(rooms.get(rs[0]["id"])["status"], "ended")
+        self.assertTrue(ticks._ROOM_CMD.fullmatch(terms.to_base(ticks._cmd_text("@甲 结束密会"))))      # QQ 小号监听
+        self.assertFalse(roomlog.record("B1", SimpleNamespace(text="结束密会", group_id="1", user_id="2", nickname="", forward_ids=None)))
 
     def test_stakeout_solo_room(self):
         self.add_pool(1)
@@ -798,6 +831,77 @@ class PlayE2E(unittest.TestCase):
         self.say("修改时间线 D1 1600-1700", member="M0", group="POOL0")
         self.say("拒绝约会", member="M1", group="POOL0")
         self.assertEqual(rooms.get(rid)["status"], "cancelled")
+
+    def test_timeline_today_first(self):
+        """时间线默认只发今天；D几 看某天；全部；图片；管理员看别人的。"""
+        self.add_pool(3)
+        self.say("约会 1400-1500 咖啡厅 乙")
+        with get_conn() as c:
+            a = roles.get_role_by_name("甲")["id"]
+            for d in (2, 3):
+                r = c.execute("INSERT INTO rooms(kind,creator_id,day,start_hm,end_hm,place,status,created_ts) VALUES('约会',?,?,'10:00','11:00',?,'ended',1)", (a, d, f"地点{d}")).lastrowid
+                c.execute("INSERT INTO room_members(room_id,role_id) VALUES(?,?)", (r, a))
+        out = self.say("时间线")[0]
+        self.assertIn("D1（今天）", out); self.assertIn("咖啡厅", out)
+        self.assertNotIn("地点2", out); self.assertIn("D2（1 场）、D3（1 场）", out)
+        out = self.say("时间线 D2")[0]
+        self.assertIn("地点2", out); self.assertNotIn("咖啡厅", out)
+        self.assertIn("D9 没有安排", self.say("时间线 d9")[0])
+        for q in ("时间线 全部", "完整时间线"):
+            out = self.say(q)[0]
+            self.assertTrue(all(x in out for x in ("咖啡厅", "地点2", "地点3")), out)
+        self.assertEqual(self.say("时间线 D2图片"), ["<图>"])
+        self.assertEqual(self.say("完整时间线 图片"), ["<图>"])
+        self.assertIn("D9 没有安排", self.say("时间线 D9 图片")[0])
+        self.assertIn("只有管理员", self.say("时间线 甲 D2", member="M1", group="P1")[0])
+        out = self.say("时间线 甲 D2", member="ADMIN", group="ADM")[0]
+        self.assertIn("地点2", out); self.assertIn("时间线 甲 D", out)
+        set_config("game_day", "5")
+        self.assertIn("D5（今天） 没有安排", self.say("时间线")[0])
+        with get_conn() as c:
+            for i in range(60):
+                r = c.execute("INSERT INTO rooms(kind,creator_id,day,start_hm,end_hm,place,status,created_ts) VALUES('约会',?,?,'10:00','11:00','很长的地点名字很长的地点',"
+                              "'ended',1)", (a, 10 + i)).lastrowid
+                c.execute("INSERT INTO room_members(room_id,role_id) VALUES(?,?)", (r, a))
+        self.assertTrue(self.say("完整时间线"))                                    # 很长的也发得出来
+
+    def test_auto_review_pushes_text(self):
+        self.add_pool(1)
+        set_config("room_auto_review", "1")
+        self.say("约会 1400-1500 咖啡厅 乙")
+        self.say("甲：你来了啊", group="POOL0")
+        before = len(SENT)
+        self.say("结束约会", group="POOL0")
+        got = [m for m in SENT[before:] if isinstance(m, str) and "你来了啊" in m or "咖啡厅" in str(m)]
+        self.assertTrue(any(str(m).startswith("[P0]") for m in SENT[before:]), SENT[before:])
+        self.assertTrue(any(str(m).startswith("[P1]") for m in SENT[before:]))
+        self.assertTrue(got, SENT[before:])
+
+    def test_phone_code_text_and_card(self):
+        """手机码：文字照发；https 才另发卡片；卡片发不出去不影响文字；别的群不给。"""
+        from unittest import mock
+        from changri.core import qqsend
+        set_config("phone_enabled", "1")
+        sent = []
+
+        async def ok(bot, event, card):
+            sent.append(card["content"])
+
+        async def boom(bot, event, card):
+            raise RuntimeError("QQ 不收")
+        with mock.patch.object(qqsend, "reply_card", ok):
+            set_config("phone_base_url", "http://1.2.3.4:5092")
+            self.assertIn("激活码", self.say("手机码")[0])
+            self.assertEqual(sent, [])
+            set_config("phone_base_url", "https://1.2.3.4:6092")
+            self.say("手机码")
+            self.assertEqual(sent, [])                                             # 默认关
+            set_config("phone_card", "1")
+            self.assertEqual(len(self.say("手机码")), 1)
+            self.assertIn("甲 的小手机", sent[0]["title"])
+            self.assertIn("#code=", sent[0]["url"])
+        with mock.patch.object(qqsend, "reply_card", boom):
+            self.assertIn("激活码", self.say("手机码")[0])
 
     def test_empty_review_has_no_admin_jargon(self):
         """没记到戏文的复盘：只说格式、找管理员，不对玩家讲后台配置，也不写死机器人的名字。"""
@@ -1322,7 +1426,7 @@ class PlayE2E(unittest.TestCase):
         self.assertEqual(len(roomlog.lines(rid)), 4)
         out = "\n".join(self.say("复盘"))                                        # 不带编号：先列名单（房间号、时间、地点、和谁）
         self.assertIn(f"R{rid} 约会 · D", out); self.assertIn("咖啡厅 · 和 乙", out)
-        self.assertIn("<图>", "\n".join(self.say(f"复盘 R{rid}")))                # 带编号照旧发戏文长图
+        self.assertIn("**甲**", "\n".join(self.say(f"复盘 R{rid}"))); self.assertEqual(self.say(f"复盘 R{rid} 图片"), ["<图>"])                # 带编号发戏文（Markdown，这里记成 <图>；细测在 test_recapmd）
         self.assertIn("还没有结束了的场次", self.say("复盘", member="M2", group="P2")[0])
 
     def test_backfill_from_personal_group_for_qq_only_room(self):
@@ -1547,15 +1651,15 @@ class PlayE2E(unittest.TestCase):
         self.say("拉线 乙 第二段", member="M0", group="P0")
         self.say("拉线 乙 第三段", member="M0", group="P0")
         view = "\n".join(self.say("查看关系线 乙", member="M0", group="P0"))
-        self.assertIn("【甲】 #2\n第二段", view)
-        self.assertNotIn("【乙】 #", view)                                              # 别人写的不标编号
+        self.assertIn("**甲 #2**  \n第二段", view)
+        self.assertNotIn("**乙 #", view)                                              # 别人写的不标编号
         self.assertIn("撤回关系 乙 编号", view)
         out = self.say("撤回关系 乙 ２", member="M0", group="P0")[0]                   # 全角数字也算编号
         self.assertIn("第二段", out)
         self.assertIn("写了 2 段，没有第 5 段", self.say("撤回关系 乙 5", member="M0", group="P0")[0])
         self.assertIn("第三段", self.say("撤回关系 乙 第三段", member="M0", group="P0")[0])   # 原文照旧能撤
         self.assertIn("只有数字", self.say("拉线 乙 123", member="M0", group="P0")[0])
-        self.assertIn("#1\n第一段", "\n".join(self.say("查看关系线 乙", member="M0", group="P0")))
+        self.assertIn("#1**  \n第一段", "\n".join(self.say("查看关系线 乙", member="M0", group="P0")))
 
     def test_pending_providers(self):
         self.say("拉线 乙 小时候是邻居", member="M0", group="P0")

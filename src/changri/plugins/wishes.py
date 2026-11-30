@@ -11,6 +11,7 @@ from changri.core.buttons import Btn
 from changri.core.qqsend import finish_usage, make_send, reply_buttons
 from changri.core.textutil import join_time_range
 from changri.plugins.play import NEED_ROLE, NO_GROUP_TEXT, _announce_in_room, _cmd, _group_line, _invite, _me, _push, _qq_hint, _slot, settle_wish_room
+from changri.core.terms import tr
 
 async def _broadcast(w) -> None:
     await wishes.broadcast(w, make_send())
@@ -37,7 +38,7 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     if not p:                                   # 只发「挂心愿」：给地点按钮（有预设地点时），点了填好「挂心愿 时间 花园 」
         await _place_card(me)
     if len(p) < 3:
-        await finish_usage(wish_post, USAGE.format(t=storycal.example_time()), "挂心愿 ")
+        await finish_usage(wish_post, tr(USAGE).format(t=storycal.example_time()), f"挂{tr('心愿')} ")
     ok, info = wishes.post(me["id"], p[0], p[1], p[2], sign)
     if not ok:
         await wish_post.finish(f"❌ {info}")
@@ -45,7 +46,7 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     await _broadcast(w)
     from changri.core import letters
     paid = letters.paid_note(me["id"], "wish")
-    await wish_post.finish(wishes.post_ok_text(w) + (f"\n{paid}" if paid else "") + season.prep_note("心愿"))
+    await wish_post.finish(wishes.post_ok_text(w) + (f"\n{paid}" if paid else "") + season.prep_note(tr("心愿")))
 
 
 async def _place_card(me) -> None:
@@ -53,14 +54,14 @@ async def _place_card(me) -> None:
     没有预设地点就给用法和一个「填入输入框」。按钮都只填不发：后面还要写内容。"""
     from changri.core import datepick
     ps = datepick.places_for(me["id"])
-    head = USAGE.format(t=storycal.example_time())
+    head = tr(USAGE).format(t=storycal.example_time())
     if not ps:
-        await reply_buttons(wish_post, head, [Btn("填入输入框", "挂心愿 时间 地点 ", enter=False)], per_row=1)
+        await reply_buttons(wish_post, head, [Btn("填入输入框", f"挂{tr('心愿')} 时间 地点 ", enter=False)], per_row=1)
         await wish_post.finish()
-    btns = [Btn(x, f"挂心愿 时间 {x} ", enter=False) for x in ps[:datepick.capacity(0 if datepick.only_preset() else 1)]]
+    btns = [Btn(x, f"挂{tr('心愿')} 时间 {x} ", enter=False) for x in ps[:datepick.capacity(0 if datepick.only_preset() else 1)]]
     if not datepick.only_preset():
-        btns.append(Btn("别的地方", "挂心愿 时间 地点 ", enter=False, style="secondary"))
-    await reply_buttons(wish_post, "挂心愿 · 选地点\n点地点会填进输入框：把「时间」换掉，后面接着写内容（想署名就再加「| 昵称」）\n\n" + head,
+        btns.append(Btn("别的地方", f"挂{tr('心愿')} 时间 地点 ", enter=False, style="secondary"))
+    await reply_buttons(wish_post, f"挂{tr('心愿')} · 选地点\n点地点会填进输入框：把「时间」换掉，后面接着写内容（想署名就再加「| 昵称」）\n\n" + head,
                         btns, per_row=4)
     await wish_post.finish()
 
@@ -70,11 +71,11 @@ def _wish_buttons(ws, me_id: int | None) -> list:
     out = []
     for w in ws:
         if me_id and w["poster_id"] == me_id:
-            out.append(Btn(f"撤 #{w['id']}", f"撤心愿 {w['id']}", enter=False, style="secondary"))
+            out.append(Btn(f"撤 #{w['id']}", f"撤{tr('心愿')} {w['id']}", enter=False, style="secondary"))
         elif me_id and wishes.taker_busy(w, me_id):
-            out.append(Btn(f"#{w['id']} 有约", f"摘心愿 {w['id']}", enter=False, style="secondary"))
+            out.append(Btn(f"#{w['id']} 有约", f"摘{tr('心愿')} {w['id']}", enter=False, style="secondary"))
         else:
-            out.append(Btn(f"摘 #{w['id']}", f"摘心愿 {w['id']}", enter=False))
+            out.append(Btn(f"摘 #{w['id']}", f"摘{tr('心愿')} {w['id']}", enter=False))
     return out
 
 
@@ -82,7 +83,7 @@ def _wish_buttons(ws, me_id: int | None) -> list:
 async def _(bot: Bot, event: GroupMessageCreateEvent):
     ws = wishes.list_open()
     if not ws:
-        await wish_list.finish("当前没有漂浮的心愿。")
+        await wish_list.finish(f"当前没有漂浮的{tr('心愿')}。")
     me = _me(bot, event)
     me_id = me["id"] if me else None
     btns = _wish_buttons(ws, me_id)
@@ -91,7 +92,7 @@ async def _(bot: Bot, event: GroupMessageCreateEvent):
         tips.append("标「有约」的：那个时段你已经有安排了，摘不了")
     if any(b.label.startswith("撤") for b in btns):
         tips.append("「撤」是你自己挂的")
-    await reply_buttons(wish_list, "📜 当前心愿\n\n" + "\n\n".join(wishes.block(w, mine=w["poster_id"] == me_id) for w in ws) + "\n\n" + "\n".join(tips),
+    await reply_buttons(wish_list, f"📜 当前{tr('心愿')}\n\n" + "\n\n".join(wishes.block(w, mine=w["poster_id"] == me_id) for w in ws) + "\n\n" + "\n".join(tips),
                         btns, per_row=4)
     await wish_list.finish()
 
@@ -103,17 +104,17 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
         await wish_take.finish(NEED_ROLE)
     n = wishes.parse_id(args.extract_plain_text())
     if not n:
-        await finish_usage(wish_take, "用法：摘心愿 编号，例：摘心愿 3（编号在「看心愿」里）\n发「看心愿」可以点着摘", "摘心愿 ")
+        await finish_usage(wish_take, f"用法：摘{tr('心愿')} 编号，例：摘{tr('心愿')} 3（编号在「看{tr('心愿')}」里）\n发「看{tr('心愿')}」可以点着摘", f"摘{tr('心愿')} ")
     ok, info, room_id = wishes.take(n, me["id"])
     if not ok:
         await wish_take.finish(f"❌ {info}")
     if not await settle_wish_room(n, room_id):
-        await wish_take.finish(f"❌ {NO_GROUP_TEXT.format(kind='心愿')}")
+        await wish_take.finish(f"❌ {NO_GROUP_TEXT.format(kind=tr('心愿'))}")
     w, room = wishes.get(n), rooms.get(room_id)
-    await _push(w["poster_id"], f"🌠 你的心愿 #{n} 被 {me['name']} 摘走了！")
-    await _invite(w["poster_id"], room, fix=("💌 心愿", "💌 心愿约会"))
+    await _push(w["poster_id"], f"🌠 你的{tr('心愿')} #{n} 被 {me['name']} 摘走了！")
+    await _invite(w["poster_id"], room, fix=(f"💌 {tr('心愿')}", f"💌 {tr('心愿')}{tr('约会')}"))
     await _announce_in_room(room_id)
-    await wish_take.finish(f"✅ 你摘了心愿 #{n}，对方已收到通知。\n{_slot(room)}\n{_group_line(room)}\n房间号 R{room_id}" + _qq_hint(me["id"], room))
+    await wish_take.finish(f"✅ 你摘了{tr('心愿')} #{n}，对方已收到通知。\n{_slot(room)}\n{_group_line(room)}\n房间号 R{room_id}" + _qq_hint(me["id"], room))
 
 
 @wish_back.handle()
@@ -125,11 +126,11 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     if not n:                                   # 不带编号：列出自己挂着的（照老系统）
         mine = wishes.list_open(me["id"])
         if not mine:
-            await wish_back.finish("你现在没有挂着的心愿。")
-        await reply_buttons(wish_back, "📜 你挂着的心愿\n\n" + "\n\n".join(wishes.block(w, mine=True) for w in mine) + "\n\n点「撤」把指令填进输入框，确认后再发",
+            await wish_back.finish(f"你现在没有挂着的{tr('心愿')}。")
+        await reply_buttons(wish_back, f"📜 你挂着的{tr('心愿')}\n\n" + "\n\n".join(wishes.block(w, mine=True) for w in mine) + "\n\n点「撤」把指令填进输入框，确认后再发",
                             _wish_buttons(mine, me["id"]), per_row=4)
         await wish_back.finish()
     ok, why = wishes.withdraw(n, me["id"])
-    await wish_back.finish(f"✅ 心愿 #{n} 已撤回。" if ok else f"❌ {why}")
+    await wish_back.finish(f"✅ {tr('心愿')} #{n} 已撤回。" if ok else f"❌ {why}")
 
 

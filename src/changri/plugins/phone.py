@@ -1,5 +1,5 @@
 """小手机：玩家在个人群里发「手机码」，机器人回网页链接和激活码。网页本身在 phone/ 下，和机器人同进程。"""
-from nonebot import on_command
+from nonebot import logger, on_command
 from nonebot.adapters.qq import Bot, GroupMessageCreateEvent
 
 from changri.core import phonecodes, roles
@@ -26,4 +26,14 @@ async def _(bot: Bot, event: GroupMessageCreateEvent):
     code = phonecodes.code_for_role(role["id"])
     url = phone_url()
     where = f"🔗 点开就能用：{url}#code={code}" if url else "🔗 小手机网址还没设好，请向管理员要"
-    await cmd.finish(f"📱 {role['name']} 的小手机\n{where}\n🔑 激活码：{code}（链接打不开时手动输入）\n链接和激活码只属于你，别发给别人。")
+    await cmd.send(f"📱 {role['name']} 的小手机\n{where}\n🔑 激活码：{code}（链接打不开时手动输入）\n链接和激活码只属于你，别发给别人。")
+    from changri.core import phonecard, season
+    running = season.running()
+    card = phonecard.body(role["name"], url, code, running["name"] if running else "")
+    if card:                                        # 文字先发（链接、激活码都在里面），卡片发不出去也不影响登录
+        try:
+            from changri.core.qqsend import reply_card
+            await reply_card(bot, event, card)
+        except Exception as e:  # noqa: BLE001
+            logger.warning(f"[小手机] 图文卡片没发出去：{type(e).__name__} " + ascii(str(e))[:200])
+    await cmd.finish()

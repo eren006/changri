@@ -2,6 +2,7 @@
 以及短信、礼物、约会里互动最多的 3 位对象（收到的和发出的各一份）。"""
 from . import arclen
 from .db import get_conn
+from changri.core.terms import tr
 
 
 def _top(c, sql: str, args: tuple) -> str:
@@ -33,9 +34,9 @@ def build(role_id: int) -> str:
         took_mine = _top(c, "SELECT r.name, COUNT(*) AS n FROM wishes w JOIN roles r ON r.id=w.taker_id WHERE w.poster_id=? AND w.status='taken' GROUP BY w.taker_id ORDER BY n DESC, r.id LIMIT 3", (role_id,))
         i_took = _top(c, "SELECT r.name, COUNT(*) AS n FROM wishes w JOIN roles r ON r.id=w.poster_id WHERE w.taker_id=? AND w.status='taken' GROUP BY w.poster_id ORDER BY n DESC, r.id LIMIT 3", (role_id,))
         if mine or theirs:
-            sec.append("【约会】" + (f"\n📅 最喜欢约你（约会/电话）：\n{theirs}" if theirs else "") + (f"\n💌 你最喜欢约（约会/电话）：\n{mine}" if mine else ""))
+            sec.append(f"【{tr('约会')}】" + (f"\n📅 最喜欢约你（{tr('约会')}/{tr('电话')}）：\n{theirs}" if theirs else "") + (f"\n💌 你最喜欢约（{tr('约会')}/{tr('电话')}）：\n{mine}" if mine else ""))
     if took_mine or i_took:
-        sec.append("【心愿】" + (f"\n🌠 最喜欢摘你心愿：\n{took_mine}" if took_mine else "") + (f"\n✨ 你最喜欢摘谁的心愿：\n{i_took}" if i_took else ""))
+        sec.append(f"【{tr('心愿')}】" + (f"\n🌠 最喜欢摘你{tr('心愿')}：\n{took_mine}" if took_mine else "") + (f"\n✨ 你最喜欢摘谁的{tr('心愿')}：\n{i_took}" if i_took else ""))
     arc = next((p for p in arclen.stats()["people"] if p["id"] == role_id), None)
     if not (n_rp or arc or sec):
         return f"📊 【{me['name']}】暂无统计数据，快去参与邀约吧！"

@@ -18,6 +18,7 @@ import time
 from . import roles, rooms, rpg, season
 from .db import get_config, get_conn, get_int, set_config
 from .textutil import hm_text
+from changri.core.terms import tr
 
 SPECIALS = [
     ("SPEC_001", "追踪器", "一枚微型追踪器：使用 追踪器 角色名 [钟点]，看 TA 那时在哪场约会、在哪、和谁。"),
@@ -30,6 +31,11 @@ SPECIALS = [
     ("SPEC_008", "回音壁", "使用 回音壁 角色名：TA 之后收到的短信，你也能看到。"),
     ("SPEC_009", "拆信刀", "使用 拆信刀 角色名：悄悄拆开 TA 信箱里的一封心动信看一眼，对方不会察觉。"),
 ]
+def shown_desc(text: str | None) -> str:
+    """物品说明给玩家看的样子：自带道具的说明是程序写的，跟着叫法换；管理员自己写的、改过的原样。"""
+    return tr(text) if text in {d for _, _, d in SPECIALS} else (text or "")
+
+
 CODES = {code for code, _, _ in SPECIALS}
 rng = random.Random()
 
@@ -169,7 +175,7 @@ def _mousetrap(me, t, when: str) -> tuple[bool, str]:
     with get_conn() as c:
         c.execute("INSERT INTO time_locks(role_id, day, start_hm, end_hm, note, ts) VALUES(?,?,?,?,?,?)", (t["id"], day, a, b, "捕鼠器", int(time.time())))
         c.execute("INSERT INTO tap_outbox(owner_id, text, ts) VALUES(?,?,?)",
-                  (t["id"], f"🪤 你在 D{day} {a}-{b} 踩中了捕鼠器，这段时间不能约会、打电话。", int(time.time())))
+                  (t["id"], f"🪤 你在 D{day} {a}-{b} 踩中了捕鼠器，这段时间不能{tr('约会')}、打{tr('电话')}。", int(time.time())))
     return True, f"🪤 捕鼠器放好了：「{t['name']}」在 D{day} {a}-{b} 动弹不得。（捕鼠器已用掉）"
 
 
@@ -189,6 +195,7 @@ def _tap(me, t, code: str, name: str) -> tuple[bool, str]:
         c.execute("DELETE FROM item_taps WHERE kind=? AND target_id=? AND owner_id=?", (kind, t["id"], me["id"]))
         c.execute("INSERT INTO item_taps(kind, target_id, owner_id, remain, blur, ts) VALUES(?,?,?,?,?,?)", (kind, t["id"], me["id"], n, pct, int(time.time())))
     icon, verb, what = TAP_WORD[kind]
+    what = tr(what)
     return True, f"{icon} {name}装好了：之后会{verb}「{t['name']}」{what}，最多 {n} 条，干扰率 {pct}%。（{name}已用掉）"
 
 
@@ -230,7 +237,7 @@ def on_room_line(room_id: int, role_id: int | None, name: str, text: str) -> Non
         with get_conn() as c:
             r = c.execute("SELECT kind FROM rooms WHERE id=?", (room_id,)).fetchone()
         if r and r["kind"] == "电话":
-            _fanout("phone", role_id, lambda tp: f"📡【窃听器】{name} 在电话里说：\n{blur(text, tp['blur'])}")
+            _fanout("phone", role_id, lambda tp: f"📡【窃听器】{name} 在{tr('电话')}里说：\n{blur(text, tp['blur'])}")
     except Exception:  # noqa: BLE001 抄录出错不能影响记发言
         pass
 

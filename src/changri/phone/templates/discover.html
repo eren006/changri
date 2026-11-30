@@ -24,7 +24,7 @@
       <a class="row" href="{{ url_for('collect_page') }}">{{ admin_app_icon('grant') }}<span class="name">收集</span>{% if collecting %}<span class="detail">{{ collecting }} 个进行中</span>{% endif %}<span class="chev" aria-hidden="true">›</span></a>
       {% if on.masquerade and masq_on %}<a class="row" href="{{ url_for('masq_page') }}">{{ admin_app_icon('ball') }}<span class="name">匿名舞会</span><span class="detail">正在开场</span><span class="chev" aria-hidden="true">›</span></a>{% endif %}
       {% if on.lovemail %}<a class="row" href="{{ url_for('lovemail_page') }}">{{ admin_app_icon('lovemail') }}<span class="name">心动信箱</span><span class="chev" aria-hidden="true">›</span></a>{% endif %}
-      {% if on.wishes %}<a class="row wish-entry" href="{{ url_for('wishes_page') }}">{{ admin_app_icon('wish') }}<span class="name">心愿</span><span class="chev" aria-hidden="true">›</span></a>{% endif %}
+      {% if on.wishes %}<a class="row wish-entry" href="{{ url_for('wishes_page') }}">{{ admin_app_icon('wish') }}<span class="name">{{ tr('心愿') }}</span><span class="chev" aria-hidden="true">›</span></a>{% endif %}
       {% if on.bottle %}<a class="row bottle-entry" href="{{ url_for('bottle_page') }}">{{ admin_app_icon('bottle') }}<span class="name">漂流瓶</span><span class="chev" aria-hidden="true">›</span></a>{% endif %}
     </div>
     <div class="disc-label">其他</div>

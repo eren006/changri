@@ -127,6 +127,73 @@ class LayoutTest(unittest.TestCase):
         self.assertEqual(formats.template("火星")[0], "unknown")
 
 
+class PartsFitTest(unittest.TestCase):
+    def test_long_text_buttons_fit_too(self):
+        """超字数发多条的（复盘、关系线、长时间线）最后那排按钮也按字长排：以前写死一行 5 个。"""
+        from changri.core import qqsend
+        for labels, want in (([f"D{i}" for i in range(10, 18)] + ["全部", "图片"], [4, 4, 2]), (["接着写", "回列表", "图片"], [3])):
+            got = []
+
+            async def send(m):
+                got.append(m)
+            asyncio.new_event_loop().run_until_complete(
+                qqsend._send_parts(send, send, [[("", "正文")]], [Btn(x, x) for x in labels]))
+            kb = next(s for s in got[-1] if s.type == "keyboard").data["keyboard"]
+            rows = [[b.render_data.label for b in r.buttons] for r in kb.content.rows]
+            self.assertEqual([len(r) for r in rows], want)
+            self.assertEqual(sum(rows, []), labels)
+
+    def test_nobody_bypasses_fitted(self):
+        """发按钮的地方都要走 buttons.fitted / build，不许直接 layout（会被 QQ 截断）。"""
+        src = Path(buttons.__file__).resolve().parents[1]
+        bad = [str(f.relative_to(src)) for f in src.rglob("*.py") if f.name != "buttons.py" and "buttons.layout(" in f.read_text(encoding="utf-8")]
+        self.assertEqual(bad, [])
+
+
+class FitTest(unittest.TestCase):
+    """按钮上的字不能被 QQ 截成「小…」：按最长的字决定一行几个。"""
+
+    def rows(self, labels, per_row):
+        _md, kb = buttons.build("x", [Btn(x, x) for x in labels], per_row)
+        return [[b["render_data"]["label"] for b in r["buttons"]] for r in kb["content"]["rows"]]
+
+    def test_three_char_names_go_three_per_row(self):
+        names = ["月岛", "吐田花", "立花", "长谷川", "小原葵", "酒井结", "森早奏", "帮助"]      # 真机截图那一条
+        r = self.rows(names, 4)
+        self.assertEqual([len(x) for x in r], [3, 3, 2])
+        self.assertEqual(sum(r, []), names)
+
+    def test_short_stay_dense(self):
+        self.assertEqual([len(x) for x in self.rows(["甲乙"] * 8, 4)], [4, 4])
+
+    def test_long_go_two_per_row(self):
+        self.assertEqual([len(x) for x in self.rows(["关系线 2待回", "背包", "帮助"], 3)], [2, 1])
+
+    def test_never_drops_because_of_fit(self):
+        r = self.rows(["小原葵"] * 18 + ["自己写", "帮助"], 4)
+        self.assertEqual(len(sum(r, [])), 20)
+        self.assertEqual(r[0][0], "小原")                      # 挤着放：自己截成两个字
+        self.assertEqual(r[-1][-2:], ["手写", "帮助"])
+
+    def test_clipped_names_stay_different(self):
+        fill = [f"路人{c}" for c in "赵钱孙李周吴郑王冯陈褚卫蒋沈"]
+        r = sum(self.rows(["长谷川", "长谷部", "小原葵", "长谷"] + fill + ["自己写", "帮助"], 4), [])
+        self.assertEqual(r[:4], ["长川", "长部", "小原", "长谷"])
+        self.assertEqual(len(set(r)), 20)
+        r = sum(self.rows(["林小满", "林大满"] + ["甲乙"] * 14, 4), [])
+        self.assertEqual(r[:2], ["林小", "林大"])
+        r = sum(self.rows(["林小小满", "林小大满"] + ["甲乙"] * 14, 4), [])      # 头尾也撞：不截
+        self.assertEqual(r[:2], ["林小小满", "林小大满"])
+
+    def test_numbers_not_clipped(self):
+        r = sum(self.rows([f"帖子 {i:03d}" for i in range(25)], 5), [])
+        self.assertEqual(r[-1], "帖子 024")
+
+    def test_per_row_one_and_two_kept(self):
+        self.assertEqual([len(x) for x in self.rows(["填入输入框"], 1)], [1])
+        self.assertEqual([len(x) for x in self.rows(["小原葵", "酒井结"], 2)], [2])
+
+
 class ButtonsE2E(unittest.TestCase):
     def setUp(self):
         from types import SimpleNamespace
@@ -196,7 +263,7 @@ class ButtonsE2E(unittest.TestCase):
         btns = self.say("帮助", member="M1", group="G1")[0][1]
         self.assertIn(("我的公知", "查看公知 甲", True), btns)                          # 交了、还没展示：只看自己的
         self.assertIn(("看关系线", "查看关系线", True), btns)
-        self.assertEqual(self.say("查看公知 甲")[0], ("<图>", []))                     # 点了直接出自己那份
+        self.assertEqual(self.say("查看公知 甲")[0][1], [("图片", "查看公知 甲 图片", True)])                     # 点了直接出自己那份
         set_config("gongzhi_public", "1")                                              # 展示了：看所有人的
         self.assertIn(("看公知", "查看公知", True), self.say("帮助", member="M1", group="G1")[0][1])
         set_config("gongzhi_public", "0")
@@ -387,7 +454,7 @@ class ButtonsE2E(unittest.TestCase):
         a, b = roles.get_role_by_name("甲")["id"], roles.get_role_by_name("乙")["id"]
         relations.add_detail(a, b, "乙", "第一段")
         out = self.say("查看关系线 乙", member="M1", group="G1")
-        self.assertEqual(out[-1][1], [("接着写", "拉线 乙 ", False), ("回列表", "查看关系线", True)])
+        self.assertEqual(out[-1][1], [("接着写", "拉线 乙 ", False), ("回列表", "查看关系线", True), ("图片", "查看关系线 乙 图片", True)])
 
     def test_usage_has_fill(self):
         text, btns = self.say("约会 1400-1500", member="M1", group="G1")[0]
@@ -510,13 +577,13 @@ class ButtonsE2E(unittest.TestCase):
         self.assertIn('qqbot-at-user id="M2"', text)                          # 开头照样 @ 收件人
         self.assertEqual(btns, [("回短信", "短信 甲 ", False)])           # 名字填好、内容空着，只填进输入框
 
-    def test_anonymous_sms_has_no_reply_button(self):
-        """自定义署名 / 匿名的短信不挂回复按钮：按钮里是真名，挂了就暴露发件人。"""
+    def test_anonymous_sms_reply_button_uses_alias(self):
+        """自定义署名 / 匿名的短信，回复按钮里只写匿名，不露真名。"""
         set_config("sms_cooldown_sec", "0"); set_config("allow_custom_sign", "1")
         self.say("神秘人短信 乙 猜猜我是谁")
         got = self.pushed_to("G2")
         self.assertTrue(got)
-        self.assertTrue(all(b == [] for _t, b in got), got)
+        self.assertEqual(got[-1][1], [("回短信", "短信 神秘人 ", False)])
         self.assertFalse(any("甲" in t for t, _b in got), got)
 
     def test_gift_reply_buttons(self):
@@ -568,7 +635,8 @@ class ButtonsE2E(unittest.TestCase):
         text, btns = self.say("查看公知")[0]
         self.assertIn("2 位", text)
         self.assertEqual([x[1] for x in btns], ["查看公知 甲", "查看公知 乙"])
-        self.assertEqual(self.say("查看公知 乙"), [("<图>", [])])          # 点名字：只发这一个人的
+        out = self.say("查看公知 乙")                                        # 点名字：只发这一个人的
+        self.assertEqual(len(out), 1); self.assertIn("我是乙", out[0][0]); self.assertNotIn("我是甲", out[0][0])
 
     def test_gongzhi_list_splits_players_and_npcs(self):
         """玩家、NPC 分两条发，各自一组按钮；只有玩家时只发一条。"""
@@ -590,6 +658,7 @@ class ButtonsE2E(unittest.TestCase):
         for n in ("甲", "乙"):
             sheets.submit(roles.get_role_by_name(n)["id"], "gongzhi", f"我是{n}", [])
         self.bot.reject = True
+        self.assertEqual(self.say("查看公知 乙"), [("<图>", [])])
         self.assertEqual(self.say("查看公知"), [("<图>", [])])              # 发不了按钮：照旧拼成一张长图
 
     def test_rejected_once_falls_back_then_retries(self):
@@ -656,8 +725,18 @@ class ButtonsE2E(unittest.TestCase):
         self.assertEqual([x[0] for x in items[-2:]], ["自己写", "帮助"])
         self.assertIn(f"还有 {32 - datepick.MAX_ITEMS} 位", text)                # 乙、丙 + 30 个
         _t, btns = self.say("短信", member="M1", group="G1")[0]
-        self.assertIn("自己写", [b[0] for b in btns])
+        self.assertIn("手写", [b[0] for b in btns])                              # 挤着放（一行 4 个）：「自己写」缩成两个字
         self.assertIn("帮助", [b[0] for b in btns])
+
+    def test_friend_list_help_not_dropped(self):
+        """好友列表人很多：按钮正好放满，「帮助」还在，「还有 N 位」算对。"""
+        from changri.core import buttons as bt, contacts
+        for i in range(30):
+            roles.create_role(f"人{i:02d}", "B1", f"GX{i}", f"MX{i}")
+        text, items = contacts.list_card(roles.get_role_by_name("甲")["id"])
+        self.assertEqual(len(items), bt.MAX_ROWS * bt.CARD_PER_ROW)
+        self.assertEqual(items[-1][0], "帮助")
+        self.assertIn(f"还有 {32 - contacts.LIST_MAX} 位", text)
 
     def test_switch_off(self):
         set_config("qq_buttons", "0")

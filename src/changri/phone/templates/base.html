@@ -36,7 +36,7 @@
 <style>.fan-set summary{display:inline-block;cursor:pointer;padding:4px 8px;text-decoration:underline;list-style:none}.fan-set summary::-webkit-details-marker{display:none}.fan-name{display:flex;gap:6px;justify-content:center;margin-top:6px}.fan-name input{width:150px;min-height:36px;padding:0 10px;border:1px solid currentColor;border-radius:10px;background:transparent;color:inherit;font:inherit}.fan-name input::placeholder{color:inherit;opacity:.75}.fan-name button{min-height:36px;padding:0 14px;border:0;border-radius:10px;background:currentColor;font:inherit}.fan-name button{background:#5b4410;color:#fff}@media (prefers-color-scheme:dark){ .fan-name button{background:#e2d3b3;color:#3a3222} }</style>{% endif %}
 {% if comm_paused %}<div class="pause-banner" role="status">通讯暂时关闭了，稍后开放。已有的内容还能看。</div>{% endif %}
 {% if app_update and mode in ('inbox', 'discover', 'desktop', 'profile') %}<a class="pause-banner" style="display:block;text-decoration:none" href="{{ app_update.url }}">有新版 App {{ app_update.ver }}，<b>点这里更新</b>（跳到浏览器下载，覆盖安装，登录还在）</a>{% endif %}
-{% if outage_rooms %}<div class="pause-banner" role="status">拉群用的 QQ 号掉线了，进行中的戏先在这里接着写：{% for r in outage_rooms %}<a href="{{ url_for('room_page', rid=r.id) }}">R{{ r.id }} {{ r.kind }}</a>{% if not loop.last %}、{% endif %}{% endfor %}</div>{% endif %}
+{% if outage_rooms %}<div class="pause-banner" role="status">拉群用的 QQ 号掉线了，进行中的戏先在这里接着写：{% for r in outage_rooms %}<a href="{{ url_for('room_page', rid=r.id) }}">R{{ r.id }} {{ tr(r.kind) }}</a>{% if not loop.last %}、{% endif %}{% endfor %}</div>{% endif %}
 {% block body %}{% endblock %}
 {% include '_phone_bgm.html' %}
 {% if mode in ('inbox', 'discover', 'desktop', 'profile', 'moments') %}

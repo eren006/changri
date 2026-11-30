@@ -4,6 +4,7 @@
 import time
 
 from .db import get_conn, get_config
+from changri.core.terms import tr
 
 
 def max_hours() -> float:
@@ -139,10 +140,10 @@ def report(role_id: int, now: float | None = None) -> str:
                 o = others[0]
                 turn = "你" if mine_turn else names.get(o, "?")
                 waitline = f"你还没回：{wait}" if mine_turn else f"{names.get(o, '?')}未回：{wait}"
-                live.append(f"R{room['id']} {room['kind']}：{me['name']}×{names.get(o, '?')} {cnt[role_id]}v{cnt[o]}（待{turn}），{mine}，{waitline}")
+                live.append(f"R{room['id']} {tr(room['kind'])}：{me['name']}×{names.get(o, '?')} {cnt[role_id]}v{cnt[o]}（待{turn}），{mine}，{waitline}")
             else:
                 state = f"你还没回：{wait}" if mine_turn else f"你说完了，等其他人回：{wait}"
-                live.append(f"R{room['id']} {room['kind']}：{len(mem)} 人场，本场你说了 {cnt[role_id]} 次，{mine}，{state}")
+                live.append(f"R{room['id']} {tr(room['kind'])}：{len(mem)} 人场，本场你说了 {cnt[role_id]} 次，{mine}，{state}")
     head = f"⏱️ 【{me['name']} 的弧长】\n"
     if all_gaps:
         head += f"总平均：{fmt(sum(all_gaps) / len(all_gaps))}（回复 {len(all_gaps)} 次，{played} 场，含已结束和进行中的）\n最慢一次：{fmt(max(all_gaps))}"

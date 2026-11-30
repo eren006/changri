@@ -2,6 +2,7 @@
 from nonebot.adapters.qq import Bot, GroupMessageCreateEvent
 from nonebot.params import CommandArg
 
+from changri.core.terms import tr
 from changri.core import letters, messaging, roles
 from changri.core.qqsend import make_send
 from changri.plugins.play import NEED_ROLE, _cmd, _is_admin, _me
@@ -91,7 +92,7 @@ _use(use_quill, "quill")
 
 @guide.handle()
 async def _():
-    await guide.finish(letters.GUIDE)
+    await guide.finish(tr(letters.GUIDE))
 
 
 @register_items.handle()

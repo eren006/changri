@@ -10,6 +10,7 @@ import time
 from . import rooms
 from .db import get_config, get_conn, get_int
 from .textutil import hm_text
+from changri.core.terms import tr
 
 MODES = ("匿名", "点名", "随机")
 
@@ -86,7 +87,7 @@ def _look(viewers: list[int], vroom, target) -> None:
         anon = 1 if mode == "匿名" or (mode != "点名" and random.random() < 0.5) else 0
         who = "有人" if anon else "、".join(vnames)
         _add(rid, "seen", target["id"], vroom["id"], target["place"], target["day"], f"{hm_text(target['start_hm'], target['end_hm'])}",
-             f"👀 哎呀，你们在「{target['place']}」的约会被{who}看见了！（时间：{hm_text(target['start_hm'], target['end_hm'])}）", anon)
+             f"👀 哎呀，你们在「{target['place']}」的{tr('约会')}被{who}看见了！（时间：{hm_text(target['start_hm'], target['end_hm'])}）", anon)
 
 
 def detect(room_id: int) -> int:

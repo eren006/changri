@@ -12,6 +12,7 @@ from changri.core.textutil import hm_text
 from .common import NEED_ROLE, _cmd, _me
 from .finish import _room_arg
 from .launch import notify_join_answer, notify_join_request
+from changri.core.terms import tr
 
 
 # ================= 申请加入 =================
@@ -40,9 +41,9 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
         await join_cmd.finish(f"❌ 找不到角色：{p[0]}。")
     cands = rooms.find_joinable(target["id"], p[1] if len(p) > 1 else "")
     if not cands:
-        await join_cmd.finish(f"「{target['name']}」现在没有可以加入的约会（能加入的：{'、'.join(rooms.joinable_kinds()) or '无'}）。")
+        await join_cmd.finish(f"「{target['name']}」现在没有可以加入的{tr('约会')}（能加入的：{'、'.join(map(tr, rooms.joinable_kinds())) or '无'}）。")
     if len(cands) > 1:
-        await join_cmd.finish(f"「{target['name']}」有好几场，请带上开始时间：\n" + "\n".join(f"· {_slot(r)} {r['kind']}" for r in cands))
+        await join_cmd.finish(f"「{target['name']}」有好几场，请带上开始时间：\n" + "\n".join(f"· {_slot(r)} {tr(r['kind'])}" for r in cands))
     ok, why, qid = rooms.request_join(cands[0]["id"], me["id"])
     if not ok:
         await join_cmd.finish(f"❌ {why}")
@@ -61,7 +62,7 @@ async def _(bot: Bot, event: GroupMessageCreateEvent):
     qs = rooms.pending_requests(me["id"])
     if not qs:
         await join_list.finish("没有待处理的加入申请。")
-    text = "🙋 收到的加入申请\n" + "\n".join(f"#{q['id']} {q['applicant']} 想加入 R{q['room_id']} {q['kind']}（D{q['day']} {hm_text(q['start_hm'], q['end_hm'])}）" for q in qs)
+    text = "🙋 收到的加入申请\n" + "\n".join(f"#{q['id']} {q['applicant']} 想加入 R{q['room_id']} {tr(q['kind'])}（D{q['day']} {hm_text(q['start_hm'], q['end_hm'])}）" for q in qs)
     btns = [b for q in qs for b in (Btn(f"同意 #{q['id']} {q['applicant']}", f"同意加入 {q['id']}"), Btn(f"拒绝 #{q['id']}", f"拒绝加入 {q['id']}", style="danger"))]
     await reply_buttons(join_list, text + "\n同意发「同意加入 编号」，拒绝发「拒绝加入 编号」", btns, per_row=2)
     await join_list.finish()

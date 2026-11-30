@@ -7,10 +7,10 @@
   <div class="scroll list">
     {% include '_flash.html' %}
     {% if reqs %}
-    <div class="disc-label">想加入你的约会</div>
+    <div class="disc-label">想加入你的{{ tr('约会') }}</div>
     {% for q in reqs %}
     <div style="padding:12px 20px;border-bottom:1px solid var(--line)">
-      <div><b>{{ q.applicant }}</b> 想加入 R{{ q.room_id }} {{ q.kind }}（D{{ q.day }} {{ q.start_hm }}-{{ next_day(q.start_hm, q.end_hm) }}{{ q.end_hm }}）</div>
+      <div><b>{{ q.applicant }}</b> 想加入 R{{ q.room_id }} {{ tr(q.kind) }}（D{{ q.day }} {{ q.start_hm }}-{{ next_day(q.start_hm, q.end_hm) }}{{ q.end_hm }}）</div>
       <form method="post" action="{{ url_for('appoint_answer') }}" style="display:flex;gap:10px;margin-top:8px">
         <input type="hidden" name="_csrf" value="{{ csrf() }}"><input type="hidden" name="qid" value="{{ q.id }}">
         <button class="send" name="accept" value="1" type="submit">同意</button><button class="send" name="accept" value="0" type="submit" style="background:var(--field,#999)">拒绝</button>
@@ -19,21 +19,21 @@
     {% endfor %}
     {% endif %}
 
-    <div class="disc-label">进行中的约会</div>
+    <div class="disc-label">进行中的{{ tr('约会') }}</div>
     {% for r in rooms %}
-    <a class="row" href="{{ url_for('room_page', rid=r.id) }}"><div class="body"><div class="top"><span class="name">R{{ r.id }} {{ '多人群聊' if r.kind == '微信' else r.kind }}</span><span class="recipient-arrow" aria-hidden="true">›</span></div>
+    <a class="row" href="{{ url_for('room_page', rid=r.id) }}"><div class="body"><div class="top"><span class="name">R{{ r.id }} {{ kind_name(r.kind) }}</span><span class="recipient-arrow" aria-hidden="true">›</span></div>
       <div class="preview">{{ r.slot }} · {{ r.who }}{% if r.web %} · 网页聊天室{% endif %}</div></div></a>
-    {% else %}<div class="empty" style="padding:16px 20px">现在没有进行中的约会。</div>{% endfor %}
+    {% else %}<div class="empty" style="padding:16px 20px">现在没有进行中的{{ tr('约会') }}。</div>{% endfor %}
 
     {% if chat_on %}
-    <div class="disc-label">发起约会</div>
+    <div class="disc-label">发起{{ tr('约会') }}</div>
     <form method="post" action="{{ url_for('appoint_new') }}" style="padding:12px 20px">
       <input type="hidden" name="_csrf" value="{{ csrf() }}">
       <label for="apKind">类型</label>
       <select id="apKind" name="kind">
-        <option>约会</option><option>电话</option>{% if stakeout_on %}<option>踩点</option>{% endif %}</select>
+        <option value="约会">{{ tr('约会') }}</option><option value="电话">{{ tr('电话') }}</option>{% if stakeout_on %}<option value="踩点">{{ tr('踩点') }}</option>{% endif %}</select>
       <div><label for="apTime">时间（游戏里的几点，今天 D{{ today or '—' }}）</label><input id="apTime" name="time" placeholder="1400-1500"></div>
-      <div id="apPlaceBox"><label for="apPlace">地点<span id="apPlaceNeed" hidden>（踩点要写）</span></label>
+      <div id="apPlaceBox"><label for="apPlace">地点<span id="apPlaceNeed" hidden>（{{ tr('踩点') }}要写）</span></label>
         {% if place_opts %}
         <select id="apPlace" name="place">
           <option value="">{{ '（选地点）' if place_only else '（不填）' }}</option>
@@ -46,7 +46,7 @@
       </div>
       <div id="apWhoBox"><div class="wish-label">对象（可多选）</div>
       <div class="pickrow">{% for o in others %}<label class="pick"><input type="checkbox" name="to" value="{{ o.id }}"><span>{{ o.name }}</span></label>{% endfor %}</div></div>
-      <p style="color:var(--mute);font-size:13px" id="apNote">发起后对方会收到通知，约会在网页聊天室里进行。</p>
+      <p style="color:var(--mute);font-size:13px" id="apNote">发起后对方会收到通知，{{ tr('约会') }}在网页聊天室里进行。</p>
       <script>
       (function () {
         var kind = document.getElementById('apKind'), place = document.getElementById('apPlace'), own = document.getElementById('apPlaceOwn');
@@ -55,7 +55,7 @@
           document.getElementById('apPlaceBox').hidden = !(k === '约会' || k === '踩点');
           document.getElementById('apPlaceNeed').hidden = k !== '踩点';
           document.getElementById('apWhoBox').hidden = k === '踩点';
-          document.getElementById('apNote').textContent = k === '踩点' ? '踩点是一个人的房间，不带别人；在网页聊天室里进行。' : '发起后对方会收到通知，约会在网页聊天室里进行。';
+          document.getElementById('apNote').textContent = k === '踩点' ? '{{ tr('踩点') }}是一个人的房间，不带别人；在网页聊天室里进行。' : '发起后对方会收到通知，{{ tr('约会') }}在网页聊天室里进行。';
           if (own) own.hidden = place.value !== '__own__';
         }
         kind.addEventListener('change', sync); place.addEventListener('change', sync); sync();
@@ -66,11 +66,11 @@
     {% endif %}
 
     {% if wx_qq %}
-    <div class="disc-label">多人群聊</div>
-    <p style="padding:12px 20px;color:var(--mute);font-size:14px;margin:0">微信现在走 QQ 群：在自己的个人群发「微信 名字」开（多人用 / 隔开）。小手机里已经有的群聊照常能聊。</p>
+    <div class="disc-label">{{ chat_name() }}</div>
+    <p style="padding:12px 20px;color:var(--mute);font-size:14px;margin:0">{{ tr('微信') }}现在走 QQ 群：在自己的个人群发「{{ tr('微信') }} 名字」开（多人用 / 隔开）。小手机里已经有的群聊照常能聊。</p>
     {% endif %}
     {% if gc_on %}
-    <div class="disc-label">多人群聊</div>
+    <div class="disc-label">{{ chat_name() }}</div>
     <form method="post" action="{{ url_for('appoint_new') }}" style="padding:12px 20px">
       <input type="hidden" name="_csrf" value="{{ csrf() }}"><input type="hidden" name="kind" value="微信">
       <div class="wish-label">拉谁进群（至少选一位）</div>
@@ -80,10 +80,10 @@
     </form>
     {% endif %}
 
-    {% if chat_on and join_on %}<div class="disc-label">申请加入别人的约会</div>
+    {% if chat_on and join_on %}<div class="disc-label">申请加入别人的{{ tr('约会') }}</div>
     <form method="post" action="{{ url_for('appoint_join') }}" style="padding:12px 20px">
       <input type="hidden" name="_csrf" value="{{ csrf() }}">
-      <label for="jTo">想加入谁的约会</label>
+      <label for="jTo">想加入谁的{{ tr('约会') }}</label>
       <select id="jTo" name="to">{% for o in others %}<option value="{{ o.id }}">{{ o.name }}</option>{% endfor %}</select>
       <label for="jStart">开始时间（对方有好几场时才要填，如 14:00）</label><input id="jStart" name="start" placeholder="可不填">
       <button class="send" type="submit" style="margin-top:10px">申请加入</button>

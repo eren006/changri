@@ -9,6 +9,7 @@ import time
 
 from .db import get_conn
 from .textutil import hm_text
+from changri.core.terms import custom, tr
 
 
 def _stats_for(rid: int) -> dict:
@@ -74,7 +75,7 @@ def snapshot(season_id: int) -> dict:
         players.append({"name": r["name"], "npc": bool(r["is_npc"]), "chars": chars.get(r["id"], 0),
                         **{k: st.get(k, 0) for k in ("sessions", "sms_sent", "sms_recv", "gift_sent", "gift_recv", "lovemail_sent", "lovemail_recv")},
                         "time_title": st.get("time_title", ""), "report": st})          # report：季末海报要的完整数据，以后还能重画、下载
-    summary = {"counts": counts, "players": players, "events": events}      # events：复盘网页（core/seasonview.py）的短信、礼物、心动信
+    summary = {"counts": counts, "players": players, "events": events, "terms": custom()}      # events：复盘网页（core/seasonview.py）的短信、礼物、心动信
     blob = gzip.compress(json.dumps(rooms, ensure_ascii=False).encode("utf-8"))
     with get_conn() as c:
         c.execute("INSERT OR REPLACE INTO season_archives(season_id, created_ts, summary, rooms) VALUES(?,?,?,?)",
@@ -87,8 +88,12 @@ def get(season_id: int) -> dict | None:
         r = c.execute("SELECT * FROM season_archives WHERE season_id=?", (season_id,)).fetchone()
     if not r:
         return None
-    return {"created_ts": r["created_ts"], "summary": json.loads(r["summary"] or "{}"),
-            "rooms": json.loads(gzip.decompress(r["rooms"]).decode("utf-8")) if r["rooms"] else []}
+    summary = json.loads(r["summary"] or "{}")
+    rooms = json.loads(gzip.decompress(r["rooms"]).decode("utf-8")) if r["rooms"] else []
+    words = summary.get("terms") or {}
+    for x in rooms:
+        x["kind_name"] = tr(x["kind"], words)                  # 那一季的叫法；kind 还是默认词，程序判断用
+    return {"created_ts": r["created_ts"], "summary": summary, "rooms": rooms}
 
 
 def archived_ids() -> set[int]:
@@ -97,7 +102,7 @@ def archived_ids() -> set[int]:
 
 
 def room_text(season_name: str, room: dict) -> str:
-    head = [f"{season_name} · R{room['id']} {room['kind']}　" + (f"D{room['day']} " if room["day"] is not None else "") + f"{hm_text(room['start_hm'], room['end_hm'])} {room['place']}".strip(),
+    head = [f"{season_name} · R{room['id']} {room.get('kind_name') or room['kind']}　" + (f"D{room['day']} " if room["day"] is not None else "") + f"{hm_text(room['start_hm'], room['end_hm'])} {room['place']}".strip(),
             "参与者：" + "、".join(room["members"]), ""]
     from .roomlog import body_of
     body = [f"[{time.strftime('%H:%M', time.localtime(ln['ts']))}] {ln['name']}：{body_of(ln['name'], ln['text'])}" + ("" if ln["rp"] else "（闲聊）") for ln in room["lines"]]

@@ -8,6 +8,7 @@
 而是到了设定的时刻（record_digest_times，比如 12:00,18:00,23:00）把全服今天各类的数量汇总成一条发到公告群。
 计数照常走，切回「每满 N 次」也能接着数。"""
 import json
+from changri.core.terms import tr
 import re
 import time
 
@@ -58,7 +59,7 @@ def bump(kind: str, n: int = 1) -> str:
     if mode() == "digest" or not f or new // f == old // f:
         return ""
     emoji, label = LABELS[kind]
-    text = f"{emoji} 【第{new // f * f}次{label}记录】"
+    text = f"{emoji} 【第{new // f * f}次{tr(label)}记录】"
     set_config(OUTBOX, json.dumps(_load(OUTBOX, []) + [text], ensure_ascii=False))
     return text
 
@@ -97,7 +98,7 @@ def digest_text(now: time.struct_time | None = None) -> str:
     now = now or time.localtime()
     t = overview.day_totals()
     order = [("约会", "💫"), ("电话", "☎️"), ("官约", "🏢"), ("踩点", "👣"), ("短信", "📮"), ("礼物", "🎁"), ("心愿", "🌠")]
-    parts = [f"{e} {k} {t.get(k, 0)}" for k, e in order if k in t or k in ("约会", "电话", "短信", "礼物", "心愿")]
+    parts = [f"{e} {tr(k)} {t.get(k, 0)}" for k, e in order if k in t or k in ("约会", "电话", "短信", "礼物", "心愿")]
     day = season.day_label() if season.running() else "今天"
     return f"📊 {day} 截至 {now.tm_hour:02d}:{now.tm_min:02d} 的全服数量\n" + " · ".join(parts)
 

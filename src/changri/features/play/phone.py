@@ -1,5 +1,6 @@
 """小手机 · 邀约与网页聊天室。由 changri.phone.app.create_phone_app 调用 register(app, ctx) 挂上路由（路由名不变）。"""
 import time
+from changri.core.terms import tr
 from changri.core import extensions, loopbridge, outage, phonecodes, rooms as rooms_core, season
 from changri.core.db import get_config, get_conn
 
@@ -56,7 +57,7 @@ def register(app, ctx):
                     reqs=rooms_core.pending_requests(role["id"]), today=season.current_day(),
                     chat_on=extensions.is_enabled("chatroom"), gc_on=extensions.is_enabled("groupchat") and not rooms_core.wechat_qq(), wx_qq=extensions.is_enabled("groupchat") and rooms_core.wechat_qq(), join_on=rooms_core.joinreq_enabled())
 
-    WX_QQ_NOTE = "微信现在走 QQ 群：在自己的个人群发「微信 名字」开（多人用 / 隔开）。小手机里已经有的群聊照常能聊。"
+    WX_QQ_NOTE = lambda: f"{tr('微信')}现在走 QQ 群：在自己的个人群发「{tr('微信')} 名字」开（多人用 / 隔开）。小手机里已经有的群聊照常能聊。"
 
     @app.post("/p/me/appoint/new")
     def appoint_new():
@@ -73,19 +74,19 @@ def register(app, ctx):
             place = f.get("place_own", "").strip()
         if kind == "踩点":                               # 踩点：一个人的群，不带别人，地点必填（和群里「踩点 时间 地点」一样）
             if not rooms_core.stakeout_enabled():
-                flash("踩点没有开放")
+                flash(f"{tr('踩点')}没有开放")
                 return redirect(url_for("appoint_page"))
             if not place:
-                flash("踩点要写地点")
+                flash(f"{tr('踩点')}要写地点")
                 return redirect(url_for("appoint_page"))
             targets = []
         elif kind not in ("约会", "电话", "微信") or not targets:
-            flash("选一种约会，再选至少一位对象")
+            flash(f"选一种{tr('约会')}，再选至少一位对象")
             return redirect(url_for("appoint_page"))
         if not extensions.is_enabled("groupchat" if kind == "微信" else "chatroom"):
             abort(404)
         if kind == "微信" and rooms_core.wechat_qq():      # 「微信（QQ 群）」开着：小手机里不能再开新的，已有的照常聊（作者 2026-11-27）
-            flash(WX_QQ_NOTE)
+            flash(WX_QQ_NOTE())
             return redirect(url_for("appoint_page"))
         why = _gate(role, "邀约", place)
         if why:
@@ -113,9 +114,9 @@ def register(app, ctx):
             return redirect(url_for("appoint_page"))
         cands = rooms_core.find_joinable(target["id"], request.form.get("start", "").strip())
         if not cands:
-            flash(f"「{target['name']}」现在没有可以加入的约会（能加入的：{'、'.join(rooms_core.joinable_kinds()) or '无'}）")
+            flash(f"「{target['name']}」现在没有可以加入的{tr('约会')}（能加入的：{'、'.join(map(tr, rooms_core.joinable_kinds())) or '无'}）")
         elif len(cands) > 1:
-            flash(f"「{target['name']}」有好几场，请填上开始时间（比如 14:00）：" + "；".join(f"{r['start_hm']} {r['kind']}" for r in cands))
+            flash(f"「{target['name']}」有好几场，请填上开始时间（比如 14:00）：" + "；".join(f"{r['start_hm']} {tr(r['kind'])}" for r in cands))
         else:
             ok, why, qid = rooms_core.request_join(cands[0]["id"], role["id"])
             if ok:

@@ -11,10 +11,12 @@ from types import SimpleNamespace
 
 from flask import Flask, abort, flash, g, jsonify, make_response, redirect, render_template, request, session, url_for
 
+from changri.core import specials
 from changri.core import precall, announce, song as song_core, games, masquerade, moments, publicfeed, profiles, bottle, collect, extensions, gacha, lovemail, relations, roles as roles_core, rooms as rooms_core, rpg, sheets, wishes, trpgexport, trpglog, trpgrender, blocks, gifts, loopbridge, messaging, msgimages, phonecodes, phonegate, season, sendmsg
 from changri.core.db import get_conn, get_config, get_int, set_config
 from changri.core.lockstore import FailStore
 from changri.phone.themes import PHONE_THEMES, phone_theme, team_theme
+from changri.core.terms import chat_name, kind_name, tr
 
 HERE = Path(__file__).resolve().parent
 def _cookie() -> str:
@@ -76,6 +78,7 @@ def create_phone_app(secret_key: str) -> Flask:
     app.jinja_env.globals["bot_tag"] = lambda: (_current_bot() or "")[-6:]   # 本机草稿的键：所有机器人共用一个网址，要分开
     app.jinja_env.globals["phone_themes"] = PHONE_THEMES
     from changri.core.textutil import next_day_mark
+    app.jinja_env.globals.update(tr=tr, kind_name=kind_name, chat_name=chat_name, shown_desc=specials.shown_desc)
     app.jinja_env.globals["next_day"] = next_day_mark            # 跨午夜的约会在结束时间前显示「次日」
 
     def _csrf() -> str:
@@ -359,6 +362,15 @@ def create_phone_app(secret_key: str) -> Flask:
         resp.set_cookie(_cookie(), f"{rid}.{code}.{ts}.{_sign(app.secret_key, rid, code, ts)}", max_age=MAX_AGE, path="/p", httponly=True,
                         samesite="Lax", secure=get_config("phone_https", "0") == "1")
         resp.delete_cookie(AS_COOKIE, path="/p")              # 设置平台开的：能正常操作（比如替 NPC 发消息），不是只读代看
+        return resp
+
+    @app.route("/p/card.png")
+    def phone_card_png():
+        """「手机码」图文卡片的封面：QQ 来取，不用登录，里面没有玩家信息。"""
+        from changri.core import phonecard
+        resp = make_response(phonecard.cover())
+        resp.headers["Content-Type"] = "image/png"
+        resp.headers["Cache-Control"] = "public, max-age=86400"
         return resp
 
     @app.route("/p/logout", methods=["POST"])
@@ -713,7 +725,7 @@ def create_phone_app(secret_key: str) -> Flask:
         return page("special_thread.html", role=role, title=aliases.title_for(a, role["id"]), items=_bubbles(aliases.messages(alias_id, role["id"]), role["id"]),
                     mode="thread", alias=a, alias_side=who, alias_wait=aliases.wait_minutes(a),
                     note=(("你在用化名「%s」和 %s 聊，对方看不到你的真名。" % (a["alias"], a["target_name"])) if who == "owner"
-                          else "这是一段匿名对话，对方用的是化名。")
+                          else "这是一段匿名对话，对方用的是化名。你回的话会写你的名字。")
                     + (f"（管理员可见：化名「{a['alias']}」是 {a['owner_name']}）" if admin_viewing() else ""))
 
     @app.post("/p/me/a/<int:alias_id>/send")
@@ -772,7 +784,8 @@ def create_phone_app(secret_key: str) -> Flask:
         if not gift:                                   # 好友列表顶上的「今天的数量」（和 QQ 里「我的数量」同一份）
             from changri.core.overview import my_counts
             counts = my_counts(role["id"])
-        return page("new.html", role=role, others=others, gift=gift, mode="new", counts=counts,
+        from changri.core import aliases
+        return page("new.html", role=role, others=others, gift=gift, mode="new", counts=counts, anon=None if gift or share_viewing() else aliases.overview(role["id"]),
                     day_label=season.day_label() if season.running() else "今天")
 
     def _keep_msg_draft(to: int, kind: str, gift: str, text: str) -> None:
@@ -818,6 +831,11 @@ def create_phone_app(secret_key: str) -> Flask:
             return back()
         session.pop("msg_draft", None)
         draft_done(f"msg:{target['id']}")
+        if sign and sign != role["name"]:                         # 带匿名的归匿名对话，跳过去才看得到刚发的
+            from changri.core import aliases
+            hit = next((x for x in aliases.overview(role["id"])["mine"] if x["other"] == target["name"] and aliases.norm(x["alias"]) == aliases.norm(sign)), None)
+            if hit:
+                return redirect(url_for("alias_thread", alias_id=hit["id"]))
         return _redirect
 
     @app.post("/p/me/recall")
@@ -1018,11 +1036,12 @@ def create_phone_app(secret_key: str) -> Flask:
                     ("朋友圈", "发朋友圈 动态 评论 点赞", "看大家发的、发一条", ("moments_feed", {}), "moments"),
                     ("心动信箱", "写信 心动信 匿名信 收到的 寄出的", "写信、看收到的信", ("lovemail_page", {}), "lovemail"),
                     ("点歌台", "点歌 音乐 网易云 qq音乐 歌", "点一首歌", ("songs_page", {}), "song"),
-                    ("邀约", "邀约 电话 私约 约会 打电话 发起 踩点 聊天室 多人群聊", "发起约会、电话、踩点", ("appoint_page", {}), "chatroom"),
-                    ("心愿", "挂心愿 摘心愿 悬赏 许愿 心愿墙", "看心愿墙、挂、摘、撤", ("wishes_page", {}), "wishes"),
+                    ("邀约", f"邀约 电话 私约 约会 打电话 发起 踩点 聊天室 多人群聊 {tr('电话')} {tr('约会')} {tr('踩点')} {chat_name()}", f"发起{tr('约会')}、{tr('电话')}、{tr('踩点')}", ("appoint_page", {}), "chatroom"),
+                    (tr("心愿"), f"挂心愿 摘心愿 悬赏 许愿 心愿墙 {tr('心愿')}", f"看{tr('心愿')}墙、挂、摘、撤", ("wishes_page", {}), "wishes"),
                     ("关系线", "关系线 拉线 补充内容 交流 重要时间点 确认", "和某人的交流、补充内容、时间点", ("rel_page", {}), "relations"),
                     ("公知", "公知 公开资料 提交公知", "看大家提交的公知", ("rel_page", {"tab": "gongzhi"}), "relations"),
                     ("漂流瓶", "扔瓶子 瓶子 匿名 纸条", "扔一个、回信", ("bottle_page", {}), "bottle"),
+                    ("我的匿名", "我的匿名 匿名 化名 署名 匿名短信", "匿名找过你的、你在用的匿名", ("new_chat", {}), ""),
                     ("论坛", "论坛 发帖 回帖 帖子 楼层 点赞 点踩", "看帖、发帖、回帖", ("forum_page", {}), "forum"),
                     ("前置电话", "前置电话 滑卡 选人 配对 资料 交友 电话", "填资料、翻资料卡选人", ("precall_page", {}), "precall"),
                     ("匿名舞会", "舞会 面具 蒙面 匿名 跳舞 邀请", "戴上面具聊天、邀请跳舞", ("masq_page", {}), "masquerade"),

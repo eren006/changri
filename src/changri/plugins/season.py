@@ -14,6 +14,7 @@ from changri.core.qqsend import make_send, make_send_image
 
 nonebot.require("nonebot_plugin_apscheduler")
 from nonebot_plugin_apscheduler import scheduler  # noqa: E402
+from changri.core.terms import tr
 
 NO = "❌ 这条指令只有管理员能用。"
 
@@ -155,8 +156,8 @@ async def _(event: GroupMessageCreateEvent, args=CommandArg()):
         await wipe_cmd.finish("❌ 季度还在进行中，先「结束季度」。")
     if args.extract_plain_text().strip() != "确认":
         pv = "、".join(f"{k}{v}" for k, v in season.wipe_preview().items())
-        await wipe_cmd.finish(f"⚠️ 收尾会清空：{pv}；还有晚餐小游戏、没执行的计划官约、插件的本季数据和按角色记的旧数据（会先备份）。\n"
-                              "房间的戏录会先存进往季档案；论坛帖子、信件、心愿不存档，要留的先自己存。\n"
+        await wipe_cmd.finish(f"⚠️ 收尾会清空：{pv}；还有晚餐小游戏、没执行的计划{tr('官约')}、插件的本季数据和按角色记的旧数据（会先备份）。\n"
+                              f"房间的戏录会先存进往季档案；论坛帖子、信件、{tr('心愿')}不存档，要留的先自己存。\n"
                               "管理员、设置、季度记录会保留。确认请发「收尾 确认」。")
     season.wipe()
     await wipe_cmd.finish("✅ 已收尾，本季的角色和互动记录已清空。\n戏录已经存进往季档案：复盘网页的链接照样能打开，后台「季度与出场」的往季里也能看、能下载 TXT。")
@@ -285,6 +286,7 @@ async def _(event: GroupMessageCreateEvent):
 async def _season_tick():
     if not nonebot.get_bots():
         return
+    from changri.core import deadlines
     try:
         send, target = make_send(), get_announce()
         if not target and (target := get_backstage()):             # 没设公告群：开演、换天的播报改发后台群，不再静悄悄丢掉
@@ -298,8 +300,12 @@ async def _season_tick():
     except Exception as e:  # noqa: BLE001
         logger.warning(f"[季度] 定时任务出错：{e}")
     try:                                                            # 公知到了截止时间：公告群播一句（只播一次）
-        from changri.core import deadlines
         if await deadlines.tick(make_send(), get_announce()):
             logger.info("[公知] 已截止，公告群已播报")
     except Exception as e:  # noqa: BLE001
         logger.warning(f"[公知] 截止播报出错：{e}")
+    try:                                                            # 公知、二表截止前：个人群催还没交的人
+        if n := await deadlines.nag(make_send()):
+            logger.info(f"[催交] 催了 {n} 个还没交公知 / 二表的人")
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"[催交] 出错：{e}")

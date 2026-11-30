@@ -18,6 +18,7 @@ from changri.core.roles import bind_qq as roles_bind
 from changri.plugins._logtap import tap_reply
 from changri.plugins._mentions import mentioned
 from changri.core.qqsend import reply_long
+from changri.core.terms import tr
 
 # 跑团模式的群里不响应的插件（恋综玩法）
 ROMANCE_PLUGINS = {"play", "lovemail", "relations", "rpg", "charcard", "places", "forum", "entrance", "social", "phone"}
@@ -68,7 +69,7 @@ async def _(event: GroupMessageCreateEvent, args=CommandArg()):
     cur = trpg.get_mode(event.group_openid)
     if not text:
         await mode_cmd.finish(f"这个群现在是「{trpg.MODES[cur]}模式」。\n切换：/模式 恋综、/模式 跑团" + ("、/模式 长期群" if trpg.longterm_enabled() else "") + "（需要机器人管理员）。\n"
-                              "跑团模式：用 /st 录角色卡属性，恋综的指令（短信、礼物、约会……）不响应。\n"
+                              f"跑团模式：用 /st 录角色卡属性，恋综的指令（短信、礼物、{tr('约会')}……）不响应。\n"
                               + ("长期群模式：接到后台建的长期群，玩家注册、交字数换货币、属性面板、背包。" if trpg.longterm_enabled() else ""))
     new = trpg.MODE_ALIASES.get(text)
     if new is None:

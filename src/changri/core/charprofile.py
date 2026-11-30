@@ -11,6 +11,7 @@
 和小手机里的「微信名」是两回事：微信名只影响显示，简称是填指令用的。
 """
 import re
+from changri.core.terms import tr
 import time
 
 from .db import get_conn
@@ -76,7 +77,7 @@ def set_short(role, val: str) -> str:
     _save(role["id"], short=val)
     roles.remember_former_name(role["id"], old)
     _move_songs(old, val)
-    return f"✅ 简称已设为「{val}」，以后短信、约会等填名字的地方都能用它代替「{role['name']}」。"
+    return f"✅ 简称已设为「{val}」，以后短信、{tr('约会')}等填名字的地方都能用它代替「{role['name']}」。"
 
 
 def _move_songs(old: str, new: str) -> None:

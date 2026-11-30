@@ -73,7 +73,12 @@
     <div class="sec-head keep" style="margin-top:12px"><span class="muted">玩家在群里发「提交公知」「提交二表」（文字和图片都行，重复提交会覆盖）。</span>
       <form method="post" action="{{ url_for('sheets_public') }}">{{ csrf() }}<input type="hidden" name="on" value="{{ 0 if sheets_public else 1 }}">
         <button class="btn sm ghost" type="submit"><span class="dot {{ 'ok' if sheets_public else 'bad' }}"></span>展示公知：{{ '开' if sheets_public else '关' }}</button></form>
-      {{ deadline_panel('gongzhi', '公知', '到点后：自动对所有人展示（不用再开「展示公知」），公告群播一句「公知已截止，可以互相查看了」，玩家不能再交或修改，后台还能改文字。想提前给大家看，直接打开「展示公知」；想延后，改这里的时间。') }}</div>
+      {{ deadline_panel('gongzhi', '公知', '到点后：自动对所有人展示（不用再开「展示公知」），公告群播一句「公知已截止，可以互相查看了」，玩家不能再交或修改，后台还能改文字。想提前给大家看，直接打开「展示公知」；想延后，改这里的时间。截止前会在个人群催没交的人。') }}
+      {{ deadline_panel('erbiao', '二表', '到点后：玩家不能再交或修改。二表不展示、不播报。截止前会在个人群催没交的人。') }}
+      {% for k, name in (('gongzhi', '公知'), ('erbiao', '二表')) if nag[k].n and not nag[k].locked %}
+      <form method="post" action="{{ url_for('sheets_nag', which=k) }}" onsubmit="return confirm('在个人群 @ 还没交{{ name }}的 {{ nag[k].n }} 位玩家？只发给本人，不发公告群。')">{{ csrf() }}
+        <button class="btn sm ghost" type="submit"{% if nag[k].wait %} disabled{% endif %}>催交{{ name }}（{{ nag[k].n }} 人{% if nag[k].wait %}，{{ nag[k].wait }} 分钟后可再催{% endif %}）</button></form>
+      {% endfor %}</div>
     {% if dl.gongzhi.passed and not sheets_public %}<p class="note" style="margin:0 0 6px">公知已过截止时间，现在已经自动对所有人展示。要收回，先取消截止时间。二表只有本人和管理员能看。</p>
     {% elif sheets_public %}<p class="note" style="margin:0 0 6px">公知正在展示：玩家发「查看公知」看到所有人的，「查看公知 角色名」只看这一个人。要收回，点上面的「展示公知：开」关掉。二表只有本人和管理员能看。</p>
     {% else %}<div class="callout gz-closed">

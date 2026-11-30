@@ -1,10 +1,10 @@
 {# 场次卡片列表：day.html 和 role.html 共用 #}
 {% for s in list %}
-<a href="{{ root }}/room/{{ s.id }}" class="room-card" data-kind="{{ s.kind }}" data-search="{{ s.place }} {{ s.who|join(' ') }}" style="display:block;color:inherit">
+<a href="{{ root }}/room/{{ s.id }}" class="room-card" data-kind="{{ s.kind_name }}" data-search="{{ s.place }} {{ s.who|join(' ') }}" style="display:block;color:inherit">
   <div class="card">
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;flex-wrap:wrap">
-      <span class="card-title">{{ s.place or s.kind }}</span>
-      <span class="tag tag-{{ s.tag }}">{{ s.kind }}</span>
+      <span class="card-title">{{ s.place or s.kind_name }}</span>
+      <span class="tag tag-{{ s.tag }}">{{ s.kind_name }}</span>
       <span style="color:var(--muted);font-size:12px">R{{ s.id }}{% if show_day %} · {{ s.day_label }}{% endif %}</span>
     </div>
     <div class="card-meta" style="margin-bottom:10px">
