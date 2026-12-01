@@ -2,6 +2,7 @@
 
 放什么、放多深，按管理员的一天来定（作者 2026-11-30）：一天要看很多次的打开就在，每天要做的两步以内做完，一季几次的靠搜。"""
 import json
+import threading
 import time
 
 from .db import current_bot, get_config, get_conn, get_int, set_config
@@ -33,6 +34,32 @@ def snooze(key: str, on: bool = True, now: float | None = None) -> None:
     else:
         d.pop(key, None)
     set_config("m_snooze", json.dumps(d, ensure_ascii=False))
+
+
+# ---------- 同一个提醒不发两遍（两个管理员、两台手机同时点） ----------
+
+REMIND_GAP = 600
+_claims: dict[tuple[str, str], float] = {}
+_claim_lock = threading.Lock()
+
+
+def claim(key: str, now: float | None = None) -> bool:
+    """先占住再发：10 分钟里同一个提醒只有第一个占得到。"""
+    now = time.time() if now is None else now
+    with _claim_lock:
+        for k in [k for k, t in _claims.items() if now - t >= REMIND_GAP]:
+            del _claims[k]
+        k = (current_bot(), key)
+        if k in _claims:
+            return False
+        _claims[k] = now
+        return True
+
+
+def unclaim(key: str) -> None:
+    """没发出去：放开，让人能再试。"""
+    with _claim_lock:
+        _claims.pop((current_bot(), key), None)
 
 
 # ---------- 房间 ----------
@@ -150,7 +177,7 @@ def today(now: float | None = None) -> dict:
         at = _hm(get_config("lovemail_delivery_time", "22:00") or "22:00")
         if mail and at is not None:
             marks.append({"at": at, "label": "派送"})
-        if get_config("auto_day", "0") == "1":
+        if season.advances_tonight(t):
             marks.append({"at": 23 + 59 / 60, "label": f"进 D{season.current_day() + 1}"})
     pool = lovemail.pool_all() if extensions.is_enabled("lovemail") else []
     return {"now": t.tm_hour + t.tm_min / 60, "season": s["name"] if s else "", "phase": season.phase(), "day": season.day_label() if s else "", "n": season.current_day(),

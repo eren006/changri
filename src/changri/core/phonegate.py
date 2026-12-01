@@ -44,7 +44,7 @@ def _load() -> tuple[list[str], list[str]]:
 
 
 # ---------- 每个机器人自己加的词、停用的词（管理员手机里改；存在各自的库里，升级不会被盖掉） ----------
-LOCKED = {"幼女", "萝莉", "正太", "炼铜"}            # 涉及未成年的，不能停用
+LOCKED = {"幼女", "萝莉", "炼铜"}            # 涉及未成年的，不能停用
 WORD_MAX, EXTRA_MAX = 20, 500
 
 
@@ -117,13 +117,59 @@ def toggle_word(w: str, on: bool) -> str:
     return ""
 
 
+# ---------- 误拦：两个不相干的词恰好连在一起 ----------
+# 词: (前面是这些字, 后面是这些字)，原文里紧挨着出现时不算。只写正常句子才会有的接法，拿不准的不写（宁可拦）
+_SAFE = {
+    "做爱": ("", "心便当 心早餐 心午餐 心晚餐 心蛋糕 心饼干 心曲奇 心巧克力 心贺卡 心卡片 心形 心手势 心煎蛋 心三明治 心料理 心公益 吃的 喝的 玩的 看的书"),
+    "台独": ("舞 阳 吧 柜 讲 露 灶", "立桌 立卫浴"),
+    "港独": ("", "自 家 特 处"), "藏独": ("", "家 特"), "疆独": ("", "特 有"),
+    "法轮": ("", "流 换 转动 番 到 值"), "鸡巴": ("", "士"), "口交": ("", "给 叉 汇 通 界 谈 代 警"),
+    "性交": ("", "往 谈 流 友 际 情 替 叉 通"), "性爱": ("", "吃 喝 哭 笑 撒娇 打扮 美食"),
+    "性服务": ("", "员 生"), "自慰": ("", "藉 问"), "草你": ("稻 水 青 药 香 野 杂 小", ""),
+    "我操": ("", "心 场 作 办 劳 控 持 练"), "强暴": ("", "风 雨 躁"), "车震": ("", "动"), "露点": ("", "心"),
+    "白粉": ("", "色 笔 底 红 蓝"), "反动": ("", "物 作 力"), "文爱": ("语 英 中 古 作 外", ""), "刷单": ("", "词 车"),
+    "文革": ("", "新 命"), "巨乳": ("", "酪"), "勃起": ("蓬", ""), "射精": ("", "准 确 灵"), "援交": ("", "通"),
+    "毒品": ("消 病", ""), "毛片": ("羽 羊 鹅 睫", ""), "乱伦": ("", "敦"), "包夜": ("", "宵 市 里 晚"), "阳具": ("太 夕 朝", "体"),
+}
+# 涉及未成年的词：标点、空格、换行照旧全部忽略，只放行下面列明的正常句子（原文里要紧挨着）
+_SAFE_LOCKED = {
+    "幼女": re.compile("(?<=老)幼女(?=眷)|(?<=妇)幼女(?=工)"),
+    "炼铜": re.compile("(?<=[冶提精])炼铜|炼铜(?=厂|炉|工人|匠|技术)"),
+}
+_BREAK = re.compile(r"[\n\r，。！？；!?;]+")       # 断句：隔着这些的两个字不连起来算（空格、点、星号这些拆字的照旧忽略）
+
+
+def _clear_safe(text: str, w: str) -> str:
+    """把原文里属于正常句子的 w 换成占位符。"""
+    if w in _SAFE_LOCKED:
+        return _SAFE_LOCKED[w].sub("\0", text)
+    if w not in _SAFE:
+        return text
+    pre, post = (tuple(x.split()) for x in _SAFE[w])
+    out, i = [], 0
+    while (j := text.find(w, i)) >= 0:
+        k = j + len(w)
+        safe = (pre and text[:j].endswith(pre)) or (post and text.startswith(post, k))
+        out += [text[i:j], "\0" if safe else w]
+        i = k
+    return "".join(out) + text[i:]
+
+
+def _has(texts: list[str], w: str) -> bool:
+    for t in texts:
+        parts = [_clear_safe(t, w)] if w in LOCKED else [_clear_safe(p, w) for p in _BREAK.split(t)]
+        if any(w in _NOISE.sub("", p) for p in parts):
+            return True
+    return False
+
+
 def blocked_hit(role: str, field: str, *texts: str) -> str | None:
     """命中违禁词返回那个词并记一笔日志；干净返回 None。"""
     raw = "\n".join(t for t in texts if t)
     low = raw.lower()
-    flat = _NOISE.sub("", low)
+    lows, flat = [t.lower() for t in texts if t], _NOISE.sub("", low)
     words, ascii_words = _active()
-    hit = next((w for w in words if w in flat), None) or next(
+    hit = next((w for w in words if w in flat and _has(lows, w)), None) or next(
         (w for w in ascii_words if re.search(r"(?<![a-z0-9])" + re.escape(w) + r"(?![a-z0-9])", low)), None)
     if hit:
         try:

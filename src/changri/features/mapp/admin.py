@@ -188,7 +188,7 @@ def register(app, login_required):
             return guide(f"{role['name']} 还没有个人群", "建一个群，把机器人和 TA 都拉进去", "点下面拿认群码，发给 TA", "TA 在那个群里发出来，就绑好了", btn="拿认群码", act="bindcode", arg={"role": role["id"]})
         return guide(f"发不进 {role['name']} 的个人群", "看机器人还在不在那个群里，不在就重新拉进去", "让群主点机器人的头像，打开「允许机器人主动在群聊内发言」", "都没问题，过几分钟再发一次")
 
-    NEED_BOT = {"remind", "rel", "nag", "deliver", "say", "official"}
+    NEED_BOT = {"remind", "remind_all", "rel", "nag", "deliver", "say", "official"}
 
     def bot_down():
         b = next((x for x in appstatus._bots() if x["id"] == current_bot()), None)
@@ -201,18 +201,61 @@ def register(app, login_required):
         code = roles.npc_bind_code(r["id"])
         return True, "拿到了", guide(f"{r['name']} 的认群码", "把下面这句发给 TA", "TA 在自己的群里（机器人也在）发出来", copy=f"认群 {code}", note="24 小时内有效。")
 
+    ALREADY = "刚提醒过了，10 分钟后能再提醒"
+
+    def claimed(key, send):
+        """占住、发；没发出去就放开。还在发的（StillRunning）不放，免得再点一次发两遍。返回 None = 别人刚提醒过。"""
+        if not mapp.claim(key):
+            return None
+        try:
+            ok = send()
+        except loopbridge.StillRunning:
+            raise
+        except Exception:
+            mapp.unclaim(key)
+            raise
+        if not ok:
+            mapp.unclaim(key)
+        return ok
+
+    def remind_room(r):
+        """只发到各自的个人群。一个人出错不耽误别人。返回发到的名字；None = 刚提醒过。"""
+        kind, ok, slow = terms.tr(r["kind"]), [], None
+
+        def each():
+            nonlocal slow
+            for i, n in zip(r["wait_ids"], r["wait"]):
+                try:
+                    if push(i, f"⏰ {kind} R{r['id']}（{' × '.join(r['who'])}）轮到你回了，已经等了 {max(1, round(r['hours']))} 小时。"
+                               + (f"群号 {r['group']}" if r["group"] else "")):
+                        ok.append(n)
+                except loopbridge.StillRunning as e:
+                    slow = e
+                except Exception:  # noqa: BLE001
+                    log.exception("提醒 %s 没成功", n)
+            if slow and not ok:
+                raise slow
+            return ok
+        return claimed(f"room:{r['id']}:{'-'.join(map(str, r['wait_ids']))}", each)
+
+    def remind_rel(x, role):
+        other = x["b_name"] if x["waiting_on"] == x["a_name"] else x["a_name"]
+        return claimed(f"rel:{x['rel_id']}:{x['count']}", lambda: push(role["id"], f"⏰ 你和 {other} 的关系线轮到你了，已经等了 {round(x['hours'])} 小时。发「查看关系线 {other}」接着写。"))
+
     def do_remind(f):
-        """催这一场在等的人：只发到各自的个人群。"""
+        """催这一场在等的人。"""
         r = next((x for x in mapp.rooms_open() if x["id"] == int(f["room"])), None)
         if not r:
             return False, "这一场已经结束了"
         if not r["wait"]:
             return False, "已经有人回了，不用提醒"
-        kind = terms.tr(r["kind"])
-        ok = [n for i, n in zip(r["wait_ids"], r["wait"]) if push(i, f"⏰ {kind} R{r['id']}（{' × '.join(r['who'])}）轮到你回了，已经等了 {max(1, round(r['hours']))} 小时。"
-                                                              + (f"群号 {r['group']}" if r["group"] else ""))]
+        ok = remind_room(r)
+        if ok is None:
+            return False, ALREADY
+        if not ok:
+            return False, "没发出去", unreachable(roles.get_role(r["wait_ids"][0]))
         mapp.snooze(f"room:{r['id']}:{'-'.join(map(str, r['wait_ids']))}")
-        return (True, f"已提醒{'、'.join(ok)}") if ok else (False, "没发出去", unreachable(roles.get_role(r["wait_ids"][0])))
+        return True, f"已提醒{'、'.join(ok)}"
 
     def do_rel(f):
         from changri.core import relations
@@ -220,10 +263,51 @@ def register(app, login_required):
         role = roles.get_role_by_name(x["waiting_on"]) if x else None
         if not role:
             return False, "这条关系线已经有人回了"
-        other = x["b_name"] if x["waiting_on"] == x["a_name"] else x["a_name"]
-        ok = push(role["id"], f"⏰ 你和 {other} 的关系线轮到你了，已经等了 {round(x['hours'])} 小时。发「查看关系线 {other}」接着写。")
+        ok = remind_rel(x, role)
+        if ok is None:
+            return False, ALREADY
+        if not ok:
+            return False, "没发出去", unreachable(role)
         mapp.snooze(f"rel:{x['rel_id']}:{x['count']}")
-        return (True, f"已提醒{role['name']}") if ok else (False, "没发出去", unreachable(role))
+        return True, f"已提醒{role['name']}"
+
+    def do_remind_all(f):
+        """首页的「全部提醒」：只提醒看到的那几张，等的这段时间里有人回了的跳过。各发各的个人群。"""
+        from changri.core import relations
+        rs = mapp.rooms_open()
+        now_ = {t["key"]: t for t in mapp.todos(rs) if t["act"] in ("remind", "rel")}
+        keys = [x for x in dict.fromkeys(f["keys"].split(",")) if x][:50]
+        sent, bad, dup, gone, slow = [], [], 0, 0, 0
+        for key in keys:
+            t = now_.get(key)
+            r = next((x for x in rs if x["id"] == t["arg"]["room"]), None) if t and t["act"] == "remind" else None
+            x = next((x for x in relations.waiting_lines() if x["rel_id"] == t["arg"]["rel"]), None) if t and t["act"] == "rel" else None
+            role = roles.get_role_by_name(x["waiting_on"]) if x else None
+            if not r and not role:
+                gone += 1
+                continue
+            names = list(r["wait"]) if r else [role["name"]]
+            try:
+                ok = remind_room(r) if r else ([role["name"]] if (done := remind_rel(x, role)) else done)
+            except loopbridge.StillRunning:
+                slow += 1
+                mapp.snooze(key)
+                continue
+            except Exception:  # noqa: BLE001  一张出错不耽误别的
+                log.exception("全部提醒：%s 没成功", key)
+                ok = []
+            if ok is None:
+                dup += 1
+                continue
+            sent += ok or []
+            bad += [n for n in names if n not in (ok or [])]
+            if ok:
+                mapp.snooze(key)
+        sent, bad = list(dict.fromkeys(sent)), list(dict.fromkeys(bad))
+        more = "".join([f"，{slow} 件还在发" if slow else "", f"，{dup} 件刚提醒过" if dup else "", f"，{gone} 件已经不用提醒" if gone else ""])
+        msg = (f"已提醒 {len(sent)} 个人" if sent else "没有要提醒的" if not bad and not slow else "没发出去" if bad else "正在发") + more
+        return bool(sent or slow or not bad), msg, (
+            guide(f"{len(bad)} 个人没收到", "没收到的：" + "、".join(bad), *([msg] if sent or more else []), "没有个人群的，到「玩家」里点开 TA 拿认群码", "有群的，看机器人还在不在群里，让群主打开「允许机器人主动在群聊内发言」") if bad else None)
 
     def do_nag(f):
         from changri.core import deadlines, sheets
@@ -349,7 +433,8 @@ def register(app, login_required):
         on = f["v"] == "1"
         extensions.set_enabled(c["id"], on)
         if c["id"] == "phone":                   # 跟网页端「功能与设置」一样：小手机网页立刻启停
-            from changri.core import phoneserver
+            from changri.core import outage, phoneserver
+            outage.phone_set_by_admin()
             set_config("phone_enabled", "1" if on else "0")
             phoneserver.start()
             if on:

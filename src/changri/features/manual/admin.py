@@ -15,7 +15,7 @@ NAV = {
     "relations_page": ("恋综", "公知、二表与关系线"), "terms_page": ("恋综", "叫法"),
     "phone_page": ("额外", "小手机"), "giftshop_page": ("额外", "礼品店"), "rpg_places_page": ("额外", "地点"),
     "bots_page": ("全部机器人共用", "机器人接入"), "accounts_page": ("全部机器人共用", "账号"), "remote_page": ("全部机器人共用", "远程访问"),
-    "https_page": ("全部机器人共用", "HTTPS"), "update_page": ("全部机器人共用", "更新"),
+    "https_page": ("全部机器人共用", "HTTPS"), "app_page": ("全部机器人共用", "手机 App"), "update_page": ("全部机器人共用", "更新"),
 }
 
 # 「我想……」：(问题, 去哪里, 补充说明)。去哪里：("set", 设置项) / ("page", 页面, {参数}) / ("qq", [群里发的指令])
@@ -89,6 +89,7 @@ TASKS = [
     ("系统和安全", "", [
         ("升级长日bot", ("page", "update_page", {}), "升级前会先备份所有数据；新版本起不来会自动退回。"),
         ("后台用 HTTPS 打开", ("page", "https_page", {}), ""),
+        ("在手机上管机器人（下载 App）", ("page", "app_page", {}), ""),
         ("只让自己的电脑打开后台", ("page", "remote_page", {}), ""),
         ("留一个 QQ，出错时作者能联系你", ("set", "contact_qq"), ""),
         ("关掉匿名使用情况上报", ("set", "usage_report"), ""),

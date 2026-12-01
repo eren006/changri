@@ -11,6 +11,7 @@
 {% elif not in_app %}{% if trust %}<meta http-equiv="refresh" content="{{ ttl - 20 }}">{% endif %}<h1>{{ "扫一下，认下这台手机" if trust else "添加到手机" }}</h1>
 {% if trust %}<p class="mute">扫过的手机换什么网络都能打开后台。还是要账号密码；账号、更新、重启这些照样只能在服务器上做。码 5 分钟换一次，只能用一次，别截图发到群里。</p>{% elif gate %}<div class="msg">这里是从外面打开的，扫了只会添加地址。要认手机，到服务器里用浏览器打开 http://127.0.0.1:{{ request.host.rsplit(":", 1)[-1] if ":" in request.host else 5091 }}/app</div>{% endif %}
 {% if qr %}<div class="qr">{{ qr }}</div>{% endif %}
+{% if 'Android' in request.headers.get('User-Agent', '') %}<a class="btn w" href="{{ site }}" target="_blank" rel="noopener">下载安卓 App</a>{% endif %}
 <p>安卓：用「长日后台」App 里的「扫码」扫这个码。还没装的，用相机扫会打开下载页：<b>{{ site }}</b>，装好再扫一次{% if addr %}，或者手动填 <b class="n">{{ addr }}</b>{% endif %}。</p>
 {% if https_on or not plain %}<p>iPhone：用相机扫，在打开的页面点「iPhone 打开后台」，{% if trust %}认下以后{% endif %}点「分享」→「添加到主屏幕」。</p>{% else %}<p>iPhone：要先开 HTTPS（服务器上点左边「HTTPS」，没有域名也行，免费）。开好刷新这一页再扫。</p>{% endif %}
 <p class="mute s">码里没有账号和密码。{% if guessed and addr %}地址是按公网 IP 写的，用域名请手动填。{% elif not addr %}没查到公网 IP，请在 App 里手动填地址。{% endif %}</p>{% endif %}

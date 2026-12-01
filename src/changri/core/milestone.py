@@ -120,6 +120,12 @@ def due_digest(now: time.struct_time | None = None) -> str:
     return ""
 
 
+def queue_due_digest(now: time.struct_time | None = None) -> None:
+    """23:59 换天之前叫一次：已经到点、还没发的汇总先按旧的一天算好，放进待发（下一轮 flush 发出去）。"""
+    while text := due_digest(now):
+        set_config(OUTBOX, json.dumps(_load(OUTBOX, []) + [text], ensure_ascii=False))
+
+
 def targets() -> list[tuple[str, str]]:
     """数量公告发到哪：默认公告群（跟以前一样），可改戏群或都发。选的群没设就不发，不退到别的群。"""
     from .announce import get_announce, get_stage

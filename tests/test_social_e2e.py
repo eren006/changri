@@ -104,6 +104,18 @@ class SocialE2E(unittest.TestCase):
         self.gate_phase = "playing"
         self.assertNotIn("不能发送", self.say("短信 乙 你好")[0])
 
+    def test_auto_day_commands(self):
+        """群指令「开启自动天数」：打开的当晚照常加一天（以前把今天记成已推进，当晚被跳过）。"""
+        from changri.core import season
+        from changri.core.db import get_config
+        with get_conn() as c:
+            c.execute("INSERT INTO admins(bot_id,member_openid,created_ts) VALUES('B1','MA',1)")
+        self.assertIn("已开启", self.say("开启自动天数")[0])
+        self.assertEqual(get_config("auto_day"), "1")
+        self.assertEqual(get_config("auto_day_last"), season._prev_day(season.today()))
+        self.assertIn("已关闭", self.say("关闭自动天数")[0])
+        self.assertEqual(get_config("auto_day"), "0")
+
     def test_profile_edit(self):
         """修改性别/年龄/皮相/签名/简称：单条、多行一起改；默认皮相跟性别走；签名 12 小时冷却；简称不能撞别人的名字。"""
         self.assertIn("皮相：刘亦菲", self.say("我的角色")[0])

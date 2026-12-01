@@ -24,6 +24,7 @@ async def fake_push(rid, text, *_a, **_k):
 
 class Mapp(unittest.TestCase):
     def setUp(self):
+        mapp._claims.clear()
         init_db()
         from changri.core import db
         conn = db.get_conn()
@@ -91,6 +92,115 @@ class Mapp(unittest.TestCase):
         for g in self.c.get("/m/all").get_json()["groups"]:
             for i in g["items"]:
                 self.assertEqual(self.c.get(i["href"]).status_code, 200, i)
+
+    def test_remind_only_once(self):
+        mapp._claims.clear()
+        rid = self.room(20)
+        self.assertTrue(self.do("remind", room=rid)["ok"])
+        again = self.do("remind", room=rid)
+        self.assertFalse(again["ok"])
+        self.assertIn("刚提醒过", again["msg"])
+        self.assertEqual(len(sent), 1)
+
+    def test_failed_remind_can_retry(self):
+        mapp._claims.clear()
+        rid = self.room(20)
+
+        async def no(*_a, **_k):
+            return False, "x"
+        with mock.patch.object(messaging, "push_to_role", no), mock.patch("changri.core.qqsend.make_send", return_value=None):
+            self.assertFalse(self.c.post("/m/do", data={"act": "remind", "_csrf": self.csrf, "room": rid}).get_json()["ok"])
+        self.assertTrue(self.do("remind", room=rid)["ok"])
+
+    def rooms3(self):
+        from changri.core import pool
+        out = []
+        for i in range(2):
+            pool.register("B1", f"GW{i}", real_gid=f"77000{i}", set_name="A组")
+            pool.set_in_pool(pool.is_pool_group("B1", f"GW{i}")["id"], True)
+            x = roles.create_role(f"等{i}", "B1", f"PW{i}", f"MW{i}")
+            y = roles.create_role(f"被{i}", "B1", f"PX{i}", f"MX{i}")
+            x, y = roles.get_role_by_name(f"等{i}")["id"], roles.get_role_by_name(f"被{i}")["id"]
+            ok, _t, rid, *_r = rooms.create("约会", x, [y], "2000-2100", "海边")
+            self.assertTrue(ok, _t)
+            with get_conn() as c:
+                c.execute("UPDATE rooms SET created_ts=created_ts-72000 WHERE id=?", (rid,))
+            out.append(rid)
+        return out
+
+    def keys(self):
+        return [t["key"] for t in self.c.get("/m/data").get_json()["todos"] if t["act"] == "remind"]
+
+    def test_remind_all(self):
+        self.room(20)
+        self.rooms3()
+        ks = self.keys()
+        self.assertEqual(len(ks), 3)
+        n = sum(len(k.split(":")[2].split("-")) for k in ks)
+        self.assertTrue(self.do("remind", room=ks[0].split(":")[1])["ok"])          # 有一张刚单独提醒过：跳过
+        first = len(sent)
+        r = self.do("remind_all", keys=",".join(ks + ks + ["room:999:1", "bot:x"]))
+        self.assertTrue(r["ok"], r)
+        self.assertEqual(len(sent), n)
+        self.assertIn(f"已提醒 {n - first} 个人", r["msg"])
+        self.assertIn("不用提醒", r["msg"])
+        self.assertEqual(self.keys(), [])
+        self.assertEqual(len(set(s[0] for s in sent)), n)                             # 各发各的，没有重复
+        self.do("remind_all", keys=",".join(ks))
+        self.assertEqual(len(sent), n)
+
+    def test_remind_all_one_fails_others_go(self):
+        self.rooms3()
+        ks, got = self.keys(), []
+
+        async def flaky(role_id, *_a, **_k):
+            if roles.get_role(role_id)["name"].endswith("0"):
+                raise RuntimeError("x")
+            got.append(role_id)
+            return True, ""
+        with mock.patch.object(messaging, "push_to_role", flaky), mock.patch("changri.core.qqsend.make_send", return_value=None):
+            r = self.c.post("/m/do", data={"act": "remind_all", "_csrf": self.csrf, "keys": ",".join(ks)}).get_json()
+        self.assertTrue(r["ok"] and got)
+        self.assertIn("0", r["help"]["steps"][0])
+        self.assertEqual(len(self.keys()), 1)                                         # 没发出去的那张还在，能再试
+        self.assertTrue(self.do("remind_all", keys=self.keys()[0])["ok"])
+
+    def test_failed_remind_stays_on_home(self):
+        rid = self.room(20)
+
+        async def no(*_a, **_k):
+            return False, "x"
+        with mock.patch.object(messaging, "push_to_role", no), mock.patch("changri.core.qqsend.make_send", return_value=None):
+            self.assertFalse(self.c.post("/m/do", data={"act": "remind", "_csrf": self.csrf, "room": rid}).get_json()["ok"])
+        self.assertEqual(len(self.keys()), 1)
+
+    def test_claim_expires_and_is_atomic(self):
+        import threading
+        mapp._claims.clear()
+        got = []
+        ts = [threading.Thread(target=lambda: got.append(mapp.claim("k", 1000))) for _ in range(20)]
+        [x.start() for x in ts]
+        [x.join() for x in ts]
+        self.assertEqual(sum(got), 1)
+        self.assertTrue(mapp.claim("k", 1000 + mapp.REMIND_GAP))
+
+    def test_web_card_keeps_what_app_changed(self):
+        """网页开着设置卡片，App 改了另一项，网页再保存：App 改的还在。"""
+        import html as H
+        import json
+        import re
+        from changri.core.db import get_config, set_config
+        set_config("sms_daily_limit", "5")
+        set_config("sms_cooldown_sec", "10")
+        page = self.c.get("/extensions", follow_redirects=True).get_data(as_text=True)
+        was = next(x for x in (json.loads(H.unescape(m)) for m in re.findall(r'name="_was" value="([^"]*)"', page)) if "sms_daily_limit" in x)
+        self.assertEqual(was["sms_daily_limit"], "5")
+        act = H.unescape(next(a for a, body in re.findall(r'<form method="post" action="([^"]+/settings/[^"]+|/settings/[^"]+)">(.*?)</form>', page, re.S) if 'name="sms_daily_limit"' in body))
+        set_config("sms_daily_limit", "9")                       # App 改的
+        self.c.post(act, data={**was, "sms_cooldown_sec": "30", "_was": json.dumps(was), "_csrf": self.csrf})
+        self.assertEqual((get_config("sms_daily_limit"), get_config("sms_cooldown_sec")), ("9", "30"))
+        self.c.post(act, data={"sms_daily_limit": "4", "_csrf": self.csrf})      # 没带 _was（旧页面）：照旧全存
+        self.assertEqual(get_config("sms_daily_limit"), "4")
 
     def test_remind_then_gone_from_todos(self):
         rid = self.room(20)

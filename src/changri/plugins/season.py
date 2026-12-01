@@ -9,7 +9,7 @@ from nonebot.params import CommandArg
 
 from changri.core import admins, npc, season
 from changri.core.announce import get_announce, get_backstage
-from changri.core.db import get_config, per_bot, set_config
+from changri.core.db import get_config, per_bot
 from changri.core.qqsend import make_send, make_send_image
 
 nonebot.require("nonebot_plugin_apscheduler")
@@ -214,8 +214,7 @@ auto_on = _cmd("开启自动天数")
 async def _(event: GroupMessageCreateEvent):
     if not _is_admin(event):
         await auto_on.finish(NO)
-    set_config("auto_day", "1")
-    set_config("auto_day_last", season.today())
+    season.set_auto_day(True)
     await auto_on.finish("✅ 自动天数已开启：每天 23:59 加一天并重新计数。")
 
 
@@ -226,7 +225,7 @@ auto_off = _cmd("关闭自动天数")
 async def _(event: GroupMessageCreateEvent):
     if not _is_admin(event):
         await auto_off.finish(NO)
-    set_config("auto_day", "0")
+    season.set_auto_day(False)
     await auto_off.finish("⏸️ 自动天数已关闭。")
 
 

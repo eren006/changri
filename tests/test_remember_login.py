@@ -62,7 +62,6 @@ class Remember(unittest.TestCase):
         for page in ("/accounts", "/update"):
             h = c.get(page).get_data(as_text=True)
             self.assertNotIn("manifest", h)
-            self.assertNotIn('href="/app"', h)
 
     def test_where_login_lands(self):
         self.assertEqual(self.client().last.headers["Location"], "/m")

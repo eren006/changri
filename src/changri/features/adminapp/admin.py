@@ -9,6 +9,7 @@ from changri.core import adminpush, appstatus, httpsproxy, phonedoor, qr, webuse
 from changri.core.db import get_config
 
 IN_APP = "ChangriAdminApp/"
+PHONE_UA = (IN_APP, "iPhone", "Android")             # 手机上用手机版式，电脑上带左侧菜单
 SITE = "https://system.changri.work/admin-app/"
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "[::1]")
 
@@ -40,7 +41,7 @@ def register(app, login_required):
         code = phonedoor.new_code(me()) if local and not in_app and addr else ""
         # 装了 App 的扫 = 加这台服务器；没装的用相机扫 = 打开下载页。# 后面的不会发给官网
         link = f"{SITE}#u={quote(addr, safe='')}" + (f"&c={code}" if code else "") if addr else ""
-        resp = make_response(render_template("adminapp.html", addr=addr, guessed=guessed, qr=Markup(qr.svg(link, "用「长日后台」App 扫这个码添加")) if link else "",
+        resp = make_response(render_template("adminapp.html" if any(x in request.headers.get("User-Agent", "") for x in PHONE_UA) else "adminapp_web.html", addr=addr, guessed=guessed, qr=Markup(qr.svg(link, "用「长日后台」App 扫这个码添加")) if link else "",
                                in_app=in_app, site=SITE, trust=bool(code), gate=get_config("remote_admin_enabled", "0") == "1", ttl=phonedoor.CODE_TTL, phone=request.args.get("phone", "")[:30], auto=request.args.get("go") == "1", devices=appstatus.devices(me()), pushes=adminpush.listing(me()), plain=request.scheme != "https", https_on=httpsproxy.active()))
         resp.headers["Cache-Control"] = "no-store"
         return resp

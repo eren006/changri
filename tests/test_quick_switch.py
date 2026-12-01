@@ -12,7 +12,7 @@ os.environ["QQ_BOTS"] = "[]"
 os.environ["ADMIN_PASSWORD"] = ""
 
 from changri.admin import create_app, quick  # noqa: E402
-from changri.core import godmode as god_core, sheets, webusers  # noqa: E402
+from changri.core import godmode as god_core, season, sheets, webusers  # noqa: E402
 from changri.core.db import get_config, get_conn, init_db, set_config  # noqa: E402
 
 
@@ -40,6 +40,29 @@ def client():
 
 
 class Switches(unittest.TestCase):
+    def test_admin_phone_switch_wins_over_outage(self):
+        """掉线自动打开小手机以后：管理员在哪个页面自己开，恢复后都不再关；只是保存别的设置、开关没动，恢复后照样关回去。"""
+        from unittest import mock
+        from changri.core import outage, phoneserver
+        from changri.platform import service
+        with mock.patch.object(phoneserver, "start", lambda *a, **k: ""), mock.patch.object(phoneserver, "check_port", lambda *a: ""), \
+                mock.patch.object(phoneserver, "set_port", lambda *a: None), mock.patch.object(service, "open_firewall_async", lambda *a: None), \
+                mock.patch.object(service, "open_firewall", lambda *a: ""), mock.patch("changri.core.httpsproxy.sync", lambda *a: ""):
+            base = {"phone_port": "5092", "phone_base_url": "http://9.9.9.9:5092"}
+            for path, data, keep in (("/phone/enable", base, True), ("/extensions/toggle", {"id": "phone", "on": "1"}, True),
+                                     ("/m/do", {"act": "ext", "id": "phone", "v": "1"}, True),
+                                     ("/phone/settings", {**base, "phone_enabled": "1", "visual": "modern"}, False)):
+                with self.subTest(path=path):
+                    setup_data()
+                    c, tok = client()
+                    set_config("ext:phone", "0")
+                    outage.start(1)
+                    self.assertEqual(get_config("phone_enabled"), "1")
+                    r = c.post(path, data={**data, "_csrf": tok("/")})
+                    self.assertIn(r.status_code, (200, 302))
+                    self.assertEqual(outage.end(1)["phone_closed"], not keep)
+                    self.assertEqual(get_config("phone_enabled"), "1" if keep else "0")
+
     def test_same_setting_both_ways(self):
         """总览改了，原页面跟着变；原页面改了，总览跟着变。"""
         setup_data()
@@ -60,9 +83,13 @@ class Switches(unittest.TestCase):
         c.post("/lovemail/open", data={"_csrf": tok("/lovemail"), "on": "1"})
         self.assertTrue(quick.get_switch("lovemail"))
 
+        yesterday = season._prev_day(season.today())
         c.post("/quick/autoday", data={"_csrf": tok("/"), "on": "1"})
         self.assertEqual(get_config("auto_day"), "1")
-        self.assertTrue(get_config("auto_day_last", ""))                               # 和季度页一样：从今天开始算
+        self.assertEqual(get_config("auto_day_last", ""), yesterday)                   # 当晚照常加一天，不会一打开就补好几天
+        set_config("auto_day_last", "")
+        c.post("/season/autoday", data={"_csrf": tok("/season"), "on": "1"})
+        self.assertEqual(get_config("auto_day_last", ""), yesterday)                   # 季度页上的是同一个开关
 
         c.post("/quick/god:sms", data={"_csrf": tok("/"), "on": "0"})
         self.assertTrue(god_core.global_off("sms"))

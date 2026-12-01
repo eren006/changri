@@ -290,7 +290,23 @@ def delete_history(season_id: int) -> tuple[bool, str]:
     return True, f"已删除历史季度「{s['name']}」和它的档案"
 
 
-def update_schedule(start: str, end: str, supp: str = "") -> tuple[bool, str]:
+def _reopen_extended(s, t: str) -> bool:
+    """到期自动关过、又把档期延长了：自动天数、心动信恢复成到期前的开关，下次到期照常再关。
+    老版本没记到期前的开关：只让下次到期照常关，开关不动。返回有没有恢复了什么。"""
+    if get_config("season_closed_notice") != str(s["id"]) or t > last_end(s):
+        return False
+    prev = get_config("season_closed_prev", "")
+    set_config("season_closed_notice", "")
+    set_config("season_closed_prev", "")
+    auto, mail = prev[:1] == "1", prev[1:] not in ("", "0")
+    if auto and get_config("auto_day") != "1":
+        set_auto_day(True, t)
+    if mail:
+        set_config("lovemail_enabled", "1")
+    return auto or mail
+
+
+def update_schedule(start: str, end: str, supp: str = "", now: str | None = None) -> tuple[bool, str]:
     s = running()
     if not s:
         return False, "现在没有进行中的季度。"
@@ -298,7 +314,9 @@ def update_schedule(start: str, end: str, supp: str = "") -> tuple[bool, str]:
         return False, "日期不合理：开始日 ≤ 结束日 ≤ 补戏截止日。"
     with get_conn() as conn:
         conn.execute("UPDATE seasons SET start_date=?, end_date=?, supp_end=? WHERE id=?", (start, end, supp, s["id"]))
-    return True, f"「{s['name']}」档期改为 {start} ~ {end}" + (f"，补戏到 {supp}" if supp else "")
+    back = _reopen_extended(running(), now or today())
+    return True, (f"「{s['name']}」档期改为 {start} ~ {end}" + (f"，补戏到 {supp}" if supp else "")
+                  + ("。到期时自动关掉的自动天数、心动信已恢复成原来的开关" if back else ""))
 
 
 def pick_booking(name: str = "", now: str | None = None):
@@ -331,8 +349,10 @@ def start(name: str = "", clear: bool = False, now: str | None = None) -> tuple[
     t = now or today()
     with get_conn() as conn:
         conn.execute("UPDATE seasons SET status='running', started_ts=?, ended_ts=NULL WHERE id=?", (int(time.time()), s["id"]))
+    _clear_old_switches()
     set_config("season_wiped", "1")
     set_config("season_closed_notice", "")
+    set_config("season_closed_prev", "")
     set_config("game_day", "")
     set_config("day_epoch", "0")
     if t >= s["start_date"]:
@@ -370,6 +390,22 @@ def enter_d0(day: str | None = None, skip_tonight: bool = True) -> None:
     d = day or today()
     set_config("auto_day_last", d if skip_tonight else _prev_day(d))    # auto_day_last = 已经推进过哪一天的 23:59（见 tick）
     set_config("lovemail_enabled", "1")
+
+
+def set_auto_day(on: bool, now: str | None = None) -> None:
+    """开 / 关自动天数（后台、手机 App、群指令都走这里）。
+    打开时只当「昨晚的 23:59 已经推进过」：当晚照常加一天，关着的那几天不补。
+    以前记成今天，打开的当晚就被跳过，反复开关天数就一直不动。
+    记录已经是今天的不改：今晚推进过了（23:59 那一分钟里关了再开不能加两次），或者手动开始、D0 要留到明天。"""
+    set_config("auto_day", "1" if on else "0")
+    if on:
+        _mark_day(now or today())
+
+
+def _mark_day(t: str) -> None:
+    """管理员刚定下「t 这天是 D 几」：昨晚的 23:59 不用再补，当晚的照常（已经记成 t 的不动）。"""
+    if get_config("auto_day_last", "") != t:
+        set_config("auto_day_last", _prev_day(t))
 
 
 def end() -> tuple[bool, str]:
@@ -483,6 +519,12 @@ SEASON_CONFIG_KEYS = ("dinner_state", "dessert_game", "ihave_game", "paranoia_ga
                       "drink_game", "official_plans")       # 晚餐 / 送甜点 / 我有你没有 / 偏执狂 / 叫号 / 围猎 / 巡逻 / 狩猎排行 / 喝酒 / 计划官约
 
 
+def _clear_old_switches(wiping: bool = False) -> None:
+    from . import deadlines
+    last = latest_ended()
+    deadlines.clear_old_season(last["ended_ts"] if last else None, wiping)
+
+
 def wipe() -> None:
     """清空本季数据：角色（连带群位、属性、出场、认群码）、短信、拉黑、心动信、关系线、公开播报、舞会（先存档）、扩展的本季数据。管理员、设置、季度记录都保留。
     清空之前先给刚结束的那一季存一份档案（房间复盘、统计），之后还能在「季度」页回看。"""
@@ -518,6 +560,7 @@ def wipe() -> None:
     except Exception as e:  # noqa: BLE001  插件数据清不掉不能拦住收尾
         import logging
         logging.getLogger(__name__).warning("[收尾] 清插件数据失败：%s", e)
+    _clear_old_switches(wiping=True)
     set_config("season_wiped", "1")
     set_config("game_day", "")
     set_config("entrance_active", "0")
@@ -548,9 +591,28 @@ def stage_warnings() -> list[str]:
     return out
 
 
-def set_day(n: int) -> None:
-    if running() and current_day() is None:         # 手动从筹备期设成某一天，也算正式开始
+def advances_tonight(now: time.struct_time | None = None) -> bool:
+    """今晚 23:59 会不会自动加一天（App 首页的标记看这个）。跟 tick 里的判断一致。"""
+    s, t = running(), today(now)
+    return bool(s and current_day() is not None and get_config("auto_day") == "1"
+                and t <= last_end(s) and get_config("auto_day_last", "") < t)
+
+
+def set_day(n: int, now: str | None = None) -> None:
+    """管理员手动设天数。now = 今天的日期（不传就是真实的今天）。
+    断线时手动设的，上线后不会再补推进一天；从筹备期设的也算正式开始，和自动进 D0 一样打开自动天数、心动信。"""
+    t = now or today()
+    s = running()
+    if s and current_day() is None:
         clear_prep_records()
+        if t <= last_end(s):
+            set_config("auto_day", "1")
+            set_config("lovemail_enabled", "1")
+    _mark_day(t)
+    _put_day(n)
+
+
+def _put_day(n: int) -> None:
     set_config("game_day", str(n))
     set_config("day_epoch", str(int(get_config("day_epoch", "0")) + 1))   # 换新的计数键，当天的投稿次数等于清零
 
@@ -596,8 +658,10 @@ async def tick(send, announce, now: time.struct_time | None = None) -> str:
         sl = storycal.stage_line(0)
         await say(f"📜 「{s['name']}」档期开始，现在是 D0。" + (f"\n🕰️ {sl}" if sl else "") + f"\n⚙️ 已自动打开：自动天数（每天 23:59 加一天）、心动信。\n🧹 筹备期的短信、礼物、心动信、{tr('心愿')}已清零，从今天重新算（关系线和房间保留）。")
         return "d0"
+    _reopen_extended(s, t)
     if t > last_end(s) and get_config("season_closed_notice") != str(s["id"]):
         set_config("season_closed_notice", str(s["id"]))
+        set_config("season_closed_prev", get_config("auto_day", "0") + get_config("lovemail_enabled", "1"))   # 延长档期时照这个恢复
         set_config("auto_day", "0")
         set_config("lovemail_enabled", "0")
         await say(f"📅 「{s['name']}」档期（含补戏期）已结束，已自动关闭自动天数和心动信（天数停在 {day_label()}）。\n接下来管理员发「结束季度」→「收尾」。")
@@ -616,7 +680,14 @@ async def tick(send, announce, now: time.struct_time | None = None) -> str:
             counts = "\n" + day_summary_line()          # 换天之前算，换了就是新一天的键了
         except Exception:  # noqa: BLE001
             counts = ""
-        set_day(prev + 1)
+        if late:
+            try:
+                from . import milestone
+                milestone.queue_due_digest(now)         # 定在 23:59 的汇总：换天前就算好，不然数的是新一天的 0
+            except Exception:  # noqa: BLE001  汇总算不出来不能拦住换天（auto_day_last 已经记了，拦住就丢一天）
+                pass
+            set_config("auto_day_advanced", t)          # 今晚真的换过天了（心动信派送看这个，见 schedule）
+        _put_day(prev + 1)
         from . import storycal
         sl = storycal.stage_line(prev + 1)
         counts += f"\n🕰️ {sl}" if sl else ""

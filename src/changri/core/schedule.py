@@ -16,6 +16,11 @@ def reminders_due() -> bool:
     return season.phase() == "playing"
 
 
+def _at(now: time.struct_time, minute: int, days: int = 0) -> float:
+    """now 那天（加 days 天）的第 minute 分钟的时间戳。"""
+    return time.mktime((now.tm_year, now.tm_mon, now.tm_mday + days, minute // 60, minute % 60, 0, 0, 0, -1))
+
+
 async def run_lovemail_tick(send: messaging.Send, now: time.struct_time | None = None) -> str:
     """每 30 秒调用一次；返回这一轮做了什么（方便测试）。"""
     if not lovemail.enabled():
@@ -63,11 +68,17 @@ async def run_lovemail_tick(send: messaging.Send, now: time.struct_time | None =
             except Exception as e:  # noqa: BLE001
                 log.warning(f"[心动信] 公告群提醒发送失败：{e}")
         return "notice5"
-    # 到点派送：目标时间之后 1 小时内没跑过就补跑（机器人刚好重启也不会漏）；后台「立即派送」也走这里
-    due = target <= cur < target + 60 and get_config("lovemail_last_run") != day
+    # 到点派送：目标时间之后 1 小时内没跑过就补跑（机器人刚好重启也不会漏），23 点以后的跨过午夜也补；后台「立即派送」也走这里
+    today_passed = cur >= target                                    # 今天的派送时间到了没有
+    run_day = day if today_passed else time.strftime("%Y-%m-%d", time.localtime(_at(now, target, -1)))   # 最近一次派送时间是哪天的
+    due = (cur - target) % 1440 < 60 and get_config("lovemail_last_run") not in (run_day, day)
+    if due and not today_passed:                                    # 过了午夜的补派：只有昨晚派送时间之前投的信还在，才算漏了
+        due = any(m["created_ts"] < _at(now, target, -1) for m in lovemail.pool_all())
     if due or manual:
-        set_config("lovemail_last_run", day)
-        set_config("lovemail_last_run_key", lovemail.today())      # 这之后投的信算第二天（lovemail.post_key）
+        if due or today_passed:                                     # 派送时间之前点的「立即派送」不占当晚那次
+            set_config("lovemail_last_run", run_day)
+        if today_passed and not (cur == 1439 and get_config("auto_day_advanced", "") == day):   # 23:59 已经换到新一天了：新一天还没派过
+            set_config("lovemail_last_run_key", lovemail.today())   # 这之后投的信算第二天（lovemail.post_key）
         set_config("lovemail_deliver_now", "0")
         res = await lovemail.deliver_all(send, announce)
         tip = get_config("daily_tip", "").strip()

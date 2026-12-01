@@ -1098,7 +1098,7 @@ class PhoneThreads(Phone):
             self.skipTest("别的测试放了自定义词表")
         for s in ("我屁股受伤了", "早点上床睡觉", "她是处女座", "他胸部中弹", "疼得呻吟了一声", "黑帮的人来了", "这是一起杀人案", "去赌场找他", "政府大楼门口", "走私船靠岸了", "眼眶湿润", "脚踝肿胀"):
             self.assertIsNone(phonegate.blocked_hit("甲", "t", s), s)
-        for s in ("裸聊吗", "约炮", "做爱", "卖冰毒", "刷单兼职日结", "加微信看片", "强奸", "幼女", "傻逼", "想自杀"):
+        for s in ("裸聊吗", "约炮", "做爱", "卖冰毒", "刷单兼职日结", "加vx看片", "强奸", "幼女", "傻逼", "卖毒品"):
             self.assertTrue(phonegate.blocked_hit("甲", "t", s), s)
 
     def test_recall_any_message_on_phone(self):

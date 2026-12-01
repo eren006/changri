@@ -2,7 +2,7 @@
 import json
 import time
 from flask import flash, redirect, render_template, request, url_for
-from changri.core import extensions as ext_core, netcheck, phonecodes, roles as roles_core
+from changri.core import extensions as ext_core, netcheck, outage, phonecodes, roles as roles_core
 from changri.core import phonebgm as _bgm
 from changri.core.db import current_bot, get_config, set_config
 
@@ -117,6 +117,7 @@ def register(app, login_required):
         ip = netcheck.public_ip_cached()
         set_config("phone_base_url", base or (f"http://{ip}:{port}" if ip else ""))
         set_config("phone_https", "1" if base.startswith("https://") else "0")
+        outage.phone_set_by_admin()
         set_config("phone_enabled", "1")
         _sync_ext(True)                                      # 扩展卡片和这里是同一个开关
         res = phoneserver.start()
@@ -149,8 +150,11 @@ def register(app, login_required):
         old_port, old_on = str(phoneserver.port()), get_config("phone_enabled", "0")
         phoneserver.set_port(int(port))          # 所有机器人共用这个端口
         set_config("phone_base_url", base)
-        set_config("phone_enabled", "1" if f.get("phone_enabled") else "0")
-        _sync_ext(bool(f.get("phone_enabled")))                          # 扩展卡片和这里是同一个开关
+        on = "1" if f.get("phone_enabled") else "0"
+        if on != old_on:                         # 只是改了别的设置、开关没动的，不算管理员自己开的
+            outage.phone_set_by_admin()
+        set_config("phone_enabled", on)
+        _sync_ext(on == "1")                          # 扩展卡片和这里是同一个开关
         set_config("phone_paused", "1" if f.get("phone_paused") else "0")
         set_config("phone_https", "1" if base.startswith("https://") else "0")
         theme = {"visual": f.get("visual", "modern"), "copy": f.get("copy", "modern")}

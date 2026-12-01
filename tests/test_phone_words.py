@@ -31,11 +31,28 @@ class Words(unittest.TestCase):
         self.assertIn("未成年", g.toggle_word("萝莉", False)); set_config("blocklist_off", '["萝莉"]'); self.assertTrue(self.hit("萝莉"))
         ok, bad = g.add_words("香蕉 苹果派，ABC\n我 坏词 " + "长" * 30)
         self.assertEqual(ok, ["香蕉", "苹果派", "abc"]); self.assertEqual(len(bad), 3)
-        self.assertTrue(self.hit("吃香。蕉")); self.assertTrue(self.hit("say ABC!")); self.assertIsNone(self.hit("abcd"))
+        self.assertTrue(self.hit("吃香 *蕉")); self.assertTrue(self.hit("say ABC!")); self.assertIsNone(self.hit("abcd"))
         g.toggle_word("香蕉", False); self.assertIsNone(self.hit("香蕉")); self.assertNotIn("香蕉", g.word_lists()["extra"])
         g.toggle_word("坏词", False); self.assertEqual(g.add_words("坏词")[0], ["坏词"]); self.assertTrue(self.hit("坏词"))   # 再加一次 = 恢复
         set_config("blocklist_extra", "{坏了"); self.assertTrue(self.hit("坏词"))                                          # 存坏了也照旧拦自带的
         self.assertIn("没有这个词", g.toggle_word("不存在", False))
+
+    def test_sentences_not_words(self):
+        """恰好连在一起的正常句子放行；真的写了、拆字写的照旧拦。用自带词表。"""
+        (g.DB_PATH.parent / "blocklist.txt").unlink()
+        for s in ("真正太好了", "这才是真正太平的日子", "我正，太晚了先睡", "做爱心便当给你", "我们做\n爱吃的菜", "舞台独白", "阳台独立卫浴", "法轮流转", "约好鸡巴士站见", "路口交给我", "女性交往", "男性爱吃甜",
+                  "女性生活习惯", "男性服务员", "独自慰藉", "放下体面", "稻草你看", "我操心", "加强暴风雨", "小车震动", "隐私处理", "白粉笔", "语文爱好", "一夜情绪低落", "消毒品", "羽毛片片", "书包夜里", "太阳具有",
+                  "蓬勃起来", "年老幼女眷", "提炼铜", "香港独自", "他说不想草，你去吧", "阿强。奸商来了"):
+            self.assertIsNone(self.hit(s), s)
+        for s in ("幼 女", "幼\n女", "萝*莉", "幼，女", "萝。莉", "炼 铜", "老幼女",
+                  "做爱", "做 爱", "做*爱", "做.爱", "做爱心便当然后做爱", "台独", "台独立", "法轮功", "鸡巴", "男女性交", "同性性交", "性爱", "性爱好爽", "车震了", "勃起来了", "草你妈", "我操你", "文爱吗",
+                  "吸毒品", "强奸", "强奸，路口交给我", "傻 逼"):
+            self.assertTrue(self.hit(s), s)
+        for w in "装逼 脑残 性生活 野战 床戏 舌吻 一夜情 乳房 胯下 下体 私处 裸体 嫖客 妓女 迷药 赌博 枪支 诈骗 加微信 屠杀 邪教 文字狱 正太 自杀 弱智".split():
+            self.assertIsNone(self.hit(f"他说{w}的事"), w)
+        self.assertEqual(g.LOCKED, {"幼女", "萝莉", "炼铜"})
+        self.assertIsNone(g.blocked_hit("甲", "t", "真正", "太好了"))        # 不同的格子不连起来算
+        self.assertIsNone(g.blocked_hit("甲", "t", "他做", "爱情"))
 
     def test_page(self):
         set_config("phone_enabled", "1"); roles.create_role("甲", "B1", "P0", "M0")

@@ -203,6 +203,8 @@ function copyEx(b){var s=b.previousElementSibling;copyText(s.textContent,b,s);}
       <h3 style="margin:0 0 2px;font:700 19px var(--serif)">{{ it.name }}的设置</h3>
       <p class="note" style="margin:0 0 8px">保存后机器人马上按新设置运行。{% if it.fields %}<a href="{{ url_for('manual_page') }}#c-{{ it.id }}">每一项是干嘛的？看手册</a>{% endif %}</p>
       {% if it.fields %}
+      {% set was = {} %}{% for f in it.fields %}{% if was.update({f.key: ('1' if f.checked else '0') if f.kind == 'bool' else f.value|string}) %}{% endif %}{% endfor %}
+      <input type="hidden" name="_was" value="{{ was|tojson|forceescape }}">
       <div class="setlist">
         {% for f in it.fields %}
         {% if f.sub %}<h4 style="margin:14px 0 2px;font-size:14px;color:var(--mute)">{{ f.sub }}</h4>{% endif %}

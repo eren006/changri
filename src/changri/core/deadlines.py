@@ -56,6 +56,26 @@ def set(which: str, raw: str) -> bool:
 REOPEN = {"gongzhi": "gongzhi_reopened", "erbiao": "erbiao_reopened", "rel": "rel_reopened"}
 
 
+def clear_old_season(ended_ts: int | None, wiping: bool = False) -> None:
+    """上一季的公知展示、截止时间、「重新开放」不带到下一季（以前新季公知一交就公开、二表和关系线一开始就锁着）。
+    结束季度以后才设、还没到的截止时间是给下一季准备的，留着。没有结束过的季度就什么都不动。
+    wiping：收尾时叫。公知展示、重新开放一律清（常在结束以后才打开给大家看）；已经过了的截止时间也清。
+    不是收尾（开始季度时叫）：只清结束之前留下的，给更新前就收过尾的补一次。"""
+    if not ended_ts:
+        return
+    before = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ended_ts))
+    with get_conn() as c:
+        at = {r["key"]: r["updated_at"] for r in c.execute("SELECT key, updated_at FROM config")}
+    old = lambda k: k in at and at[k] <= before
+    for which, key in KEYS.items():
+        if old(key) or (wiping and passed(which)):
+            set_config(key, "")
+        if wiping or old(REOPEN[which]):
+            set_config(REOPEN[which], "0")
+    if wiping or old("gongzhi_public"):
+        set_config("gongzhi_public", "0")
+
+
 def reopened(which: str) -> bool:
     return get_config(REOPEN[which], "0") == "1"
 

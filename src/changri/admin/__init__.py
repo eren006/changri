@@ -438,8 +438,17 @@ def create_app() -> Flask:
             abort(404)
         card = group_card(group)                    # 一张卡片里可能有好几组（EXTRA_GROUPS），一起存
         keys = [k for g in (card_groups(card) if card else [group]) for k in dict(SECTIONS)[g]]
+        try:
+            was = json.loads(request.form.get("_was", "") or "{}")
+        except ValueError:
+            was = {}
+        was = was if isinstance(was, dict) else {}
+
+        def flat(v):
+            return str(v).replace("\r\n", "\n").strip()
         for key in keys:
-            if key in request.form:
+            # 只存改过的：页面开着的时候，别人（或手机 App）改了同一张卡的别的项，不能拿旧值盖回去
+            if key in request.form and (key not in was or flat(request.form[key]) != flat(was[key])):
                 set_config(key, request.form[key].strip())
         flash(f"「{group}」的设置已保存，机器人马上按新设置运行")
         return redirect(url_for("extensions_page"))
@@ -855,7 +864,8 @@ def create_app() -> Flask:
             abort(404)
         ext_core.set_enabled(ext_id, on)
         if ext_id == "phone":                          # 小手机：扩展卡片和「小手机」页的开关是同一个，网页立刻启停（「手机码」指令要重启后才有/才没）
-            from changri.core import phoneserver
+            from changri.core import outage, phoneserver
+            outage.phone_set_by_admin()
             set_config("phone_enabled", "1" if on else "0")
             res = phoneserver.start()
             if on:

@@ -70,7 +70,7 @@ def day_text(key: str) -> str:
 
 
 def post_key() -> str:
-    """现在投的信算哪一天：当天的定时派送（或后台「立即派送」）跑过了，就算第二天。"""
+    """现在投的信算哪一天：当天的定时派送（或派送时间之后点的「立即派送」）跑过了，就算第二天。"""
     k = today()
     return next_key(k) if get_config("lovemail_last_run_key", "") == k else k
 

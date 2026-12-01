@@ -104,6 +104,291 @@ class SeasonTests(unittest.TestCase):
         self.assertEqual(self.run_tick("2026-11-15", "23:59")[0], "advanced")
         self.assertEqual(season.current_day(), 1)
 
+    def _d0(self):
+        season.book("甲季", "2026-11-15", "2026-11-25")
+        season.start("", now="2026-11-14")
+        self.run_tick("2026-11-15", "00:05")
+
+    def test_auto_day_turned_on_advances_that_night(self):
+        """以前打开自动天数时 auto_day_last 记成今天：当晚被跳过，每天关了再开天数就一直不动。"""
+        self._d0()
+        for i in range(1, 5):
+            d = f"2026-11-{14 + i}"
+            season.set_auto_day(False, d)
+            season.set_auto_day(True, d)
+            self.assertEqual(self.run_tick(d, "10:00")[0], "idle")                  # 打开时不会马上补
+            self.assertEqual(self.run_tick(d, "23:59")[0], "advanced")
+            self.assertEqual(season.current_day(), i)
+            self.assertEqual(self.run_tick(f"2026-11-{15 + i}", "00:01")[0], "idle")
+
+    def test_auto_day_toggled_right_after_advance_does_not_add_twice(self):
+        self._d0()
+        self.run_tick("2026-11-15", "23:59")
+        season.set_auto_day(False, "2026-11-15")
+        season.set_auto_day(True, "2026-11-15")
+        self.assertEqual(self.run_tick("2026-11-15", "23:59")[0], "idle")
+        self.assertEqual(season.current_day(), 1)
+
+    def test_auto_day_off_for_days_is_not_caught_up(self):
+        self._d0()
+        season.set_auto_day(False, "2026-11-15")
+        for d in ("2026-11-15", "2026-11-16", "2026-11-17"):
+            self.assertEqual(self.run_tick(d, "23:59")[0], "idle")
+        season.set_auto_day(True, "2026-11-18")
+        self.assertEqual(self.run_tick("2026-11-18", "10:00")[0], "idle")
+        self.assertEqual(self.run_tick("2026-11-18", "23:59")[0], "advanced")
+        self.assertEqual(season.current_day(), 1)
+
+    def test_auto_day_toggle_on_manual_start_day_keeps_d0(self):
+        season.book("乙季", "2026-11-10", "2026-11-25")
+        season.start("", now="2026-11-15")
+        season.set_auto_day(False, "2026-11-15")
+        season.set_auto_day(True, "2026-11-15")
+        self.assertEqual(self.run_tick("2026-11-15", "23:59")[0], "idle")
+        self.assertEqual(self.run_tick("2026-11-16", "23:59")[0], "advanced")
+
+    def test_auto_day_turn_on_repairs_future_marker(self):
+        """机器时钟跑快过，记录成了以后的日子：重新打开就好，不会一直卡到那天。"""
+        self._d0()
+        set_config("auto_day_last", "2030-01-01")
+        season.set_auto_day(True, "2026-11-16")
+        self.assertEqual(self.run_tick("2026-11-16", "23:59")[0], "advanced")
+
+    def test_set_day_from_prep_opens_switches(self):
+        """筹备期手动设天数也算正式开始：以前自动天数、心动信都没打开，天数一直停着。"""
+        season.book("甲季", "2026-11-15", "2026-11-25")
+        season.start("", now="2026-11-14")
+        set_config("auto_day", "0"); set_config("lovemail_enabled", "0")             # 上一季结束时关的
+        season.set_day(1, "2026-11-15")
+        self.assertEqual((get_config("auto_day"), get_config("lovemail_enabled")), ("1", "1"))
+        self.assertEqual(self.run_tick("2026-11-15", "10:00")[0], "idle")
+        self.assertEqual(self.run_tick("2026-11-15", "23:59")[0], "advanced")
+        self.assertEqual(season.current_day(), 2)
+
+    def test_set_day_while_playing_keeps_switches(self):
+        self._d0()
+        season.set_auto_day(False, "2026-11-15"); set_config("lovemail_enabled", "0")
+        season.set_day(3, "2026-11-15")
+        self.assertEqual((get_config("auto_day"), get_config("lovemail_enabled")), ("0", "0"))
+
+    def test_set_day_while_offline_is_not_caught_up_again(self):
+        """23:59 断线，早上管理员手动设了天数：上线后不再补推进一天，当晚照常。"""
+        self._d0()
+        season.set_day(1, "2026-11-16")
+        self.assertEqual(self.run_tick("2026-11-16", "10:00")[0], "idle")
+        self.assertEqual(season.current_day(), 1)
+        self.assertEqual(self.run_tick("2026-11-16", "23:59")[0], "advanced")
+
+    def _closed(self, **switches):
+        season.book("甲季", "2026-11-15", "2026-11-16")
+        season.start("", now="2026-11-14")
+        self.run_tick("2026-11-15", "00:05"); self.run_tick("2026-11-15", "23:59"); self.run_tick("2026-11-16", "23:59")
+        for k, v in switches.items():
+            set_config(k, v)
+        self.assertEqual(self.run_tick("2026-11-17", "00:05")[0], "closed")
+
+    def test_extending_after_close_restores_switches_and_closes_again(self):
+        self._closed()
+        ok, msg = season.update_schedule("2026-11-15", "2026-11-20", now="2026-11-19")   # 过了两天才延长：停着的几天不补
+        self.assertTrue(ok); self.assertIn("恢复", msg)
+        self.assertEqual((get_config("auto_day"), get_config("lovemail_enabled")), ("1", "1"))
+        self.assertEqual(self.run_tick("2026-11-19", "10:00")[0], "idle")
+        self.assertEqual(self.run_tick("2026-11-19", "23:59")[0], "advanced")
+        self.assertEqual(self.run_tick("2026-11-20", "23:59")[0], "advanced")
+        self.assertEqual(self.run_tick("2026-11-21", "00:05")[0], "closed")
+        self.assertEqual(get_config("auto_day"), "0")
+
+    def test_extending_keeps_switches_admin_had_off(self):
+        self._closed(auto_day="0", lovemail_enabled="0")
+        _, msg = season.update_schedule("2026-11-15", "2026-11-18", now="2026-11-17")
+        self.assertNotIn("恢复", msg)
+        self.assertEqual((get_config("auto_day"), get_config("lovemail_enabled")), ("0", "0"))
+
+    def test_legacy_extended_season_closes_again_without_touching_switches(self):
+        """老版本上已经延长过的：没记到期前的开关，不替管理员打开，只保证下次到期照常关。"""
+        self._closed()
+        set_config("season_closed_prev", "")
+        with get_conn() as c:
+            c.execute("UPDATE seasons SET end_date='2026-11-18'")
+        self.run_tick("2026-11-17", "10:00")
+        self.assertEqual(get_config("auto_day"), "0")
+        season.set_auto_day(True, "2026-11-17")
+        self.assertEqual(self.run_tick("2026-11-19", "00:05")[0], "closed")
+        self.assertEqual(get_config("auto_day"), "0")
+
+    def _mail(self, when):
+        for n in ("甲", "乙"):
+            if not roles.get_role_by_name(n):
+                roles.create_role(n, "B", f"G{n}", f"M{n}")                          # 有个人群才送得出去
+        a, b = (roles.get_role_by_name(n)["id"] for n in ("甲", "乙"))
+        self.assertTrue(lovemail.add_mail(a, b, "匿名", "信")[0])
+        with get_conn() as c:
+            c.execute("UPDATE lovemails SET created_ts=? WHERE id=(SELECT MAX(id) FROM lovemails)", (int(time.mktime(at(*when))),))
+
+    def _post(self, date, hm):
+        from changri.core.schedule import run_lovemail_tick
+        return asyncio.new_event_loop().run_until_complete(run_lovemail_tick(Sent(), at(date, hm)))
+
+    def test_delivery_after_23_is_caught_up_past_midnight(self):
+        self._d0()
+        set_config("lovemail_delivery_time", "23:50")
+        self._mail(("2026-11-15", "20:00"))
+        self.run_tick("2026-11-15", "23:59")
+        self.assertEqual(self._post("2026-11-16", "00:05"), "delivered")
+        self.assertEqual(self._post("2026-11-16", "00:06"), "idle")
+        self.assertEqual(lovemail.post_key(), lovemail.today())                      # 新的一天还没派过
+        self._mail(("2026-11-16", "10:00"))
+        self.assertEqual(self._post("2026-11-16", "23:50"), "delivered")             # 当晚照常
+        self._mail(("2026-11-16", "23:55"))
+        self.assertEqual(self._post("2026-11-17", "00:05"), "idle")                  # 派过了的不再派
+
+    def test_past_midnight_catch_up_only_for_missed_mails(self):
+        """午夜后才投的信不算漏派；过了一小时也不补。"""
+        self._d0()
+        set_config("lovemail_delivery_time", "23:50")
+        self._mail(("2026-11-16", "00:03"))
+        self.assertEqual(self._post("2026-11-16", "00:05"), "idle")
+        self._mail(("2026-11-15", "20:00"))
+        self.assertEqual(self._post("2026-11-16", "00:50"), "idle")
+
+    def test_manual_delivery_before_time_keeps_tonight(self):
+        """派送时间之前点「立即派送」：当晚照常派，之后投的还算今天。"""
+        self._d0()
+        self._mail(("2026-11-15", "08:00"))
+        set_config("lovemail_deliver_now", "1")
+        self.assertEqual(self._post("2026-11-15", "09:00"), "delivered")
+        self.assertEqual(lovemail.pool_all(), [])
+        self.assertEqual(lovemail.post_key(), lovemail.today())
+        self._mail(("2026-11-15", "12:00"))
+        self.assertEqual(self._post("2026-11-15", "22:00"), "delivered")
+        self.assertEqual(lovemail.pool_all(), [])
+        self.assertNotEqual(lovemail.post_key(), lovemail.today())
+
+    def test_manual_delivery_after_time_counts_as_todays(self):
+        self._d0()
+        set_config("lovemail_deliver_now", "1")
+        self.assertEqual(self._post("2026-11-15", "22:20"), "delivered")
+        self.assertEqual(self._post("2026-11-15", "22:30"), "idle")
+        self.assertNotEqual(lovemail.post_key(), lovemail.today())
+
+    def test_delivery_at_2359_either_order(self):
+        """派送定在 23:59，和换天同一分钟：谁先跑，新一天投的信都算新一天。"""
+        for season_first in (True, False):
+            with self.subTest(season_first=season_first):
+                self.setUp(); self._d0()
+                set_config("lovemail_delivery_time", "23:59")
+                self._mail(("2026-11-15", "20:00"))
+                steps = [lambda: self.run_tick("2026-11-15", "23:59"), lambda: self._post("2026-11-15", "23:59")]
+                for f in (steps if season_first else steps[::-1]):
+                    f()
+                self.assertEqual(lovemail.pool_all(), [])
+                self.assertEqual(season.current_day(), 1)
+                self.assertEqual(lovemail.post_key(), lovemail.today())
+
+    def test_digest_at_2359_counts_the_old_day(self):
+        from changri.core import milestone
+        self._d0()
+        set_config("record_mode", "digest"); set_config("record_digest_times", "23:59")
+        self.run_tick("2026-11-15", "23:59")
+        self.assertEqual(milestone.due_digest(at("2026-11-15", "23:59")), "")        # 不会再发一遍
+        texts = milestone.take()
+        self.assertEqual(len(texts), 1)
+        self.assertIn("D0", texts[0])
+
+    def test_digest_error_does_not_block_day(self):
+        from unittest import mock
+        from changri.core import milestone
+        self._d0()
+        with mock.patch.object(milestone, "queue_due_digest", side_effect=RuntimeError):
+            self.assertEqual(self.run_tick("2026-11-15", "23:59")[0], "advanced")
+        self.assertEqual(season.current_day(), 1)
+
+    OLD, NEW = "2026-11-01 00:00:00", "2026-11-25 00:00:00"
+
+    def _ended(self):
+        """2026-11-20 结束了一季。返回一个写设置并指定写入时间的函数。"""
+        with get_conn() as c:
+            c.execute("INSERT INTO seasons(name,start_date,end_date,status,ended_ts) VALUES('旧季','2026-11-10','2026-11-20','ended',?)",
+                      (int(time.mktime(at("2026-11-20"))),))
+
+        def put(k, v, when):
+            set_config(k, v)
+            with get_conn() as c:
+                c.execute("UPDATE config SET updated_at=? WHERE key=?", (when, k))
+        return put
+
+    def test_wipe_clears_last_seasons_sheet_switches(self):
+        """以前公知展示、截止时间、重新开放带到下一季：新季公知一交就公开，二表、关系线一开始就锁着。"""
+        from changri.core import deadlines, sheets
+        put = self._ended()
+        for k in deadlines.KEYS.values():
+            put(k, "2099-11-16 20:00", self.OLD)
+        for k in deadlines.REOPEN.values():
+            put(k, "1", self.OLD)
+        put("gongzhi_public", "1", self.NEW)                                         # 结束以后才打开给大家看的，也清
+        set_config("phone_paused", "1")
+        season.wipe()
+        self.assertFalse(sheets.public())
+        self.assertEqual([deadlines.get(w) for w in deadlines.KEYS], ["", "", ""])
+        self.assertFalse(any(deadlines.reopened(w) for w in deadlines.KEYS))
+        self.assertEqual(get_config("phone_paused"), "1")                            # 长期设置不动
+
+    def test_wipe_keeps_deadlines_set_for_next_season(self):
+        from changri.core import deadlines
+        put = self._ended()
+        put("gongzhi_deadline", "2099-12-05 20:00", self.NEW)
+        put("rel_deadline", "2026-11-21 20:00", self.NEW)                            # 结束后设的、但已经过了：清
+        season.wipe()
+        self.assertEqual((deadlines.get("gongzhi"), deadlines.get("rel")), ("2099-12-05 20:00", ""))
+
+    def test_start_clears_leftovers_from_before_update(self):
+        """更新前就收过尾的：开始季度时补清；收尾后新设的不动。"""
+        from changri.core import deadlines
+        put = self._ended()
+        put("gongzhi_public", "1", self.OLD)
+        put("erbiao_deadline", "2026-11-16 20:00", self.OLD)
+        put("rel_reopened", "1", self.OLD)
+        put("gongzhi_deadline", "2099-12-05 20:00", self.NEW)
+        season.book("新季", "2026-12-01", "2026-12-05")
+        self.assertTrue(season.start("新季", now="2026-11-28")[0])
+        self.assertEqual((get_config("gongzhi_public"), deadlines.get("erbiao"), get_config("rel_reopened"), deadlines.get("gongzhi")),
+                         ("0", "", "0", "2099-12-05 20:00"))
+
+    def test_first_season_keeps_everything(self):
+        set_config("gongzhi_public", "1"); set_config("rel_deadline", "2099-01-01 00:00")
+        season.book("第一季", "2026-12-01", "2026-12-05")
+        season.start(now="2026-11-28")
+        self.assertEqual((get_config("gongzhi_public"), get_config("rel_deadline")), ("1", "2099-01-01 00:00"))
+
+    def test_app_mark_follows_tonight(self):
+        """App 首页的「进 D几」：今晚真的会换天才显示。"""
+        self._d0()
+        n = at("2026-11-15", "12:00")
+        self.assertTrue(season.advances_tonight(n))
+        self.run_tick("2026-11-15", "23:59")
+        self.assertFalse(season.advances_tonight(n))                                 # 今晚已经换过
+        self.assertTrue(season.advances_tonight(at("2026-11-16")))
+        self.assertFalse(season.advances_tonight(at("2026-11-26")))                  # 过了档期
+        season.set_auto_day(False, "2026-11-16")
+        self.assertFalse(season.advances_tonight(at("2026-11-16")))
+
+    def test_outage_phone_switch(self):
+        from unittest import mock
+        from changri.core import extensions, outage, phoneserver
+        with mock.patch.object(phoneserver, "start", lambda *a, **k: ""), mock.patch.object(phoneserver, "list_bot_ids", lambda *a: [""]), \
+                mock.patch.object(phoneserver._db, "LEGACY_SINGLE", True):
+            extensions.set_enabled("phone", False); set_config("phone_enabled", "0")  # 平时关着小手机，扩展卡片跟着是关的
+            self.assertEqual(phoneserver.phone_bots(fresh=True), [])
+            outage.start(1)
+            self.assertEqual(phoneserver.phone_bots(fresh=True), [""])                # 掉线时真的开得起来
+            self.assertTrue(outage.end(1)["phone_closed"])
+            self.assertFalse(extensions.is_enabled("phone"))                          # 恢复后跟原来一样
+            outage.start(1)
+            outage.phone_set_by_admin()
+            set_config("phone_enabled", "1"); extensions.set_enabled("phone", True)
+            self.assertFalse(outage.end(1)["phone_closed"])                           # 管理员自己开的不关
+            self.assertEqual(get_config("phone_enabled"), "1")
+
     def test_wipe_preview_lists_everything_that_goes(self):
         """收尾预览以前只列角色、短信、心动信、关系线 4 项，心愿、房间、论坛也会被删却没说。角色一直列，别的有才列。"""
         self.assertEqual(season.wipe_preview(), {"角色": 0})

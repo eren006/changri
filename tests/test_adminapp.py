@@ -57,6 +57,18 @@ class App(unittest.TestCase):
         with get_conn() as c:
             self.assertNotIn(t, str([tuple(x) for x in c.execute("SELECT * FROM app_tokens")]))      # 只存哈希
 
+    def test_menu_entry_and_download(self):
+        home = self.c.get("/", follow_redirects=True).get_data(as_text=True)
+        self.assertIn('href="/app"', home)
+        web = self.c.get("/app").get_data(as_text=True)
+        self.assertIn('href="https://system.changri.work/admin-app/"', web)
+        self.assertIn('aria-label="主导航"', web)
+        phone = self.c.get("/app", headers={"User-Agent": "Mozilla/5.0 (Linux; Android 14)"}).get_data(as_text=True)
+        self.assertIn("下载安卓 App", phone)
+        self.assertNotIn('aria-label="主导航"', phone)
+        self.assertNotIn("下载安卓 App", self.c.get("/app", headers={"User-Agent": "Mozilla/5.0 (iPhone)"}).get_data(as_text=True))
+        self.assertNotIn("下载安卓 App", self.c.get("/app", headers=UA).get_data(as_text=True))
+
     def test_cookie_is_not_enough_and_token_is_not_login(self):
         self.assertEqual(self.c.get("/app/status").status_code, 401)
         t = self.pair()

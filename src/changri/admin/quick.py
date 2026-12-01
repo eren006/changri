@@ -10,9 +10,7 @@ from changri.core.db import get_config, get_int, set_config
 
 
 def _set_autoday(on: bool) -> None:
-    set_config("auto_day", "1" if on else "0")
-    if on:                                      # 从今天开始算，不会一打开就补加好几天
-        set_config("auto_day_last", season_core.today())
+    season_core.set_auto_day(on)
 
 
 def _gongzhi_note() -> str:

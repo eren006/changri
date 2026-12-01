@@ -59,6 +59,8 @@ def is_enabled(ext_id: str) -> bool:
         default = "1"            # 升级前已经有人申请加入过的，变成扩展卡片后保持开启
     if ext_id == "phone" and get_config("phone_enabled", "0") == "1":
         default = "1"            # 升级前已经在用小手机的，不能因为它变成可选项就被关掉
+    if ext_id == "phone" and get_config("qqdown_phone_auto", "0") == "1":
+        return True              # QQ 号掉线自动打开的（core/outage.py）：平时关着小手机时这张卡片也是关的，不算开玩家就打不开
     return get_config(f"ext:{ext_id}", default) != "0"
 
 

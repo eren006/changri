@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}手机 App{% endblock %}
+{% block body %}
+<style>.aw{display:grid;grid-template-columns:minmax(0,1fr) 244px;gap:40px;align-items:start}.aw figure{margin:0}.aw svg{display:block;width:244px;height:auto;border-radius:16px;background:#fff}.aw figcaption{margin-top:10px;font-size:15px}.aw h3:not(:first-child){margin-top:30px}
+.awl{list-style:none;margin:0;padding:0}.awl li{display:flex;align-items:center;gap:16px;padding:12px 0;border-top:1px solid var(--line)}.awl li>span{flex:1;min-width:0}.awl small{display:block}
+@media(max-width:760px){.aw{grid-template-columns:1fr;gap:20px}.aw svg{width:200px}}</style>
+{% if trust %}<meta http-equiv="refresh" content="{{ ttl - 20 }}">{% endif %}
+<h1>手机 App</h1>
+<p class="lede">在手机上看要处理的事、催回戏、发话、改设置，机器人出问题时在通知栏提醒。账号密码跟这里的一样。</p>
+{% if gate and not trust %}<div class="callout">开了远程访问，这里是从外面打开的，扫码只会添加地址。要让手机换什么网络都能进，到服务器里用浏览器打开 <code>http://127.0.0.1:{{ request.host.rsplit(":", 1)[-1] if ":" in request.host else 5091 }}/app</code> 再扫。</div>{% endif %}
+<section class="aw">
+  <div>
+    <h3>安卓</h3>
+    <p>先装「长日后台」，再用它里面的「扫码」扫这个码。还没装的，直接用相机扫也会打开下载页。</p>
+    <p><a class="btn" href="{{ site }}" target="_blank" rel="noopener">下载安卓 App</a></p>
+    <p class="note">下载页：{{ site }}{% if addr %}<br>扫不了就在 App 里手动填：<b>{{ addr }}</b>{% endif %}</p>
+    <h3>iPhone</h3>
+    {% if https_on or not plain %}<p>不用下载。用相机扫这个码，在打开的页面点「iPhone 打开后台」，{% if trust %}认下以后{% endif %}点「分享」→「添加到主屏幕」。</p>
+    {% else %}<p>不用下载，但要先开 HTTPS（没有域名也行，免费）。开好刷新这一页再扫。</p>
+    {% if is_owner %}<p><a class="btn ghost" href="{{ url_for('https_page') }}">去开 HTTPS</a></p>{% else %}<p class="note">HTTPS 要站长账号开。</p>{% endif %}{% endif %}
+  </div>
+  <figure>{% if qr %}{{ qr }}{% endif %}<figcaption>{% if trust %}<b>扫一下，认下这台手机</b><br>换什么网络都能打开后台。码 5 分钟换一次，只能用一次，别截图发到群里。{% elif qr %}<b>扫码添加到手机</b><br>码里没有账号和密码。{% else %}没查到公网 IP，请在 App 里手动填地址。{% endif %}{% if guessed and addr %}<br>地址是按公网 IP 写的，用域名请手动填。{% endif %}</figcaption></figure>
+</section>
+{% if pushes %}<section><h2>收通知的 iPhone</h2><ul class="awl">{% for d in pushes %}<li><span><b>{{ d.name }}</b><small>{{ d.created_ts|datetimefmt }} 打开 · {{ "会响" if d.ring else "不响" }}</small></span>
+<form method="post" action="{{ url_for('app_push_del', pid=d.id) }}" onsubmit="return confirm('不再往那台发，确定吗？')">{{ csrf() }}<button class="btn ghost">删掉</button></form></li>{% endfor %}</ul></section>{% endif %}
+<section><h2>认过的手机</h2>{% if devices %}<ul class="awl">{% for d in devices %}<li><span><b>{{ d.name }}</b><small>{{ "换网络也能进 · " if d.kind == "door" else "收提醒 · " }}{{ ('最近看过 ' ~ (d.last_ts|datetimefmt)) if d.last_ts else (d.created_ts|datetimefmt) ~ ' 允许' }}</small></span>
+<form method="post" action="{{ url_for('app_revoke', token_id=d.id) }}" onsubmit="return confirm('收回以后，那台手机要重新认、重新允许，确定吗？')">{{ csrf() }}<button class="btn ghost">收回</button></form></li>{% endfor %}</ul>{% else %}<p class="note">还没有。</p>{% endif %}</section>
+<section><h2>手机丢了</h2><p>所有手机都退出登录，不再收提醒，认过的也要重新认。改密码也有同样的效果。</p>
+<form method="post" action="{{ url_for('app_signout') }}" onsubmit="return confirm('所有手机都要重新登录，确定吗？')">{{ csrf() }}<button class="btn ghost">退出所有手机</button></form></section>
+{% endblock %}

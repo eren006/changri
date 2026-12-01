@@ -23,7 +23,7 @@
       </form></details>
       <form method="post" action="{{ url_for('lovemail_deliver') }}" onsubmit="return confirm('现在就把信池里所有的信派送出去？')">{{ csrf() }}
         <button class="btn" type="submit" {% if pending_now %}disabled{% endif %}>{{ '等待机器人处理…' if pending_now else '立即派送' }}</button></form></span></div>
-  <p class="muted" style="margin:6px 0 0">上次派送日：{{ last }}。公告群：{% if announce %}已设置（机器人 {{ announce[0] }}）{% else %}<span class="dot warn"></span>还没设置，管理员在目标群里发「设为公告群」{% endif %}。点「立即派送」后机器人会在 30 秒内处理。</p>
+  <p class="muted" style="margin:6px 0 0">上次派送日：{{ last }}。公告群：{% if announce %}已设置（机器人 {{ announce[0] }}）{% else %}<span class="dot warn"></span>还没设置，管理员在目标群里发「设为公告群」{% endif %}。点「立即派送」后机器人会在 30 秒内处理；在派送时间之前点的，当晚照常再派一次。</p>
 </section>
 
 <section>

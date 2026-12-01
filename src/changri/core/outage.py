@@ -28,8 +28,6 @@ def ready() -> list[str]:
         missing.append("上面的「掉线时自动切到小手机」关着")
     if not get_config("phone_base_url", "").strip():
         missing.append("「小手机」页还没开过、没有玩家用的网址")
-    if get_config("ext:phone", "") == "0":
-        missing.append("「扩展」页里小手机被关掉了")
     try:
         last = json.loads(get_config("phone_net_last", "") or "null")
     except ValueError:
@@ -115,6 +113,11 @@ def end(link_id: int) -> dict:
     set_config(AUTO_KEY, "0")
     _restart_phone()
     return {"all_clear": True, "phone_closed": closed}
+
+
+def phone_set_by_admin() -> None:
+    """管理员自己开 / 关了小手机：以管理员的为准，QQ 号恢复后不再自动关。要在改扩展卡片之前叫。"""
+    set_config(AUTO_KEY, "0")
 
 
 def players() -> list[int]:
