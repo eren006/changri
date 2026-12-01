@@ -33,34 +33,55 @@ install_apt() {
   apt-get install -y caddy >/dev/null
 }
 
+# 先走作者的服务器，再走国内镜像，最后 GitHub：国内直连官网和 GitHub 只有十几 KB/s（2026-12-01 实测），要几十分钟。
+# 从哪下都核对 Caddy 官方公布的 SHA-256，对不上就不装。换版本时：版本号、两个校验值（install_caddy.ps1 里也有）一起改，文件先放到作者的服务器上。
+WANT="2.11.9"
+SHA_amd64=5b8cb7faf8726a2028ad96a66e54e6e81e8f361bc6175e5d22bbd997cc5177fb
+SHA_arm64=5e377cff994fc9362a6fcf695c53f226cfca3a3ef85bd3a3687cf252d6310165
+SOURCES="https://system.changri.work/caddy/$WANT https://ghfast.top/https://github.com/caddyserver/caddy/releases/download/v$WANT https://github.com/caddyserver/caddy/releases/download/v$WANT"
+
+fetch_caddy() {          # $1 = 架构，$2 = 存到哪；连着 20 秒不到 40 KB/s 就换下一个地方（最后一个地方不管多慢都等）
+  local file="caddy_${WANT}_linux_$1.tar.gz" sha base n=0 slow
+  case "$1" in amd64) sha=$SHA_amd64 ;; arm64) sha=$SHA_arm64 ;; esac
+  for base in $SOURCES; do
+    n=$((n + 1)); slow="--speed-limit 40960 --speed-time 20"
+    [ "$n" -lt 3 ] || slow="--speed-limit 1 --speed-time 60"
+    case "$n" in 1) echo "下载 Caddy（18 MB，从作者的服务器）……" ;; 2) echo "下载 Caddy（18 MB，从国内镜像）……" ;; *) echo "下载 Caddy（18 MB，从 GitHub）……" ;; esac
+    # shellcheck disable=SC2086
+    if ! curl -fL --progress-bar --connect-timeout 15 $slow -o "$2" "$base/$file"; then echo "  没下成，换一个地方。"; continue; fi
+    if echo "$sha  $2" | sha256sum -c - >/dev/null 2>&1; then return 0; fi
+    echo "  文件不对，不用这一份。"
+  done
+  return 1
+}
+
 install_bin() {
-  local arch tmp tag
+  local arch tmp
   case "$(uname -m)" in
     x86_64|amd64) arch=amd64 ;;
     aarch64|arm64) arch=arm64 ;;
     *) echo "不认识的 CPU 架构 $(uname -m)"; return 1 ;;
   esac
+  command -v curl >/dev/null 2>&1 || { apt-get install -y curl >/dev/null 2>&1 || yum install -y curl >/dev/null 2>&1 || true; }
   tmp="$(mktemp -d)"
-  echo "下载 Caddy 程序……"
-  if ! curl -fsSL --max-time 120 -o "$tmp/caddy" "https://caddyserver.com/api/download?os=linux&arch=$arch"; then
-    echo "官网下载不通，改从 GitHub 下载……"
-    tag="$(curl -fsSI --max-time 20 https://github.com/caddyserver/caddy/releases/latest | grep -i '^location:' | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' | head -1)"
-    [ -n "$tag" ] || { echo "查不到最新版本号。"; rm -rf "$tmp"; return 1; }
-    curl -fsSL --max-time 180 -o "$tmp/c.tgz" "https://github.com/caddyserver/caddy/releases/download/$tag/caddy_${tag#v}_linux_$arch.tar.gz" || { rm -rf "$tmp"; return 1; }
-    tar -xzf "$tmp/c.tgz" -C "$tmp" caddy
-  fi
+  if ! fetch_caddy "$arch" "$tmp/c.tgz"; then echo "三个地方都没能下载到 Caddy。"; rm -rf "$tmp"; return 1; fi
+  tar -xzf "$tmp/c.tgz" -C "$tmp" caddy || { rm -rf "$tmp"; return 1; }
   chmod 755 "$tmp/caddy"
   "$tmp/caddy" version >/dev/null 2>&1 || { echo "下载的文件不能运行。"; rm -rf "$tmp"; return 1; }
   install -m 755 "$tmp/caddy" /usr/bin/caddy
   rm -rf "$tmp"
 }
 
+# 软件包装的旧 Caddy：用软件包升级（直接盖文件会被下次升级冲掉）；没装过的直接下载
+from_apt() { dpkg -s caddy >/dev/null 2>&1; }
+
 if ver_ok; then
   echo "已经装了 Caddy $(ver)。"
 else
-  install_apt || true
+  if from_apt; then install_apt || true; fi
   ver_ok || install_bin || true
-  ver_ok || { echo "没能装上 2.10 以上的 Caddy，请检查这台服务器能不能上网。"; exit 1; }
+  ver_ok || install_apt || true
+  ver_ok || { echo "没能装上 2.10 以上的 Caddy，看看这台服务器能不能上网，过一会儿再运行一次。"; exit 1; }
   echo "已装好 Caddy $(ver)。"
 fi
 
