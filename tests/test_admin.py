@@ -264,6 +264,50 @@ class AdminTests(unittest.TestCase):
         self.assertEqual(self.c.get("/").status_code, 200)                       # 建完直接登录
         self.assertTrue(self.c.get("/setup").headers["Location"].endswith("/login"))   # 之后 setup 不能再用
 
+    def _race_setup(self, names):
+        """两个浏览器同时提交首次设置：都停在「算密码哈希」这一步，等齐了再一起往下走（旧代码这时已经查完重了）。"""
+        import threading
+        from unittest import mock
+        clients = [self.app.test_client() for _ in names]
+        toks = [token(c, "/setup") for c in clients]
+        barrier, real, out = threading.Barrier(len(names)), webusers.generate_password_hash, []
+
+        def slow_hash(pw):
+            barrier.wait(10)
+            return real(pw)
+
+        def go(c, name, t):
+            r = c.post("/setup", data={"username": name, "password": "longenough1", "again": "longenough1", "_csrf": t})
+            out.append((r.status_code, r.headers.get("Location", ""), c))
+
+        with mock.patch.object(webusers, "generate_password_hash", slow_hash):
+            ts = [threading.Thread(target=go, args=a) for a in zip(clients, names, toks)]
+            for t in ts:
+                t.start()
+            for t in ts:
+                t.join(20)
+        self.assertEqual([r[0] for r in out], [302, 302])
+        with get_conn() as c:
+            self.assertEqual([r["role"] for r in c.execute("SELECT role FROM web_users")], ["owner"])   # 只建出一个主账号
+        loser = [r for r in out if r[1].endswith("/login")]
+        self.assertEqual(len(loser), 1)
+        self.assertIn("账号已经建好", loser[0][2].get("/login").get_data(as_text=True))
+
+    def test_setup_double_submit_same_name(self):
+        self._race_setup(["站长", "站长"])
+        self.assertTrue(webusers.verify("站长", "longenough1"))
+
+    def test_setup_double_submit_two_names(self):
+        self._race_setup(["站长甲", "站长乙"])
+
+    def test_setup_late_submit(self):
+        """第二次提交晚一步到：不报错，登录页上说明账号已经建好。"""
+        c2 = self.app.test_client()
+        t2 = token(c2, "/setup")
+        webusers.create_user("站长", "longenough1", "owner")
+        r = c2.post("/setup", data={"username": "站长", "password": "longenough1", "again": "longenough1", "_csrf": t2}, follow_redirects=True)
+        self.assertIn("账号已经建好", r.get_data(as_text=True))
+
     def test_login_csrf_and_lockout(self):
         webusers.create_user("boss", "longenough1", "owner")
         r = self.c.post("/login", data={"username": "boss", "password": "longenough1"})          # 没带 CSRF：不登录，回登录页说清楚（以前是 400）

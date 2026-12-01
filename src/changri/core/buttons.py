@@ -15,7 +15,7 @@ from .dicecard import md_escape
 
 MAX_ROWS = 5            # QQ 限制：一条消息最多 5 行按钮
 MAX_PER_ROW = 5         # 每行最多 5 个
-CARD_PER_ROW = 4        # 选人 / 选地点卡片每行最多几个，字长会自动变少（fit_per_row）（qqsend.send_card、core/datepick 按这个算放得下几个）
+CARD_PER_ROW = 4        # 选人 / 选地点卡片每行最多几个，字长会自动变少（row_sizes）（qqsend.send_card、core/datepick 按这个算放得下几个）
 LABEL_MAX = 12          # 按钮上的字太长会被 QQ 截断，这里先截好
 
 # 按钮颜色：官方文档只写了 0 灰色线框、1 蓝色线框（2026-11 查）。红色（危险）的编号只在第三方文档里见过、说法不一，
@@ -50,29 +50,44 @@ def _label(s: str) -> str:
 
 
 # 手机上一行放几个时，每个按钮放得下多宽的字（汉字算 2，字母数字算 1）。2026-11-29 真机截图：一行 4 个只放得下 2 个汉字，
-# 3 个字就被 QQ 截成「小…」。一行 5 个、3 个的宽度按同一张图估的，留了余量。
-FIT = {5: 3, 4: 4, 3: 7}
+# 3 个字就被 QQ 截成「小…」。其余几个是按同一张图估的。
+FIT = {5: 3, 4: 4, 3: 7, 2: 12, 1: 28}
 
 
 def width(s: str) -> int:
     return sum(2 if ord(ch) > 0x2E7F else 1 for ch in s)
 
 
-def fit_per_row(labels: list[str], per_row: int) -> int:
-    """一行放几个才不会被 QQ 截断：不超过 per_row，按最长的那个算，最少 2 个；但不能因为变稀就放不下（最多 MAX_ROWS 行）。"""
-    n, wide = len(labels), max((width(x) for x in labels), default=0)
-    want = next((k for k in sorted(FIT, reverse=True) if k <= per_row and wide <= FIT[k]), min(2, per_row))
-    return min(per_row, max(want, -(-n // MAX_ROWS)))
+def row_sizes(labels: list[str], per_row: int) -> list[int]:
+    """每一行放几个（一行最多 per_row 个，最多 MAX_ROWS 行，顺序不变）。每行各自按行里最长的字算：
+    短的一行多放几个，长的那行少放几个，一个长词不拖累整张卡片（作者 2026-11-30）。
+    排法：先让被截掉的字最少；一样的话让被截的靠后、行数少、各行匀。"""
+    ws = [width(x) for x in labels[:per_row * MAX_ROWS]]
+    n = len(ws)
+    best: dict[int, tuple] = {0: (0, 0, 0, 0, ())}      # 排完前 i 个：(截掉多少, 靠前的截得多不多, 行数, 匀不匀, 各行个数取负)
+    done = best[0] if not n else None
+    for r in range(MAX_ROWS):
+        nxt: dict[int, tuple] = {}
+        for i, (cut, early, _r, even, seq) in best.items():
+            for k in range(1, min(per_row, n - i) + 1):
+                over = sum(max(0, w - FIT[k]) for w in ws[i:i + k])
+                cand = (cut + over, early + over * (MAX_ROWS - r), r + 1, even + k * k, seq + (-k,))
+                if i + k not in nxt or cand < nxt[i + k]:
+                    nxt[i + k] = cand
+        if n in nxt and (done is None or nxt[n] < done):
+            done = nxt[n]
+        best = nxt
+    return [-k for k in done[4]] if done else []
 
 
 SHORT = {"自己写": "手写", "别的地方": "别处", "换个人": "换人"}      # 挤着放时，固定的几个按钮用两个字的说法
 
 
 def clip(s: str, per_row: int) -> str:
-    """按钮太多、只能挤着放（一行 4、5 个）时，自己截到放得下：QQ 截的是「小…」，只剩一个字；自己截是「小原」。"""
+    """这一行挤（3 个以上）、放不下时，自己截到放得下：QQ 截的是「小…」，只剩一个字；自己截是「小原」。"""
     cap = max(FIT.get(per_row, 10 ** 6), 4)
-    if per_row < 4 or width(s) <= cap or not re.search(r"[一-龥ぁ-ヿ]", s) or re.search(r"\d", s):
-        return s                                    # 带编号的（「帖子 001」）不截，截了就不知道是哪个
+    if per_row < 3 or width(s) <= (8 if per_row == 3 else cap) or not re.search(r"[一-龥ぁ-ヿ]", s) or re.search(r"\d", s):
+        return s                                    # 带编号的（「帖子 001」）不截，截了就不知道是哪个；一行 3 个时四个字可能放得下，也不截
     if s in SHORT:
         return SHORT[s]
     out = ""
@@ -83,9 +98,9 @@ def clip(s: str, per_row: int) -> str:
     return out.strip() or s
 
 
-def clip_all(labels: list[str], per_row: int) -> list[str]:
-    """一张卡片一起截。截完撞了的（长谷川、长谷部都成了「长谷」）改成头尾两个字（长川、长部）；还是撞，就不截，交给 QQ。"""
-    out = [clip(x, per_row) for x in labels]
+def clip_all(labels: list[str], sizes: list[int]) -> list[str]:
+    """一张卡片一起截（sizes = 每个按钮所在的那行放几个）。截完撞了的（长谷川、长谷部都成了「长谷」）改成头尾两个字（长川、长部）；还是撞，就不截，交给 QQ。"""
+    out = [clip(x, k) for x, k in zip(labels, sizes)]
     for pick in (lambda x: x[0] + x[-1], lambda x: x):
         dup = {x for i, x in enumerate(out) if any(x == y and labels[i] != labels[j] for j, y in enumerate(out) if i != j)}
         out = [pick(labels[i]) if x in dup and x != labels[i] else x for i, x in enumerate(out)]
@@ -102,9 +117,16 @@ def layout(btns: list[Btn], per_row: int = 3) -> tuple[list[list[Btn]], int]:
 
 def fitted(btns: list[Btn], per_row: int = 3) -> tuple[list[list[Btn]], int]:
     """按字长排好的几行（不会被 QQ 截断）。发按钮一律用这个，别直接用 layout。返回 (行, 放不下的个数)。"""
-    labels = [_label(b.label) for b in btns]
-    per_row = fit_per_row(labels, max(1, min(MAX_PER_ROW, per_row)))
-    return layout([replace(b, label=x) for b, x in zip(btns, clip_all(labels, per_row))], per_row)
+    per_row = max(1, min(MAX_PER_ROW, per_row))
+    shown = btns[:per_row * MAX_ROWS]
+    labels = [_label(b.label) for b in shown]
+    sizes = row_sizes(labels, per_row)
+    texts = clip_all(labels, [k for k in sizes for _ in range(k)])
+    rows, at = [], 0
+    for k in sizes:
+        rows.append([replace(b, label=x) for b, x in zip(shown[at:at + k], texts[at:at + k])])
+        at += k
+    return rows, len(btns) - len(shown)
 
 
 def keyboard(rows: list[list[Btn]]) -> dict:

@@ -508,6 +508,12 @@ def note_presence(room, qqs: set[str]) -> dict | None:
     return _mark_here(room, [m["role_id"] for m in members(room["id"]) if m["role_id"] in mine])
 
 
+def real_gid(room) -> str:
+    """房间分到的群的群号；没领到群、管理员还没填群号返回空串。"""
+    g = pool.get(room["pool_id"]) if room["pool_id"] else None
+    return str(g["real_gid"] or "").strip() if g else ""
+
+
 def group_info(room) -> tuple[str, str, str] | None:
     """(bot_id, group_openid, 给玩家看的群描述)；没领到群返回 None。"""
     if not room["pool_id"]:
@@ -579,7 +585,7 @@ def expired(now: int | None = None) -> list:
         return []
     now = int(now or time.time())
     with get_conn() as c:
-        return c.execute("SELECT * FROM rooms WHERE status='open' AND " + NOT_DEFERRED + " AND created_ts<?", (now - get_int("room_expire_hours", 24) * 3600,)).fetchall()
+        return c.execute("SELECT * FROM rooms WHERE status='open' AND " + NOT_DEFERRED + " AND created_ts+extend_h*3600<?", (now - get_int("room_expire_hours", 24) * 3600,)).fetchall()
 
 
 def expiring_soon(now: int | None = None) -> list:
@@ -590,7 +596,7 @@ def expiring_soon(now: int | None = None) -> list:
     now = int(now or time.time())
     lead = max(hours - warn, 0) * 3600
     with get_conn() as c:
-        return c.execute("SELECT * FROM rooms WHERE status='open' AND " + NOT_DEFERRED + " AND expire_warned=0 AND created_ts<? AND created_ts>=?",
+        return c.execute("SELECT * FROM rooms WHERE status='open' AND " + NOT_DEFERRED + " AND expire_warned=0 AND created_ts+extend_h*3600<? AND created_ts+extend_h*3600>=?",
                          (now - lead, now - hours * 3600)).fetchall()
 
 

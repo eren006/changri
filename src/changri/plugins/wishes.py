@@ -10,7 +10,7 @@ from changri.core import rooms, season, storycal, wishes
 from changri.core.buttons import Btn
 from changri.core.qqsend import finish_usage, make_send, reply_buttons
 from changri.core.textutil import join_time_range
-from changri.plugins.play import NEED_ROLE, NO_GROUP_TEXT, _announce_in_room, _cmd, _group_line, _invite, _me, _push, _qq_hint, _slot, settle_wish_room
+from changri.plugins.play import NEED_ROLE, NO_GROUP_TEXT, _announce_in_room, _cmd, _group_line, _invite, _me, _push, _qq_hint, _slot, finish_with_gid, settle_wish_room
 from changri.core.terms import tr
 
 async def _broadcast(w) -> None:
@@ -114,7 +114,8 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     await _push(w["poster_id"], f"🌠 你的{tr('心愿')} #{n} 被 {me['name']} 摘走了！")
     await _invite(w["poster_id"], room, fix=(f"💌 {tr('心愿')}", f"💌 {tr('心愿')}{tr('约会')}"))
     await _announce_in_room(room_id)
-    await wish_take.finish(f"✅ 你摘了{tr('心愿')} #{n}，对方已收到通知。\n{_slot(room)}\n{_group_line(room)}\n房间号 R{room_id}" + _qq_hint(me["id"], room))
+    where = "" if rooms.real_gid(room) else f"\n{_group_line(room)}"
+    await finish_with_gid(wish_take, f"✅ 你摘了{tr('心愿')} #{n}，对方已收到通知。\n{_slot(room)}{where}\n房间号 R{room_id}" + _qq_hint(me["id"], room), room)
 
 
 @wish_back.handle()

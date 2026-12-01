@@ -150,6 +150,14 @@ class SocialE2E(unittest.TestCase):
         out = self.say("短信 阿甲 新名字找得到", member="MB", group="GB")
         self.assertTrue(any("[GA]" in o for o in out), out)
 
+    def test_qq_face_in_sms(self):
+        """适配器没认出来的 QQ 表情标签（ext 里有 +）：存的、送到的都是 [勾引]"""
+        out = self.say('短信 乙 同学<faceType=1,faceId="119",ext="eyJ0ZXh0Ijoi5Yu+5byVIn0=">')
+        self.assertTrue(any("[GB]" in o and "勾引" in o for o in out), out)
+        self.assertFalse(any("faceType" in o for o in out), out)
+        with get_conn() as c:
+            self.assertEqual(c.execute("SELECT content FROM messages ORDER BY id DESC LIMIT 1").fetchone()[0], "同学[勾引]")
+
     def test_mine_quick_reference(self):
         out = self.say("我的")[0]
         self.assertIn("我的数量：", out)

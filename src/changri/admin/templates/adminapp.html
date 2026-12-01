@@ -1,0 +1,24 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+{% include "_app_head.html" %}<title>手机 App</title>{% include "_mapp_css.html" %}
+<style>main{padding-bottom:calc(var(--sb) + 28px)}.orb{width:84px;height:84px;border-radius:50%;background:radial-gradient(circle at 34% 28%,#fbeec5,#d9b054 44%,#8f6a18);margin:24px 0 8px}label.f{display:block;margin-top:14px;color:var(--mute);font-size:15px}label.f .in{color:var(--ink)}.msg{padding:12px 16px;border-radius:16px;background:var(--badbg);color:var(--bad);margin:12px 0}.keep{display:flex;gap:14px;align-items:center;min-height:56px;margin-top:10px;cursor:pointer}.keep input{width:24px;height:24px;accent-color:var(--gold);flex:none}.qr svg{width:220px;height:220px;border-radius:16px;display:block;margin:16px 0}</style></head><body><main>
+{% for c, m in get_flashed_messages(with_categories=true) %}<div class="msg" role="alert">{{ m }}</div>{% endfor %}
+<a class="back" href="/m">‹ 首页</a>
+{% if in_app and phone %}<h1>允许这台手机</h1>
+<p class="mute">这台手机能看到：机器人在不在线、哪里出了问题、季度第几天、有没有新版本。看不到聊天内容，也改不了设置。</p>
+<form method="post" action="{{ url_for('app_pair') }}" id="pair">{{ csrf() }}<input type="hidden" name="phone" value="{{ phone }}"><button class="btn w">允许</button></form>
+{% if auto %}<script>document.getElementById('pair').submit()</script>{% endif %}
+{% elif not in_app %}{% if trust %}<meta http-equiv="refresh" content="{{ ttl - 20 }}">{% endif %}<h1>{{ "扫一下，认下这台手机" if trust else "添加到手机" }}</h1>
+{% if trust %}<p class="mute">扫过的手机换什么网络都能打开后台。还是要账号密码；账号、更新、重启这些照样只能在服务器上做。码 5 分钟换一次，只能用一次，别截图发到群里。</p>{% elif gate %}<div class="msg">这里是从外面打开的，扫了只会添加地址。要认手机，到服务器里用浏览器打开 http://127.0.0.1:{{ request.host.rsplit(":", 1)[-1] if ":" in request.host else 5091 }}/app</div>{% endif %}
+{% if qr %}<div class="qr">{{ qr }}</div>{% endif %}
+<p>安卓：用「长日后台」App 里的「扫码」扫这个码。还没装的，用相机扫会打开下载页：<b>{{ site }}</b>，装好再扫一次{% if addr %}，或者手动填 <b class="n">{{ addr }}</b>{% endif %}。</p>
+{% if https_on or not plain %}<p>iPhone：用相机扫，在打开的页面点「iPhone 打开后台」，{% if trust %}认下以后{% endif %}点「分享」→「添加到主屏幕」。</p>{% else %}<p>iPhone：要先开 HTTPS（服务器上点左边「HTTPS」，没有域名也行，免费）。开好刷新这一页再扫。</p>{% endif %}
+<p class="mute s">码里没有账号和密码。{% if guessed and addr %}地址是按公网 IP 写的，用域名请手动填。{% elif not addr %}没查到公网 IP，请在 App 里手动填地址。{% endif %}</p>{% endif %}
+{% if pushes %}<h3>收通知的 iPhone<small>{{ pushes|length }} 台</small></h3><div class="card">{% for d in pushes %}<div class="row"><span class="t"><b>{{ d.name }}</b><span>{{ d.created_ts|datetimefmt }} 打开 · {{ "会响" if d.ring else "不响" }}</span></span>
+<form method="post" action="{{ url_for('app_push_del', pid=d.id) }}" onsubmit="return confirm('不再往那台发，确定吗？')">{{ csrf() }}<button class="btn l sm">删掉</button></form></div>{% endfor %}</div>{% endif %}
+<h3>认过的手机<small>{{ devices|length }} 台</small></h3>
+{% if devices %}<div class="card">{% for d in devices %}<div class="row"><span class="t"><b>{{ d.name }}</b><span>{{ "换网络也能进 · " if d.kind == "door" else "收提醒 · " }}{{ ('最近看过 ' ~ (d.last_ts|datetimefmt)) if d.last_ts else (d.created_ts|datetimefmt) ~ ' 允许' }}</span></span>
+<form method="post" action="{{ url_for('app_revoke', token_id=d.id) }}" onsubmit="return confirm('收回以后，那台手机要重新认、重新允许，确定吗？')">{{ csrf() }}<button class="btn l">收回</button></form></div>{% endfor %}</div>{% else %}<p class="mute">还没有。</p>{% endif %}
+<h3>手机丢了</h3><p class="mute" style="margin:0">除了这台，其他手机都退出登录，不再收提醒，认过的也要重新认。改密码也有同样的效果。</p>
+<form method="post" action="{{ url_for('app_signout') }}" onsubmit="return confirm('其他手机都要重新登录，确定吗？')">{{ csrf() }}<button class="btn w l">退出其他手机</button></form>
+</main></body></html>

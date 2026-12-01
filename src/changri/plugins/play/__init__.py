@@ -15,7 +15,7 @@
 from .common import (  # noqa: F401
     NEED_ROLE, NOT_ADMIN, SEP, _cmd, _me, _is_admin,
     _names, _resolve, _push, _qq_hint, _push_group, _to_group,
-    _group_line, _slot, RP_FORMAT_TIP, _room_text,
+    _group_line, _slot, finish_with_gid, RP_FORMAT_TIP, _room_text,
     _invite, _why_missed, _missed_line, _announce_in_room,
 )
 from .finish import (  # noqa: F401

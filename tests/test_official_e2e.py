@@ -160,7 +160,7 @@ class OfficialE2E(unittest.TestCase):
         self.assertIn("D3 当天 08:00 左右再分群、发邀请", reply)
         self.assertIn("已发预告给 2 人", reply)
         self.assertTrue(any(o.startswith("[P1]") and "官约预告" in o and "来不了请联系管理员" in o for o in out))
-        self.assertFalse(any("请申请入群" in o for o in out))                 # 还没发群号
+        self.assertFalse(any("点下面的蓝色群号" in o for o in out))                 # 还没发群号
         self.assertFalse(any(o.startswith("[POOL") for o in out))
         r = rooms.get(1)
         self.assertIsNone(r["pool_id"])
@@ -194,7 +194,7 @@ class OfficialE2E(unittest.TestCase):
         self.assertIsNotNone(r["pool_id"])
         self.assertFalse(rooms.is_deferred(r))
         self.assertTrue(any(o.startswith("[P0]") and "🏢 官约" in o for o in out))
-        self.assertTrue(any(o.startswith("[P1]") and "请申请入群" in o for o in out))
+        self.assertTrue(any(o.startswith("[P1]") and "点下面的蓝色群号" in o for o in out))
         self.assertTrue(any(o.startswith("[POOL") and "R1 官约" in o for o in out))
         self.assertIn("官约 1 场", season.day_summary_line())                  # 算在开房那天
         self.assertEqual(rooms.expired(), [])                                 # 结戏限时从开房算
@@ -224,7 +224,7 @@ class OfficialE2E(unittest.TestCase):
             with get_conn() as c:
                 c.execute("UPDATE pool_groups SET state='free'")
             out = self.run_async(play._tick_deferred())
-            self.assertTrue(any(o.startswith("[P1]") and "请申请入群" in o for o in out))
+            self.assertTrue(any(o.startswith("[P1]") and "点下面的蓝色群号" in o for o in out))
         finally:
             rooms.DEFER_OPEN_HM = old
 

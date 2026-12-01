@@ -24,6 +24,30 @@ def group_line(room) -> str:
     return "备用群池暂时没有空群，请稍后再试。"
 
 
+def join_msg(gids: list[str]) -> str:
+    """只有群号的一条消息。QQ 会把普通文字里的群号标蓝，点一下就能申请加群；Markdown、图片里的不会，
+    所以必须用普通文字单独发，群号独占一行，前后不挨别的字。没有群号返回空串。"""
+    from . import joinapprove
+    gids = list(dict.fromkeys(g for g in gids if g))
+    if not gids:
+        return ""
+    auto = "（申请后一般会自动通过）" if joinapprove.enabled() else ""
+    return "\n".join([f"点下面的蓝色群号 → 加群 → 申请{auto}：", *gids])
+
+
+def join_line(room) -> str:
+    """分到群以后单独发的那一条：有群号就是 join_msg，没有就照旧说明在哪聊 / 还没填群号。"""
+    return join_msg([rooms.real_gid(room)]) or group_line(room)
+
+
+def todo_gids(role) -> list[str]:
+    """「我的待回」里提醒「还没进群」的那些房间的群号（跟 todo_entries 同一个口径：微信不进待回）。"""
+    with get_conn() as c:
+        rs = c.execute("SELECT r.* FROM rooms r JOIN room_members m ON m.room_id=r.id WHERE m.role_id=? AND r.status='open' "
+                       "AND m.entered_ts IS NULL AND r.pool_id IS NOT NULL AND r.kind!='微信' ORDER BY r.id", (role["id"],)).fetchall()
+    return [g for g in (rooms.real_gid(r) for r in rs if not rooms.is_deferred(r)) if g]
+
+
 def _story_span(day) -> str:
     line = storycal.stage_line(day)
     return line.split(" = ", 1)[-1] if line else ""

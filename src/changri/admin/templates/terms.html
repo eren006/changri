@@ -5,8 +5,9 @@
 .ui .terms .t{display:grid;grid-template-columns:88px minmax(0,220px) minmax(0,1fr);gap:4px 16px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
 .ui .terms .t label{margin:0;font-weight:600;color:var(--ink);font-size:inherit}
 .ui .terms .t input{width:100%}
+.ui .terms .warn{grid-column:2/-1;color:var(--warn);font-size:13px}.ui .terms .warn[hidden]{display:none}
 .ui .terms .cmds{color:var(--mute);font-size:13px;overflow-wrap:anywhere}
-@media (max-width:720px){.ui .terms .t{grid-template-columns:64px minmax(0,1fr)}.ui .terms .cmds{grid-column:1/-1}}
+@media (max-width:720px){.ui .terms .t{grid-template-columns:64px minmax(0,1fr)}.ui .terms .cmds{grid-column:1/-1}.ui .terms .warn{grid-column:1/-1}}
 </style>
 <h1>叫法</h1>
 <p class="lede">把「约会」「电话」这些词换成你们自己的。玩家用的指令，和玩家看到的通知、公告、按钮、群名、小手机、复盘一起变；后台照旧写原来的词。</p>
@@ -15,7 +16,8 @@
     {% for r in rows %}
     <div class="t"><label for="t{{ loop.index }}">{{ r.word }}</label>
       <input id="t{{ loop.index }}" type="text" name="{{ r.word }}" value="{{ r.value }}" maxlength="{{ max_len }}" placeholder="{{ r.word }}" autocomplete="off" aria-describedby="c{{ loop.index }}">
-      <div class="cmds" id="c{{ loop.index }}" data-word="{{ r.word }}" data-cmds="{{ r.cmds|join(' ') }}">指令：{{ r.cmds|join('、') }}</div></div>
+      <div class="cmds" id="c{{ loop.index }}" data-word="{{ r.word }}" data-cmds="{{ r.cmds|join(' ') }}">指令：{{ r.cmds|join('、') }}</div>
+      <div class="warn" role="status" hidden>超过 3 个字：QQ 按钮上可能显示不全，群名也会变短。</div></div>
     {% endfor %}
     <p class="note">留空就是原来的词。只能用汉字、字母、数字，最多 {{ max_len }} 个字，不能跟别的指令、自定义回复、角色名重复。原来的词一直能用。收尾换季时全部回到默认，往季复盘保留当季的叫法。前置电话不受影响；「微信」的叫法也用在小手机的多人群聊上。</p>
     <div class="actions"><button class="btn" type="submit">全部保存</button></div>
@@ -25,7 +27,9 @@
 <script>
 document.querySelectorAll('.terms .t').forEach(function (t) {
   var i = t.querySelector('input'), c = t.querySelector('.cmds');
+  var w = t.querySelector('.warn');
   function show() {
+    w.hidden = i.value.trim().length <= 3;
     var n = i.value.trim() || c.dataset.word;
     c.textContent = '指令：' + c.dataset.cmds.split(' ').map(function (x) { return x.replace(c.dataset.word, function () { return n; }); }).join('、');
   }

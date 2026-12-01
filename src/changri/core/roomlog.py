@@ -191,9 +191,10 @@ def recall(message_id: str, room_gid: str = "") -> int:
         return c.execute("DELETE FROM room_lines WHERE msg_id=?", (str(message_id),)).rowcount
 
 
-def lines(room_id: int) -> list:
+def lines(room_id: int, after: int = 0) -> list:
+    """after：只要编号比它大的（小手机房间页轮询用，别每次都读整场）。"""
     with get_conn() as c:
-        return c.execute("SELECT * FROM room_lines WHERE room_id=? ORDER BY ts, id", (room_id,)).fetchall()      # 按时间：补录的旧消息插回原位
+        return c.execute("SELECT * FROM room_lines WHERE room_id=? AND id>? ORDER BY ts, id", (room_id, after)).fetchall()      # 按时间：补录的旧消息插回原位
 
 
 def _classify(room_id: int, text: str, speaker: str | None = None) -> tuple[str, int, int]:

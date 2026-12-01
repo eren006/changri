@@ -1,0 +1,18 @@
+/* 只在手机 App 里打开后台页面时才加载（admin/__init__.py 的 app_skin、mapp.html 的 visit）：换成 App 的配色、字体、圆角，藏掉网页自己的顶栏。浏览器里打开的网页端不受影响。 */
+:root,:root[data-theme]{--paper:#f7f1e1!important;--page-bg:#f7f1e1!important;--surface:#fffdf6!important;--ink:#2b2412!important;--mute:#6f6346!important;--line:#e7dcc0!important;--card-line:#e7dcc0!important;--soft:#efe5cb!important;--field:#9a8b65!important;--dusk:#85600f!important;--dusk-ink:#fffdf6!important;--ok:#3f6b4a!important;--warn:#8a5a10!important;--bad:#a8322a!important;--shadow-sm:none!important;--r-card:18px!important;--r-ctl:14px!important;--serif:system-ui,-apple-system,"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif!important;color-scheme:light}
+@media (prefers-color-scheme:dark){:root,:root[data-theme]{--paper:#15120b!important;--page-bg:#15120b!important;--surface:#201b11!important;--ink:#f1e9d4!important;--mute:#b5a98c!important;--line:#362e1d!important;--card-line:#362e1d!important;--soft:#2d2617!important;--field:#8f8262!important;--dusk:#e3b95a!important;--dusk-ink:#1b1508!important;--ok:#8fc79d!important;--warn:#e0b060!important;--bad:#f1948a!important;color-scheme:dark}}
+html,body{overscroll-behavior-y:none;-webkit-tap-highlight-color:transparent}
+body>canvas,.rail,.ckf,.ckf-pad,main h1:first-of-type,main h1::before,main h1::after,.mod-help{display:none!important}
+.shell{grid-template-columns:minmax(0,1fr)!important}
+main{padding:14px 18px calc(48px + env(safe-area-inset-bottom))!important;max-width:640px;margin:0 auto}
+.lede{font-size:15px;line-height:1.6;margin:0 2px 24px!important}
+h2,.ui .sub-h{font-size:18px!important;font-weight:650!important;letter-spacing:0;margin-bottom:12px}
+section{border-top:0!important;padding:8px 0 28px!important}
+.note,.ui .muted,.ui .rowlist .row .muted,.setrow .d,.fields .d{font-size:14px!important}
+.btn,.ui details.panel>summary{border-radius:24px!important;min-height:48px!important;padding:8px 20px!important;font-size:16px!important;font-weight:600!important;display:inline-flex;align-items:center;justify-content:center;transform:none!important}
+.btn.ghost,.ui details.panel>summary.ghost{background:var(--soft)!important;border-color:transparent!important;font-weight:500!important}
+.btn.sm{min-height:40px!important;padding:4px 16px!important;font-size:15px!important}
+.btn:active,.ui details.panel>summary:active{transform:scale(.97)!important}
+input[type=text],input[type=password],input[type=number],input[type=search],input[type=url],input[type=date],input:not([type]),select,textarea{border-color:var(--line)!important;border-radius:16px!important;min-height:50px!important;font-size:16px!important;padding:10px 16px!important}
+label{font-size:15px}
+.flash{border-left:0;border-radius:16px;background:var(--soft);margin:0 0 18px}.flash.bad{border:0}

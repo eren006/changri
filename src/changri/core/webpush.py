@@ -46,15 +46,15 @@ def endpoint_allowed(endpoint) -> bool:
 
 # ---------- VAPID 密钥（第一次用时生成存库，以后沿用；换了密钥所有订阅都会失效） ----------
 
-def _vapid():
+def _vapid(name: str = "push_vapid_pem"):
     from cryptography.hazmat.primitives import serialization
     from cryptography.hazmat.primitives.asymmetric import ec
-    pem = get_config("push_vapid_pem", "")
+    pem = get_config(name, "")
     if pem:
         key = serialization.load_pem_private_key(pem.encode(), password=None)
     else:
         key = ec.generate_private_key(ec.SECP256R1())
-        set_config("push_vapid_pem", key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+        set_config(name, key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
                                                        serialization.NoEncryption()).decode())
     pub = key.public_key().public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
     return key, pub
@@ -64,11 +64,11 @@ def public_key() -> str:
     return b64u(_vapid()[1])
 
 
-def _vapid_header(endpoint: str) -> str:
+def _vapid_header(endpoint: str, name: str = "push_vapid_pem") -> str:
     from cryptography.hazmat.primitives import hashes
     from cryptography.hazmat.primitives.asymmetric import ec
     from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
-    key, pub = _vapid()
+    key, pub = _vapid(name)
     u = urlparse(endpoint)
     sub = get_config("push_vapid_sub", "") or "mailto:admin@example.com"
     head = b64u(json.dumps({"typ": "JWT", "alg": "ES256"}, separators=(",", ":")).encode())

@@ -328,18 +328,32 @@ class Watch(unittest.TestCase):
 
     def test_alert_once_then_recover(self):
         from changri.core.qqlink import QQLink
-        self.assertIsNone(qqmanager.watch("b", 0))                         # 没启用：什么都不提醒
+        self.assertIsNone(qqmanager.watch("b", 0, 120))                         # 没启用：什么都不提醒
         link = QQLink("ws://x")
         qqmanager._links[("b", 0)] = link
-        self.assertIsNone(qqmanager.watch("b", 100))                       # 刚掉线
-        self.assertIsNone(qqmanager.watch("b", 150))                       # 还没到 120 秒
-        res = qqmanager.watch("b", 230)
+        self.assertIsNone(qqmanager.watch("b", 100, 120))                       # 刚掉线
+        self.assertIsNone(qqmanager.watch("b", 150, 120))                       # 还没到 120 秒
+        res = qqmanager.watch("b", 230, 120)
         self.assertEqual(res[0], "alert")
         self.assertIn("连不上", res[1])
-        self.assertIsNone(qqmanager.watch("b", 300))                       # 只提醒一次
+        self.assertIsNone(qqmanager.watch("b", 300, 120))                       # 只提醒一次
         link.connected = True
-        self.assertEqual(qqmanager.watch("b", 330), ("recover", ""))
-        self.assertIsNone(qqmanager.watch("b", 360))
+        self.assertEqual(qqmanager.watch("b", 330, 120), ("recover", ""))
+        self.assertIsNone(qqmanager.watch("b", 360, 120))
+
+    def test_default_wait_is_half_an_hour(self):
+        from changri.core.qqlink import QQLink
+        link = QQLink("ws://x")
+        qqmanager._links[("b", 0)] = link
+        for k in range(5):                                                 # 每次断 25 分钟又连上：一条都不发
+            link.connected = False
+            self.assertIsNone(qqmanager.watch("b", k * 2000))
+            self.assertIsNone(qqmanager.watch("b", k * 2000 + 1500))
+            link.connected = True
+            self.assertIsNone(qqmanager.watch("b", k * 2000 + 1600))
+        link.connected = False
+        self.assertIsNone(qqmanager.watch("b", 20000))
+        self.assertEqual(qqmanager.watch("b", 21800)[0], "alert")
 
     def test_short_blip_no_alert_and_qq_offline(self):
         import asyncio
@@ -347,9 +361,9 @@ class Watch(unittest.TestCase):
         from changri.core.qqlink import QQLink
         link = QQLink("ws://x")
         qqmanager._links[("b", 0)] = link
-        qqmanager.watch("b", 0)
+        qqmanager.watch("b", 0, 120)
         link.connected = True
-        self.assertIsNone(qqmanager.watch("b", 60))                        # 2 分钟内恢复：不提醒也不发「已恢复」
+        self.assertIsNone(qqmanager.watch("b", 60, 120))                        # 2 分钟内恢复：不提醒也不发「已恢复」
         asyncio.run(link._handle(json.dumps({"post_type": "meta_event", "meta_event_type": "heartbeat", "self_id": 9, "status": {"online": False}})))
         self.assertIn("QQ 号已经掉线", qqmanager.down_reason("b"))        # QQ 客户端连着但 QQ 号下线
         asyncio.run(link._handle(json.dumps({"post_type": "meta_event", "meta_event_type": "heartbeat", "self_id": 9, "status": {"online": True}})))

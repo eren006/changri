@@ -255,6 +255,7 @@
 
 </style>
 
+{% include '_phone_poll.html' %}
 <script>
 (function () {
   var CSRF = {{ csrf()|tojson }}, INIT = {{ masq_state|tojson }}, WHY0 = {{ (why or '')|tojson }}, OPEN_DANCE = {{ open_dance|tojson }}, RO = {{ (share_ro or false)|tojson }}, NPC = !!(INIT && INIT.npc);   // NPC：能在舞厅发言，但只能用真名，不戴面具、不邀请、不回应
@@ -629,33 +630,37 @@
       }
     }
   }
-  var inflight = null;
-  function poll() {
-    if (inflight) return inflight;
-    inflight = fetch('/p/me/ball/state', { credentials: 'same-origin', cache: 'no-store' })
-      .then(function (r) { return r.json().then(function (j) { return { s: r.status, j: j }; }); })
+  // 有没有新动静：只看谁说了话、贴了表情、邀请变了，不看每次都不一样的 now、music
+  function sign(x) { return JSON.stringify([x.stage, x.msgs, x.dances, x.members, x.muted, x.why]); }
+  var lastSign = '';
+  var poller = null;
+  function poll() { return poller ? poller.now() : Promise.resolve(); }
+  function ask(signal) {
+    return fetch('/p/me/ball/state', { credentials: 'same-origin', cache: 'no-store', signal: signal })
+      .then(function (r) { if (r.status >= 500) throw new Error('http ' + r.status); return r.json().then(function (j) { return { s: r.status, j: j }; }); })
       .then(function (x) {
-        if (x.s === 401) { location.href = '/p'; return; }
+        if (x.s === 401) { location.href = '/p'; return 'stop'; }
         if (!x.j.ok) {
           if (x.j.closed) { toast('舞会已经打烊，谢谢你的参与'); setTimeout(function () { location.href = {{ url_for('inbox')|tojson }}; }, 1800); }
           else location.href = {{ url_for('inbox')|tojson }};
-          return;
+          return 'stop';
         }
+        var sg = sign(x.j), fresh = sg !== lastSign;
+        lastSign = sg;
         syncMusic(x.j.music);
-        // 选面具阶段别因为每 4 秒重抽/重绘把按钮盖掉：只有阶段或备选变了才重绘
-        if (x.j.stage === 'mask' && stage === 'mask' && JSON.stringify(x.j.offers) === JSON.stringify(st.offers)) { st = x.j; return; }
-        if (x.j.stage === 'nick' && stage === 'nick') { st = x.j; return; }
+        // 选面具阶段别因为每次拉都重绘把按钮盖掉：只有阶段或备选变了才重绘
+        if (x.j.stage === 'mask' && stage === 'mask' && JSON.stringify(x.j.offers) === JSON.stringify(st.offers)) { st = x.j; return fresh; }
+        if (x.j.stage === 'nick' && stage === 'nick') { st = x.j; return fresh; }
         apply(x.j);
-      })
-      .catch(function () {})
-      .then(function () { inflight = null; });
-    return inflight;
+        return fresh;
+      });
   }
   st.why = WHY0;
   apply(INIT);
   if (OPEN_DANCE && st.stage === 'room' && findDance(OPEN_DANCE)) { var _d = findDance(OPEN_DANCE); if (_d.status === 'accepted' || _d.status === 'ended') openDanceSheet(OPEN_DANCE); }
-  setInterval(function () { if (!document.hidden) poll(); }, 4000);
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) poll(); });
+  // 舞会每次返回整个舞厅，比房间重，最快 2.5 秒；邀请要及时看到，最慢 6 秒
+  lastSign = sign(INIT);
+  poller = phonePoll(ask, { hot: 2500, mid: 4000, slow: 6000 });
 })();
 </script>
 

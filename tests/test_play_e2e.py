@@ -179,7 +179,8 @@ class PlayE2E(unittest.TestCase):
         self.assertIn("时间格式", self.say("约会 下午 咖啡厅 乙")[0])
         self.assertIn("不能约自己", self.say("约会 1400-1500 咖啡厅 甲")[0])
         out = self.say("约会 14：00 ～ 15：00 咖啡厅 乙")                         # 输入法的全角、空格也认
-        self.assertTrue(any("已发起" in o and "R" in o and "1234560" in o for o in out), out)
+        self.assertTrue(any("已发起" in o and "R" in o and "1234560" not in o for o in out), out)
+        self.assertEqual(out[-1], "点下面的蓝色群号 → 加群 → 申请：\n1234560")                  # 群号另回一条普通文字，最后发
         self.assertTrue(any("[P1]" in o and "向你发起了约会" in o for o in out))          # 对方个人群收到通知
         self.assertTrue(any("[POOL0]" in o and "参与者" in o for o in out))               # 房间群里发了说明
         # 时间撞了
@@ -219,7 +220,7 @@ class PlayE2E(unittest.TestCase):
         self.assertIn("暂未开放", self.say("查看公知 甲", member="M1", group="P1")[0])
         set_config("gongzhi_public", "1")
         out = self.say("查看公知 甲", member="M1", group="P1")
-        self.assertIn("## 甲的公知", out[0]); self.assertEqual(len(out), 1)
+        self.assertIn("## 甲 · 公知", out[0]); self.assertNotIn("更新于", out[0]); self.assertEqual(len(out), 1)
         self.assertEqual(self.say("查看公知 甲 图片", member="M1", group="P1"), ["<图>"])
         # 不带名字 = 所有人的；带名字 = 只看这一个人
         self.assertIn("已提交", self.say("提交公知 我是乙", member="M1", group="P1")[0])
@@ -256,7 +257,7 @@ class PlayE2E(unittest.TestCase):
         self.assertIn("二表内容", self.say("查看二表")[0])
         self.assertIn("只有本人", self.say("查看二表 甲 图片", member="M1", group="P1")[0])
         out = "\n".join(self.say("查看公知 全部", member="M1", group="P1"))
-        self.assertIn("## 甲的公知", out); self.assertIn("## 乙的公知", out); self.assertNotIn("二表内容", out)
+        self.assertRegex(out, r"^📜 公知 · 共 \d+ 位\n\n## 甲\n\n"); self.assertIn("\n\n***\n\n## 乙\n\n", out); self.assertNotIn("更新于", out); self.assertNotIn("二表内容", out)
         self.assertIn("还没有提交", self.say("查看二表", member="M1", group="P1")[0])
 
     def test_allocation_skips_group_with_leftover_players(self):
@@ -273,7 +274,7 @@ class PlayE2E(unittest.TestCase):
         old, qqmanager.group_others = qqmanager.group_others, fake
         try:
             out = self.say("约会 1400-1500 咖啡厅 乙")
-            self.assertFalse(any("请申请入群" in o and "100001" in o for o in out), out)     # 有人的群不能分给房间
+            self.assertFalse(any("点下面的蓝色群号" in o and "100001" in o for o in out), out)     # 有人的群不能分给房间
             self.assertTrue(any("备用群池暂时没有空闲的群" in o for o in out), out)            # 当没有空群：不排队
             self.assertEqual(pool.counts()["waiting"], 0)
             st = lambda: [g for g in pool.all_groups() if g["real_gid"] == "100001"][0]["state"]      # noqa: E731
@@ -282,7 +283,7 @@ class PlayE2E(unittest.TestCase):
             asyncio.run(play._sweep_cleaning())
             self.assertEqual(st(), "free")
             out = self.say("约会 1400-1500 咖啡厅 乙")
-            self.assertTrue(any("请申请入群" in o and "100001" in o for o in out), out)
+            self.assertTrue(any("点下面的蓝色群号" in o and "100001" in o for o in out), out)
         finally:
             qqmanager.group_others = old
 
@@ -468,7 +469,7 @@ class PlayE2E(unittest.TestCase):
         old, qqmanager.group_others = qqmanager.group_others, fake
         try:
             out = self.say("约会 1400-1500 咖啡厅 乙")
-            self.assertTrue(any("请申请入群" in o for o in out), out)
+            self.assertTrue(any("点下面的蓝色群号" in o for o in out), out)
             rid = get_conn().execute("SELECT id FROM rooms").fetchone()["id"]
             g = [x for x in pool.all_groups() if x["real_gid"] == "100001"][0]
             with get_conn() as c:                                           # 退回排队：房间没群，群空出来
@@ -505,7 +506,7 @@ class PlayE2E(unittest.TestCase):
         try:
             out = self.say("约会 1400-1500 咖啡厅 乙")
             self.assertEqual(len(checked), 10)                               # 以前最多查 8 次，第 9 个群没查就分出去了
-            self.assertTrue(any("请申请入群" in o and checked[9] in o for o in out), out)
+            self.assertTrue(any("点下面的蓝色群号" in o and checked[9] in o for o in out), out)
             st = {g["real_gid"]: g["state"] for g in pool.all_groups()}
             self.assertEqual(sorted(k for k, v in st.items() if v == "cleaning"), sorted(checked[:9]))
             asyncio.run(play._sweep_cleaning())                              # 陌生人还在：不放回
@@ -520,7 +521,7 @@ class PlayE2E(unittest.TestCase):
         from changri.plugins import play
         qqpool.add_rooms("B1", "100001", "A组")
         out = self.say("约会 1400-1500 咖啡厅 乙")
-        self.assertTrue(any("请申请入群" in o and "100001" in o for o in out))
+        self.assertTrue(any("点下面的蓝色群号" in o and "100001" in o for o in out))
         roles.bind_qq(roles.get_role_by_name("甲")["id"], "555555")
         said = []
 
@@ -595,7 +596,7 @@ class PlayE2E(unittest.TestCase):
             out = self.say("约会 1600-1700 咖啡厅 乙")
         finally:
             qqmanager.group_others = old
-        self.assertTrue(any("请申请入群" in o and "100001" in o for o in out), out)
+        self.assertTrue(any("点下面的蓝色群号" in o and "100001" in o for o in out), out)
         self.assertFalse(any("才算到场" in o for o in out), out)
 
     def test_phone_cap_and_daily_limit(self):
@@ -657,7 +658,8 @@ class PlayE2E(unittest.TestCase):
         set_config("ext:stakeout", "1")
         self.assertIn("用法", self.say("踩点 1400-1500")[0])
         out = self.say("踩点 1400-1500 大图书馆")
-        self.assertTrue(any("踩点已发起" in o and "只有你一个人" in o and "1234560" in o for o in out))
+        self.assertTrue(any("踩点已发起" in o and "只有你一个人" in o and "1234560" not in o for o in out))
+        self.assertTrue(out[-1].endswith("：\n1234560"), out)
         rid = rooms.open_rooms()[0]["id"]
         self.assertEqual([m["name"] for m in rooms.members(rid)], ["甲"])
         self.assertIn("撞了", self.say("约会 1430-1530 咖啡厅 乙")[0])            # 踩点占时间线
@@ -692,7 +694,7 @@ class PlayE2E(unittest.TestCase):
         self.assertIn("用法", self.say("微信")[0])
         out = self.say("微信 乙")
         self.assertTrue(any("微信已发起" in o for o in out), out)
-        self.assertTrue(any("请申请入群" in o for o in out), out)
+        self.assertTrue(any("点下面的蓝色群号" in o for o in out), out)
         self.assertTrue(any("微信已发起" in o and "不复盘、不记弧长" in o for o in out), out)       # 开的时候就说
         self.assertTrue(any("[P1]" in o and "不复盘、不记弧长" in o for o in out), out)           # 对方的邀请里也说
         self.assertIn("没结束的微信", self.say("微信 乙")[0])
@@ -1462,7 +1464,7 @@ class PlayE2E(unittest.TestCase):
         self.assertIn("不是发给你", self.say(f"同意加入 {qid}", member="M2", group="P2")[0])
         out = self.say(f"同意加入 {qid}")
         self.assertTrue(any("[P2]" in o and "同意了你加入" in o for o in out))
-        self.assertTrue(any("[P2]" in o and "请申请入群" in o and "1234560" in o and "@" not in o for o in out))      # 群号单独一条纯文字
+        self.assertTrue(any("[P2]" in o and "点下面的蓝色群号" in o and "1234560" in o and "@" not in o for o in out))      # 群号单独一条纯文字
         self.assertEqual(len(rooms.members(rooms.timeline(roles.get_role_by_name("丙")["id"])[0]["id"])), 3)
         self.assertIn("没有这条", self.say(f"同意加入 {qid}")[0])
 
@@ -1544,6 +1546,9 @@ class PlayE2E(unittest.TestCase):
         self.assertIn("不能摘自己", self.say(f"摘心愿 {w1}")[0])
         out = self.say(f"摘心愿 {w1}", member="M1", group="P1")
         self.assertTrue(any("摘了心愿" in o and "甲" not in o for o in out) and any("[P0]" in o and "被 乙 摘走" in o for o in out))
+        self.assertEqual(out[-1], "点下面的蓝色群号 → 加群 → 申请：\n1234560")                  # 摘的人：群号另回一条
+        todo = self.say("我的待回", member="M1", group="P1")
+        self.assertIn("还没进群", todo[0]); self.assertEqual(todo[-1], out[-1])
         self.assertIn("没有漂浮的心愿", self.say("看心愿")[0])
         self.assertIn("已过期", self.say(f"摘心愿 {w1}", member="M2", group="P2")[0])
         self.assertIn("14:00-15:00 心愿", self.say("时间线")[0])

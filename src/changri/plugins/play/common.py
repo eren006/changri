@@ -55,9 +55,18 @@ def _qq_hint(role_id: int, room) -> str:
     return "\n⚠️ 你还没绑 QQ：这个房间群里认人靠 QQ 号，不绑的话说话不算到场、群里发指令也认不出你。先在个人群发「绑定QQ 你的QQ号」。"
 
 
+async def finish_with_gid(matcher, text: str, room) -> None:
+    """回执里不写群号（回执太长会变成图，图里的点不了），群号另回一条普通文字。没有群号的只发回执。"""
+    gid = rooms.real_gid(room) if room else ""
+    if not gid:
+        await matcher.finish(text)
+    await matcher.send(text)
+    await matcher.finish(join_msg([gid]))
+
+
 async def _push_group(role_id: int, room) -> bool:
-    """分配到群号的通知拆成两条里的第二条：不 @、纯文字，只写请入群 + 群号（方便直接复制）。"""
-    return await _push(role_id, _group_line(room), at=False)
+    """分配到群号的通知拆成两条里的第二条：不 @、纯文字，群号独占一行（QQ 会标蓝，点一下就能申请加群，见 overview.join_msg）。"""
+    return await _push(role_id, _join_line(room), at=False)
 
 
 async def _to_group(bot_id: str, group_openid: str, text: str) -> bool:
@@ -78,7 +87,7 @@ async def _to_group(bot_id: str, group_openid: str, text: str) -> bool:
         return False
 
 
-from changri.core.overview import group_line as _group_line, slot_text as _slot  # noqa: E402
+from changri.core.overview import group_line as _group_line, join_line as _join_line, join_msg, slot_text as _slot  # noqa: E402
 
 
 RP_FORMAT_TIP = "✍️ 写戏的格式：先写角色名，再写正文，中间用冒号、空格或换行隔开都行。不按这个格式写的算闲聊，不进存档，也不算字数"
@@ -108,7 +117,7 @@ def _room_text(room, who_from: str = "") -> str:
 
 
 async def _invite(role_id: int, room, who_from: str = "", fix=None) -> tuple[bool, str]:
-    """发邀请：第一条 @ + 时间地点人物 + 须知，第二条纯文字「请入群：群号」。fix 可对第一条做替换（官约、官电的标题）。
+    """发邀请：第一条 @ + 时间地点人物 + 须知，第二条纯文字、群号独占一行。fix 可对第一条做替换（官约、官电的标题）。
     返回第一条（邀请正文）有没有发到、没发到的原因。"""
     text = _room_text(room, who_from)
     if fix:

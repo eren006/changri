@@ -257,6 +257,18 @@ class PageTests(Base):
         webusers.create_user("boss", "longenough1", "owner")
         self.c.post("/login", data={"username": "boss", "password": "longenough1", "_csrf": token(self.c)})
 
+    def test_update_button_before_any_notes(self):
+        """有新版本：「立即更新」排在所有说明前面；已装版本的说明收着、在最底下。"""
+        updater.remember_changes(updater.parse_changes([{"version": "9.0.2", "features": ["旧功能"], "fixes": []}]))
+        set_config("update_latest", "9.0.3")
+        info = {"newer": True, "version": "9.0.3", "current": "9.0.2", "size": 1, "features": ["新东西"], "fixes": [], "notes": ""}
+        with mock.patch.object(updater, "current_version", return_value="9.0.2"), mock.patch.object(updater, "check", return_value=info):
+            html = self.c.get("/update").get_data(as_text=True)
+        set_config("update_latest", "")
+        at = [html.index(x) for x in ("有新版本 9.0.3", "立即更新", "<li>新东西", "<h2>自动更新", "<li>旧功能")]
+        self.assertEqual(at, sorted(at))
+        self.assertIn('<details class="chg-d plain"><summary>这一版更新了什么', html)
+
     def test_update_page_lists_what_this_version_changed(self):
         """更新装好以后（没有更新的版本了），「更新」页照样列出现在这一版更新了什么；自动更新跳过了几版的，列出这几版的。"""
         changes = [{"version": "9.0.2", "features": ["新功能二"], "fixes": ["修二"]},

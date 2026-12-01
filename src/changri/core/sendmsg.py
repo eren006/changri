@@ -47,7 +47,8 @@ def precheck(me, target, kind: str, gift: str, content: str, has_image: bool = F
 
 
 async def send(me, target, kind: str, gift: str, content: str, sign: str, send_fn, images: list[bytes] | None = None, gift_by_name_ok: bool = False) -> tuple[bool, str]:
-    from . import phonegate
+    from . import phonegate, qqface
+    content = qqface.to_text(content)                        # 要赶在查字数、违禁词、混乱短信撕字之前
     # 暂停通讯 → 没有进行中的季度 → 违禁词（连礼物名、自定义落款一起查）。QQ 和小手机同一道闸；以前只有小手机查（作者 2026-11-28 要统一）
     gate = phonegate.check_send(me["name"], KIND_NAME[kind], gift, content, sign)
     if gate:

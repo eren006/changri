@@ -263,6 +263,7 @@ LOCK_AFTER = 5          # 连续输错几次就锁
 LOCK_SECONDS = 300      # 锁多久
 _fails = FailStore("admin")      # 存数据库，重启不清零
 ONLINE_WITHIN = 90      # 机器人心跳多少秒内算在线
+DOWN_ALERT = 30 * 60     # 掉线满这么久才在总览上提醒（短暂断开会自己连回来）
 
 
 def _secret_key() -> str:
@@ -420,7 +421,7 @@ def _dashboard() -> dict:
         sheet.append({"time": fmt(mins), "name": name, "desc": desc, "state": state})
     todo = []
     offline = [{**b, "seen_txt": _fmt_ts(b["seen"]) if b["seen"] else "从没连上过", "mine": b["id"] == current_bot()}
-               for b in _bot_status() if not b["online"]]
+               for b in _bot_status() if not b["online"] and time.time() - (b["seen"] or 0) >= DOWN_ALERT]
     offline.sort(key=lambda b: not b["mine"])           # 当前这个机器人排最前；其他机器人掉线也一起提醒
     from changri.core import errlog
     wl = errlog.whitelist_issue()
@@ -468,7 +469,7 @@ def _dashboard() -> dict:
 
 # 不属于任何一个机器人的页面（账号、更新、远程访问、机器人清单、登录）；其余页面都在 /b/<AppID>/ 下
 GLOBAL_ENDPOINTS = {"theme_set", "wizard", "bots_erase", "login", "logout", "setup", "static", "bots_page", "bots_add", "bots_test", "bots_secret", "bots_toggle", "bots_delete",
-                    "accounts_page", "accounts_generate", "accounts_reset", "accounts_disable", "accounts_password", "accounts_delete",
+                    "accounts_page", "accounts_generate", "accounts_reset", "accounts_disable", "accounts_password", "accounts_delete", "app_manifest", "ios_page", "ios_status", "app_page", "app_pair", "app_push_del", "admin_sw", "app_revoke", "app_signout", "app_status",
                     "update_page", "update_check", "update_skip", "update_apply", "update_auto_seen", "autostart_install", "remote_page", "remote_save", "dashboard",
                     "https_page", "https_status", "https_enable", "https_disable"}
 

@@ -1,6 +1,7 @@
 """设置平台（Flask）外壳：登录、首次设置、选机器人、机器人接入、账号、更新、远程访问、HTTPS、扩展。
 各功能的页面在 features/<功能>/admin.py，公用的东西在 admin/common.py。"""
 import importlib
+import json
 import os
 import secrets
 import time
@@ -17,6 +18,7 @@ from changri.admin.common import GLOBAL_ENDPOINTS, HIDDEN_FIELDS, card_groups, g
 from changri.core.textutil import hm_text, next_day_mark
 
 THEME_COOKIE = "admin_theme"
+REMEMBER_DAYS = 30       # 手机 App 的登录页勾了「保持登录」：多少天没打开过才要重新登录。网页端的登录不受影响
 THEMES = {"starry", "lily", "ballet", "xmas", "sakura", "newyear"}          # 样式在 templates/_themes.html；空 = 默认
 
 
@@ -34,7 +36,8 @@ def create_app() -> Flask:
     app.secret_key = _secret_key()
     # cookie 起个专属名字：浏览器按 IP / 域名存 cookie、不分端口，同一台服务器上别的网站也叫默认的「session」时会互相冲掉，
     # 冲掉以后提交表单对不上校验码，以前直接报 400 Bad Request（登录后跳不进去）
-    app.config.update(SESSION_COOKIE_NAME="changri_admin", SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax")
+    app.config.update(SESSION_COOKIE_NAME="changri_admin", SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
+                      PERMANENT_SESSION_LIFETIME=REMEMBER_DAYS * 86400)        # 只有手机 App 里勾了「保持登录」的用得上；每次打开都往后顺延
     app.jinja_env.filters["datetimefmt"] = lambda ts: time.strftime("%m-%d %H:%M", time.localtime(ts))
     app.jinja_env.globals["csrf"] = lambda: Markup(f'<input type="hidden" name="_csrf" value="{_csrf_token()}">')
     app.jinja_env.globals["tr"] = terms.tr             # 后台一律显示默认词；只有填好要发给玩家的话才用
@@ -82,7 +85,7 @@ def create_app() -> Flask:
         flash("浏览器没有保存登录信息：请确认没有禁用 cookie，或者换个浏览器试试。" if no_cookie
               else "页面过期了（开太久或者服务刚重启过），已经刷新，请再操作一次。")
         if request.endpoint in ("login", "setup"):
-            return redirect(url_for(request.endpoint))
+            return redirect(url_for(request.endpoint, **({"m": 1} if request.args.get("m") == "1" else {})))
         from urllib.parse import urlparse
         ref = urlparse(request.referrer or "")
         back = (ref.path or "/") + (f"?{ref.query}" if ref.query else "") if ref.netloc == request.host else url_for("dashboard")
@@ -102,9 +105,9 @@ def create_app() -> Flask:
             if webusers.count() == 0:
                 return redirect(url_for("setup"))
             user = webusers.get_user(session.get("uid", 0)) if session.get("uid") else None
-            if not user or user["disabled"]:      # 账号被删或被停用：已登录的会话也立刻失效
+            if not user or user["disabled"] or session.get("ver", user["session_ver"]) != user["session_ver"]:      # 账号被删或被停用：已登录的会话也立刻失效。ver 只有手机 App 的登录才带：改过密码、点了「退出所有手机」就要重新登录
                 session.clear()
-                return redirect(url_for("login"))
+                return redirect(url_for("login", **({"m": 1} if request.path == "/m" or request.path.startswith("/m/") else {})))      # 从手机首页来的，登录完回手机首页
             session["name"] = user["username"]
             session["owner"] = user["role"] == "owner"
             return view(*args, **kwargs)
@@ -171,8 +174,13 @@ def create_app() -> Flask:
 
     @app.route("/setup", methods=["GET", "POST"])
     def setup():
-        if webusers.count() > 0:
+        def already():
+            if request.method == "POST":         # 连点了提交：账号由另一次提交建好了
+                flash("账号已经建好，请直接登录。")
             return redirect(url_for("login"))
+
+        if webusers.count() > 0:
+            return already()
         need_code = setupcode.required_for(request.remote_addr)
         if need_code:
             setupcode.code()
@@ -188,13 +196,20 @@ def create_app() -> Flask:
                     user = webusers.verify(request.form["username"].strip(), request.form["password"])
                     session["uid"] = user["id"]
                     return redirect(url_for("dashboard"))
-                flash(err)
+                if webusers.count() == 0:
+                    flash(err)
+            if webusers.count() > 0:             # 处理到一半，另一次提交先建好了
+                session.pop("_flashes", None)    # 「验证码不对」之类的提示已经不作数
+                setupcode.clear()
+                return already()
         return render_template("setup.html", need_code=need_code)
 
     @app.route("/login", methods=["GET", "POST"])
     def login():
         if webusers.count() == 0:
             return redirect(url_for("setup"))
+        phone = request.args.get("m") == "1"                     # 手机 App 的登录页，样子和「保持登录」都是它自己的
+        page = "mapp_login.html" if phone else "login.html"
         if request.method == "POST":
             name = request.form.get("username", "").strip()
             ip = request.remote_addr or "?"
@@ -206,23 +221,26 @@ def create_app() -> Flask:
                 _, until = _fails.get(k, (0, 0.0))
                 if until > now:
                     flash(f"输错太多次了，请 {int((until - now) // 60) + 1} 分钟后再试。", "error")
-                    return render_template("login.html"), 429
+                    return render_template(page), 429
             user = webusers.verify(name, request.form.get("password", ""))
             if user and user["disabled"]:
                 flash("这个账号已被停用，请联系主账号。")
-                return render_template("login.html"), 403
+                return render_template(page), 403
             if user:
                 for k in keys:
                     _fails.pop(k, None)
                 session.clear()
                 session["uid"] = user["id"]
+                if phone:                                        # 手机 App 的登录：可以保持 30 天，能一起退出
+                    session["ver"], session.permanent = user["session_ver"], request.form.get("remember") == "1"
+                    return redirect("/m")
                 return redirect(url_for("dashboard"))
             for k in keys:                                       # 累计失败不清零：每满 5 次锁一次，越错锁越久（5 分钟 → 1 小时 → 24 小时）
                 n = _fails.get(k, (0, 0.0))[0] + 1
                 lock = 0 if n % LOCK_AFTER else (86400 if n >= 3 * LOCK_AFTER else 3600 if n >= 2 * LOCK_AFTER else LOCK_SECONDS)
                 _fails[k] = (n, now + lock if lock else 0.0)
             flash("账号或密码不对。", "error")
-        return render_template("login.html")
+        return render_template(page)
 
     def _stray_login(err):
         """网址后面不小心多带了 login（/login/、/loginlogin、/settings/login、收藏夹里存的旧链接……）：
@@ -374,6 +392,34 @@ def create_app() -> Flask:
         errlog.clear()
         flash("报错日志已清空")
         return redirect(url_for("dashboard"))
+
+    @app.after_request
+    def app_skin(resp):
+        """手机 App 里打开的后台页面：末尾加一张皮肤样式表。只认 App 的 User-Agent，浏览器里的网页端一个字节都不变。"""
+        if "ChangriAdminApp/" in request.headers.get("User-Agent", "") and resp.mimetype == "text/html" and resp.status_code == 200 and not resp.direct_passthrough and not resp.is_streamed:
+            body = resp.get_data(as_text=True)
+            if 'class="shell"' in body and "</head>" in body:
+                resp.set_data(body.replace("</head>", '<link rel="stylesheet" href="/static/app/skin.css?v=1"></head>', 1))
+        return resp
+
+    @app.after_request
+    def ios_tip(resp):
+        """iPhone / iPad 的浏览器打开网页后台（含登录页）：末尾加一条「有手机版」的提示。只认 iPhone 的 User-Agent，电脑和安卓一个字节都不变。"""
+        ua = request.headers.get("User-Agent", "")
+        if ("iPhone" in ua or "iPad" in ua) and resp.mimetype == "text/html" and resp.status_code == 200 and not resp.direct_passthrough and not resp.is_streamed:
+            body = resp.get_data(as_text=True)
+            if "</body>" in body and ('class="shell"' in body or (request.path == "/login" and request.args.get("m") != "1")):
+                resp.set_data(body.replace("</body>", '<script src="/static/app/ios-tip.js?v=1"></script></body>', 1))
+        return resp
+
+    @app.route("/app.webmanifest")
+    def app_manifest():
+        """添加到主屏幕用的。changri 这一项给安卓「长日后台」App 认：这个地址是不是长日bot 的后台。不用登录，不返回任何数据。"""
+        return Response(json.dumps({"changri": "admin", "status": 1, "name": "长日后台", "short_name": "长日", "id": "/m", "start_url": "/m", "home": 1, "scope": "/",
+                                    "display": "standalone", "background_color": "#fdf8ea", "theme_color": "#1d1f33",
+                                    "icons": [{"src": f"/static/app/icon-{s}.png", "sizes": f"{s}x{s}", "type": "image/png", "purpose": "any"} for s in (192, 512)]
+                                    + [{"src": "/static/app/icon-mask-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}]},
+                                   ensure_ascii=False), mimetype="application/manifest+json", headers={"Cache-Control": "no-cache"})
 
     @app.route("/healthz")
     def healthz():
@@ -538,6 +584,8 @@ def create_app() -> Flask:
             flash("两次输入的新密码不一样。", "error")
         else:
             ok, err = webusers.change_password(session["uid"], request.form.get("old", ""), request.form.get("new", ""))
+            if ok and "ver" in session:
+                session["ver"] = webusers.session_ver(session["uid"])      # 在手机 App 里改的：这台接着用
             flash("密码已修改" if ok else err)
         return redirect(url_for("accounts_page"))
 

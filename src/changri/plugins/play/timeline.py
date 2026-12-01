@@ -148,9 +148,12 @@ async def _(bot: Bot, event: GroupMessageCreateEvent):
     me = _me(bot, event)
     if not me:
         await todo.finish(NEED_ROLE)
-    from changri.core.overview import lingering, todo_items
+    from changri.core.overview import join_msg, lingering, todo_gids, todo_items
     items = todo_items(me, await lingering(me))
     await reply_long(todo, "📋 你的待回\n" + ("\n".join(f"· {x}" for x in items) if items else "没有要回的事。"))
+    gids = join_msg(todo_gids(me))
+    if gids:
+        await todo.finish(gids)                           # 上面那条可能是长图：没进的群另发一条普通文字，群号才会变蓝、能点
 
 
 chg = _cmd("修改时间线")

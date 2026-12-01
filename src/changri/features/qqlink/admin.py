@@ -38,7 +38,7 @@ def register(app, login_required):
         view = request.args.get("view") or ("settings" if link_rows else "guide")     # 还没连过小号：先看教程（连上以后表单提交回来留在设置）
         return render_template("qqlink.html", view=view, fallback_missing=outage.ready(), fallback_active=outage.active(), join_on=joinapprove.enabled(),
                                fb_on=outage.enabled(), backfill_on=get_config("qq_backfill_enabled", "1") == "1",
-                               alert_min=max(1, get_int("qqlink_alert_secs", 120) // 60), conf=qqpool_core.conf(), pool=[g for g in qqpool_core.list_groups() if g["kind"] != "room"], kinds=qqpool_core.KINDS,
+                               alert_min=max(1, get_int("qqlink_alert_secs", qqmanager_core.ALERT_AFTER) // 60), conf=qqpool_core.conf(), pool=[g for g in qqpool_core.list_groups() if g["kind"] != "room"], kinds=qqpool_core.KINDS,
                                st=st, link_rows=link_rows, multi=multi, has_token=bool(get_config("qqlink_token", "")), skip="\n".join(sorted(qqpool_core.skip_users())),
                                tpl=tpl, presets=presets, is_preset=tpl in {t for t, _ in qqpool_core.ROOM_NAME_PRESETS},
                                preview=qqpool_core.room_name(sample, ["小明", "小红"], tpl), free_name=get_config("qqlink_free_name", qqpool_core.FREE_NAME_DEFAULT),

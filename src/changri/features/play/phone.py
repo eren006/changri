@@ -170,9 +170,8 @@ def register(app, ctx):
     def roomlog_lines(rid, after=0):
         from changri.core import roomlog
         out = []
-        for ln in roomlog.lines(rid):
-            if ln["id"] > after:
-                out.append({"id": ln["id"], "name": ln["name"], "text": ln["text"], "role_id": ln["role_id"], "time": time.strftime("%H:%M", time.localtime(ln["ts"]))})
+        for ln in roomlog.lines(rid, after):
+            out.append({"id": ln["id"], "name": ln["name"], "text": ln["text"], "role_id": ln["role_id"], "time": time.strftime("%H:%M", time.localtime(ln["ts"]))})
         return out
 
     @app.route("/p/me/room/<int:rid>/lines")

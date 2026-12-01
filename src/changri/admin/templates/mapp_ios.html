@@ -1,0 +1,29 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="apple-touch-icon" href="/static/app/icon-180.png"><title>iPhone 要用加密地址</title>{% include "_mapp_css.html" %}
+<style>main{padding-bottom:calc(var(--sb) + 28px)}.orb{width:72px;height:72px;border-radius:50%;background:radial-gradient(circle at 34% 28%,#fbeec5,#d9b054 44%,#8f6a18);margin:20px 0 4px}.orb.w{animation:sk 1s ease-in-out infinite alternate}[hidden]{display:none!important}</style></head><body><main>
+<div class="orb w" id="orb" aria-hidden="true"></div>
+<div id="s-check"><h1>正在换到加密地址…</h1><p class="mute">几秒就好。</p></div>
+<div id="s-off" hidden><h1>iPhone 要先开 HTTPS</h1><p class="mute">现在的地址没有加密，登录密码会被人看到。开一次就好，不用域名，免费，大约十分钟。</p>
+<ol class="steps"><li>在<b>服务器里</b>用主账号打开后台，点左边「HTTPS」</li><li>照第 1 步装一个小程序（Windows 是右键「以管理员身份运行」，Linux 是粘贴一行命令）</li><li>到买服务器的网站，在「防火墙」或「安全组」里放行 TCP 端口 <b>80、443、{{ port }}</b></li><li>回到那一页点「开通 HTTPS」，等半分钟</li></ol>
+<p class="mute s">开好以后这里会自己跳过去，不用重开。</p>
+<p class="mute s">先跟玩家说一声：开通以后，小手机的网址会变成 https，已经登录的要重新输一次激活码。</p></div>
+<div id="s-wait" hidden><h1>正在申请证书…</h1><p class="mute">一般半分钟，好了会自己跳过去。</p><ol class="steps"><li>超过两分钟还没好：看买服务器的网站放行 TCP <b>80</b> 和 <b>443</b> 没有</li><li>放行以后不用做别的，它会自己重试</li></ol></div>
+<div id="s-port" hidden><h1>加密地址打不开</h1><p class="mute">HTTPS 已经开了，但手机连不上 <b class="n" id="u"></b>。</p><ol class="steps"><li>到买服务器的网站，在「防火墙」或「安全组」里放行 TCP 端口 <b>{{ port }}</b></li><li>Windows 服务器自己的防火墙也要放行 {{ port }}</li><li>都放行了还不行，多半是证书过期：看 80 和 443 有没有一直开着，到「HTTPS」页看一眼</li></ol><a class="btn w" id="go" href="#">直接打开试试</a></div>
+<div id="s-net" hidden><h1>服务器没有回应</h1><ol class="steps"><li>看手机有没有网</li><li>服务器可能在重启，等一分钟，会自己再试</li></ol></div>
+<button class="btn w l" id="again" type="button" hidden>再检查一次</button>
+<button class="btn w l" id="cp" type="button" hidden>复制步骤，发给管服务器的人</button>
+</main><script>
+(function(){'use strict';var $=function(i){return document.getElementById(i)},all=['check','off','wait','port','net'],n=0,t,cur='';
+function show(k){if(k===cur)return;cur=k;all.forEach(function(x){$('s-'+x).hidden=x!==k});$('orb').classList.toggle('w',k==='check'||k==='wait');$('again').hidden=k==='check';$('cp').hidden=k==='check'||k==='net';$('cp').textContent='复制步骤，发给管服务器的人'}
+function later(ms){clearTimeout(t);t=setTimeout(run,ms)}
+function run(){fetch('/ios/status',{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){
+if(d.state!=='on'){show(d.state==='wait'?'wait':'off');later(d.state==='wait'?3000:8000);return}
+$('u').textContent=d.url.replace('https://','');$('go').href=d.url+'/m';
+var done=false,late=setTimeout(function(){if(!done){done=true;show('port');later(10000)}},8000);
+fetch(d.url+'/healthz',{mode:'no-cors',cache:'no-store'}).then(function(){if(done)return;done=true;clearTimeout(late);location.replace(d.url+'/m')},function(){if(done)return;done=true;clearTimeout(late);show('port');later(10000)})
+},function(){show('net');later(6000)})}
+$('again').onclick=function(){show('check');run()};
+$('cp').onclick=function(){var b=$('s-'+cur),x=document.createElement('textarea'),i=0;x.value='长日后台：'+b.querySelector('h1').textContent+'\n'+[].map.call(b.querySelectorAll('li'),function(l){return ++i+'. '+l.textContent}).join('\n');x.readOnly=true;x.style.cssText='position:fixed;left:-9999px;font-size:16px';document.body.appendChild(x);x.select();x.setSelectionRange(0,x.value.length);var ok=false;try{ok=document.execCommand('copy')}catch(_){}x.remove();this.textContent=ok?'复制好了':'复制不了，截图发给 TA'};
+run()})();
+</script></body></html>

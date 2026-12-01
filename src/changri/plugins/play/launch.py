@@ -13,15 +13,16 @@ from changri.core.buttons import CARD_PER_ROW, Btn
 from changri.core.qqsend import finish_usage, make_send, reply_buttons, reply_long
 from changri.core.textutil import hm_text, join_time_range
 
-from .common import NEED_ROLE, NOT_ADMIN, _announce_in_room, _cmd, _invite, _is_admin, _me, _missed_line, _names, _push, _push_group, _qq_hint, _resolve, WECHAT_TIP
+from .common import NEED_ROLE, NOT_ADMIN, _announce_in_room, _cmd, _invite, _is_admin, _me, _missed_line, _names, _push, _push_group, _qq_hint, _resolve, WECHAT_TIP, finish_with_gid
 from .finish import NO_GROUP_TEXT, _ensure_clean
 from changri.core.terms import chat_name, tr
 
 
 # ================= 发起房间 =================
 
-async def start_room(kind: str, me, targets: list, time_text: str, place: str = "", note: str = "") -> tuple[bool, str, int]:
-    """发起约会/电话/微信并通知对方（QQ 指令和网页小手机共用）。返回 (成功, 文字, 房间号)。"""
+async def start_room(kind: str, me, targets: list, time_text: str, place: str = "", note: str = "", split: bool = False) -> tuple[bool, str, int]:
+    """发起约会/电话/微信并通知对方（QQ 指令和网页小手机共用）。返回 (成功, 文字, 房间号)。
+    split：有群号时文字里不写，由调用方用 finish_with_gid 另发一条。"""
     from changri.core import letters                  # 写信综开着、设了「发起约会要几个写信币」：不够就不让发，开成了才扣
     why = letters.check_cost(me["id"], "date") if kind == "约会" else ""
     if why:
@@ -45,9 +46,10 @@ async def start_room(kind: str, me, targets: list, time_text: str, place: str = 
     hint = _qq_hint(me["id"], room)
     if kind == "微信":
         hint = "\n" + tr(WECHAT_TIP) + hint
+    where = "" if split and rooms.real_gid(room) else f"\n{_group_line(room)}"
     if kind in rooms.SOLO_KINDS:
-        return True, f"✅ {tr(kind)}已发起，房间号 R{room_id}（只有你一个人）。\n{_slot(room)}\n{_group_line(room)}\n聊完在群里发「结束{tr(kind)}」。" + hint, room_id
-    return True, f"✅ {tr(kind)}已发起，房间号 R{room_id}。\n{_slot(room)}\n{_group_line(room)}\n对方已收到通知。" + (f"\n{refused}" if refused else "") + hint, room_id
+        return True, f"✅ {tr(kind)}已发起，房间号 R{room_id}（只有你一个人）。\n{_slot(room)}{where}\n聊完在群里发「结束{tr(kind)}」。" + hint, room_id
+    return True, f"✅ {tr(kind)}已发起，房间号 R{room_id}。\n{_slot(room)}{where}\n对方已收到通知。" + (f"\n{refused}" if refused else "") + hint, room_id
 
 
 async def notify_join_request(me, room, qid: int) -> None:
@@ -74,8 +76,10 @@ async def _start_room(matcher, bot: Bot, event: GroupMessageCreateEvent, kind: s
     targets, missing = _resolve(names)
     if missing:
         await matcher.finish(f"❌ 找不到角色：{missing}。")
-    ok, text, _rid = await start_room(kind, me, targets, time_text, place)
-    await matcher.finish(text if ok else f"❌ {text}")
+    ok, text, rid = await start_room(kind, me, targets, time_text, place, split=True)
+    if not ok:
+        await matcher.finish(f"❌ {text}")
+    await finish_with_gid(matcher, text, rooms.get(rid))
 
 
 async def _pick(matcher, bot: Bot, event: GroupMessageCreateEvent, kind: str) -> None:

@@ -14,6 +14,7 @@ import json
 import random
 import re
 
+from .qqface import to_text
 
 _MD_FW = str.maketrans({"\\": "＼", "`": "｀", "*": "＊", "_": "＿", "[": "［", "]": "］", "<": "＜", ">": "＞", "~": "～"})
 _MD_LINE_HEAD = {"#": "＃", "+": "＋", "-": "－", "|": "｜"}
@@ -22,7 +23,7 @@ _MD_LINE_HEAD = {"#": "＃", "+": "＋", "-": "－", "|": "｜"}
 def md_escape(text: str) -> str:
     """玩家写的字放进 Markdown 前去掉格式效果。QQ 对反斜杠转义不稳（\\+ \\* 会把反斜杠直接显示出来，2026-11-11 线上截图确认），
     所以不用反斜杠：会触发格式的 * _ ` ~ [ ] < > 换成全角（看着一样），# + - | 只有在行首才会变标题/列表，行首才换全角，句中原样。"""
-    text = str(text or "").translate(_MD_FW)
+    text = to_text(text).translate(_MD_FW)
     return re.sub(r"(?m)^(\s*)([#+\-|])", lambda m: m.group(1) + _MD_LINE_HEAD[m.group(2)], text)
 
 

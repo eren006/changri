@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}{{ other_name }} · 前置电话 · {{ brand }}{% endblock %}
 {% block body %}
-{# 前置电话的电话聊天页（照老系统 precall_call）：每 3 秒拉一次新消息；谁都能挂断 #}
+{# 前置电话的电话聊天页（照老系统 precall_call）：隔一会儿拉一次新消息（_phone_poll.html）；谁都能挂断 #}
 <header class="bar">
   <a class="back" href="{{ url_for('precall_page', view='calls') }}">我的电话</a>
   <div class="title">{{ other_name }}<small>前置电话{% if ses.ended %} · 已结束{% endif %}</small></div>
@@ -115,6 +115,7 @@
   .pc-end { flex: none; border: 0; padding: 11px 14px; border-radius: 14px; background: color-mix(in srgb, #d64545 12%, var(--bg)); color: #d64545; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
   @media (prefers-reduced-motion: reduce) { .pc-card { transition: none; } }
 </style>
+{% include '_phone_poll.html' %}
 <script>
 (function () {
   var csrf = {{ csrf()|tojson }}, SID = {{ ses.id }}, last = {{ last_id }}, ended = {{ 'true' if ses.ended else 'false' }};
@@ -122,13 +123,19 @@
   var input = document.getElementById('pcInput'), sendBtn = document.getElementById('pcSend'), bar = document.getElementById('pcBar'), leftN = document.getElementById('pcLeftN');
   function bottom() { chat.scrollTop = chat.scrollHeight; } bottom();
   function add(m) { if (thread.querySelector('[data-id="' + m.id + '"]')) return; var d = document.createElement('div'); d.className = 'pc-msg' + (m.mine ? ' mine' : ''); d.dataset.id = m.id; var b = document.createElement('div'); b.className = 'pc-bubble'; b.textContent = m.text; d.appendChild(b); thread.appendChild(d); sys.textContent = ''; last = Math.max(last, m.id); bottom(); }
-  function poll() {
-    if (document.hidden || ended) return;
-    fetch({{ url_for('precall_poll', session_id=ses.id)|tojson }} + '?after=' + last, { credentials: 'same-origin', cache: 'no-store' })
-      .then(function (r) { return r.ok ? r.json() : null; }).then(function (d) { if (!d) return; d.msgs.forEach(add); if (d.ended) over(); }).catch(function () {});
-  }
+  var poll = phonePoll(function (signal) {
+    if (ended) return Promise.resolve('stop');
+    return fetch({{ url_for('precall_poll', session_id=ses.id)|tojson }} + '?after=' + last, { credentials: 'same-origin', cache: 'no-store', signal: signal })
+      .then(function (r) { if (r.status === 404) return null; if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
+      .then(function (d) {
+        if (!d) { sys.textContent = '电话现在看不了了，返回重新进来看看'; return 'stop'; }
+        var before = last; d.msgs.forEach(add);
+        if (d.ended) { over(); return 'stop'; }
+        return last > before;
+      });
+  }, { hot: 1500, mid: 3000, slow: 10000 });
+  if (ended) poll.stop();
   function over() { ended = true; bar.hidden = true; sys.textContent = '电话已结束'; var e = document.getElementById('pcEnd'); if (e) e.hidden = true; }
-  setInterval(poll, 3000); document.addEventListener('visibilitychange', poll);
   bar.addEventListener('submit', function (e) {
     e.preventDefault(); var t = input.value.trim(); if (!t || sendBtn.disabled) return; sendBtn.disabled = true;
     var fd = new FormData(); fd.append('_csrf', csrf); fd.append('text', t);
@@ -136,7 +143,7 @@
       .then(function (r) { return r.json(); }).then(function (d) {
         sendBtn.disabled = false;
         if (!d.ok) { sys.textContent = d.msg || '没发出去'; return; }
-        input.value = ''; if (leftN && typeof d.left === 'number') leftN.textContent = d.left; poll();
+        input.value = ''; if (leftN && typeof d.left === 'number') leftN.textContent = d.left; poll.now();
       }).catch(function () { sendBtn.disabled = false; sys.textContent = '网络不太好，稍后再试'; });
   });
   input.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); bar.requestSubmit(); } });
@@ -144,7 +151,7 @@
   if (end) end.onclick = function () {
     if (!confirm('挂断后双方都不能再发消息了，确定吗？')) return;
     var fd = new FormData(); fd.append('_csrf', csrf);
-    fetch({{ url_for('precall_end', session_id=ses.id)|tojson }}, { method: 'POST', credentials: 'same-origin', body: fd }).then(function () { over(); });
+    fetch({{ url_for('precall_end', session_id=ses.id)|tojson }}, { method: 'POST', credentials: 'same-origin', body: fd }).then(function () { over(); poll.stop(); });
   };
 })();
 </script>

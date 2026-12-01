@@ -13,4 +13,11 @@
 <label for="a">再输入一次密码</label>
 <input id="a" type="password" name="again" autocomplete="new-password" required minlength="8">
 <button type="submit">创建并进入</button>
+<script>
+(function(){
+  var b=document.querySelector('button[type=submit]'),t=b.textContent;
+  b.form.addEventListener('submit',function(e){if(b.disabled){e.preventDefault();return}b.disabled=true;b.textContent='正在创建…'});
+  addEventListener('pageshow',function(){b.disabled=false;b.textContent=t});
+})();
+</script>
 {% endblock %}

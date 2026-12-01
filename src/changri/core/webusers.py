@@ -33,13 +33,15 @@ def create_user(username: str, password: str, role: str = "admin", note: str = "
     err = validate(username, password)
     if err:
         return False, err
+    hashed = generate_password_hash(password)      # 算得慢，放在锁外面
     with get_conn() as conn:
+        conn.execute("BEGIN IMMEDIATE")            # 先占住写锁再查重：两个请求同时来（连点提交）也只有一个能建成
         if conn.execute("SELECT 1 FROM web_users WHERE username=?", (username,)).fetchone():
             return False, "这个账号已经有了。"
         if role == "owner" and conn.execute("SELECT 1 FROM web_users WHERE role='owner'").fetchone():
             return False, "主账号已经存在。"
         conn.execute("INSERT INTO web_users(username, password_hash, role, note, created_ts) VALUES(?,?,?,?,?)",
-                     (username, generate_password_hash(password), role, note[:30], int(time.time())))
+                     (username, hashed, role, note[:30], int(time.time())))
     return True, ""
 
 
@@ -64,8 +66,20 @@ def reset_password(user_id: int) -> str | None:
         return None
     password = secrets.token_urlsafe(9)
     with get_conn() as conn:
-        conn.execute("UPDATE web_users SET password_hash=? WHERE id=?", (generate_password_hash(password), user_id))
+        conn.execute("UPDATE web_users SET password_hash=?, session_ver=session_ver+1 WHERE id=?", (generate_password_hash(password), user_id))
     return password
+
+
+def sign_out_everywhere(user_id: int) -> int:
+    """这个账号在所有设备上的登录都作废，返回新的版本号（当前这台拿它接着用）。"""
+    with get_conn() as conn:
+        conn.execute("UPDATE web_users SET session_ver=session_ver+1 WHERE id=?", (user_id,))
+    return session_ver(user_id)
+
+
+def session_ver(user_id: int) -> int:
+    u = get_user(user_id)
+    return u["session_ver"] if u else 0
 
 
 def reset_owner() -> tuple[str, str] | None:
@@ -76,7 +90,7 @@ def reset_owner() -> tuple[str, str] | None:
         if not row:
             return None
         password = secrets.token_urlsafe(9)
-        conn.execute("UPDATE web_users SET password_hash=?, disabled=0 WHERE id=?", (generate_password_hash(password), row["id"]))
+        conn.execute("UPDATE web_users SET password_hash=?, disabled=0, session_ver=session_ver+1 WHERE id=?", (generate_password_hash(password), row["id"]))
     try:
         RESET_FLAG.parent.mkdir(parents=True, exist_ok=True)
         RESET_FLAG.touch()
@@ -133,7 +147,7 @@ def change_password(user_id: int, old: str, new: str) -> tuple[bool, str]:
     if len(new) < PASSWORD_MIN:
         return False, f"新密码至少 {PASSWORD_MIN} 位。"
     with get_conn() as conn:
-        conn.execute("UPDATE web_users SET password_hash=? WHERE id=?", (generate_password_hash(new), user_id))
+        conn.execute("UPDATE web_users SET password_hash=?, session_ver=session_ver+1 WHERE id=?", (generate_password_hash(new), user_id))
     return True, ""
 
 

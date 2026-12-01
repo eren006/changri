@@ -57,7 +57,7 @@ class AdminUx(unittest.TestCase):
         self.assertIn("window.copyText=", h)
         self.assertIn("复制不了，请长按选中后复制", h)
         for p in TPL.glob("*.html"):
-            if p.name == "base.html":
+            if p.name in ("base.html", "mapp.html", "mapp_ios.html"):              # mapp 是手机 App 自己的一页，不套 base，自带一份
                 continue
             s = p.read_text(encoding="utf-8")
             self.assertNotIn("navigator.clipboard", s, p.name)

@@ -1,0 +1,35 @@
+{# 聊天页共用的轮询（房间、前置电话、舞会）：刚有动静拉得勤，安静了放慢，页面在后台不拉，上一次没回来不叠新的。
+   phonePoll(ask, {hot, mid, slow})：ask(signal) 返回 Promise：true = 有新东西，'stop' = 以后不用拉了，其余 = 没变化；抛错 = 没拉到。
+   返回 {now, stop}。now() 立刻拉一次；正在拉的话等它回来再拉一次（发完话要看到自己那句，正在路上的那次可能还没有）。 #}
+<script>
+window.phonePoll = function (ask, o) {
+  var busy = null, next = null, timer = 0, dead = false, fails = 0, lastNew = 0, started = Date.now();   // started：打开或切回这一页的时间
+  function delay() {
+    if (fails) return Math.min(30000, 4000 * Math.pow(2, fails - 1));
+    var quiet = Date.now() - lastNew;
+    return quiet < 60000 ? o.hot : Math.max(lastNew, started) + 300000 > Date.now() ? o.mid : o.slow;
+  }
+  function plan() { clearTimeout(timer); if (!dead && !document.hidden) timer = setTimeout(run, delay()); }
+  function stop() { dead = true; clearTimeout(timer); }
+  function run() {
+    clearTimeout(timer);
+    if (dead) return Promise.resolve();
+    if (busy) return busy;
+    var ctl = window.AbortController ? new AbortController() : null, kill = 0;
+    // 网断了有的请求会一直挂着：15 秒没回来就算失败，不然后面的都等着它
+    var late = new Promise(function (_, no) { kill = setTimeout(function () { no(new Error('timeout')); if (ctl) ctl.abort(); }, 15000); });
+    busy = Promise.race([Promise.resolve().then(function () { return ask(ctl ? ctl.signal : undefined); }), late])
+      .then(function (r) { fails = 0; if (r === 'stop') stop(); else if (r === true) lastNew = Date.now(); }, function () { fails++; })
+      .then(function () { clearTimeout(kill); busy = null; plan(); });
+    return busy;
+  }
+  function now() {
+    if (!busy) return run();
+    if (!next) next = busy.then(function () { next = null; return run(); });
+    return next;
+  }
+  document.addEventListener('visibilitychange', function () { if (document.hidden) clearTimeout(timer); else { started = Date.now(); run(); } });
+  plan();
+  return { now: now, stop: stop };
+};
+</script>

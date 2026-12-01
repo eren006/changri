@@ -1,0 +1,14 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+{% include "_app_head.html" %}<title>登录</title><script>if(location.protocol==='http:'&&!/^(localhost|127\.0\.0\.1)$/.test(location.hostname)&&/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1&&!/ChangriAdminApp/.test(navigator.userAgent))location.replace('/ios')</script>{% include "_mapp_css.html" %}
+<style>main{padding-bottom:calc(var(--sb) + 28px)}.orb{width:84px;height:84px;border-radius:50%;background:radial-gradient(circle at 34% 28%,#fbeec5,#d9b054 44%,#8f6a18);margin:24px 0 8px}label.f{display:block;margin-top:14px;color:var(--mute);font-size:15px}label.f .in{color:var(--ink)}.msg{padding:12px 16px;border-radius:16px;background:var(--badbg);color:var(--bad);margin:12px 0}.keep{display:flex;gap:14px;align-items:center;min-height:56px;margin-top:10px;cursor:pointer}.keep input{width:24px;height:24px;accent-color:var(--gold);flex:none}.qr svg{width:220px;height:220px;border-radius:16px;display:block;margin:16px 0}</style></head><body><main>
+{% for c, m in get_flashed_messages(with_categories=true) %}<div class="msg" role="alert">{{ m }}</div>{% endfor %}
+<div class="orb" aria-hidden="true"></div><h1>登录后台</h1><p class="mute" style="margin:0">{{ request.host }}</p>
+<form method="post" action="/login?m=1" id="f">{{ csrf() }}
+<label class="f">账号<input class="in" name="username" autocomplete="username" autocapitalize="off" autocorrect="off" value="{{ request.form.get('username', '') }}" required></label>
+<label class="f">密码<input class="in" type="password" name="password" autocomplete="current-password" required></label>
+<label class="keep"><input type="checkbox" name="remember" value="1" checked><span><b style="font-weight:600">保持登录</b><br><span class="mute s">30 天内不用再输密码</span></span></label>
+<button class="btn w">登录</button></form>
+{% if request.scheme != 'https' %}<p class="mute s" style="margin:14px 2px 0">这个地址没有加密，公共 Wi-Fi 上别登录。管服务器的人可以在「HTTPS」页一键开，没有域名也行。</p>{% endif %}<details class="mute s" style="margin-top:20px"{% if get_flashed_messages() or request.method == 'POST' %} open{% endif %}><summary style="min-height:44px">登不进去？</summary>· 这里用的是后台的账号密码，不是 QQ 的，也不是玩家的激活码<br>· 看看有没有多打空格、大小写<br>· 管理员忘了密码：让主账号在电脑后台「账号」页重置<br>· 主账号忘了：在服务器上运行 <b>changri reset-owner</b>，会给一个新密码</details>
+<script>document.getElementById('f').onsubmit=function(){var b=this.querySelector('.btn');b.disabled=true;b.textContent='正在登录…'};addEventListener('pageshow',function(){var b=document.querySelector('.btn');b.disabled=false;b.textContent='登录'})</script>
+</main></body></html>

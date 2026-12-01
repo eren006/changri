@@ -176,7 +176,8 @@ def precheck(role, a, text: str) -> str:
 
 
 async def send(role, alias_id: int, text: str, send_fn) -> tuple[bool, str]:
-    from . import messaging
+    from . import messaging, qqface
+    text = qqface.to_text(text)
     a = get(alias_id)
     why = precheck(role, a, text)
     if why:

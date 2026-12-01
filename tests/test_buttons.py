@@ -131,7 +131,7 @@ class PartsFitTest(unittest.TestCase):
     def test_long_text_buttons_fit_too(self):
         """超字数发多条的（复盘、关系线、长时间线）最后那排按钮也按字长排：以前写死一行 5 个。"""
         from changri.core import qqsend
-        for labels, want in (([f"D{i}" for i in range(10, 18)] + ["全部", "图片"], [4, 4, 2]), (["接着写", "回列表", "图片"], [3])):
+        for labels, want in (([f"D{i}" for i in range(10, 18)] + ["全部", "图片"], [4, 3, 3]), (["接着写", "回列表", "图片"], [3])):
             got = []
 
             async def send(m):
@@ -175,14 +175,40 @@ class FitTest(unittest.TestCase):
         self.assertEqual(r[0][0], "小原")                      # 挤着放：自己截成两个字
         self.assertEqual(r[-1][-2:], ["手写", "帮助"])
 
+    def test_long_word_does_not_drag_others(self):
+        """格式菜单 14 个，有几个叫法很长：短的照样一行 3 个，长的那行少放，都放得下、不截。"""
+        menu = ["短信", "送礼", "心动信", "月下花前相会", "千里传音入密", "关系线", "公知", "二表", "许愿池", "发帖", "点歌", "探路", "申请加入", "撤回"]
+        r = self.rows(menu, 4)
+        self.assertEqual(sum(r, []), menu)
+        for row in r:
+            self.assertTrue(all(buttons.width(x) <= buttons.FIT[len(row)] + 1 for x in row), r)      # 一行 3 个时四个字差一点点，放过
+
+    def test_one_long_place(self):
+        r = self.rows(["花园", "天台", "图书馆", "便利店", "海边", "教室", "食堂", "操场", "礼堂", "车站", "旧校舍三楼教室"], 4)
+        self.assertEqual(r[-1][-1], "旧校舍三楼教室")
+        self.assertLessEqual(len(r[-1]), 2)
+
+    def test_every_count_fits_and_keeps_order(self):
+        import random
+        rng = random.Random(7)
+        for per_row in (1, 2, 3, 4, 5):
+            for n in range(0, per_row * 5 + 4):
+                ls = [f"{'字' * rng.randint(1, 9)}{i}" for i in range(n)]      # 带数字：不截，好比对
+                rows, more = buttons.fitted([Btn(x, x) for x in ls], per_row)
+                got = [b.label for r in rows for b in r]
+                self.assertEqual(got, ls[:per_row * 5])
+                self.assertEqual(more, max(0, n - per_row * 5))
+                self.assertLessEqual(len(rows), 5)
+                self.assertTrue(all(1 <= len(r) <= per_row for r in rows))
+
     def test_clipped_names_stay_different(self):
         fill = [f"路人{c}" for c in "赵钱孙李周吴郑王冯陈褚卫蒋沈"]
         r = sum(self.rows(["长谷川", "长谷部", "小原葵", "长谷"] + fill + ["自己写", "帮助"], 4), [])
         self.assertEqual(r[:4], ["长川", "长部", "小原", "长谷"])
         self.assertEqual(len(set(r)), 20)
-        r = sum(self.rows(["林小满", "林大满"] + ["甲乙"] * 14, 4), [])
+        r = sum(self.rows(["林小满", "林大满"] + ["甲乙"] * 18, 4), [])
         self.assertEqual(r[:2], ["林小", "林大"])
-        r = sum(self.rows(["林小小满", "林小大满"] + ["甲乙"] * 14, 4), [])      # 头尾也撞：不截
+        r = sum(self.rows(["林小小满", "林小大满"] + ["甲乙"] * 18, 4), [])      # 头尾也撞：不截
         self.assertEqual(r[:2], ["林小小满", "林小大满"])
 
     def test_numbers_not_clipped(self):

@@ -335,14 +335,22 @@ async def _show(matcher, sh: dict | list, kind: str, page: int = 1, again: str =
 
 def _segs(sh: dict, kind: str, others: bool = False) -> list[tuple[str, str]]:
     """一个人的公知 / 二表排成段。others：和别人的放在一起发，图不跟着发，写一句怎么看。"""
-    import time as _t
     from changri.core import recapmd
     from changri.core.dicecard import md_escape
     label = sheets.KINDS[kind]
     body = recapmd.body_md(sh["text"]) if sh["text"] else "（只有图片）"
-    note = f"\n\n（有 {len(sh['images'])} 张图，发「查看{label} {md_escape(sh['name'])}」看）" if others and sh["images"] else ""
-    when = _t.strftime("%m-%d %H:%M", _t.localtime(sh["updated_ts"]))
-    return [("", f"## {md_escape(sh['name'])}的{label}\n更新于 {when}\n\n{body}{note}")]       # 一个人的是一段，不拆开
+    note = f"\n\n🖼 {len(sh['images'])} 张图：查看{label} {md_escape(sh['name'])}" if others and sh["images"] else ""
+    title = md_escape(sh["name"]) + ("" if others else f" · {label}")
+    return [("", f"## {title}\n\n{body}{note}")]       # 一个人的是一段，不拆开
+
+
+def _pack_people(many: list, kind: str) -> list:
+    """一串人的：开头写共几位，人和人之间一条横线（每条消息的第一个人前面不画）。作者 2026-11-30 选的排法。"""
+    from changri.core import recapmd
+    packed = recapmd.pack([s for x in many for s in _segs(x, kind, True)], recapmd.PART - 200)      # 留出横线和开头的字数
+    out = [[(n, ("***\n\n" if i else "") + b) for i, (n, b) in enumerate(part)] for part in packed]
+    out[0].insert(0, ("", f"📜 {sheets.KINDS[kind]} · 共 {len(many)} 位"))
+    return out
 
 
 IMG_LEFT = 3               # 文字占一两条，后面最多再发 3 张图，留一次说「还有」
@@ -365,7 +373,7 @@ async def _show_text(matcher, bot, event, sh: dict | list, kind: str, page: int,
         nonlocal rejected
         rejected = True
         await _show(matcher, sh, kind, 1, again + " 图片")
-    packed = recapmd.pack([s for x in many for s in _segs(x, kind, not single)])
+    packed = recapmd.pack(_segs(sh, kind)) if single else _pack_people(many, kind)
     start = min(max(1, page), len(packed)) - 1
     done = await reply_parts(matcher, bot, event.group_openid, packed[start:], [Btn("图片", again + " 图片", style="secondary")], "", again + " 图片",
                              (lambda i: f"{again} 第{start + i + 1}页") if not single else None, as_image)

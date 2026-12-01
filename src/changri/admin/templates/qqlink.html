@@ -186,7 +186,7 @@
   {% if fallback_active %}<div class="callout bad" role="status"><b>QQ 号掉线中，已切到小手机。</b> 玩家已收到通知和激活码，进行中的戏在小手机上写；QQ 号恢复后会自动切回来并通知大家。</div>{% endif %}
   <form class="form" method="post" action="{{ url_for('qqlink_outage') }}">{{ csrf() }}
     <div class="fields">
-      <div><label for="ol-min">掉线多久才提醒</label><input id="ol-min" name="alert_min" type="number" min="1" max="120" value="{{ alert_min }}" inputmode="numeric"><p class="note">分钟。短暂断开重连很常见，超过这么久还没连上，才往公告群发提醒（开了下面的自动切换也是这时候切）。</p></div>
+      <div><label for="ol-min">掉线多久才提醒</label><input id="ol-min" name="alert_min" type="number" min="1" max="120" value="{{ alert_min }}" inputmode="numeric"><p class="note">分钟，默认 30。断一下又连上很常见，不提醒；满这么久还没连上，才往后台群发提醒、私聊管理员（开了下面的自动切换也是这时候切）。</p></div>
       <div><label class="check"><span class="sw"><input type="checkbox" name="fallback" value="1" {{ 'checked' if fb_on }}><i></i></span>掉线时自动切到小手机</label>
         <p class="note">@ 所有玩家暂停在 QQ 群回戏，自动打开小手机，把各自的激活码发到个人群；掉线的房间在小手机上接着写，进同一份复盘。QQ 号恢复后自动关回去、通知大家回 QQ 群。</p></div>
       <div><label class="check"><span class="sw"><input type="checkbox" name="backfill" value="1" {{ 'checked' if backfill_on }}><i></i></span>合并转发补录</label>

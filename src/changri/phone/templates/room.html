@@ -1,14 +1,14 @@
 {% extends 'base.html' %}
 {% block title %}R{{ room.id }} · {{ brand }}{% endblock %}
 {% block body %}
-  <style>#sayForm button{flex:none;height:40px;padding:0 18px;border:0;border-radius:20px;background:var(--mine);color:#fff;font:inherit;font-size:15px;font-weight:600;cursor:pointer}</style>
+  <style>#sayForm button{flex:none;height:40px;padding:0 18px;border:0;border-radius:20px;background:var(--mine);color:#fff;font:inherit;font-size:15px;font-weight:600;cursor:pointer}#sayForm button[disabled]{opacity:.4;cursor:default}.gidcopy{margin:0 2px 0 6px;padding:8px 12px;border:1px solid currentColor;border-radius:16px;background:none;color:inherit;font:inherit;cursor:pointer}</style>
   <header class="bar">{% if room.outage %}<a class="back" href="{{ url_for('inbox') }}">信息</a>{% else %}<a class="back" href="{{ url_for('appoint_page') }}">邀约</a>{% endif %}
     <div class="title">R{{ room.id }} {{ kind_name(room.kind) }}<small>{{ room.slot }} · {{ room.who }}</small></div><div class="right"></div></header>
   <div class="scroll bottle-thread" id="scroll">
     {% include '_flash.html' %}
     {% if room.outage %}<div class="notice">拉群用的 QQ 号掉线了：先在这里接着写，之前在 QQ 群里的发言都在下面。恢复后会通知你回 QQ 群，从这里的进度接着来。</div>{% endif %}
     {% if not room.web %}
-    <div class="notice">{% if room.grp %}这场{{ tr('约会') }}在 QQ 群里聊：群号 {{ room.grp[2] }}。这里只显示机器人在群里听到的发言。{% else %}还在排队等群，轮到会在个人群通知你们。{% endif %}</div>
+    <div class="notice">{% if room.grp %}这场{{ tr('约会') }}在 QQ 群里聊：{{ room.grp[2] }}{% if room.gid %}<button type="button" class="gidcopy" id="gidCopy" data-gid="{{ room.gid }}" aria-label="复制群号 {{ room.gid }}">复制</button>{% endif %}。这里只显示机器人在群里听到的发言。{% else %}还在排队等群，轮到会在个人群通知你们。{% endif %}</div>
     {% endif %}
     <div id="lines">
     {% for m in lines %}
@@ -25,29 +25,52 @@
     <button type="submit">发送</button>
   </form>
   {% endif %}
-  <form method="post" action="{{ url_for('room_end', rid=room.id) }}" onsubmit="return confirm('结束这场{{ tr('约会') }}？')" style="padding:6px 16px;text-align:center">
+  <form id="endForm" method="post" action="{{ url_for('room_end', rid=room.id) }}" onsubmit="return confirm('结束这场{{ tr('约会') }}？')" style="padding:6px 16px;text-align:center">
     <input type="hidden" name="_csrf" value="{{ csrf() }}"><button class="linkbtn" type="submit">{{ '结束这个群聊' if room.kind == '微信' else '结束这场' ~ tr(room.kind) }}</button></form>
   {% endif %}
+  <script>(function(){var b=document.getElementById('gidCopy');if(!b)return;
+  function done(ok){b.textContent=ok?'已复制':'长按群号复制';setTimeout(function(){b.textContent='复制';},1800);}
+  function old(){var i=document.createElement('textarea'),ok=false;i.value=b.dataset.gid;i.readOnly=true;i.style.cssText='position:fixed;top:0;opacity:0';document.body.appendChild(i);i.select();i.setSelectionRange(0,99);try{ok=document.execCommand('copy');}catch(_){}i.remove();b.focus();return ok;}
+  // 没有 HTTPS 的小手机用不了 navigator.clipboard，退回老办法
+  b.addEventListener('click',function(){if(navigator.clipboard)navigator.clipboard.writeText(b.dataset.gid).then(function(){done(true);},function(){done(old());});else done(old());});})();</script>
+  {% include '_phone_poll.html' %}
   <script>
   (function () {
     var sc = document.getElementById('scroll'), box = document.getElementById('lines'), last = 0, WEB = {{ room.web|tojson }};
     [].forEach.call(box.querySelectorAll('[data-id]'), function (e) { last = Math.max(last, +e.dataset.id); });
     sc.scrollTop = sc.scrollHeight;
     function esc(s) { var d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
-    function poll() {
-      fetch('{{ url_for("room_lines", rid=room.id) }}?after=' + last, { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (d) {
-        if (!d.ok) return;
-        if (d.lines.length) { var e0 = box.querySelector('.empty'); if (e0) e0.remove(); }
-        d.lines.forEach(function (m) {
-          last = Math.max(last, m.id);
-          var mine = m.role_id === {{ me_id }};
-          var div = document.createElement('div'); div.className = 'msg ' + (mine ? 'mine' : 'theirs'); div.dataset.id = m.id;
-          div.innerHTML = '<div class="bubble">' + (mine ? '' : '<b>' + esc(m.name) + '</b><br>') + esc(m.text) + '</div><div class="meta">' + m.time + '</div>';
-          box.appendChild(div); sc.scrollTop = sc.scrollHeight;
-        });
-      }).catch(function () {});
+    function notice(t) { var d = document.createElement('div'); d.className = 'notice'; d.textContent = t; sc.appendChild(d); sc.scrollTop = sc.scrollHeight; }
+    // 结束以后：不能再发、不能再点结束；没发出去的字留在框里，还能复制
+    function closed() {
+      var b = document.querySelector('#sayForm button'), e = document.getElementById('endForm');
+      if (b) b.disabled = true;
+      if (e) e.remove();
     }
-    setInterval(poll, 4000);
+    var poll = {% if room.status == 'open' %}phonePoll(function (signal) {
+      return fetch('{{ url_for("room_lines", rid=room.id) }}?after=' + last, { credentials: 'same-origin', cache: 'no-store', signal: signal }).then(function (r) {
+        if (r.status === 401) { notice('小手机登录已失效，重新登录后再看。'); return 'stop'; }
+        if (r.status === 404) { notice('这个房间现在看不了了。'); return 'stop'; }
+        if (!r.ok) throw new Error('http ' + r.status);
+        return r.json().then(show);
+      });
+    }, { hot: 1500, mid: 4000, slow: 10000 }){% else %}{ now: function () {}, stop: function () {} }{% endif %};
+    function show(d) {
+      if (!d.ok) return false;
+      var fresh = false;
+      d.lines.forEach(function (m) {
+        last = Math.max(last, m.id);
+        if (box.querySelector('[data-id="' + m.id + '"]')) return;
+        fresh = true;
+        var e0 = box.querySelector('.empty'); if (e0) e0.remove();
+        var mine = m.role_id === {{ me_id }};
+        var div = document.createElement('div'); div.className = 'msg ' + (mine ? 'mine' : 'theirs'); div.dataset.id = m.id;
+        div.innerHTML = '<div class="bubble">' + (mine ? '' : '<b>' + esc(m.name) + '</b><br>') + esc(m.text) + '</div><div class="meta">' + m.time + '</div>';
+        box.appendChild(div); sc.scrollTop = sc.scrollHeight;
+      });
+      if (d.status !== 'open') { closed(); notice('这场{{ tr('约会') }}已经结束了。'); return 'stop'; }
+      return fresh;
+    }
     var f = document.getElementById('sayForm');
     if (f) f.addEventListener('submit', function (ev) {
       ev.preventDefault();
@@ -59,7 +82,7 @@
           return r.json().catch(function () { return { ok: false }; });
         }).then(function (d) {
           if (d.quiet) return;
-          if (d.ok) { ta.value = ''; if (window.phoneDraft) phoneDraft.clear(ta.dataset.draft); poll(); }
+          if (d.ok) { ta.value = ''; if (window.phoneDraft) phoneDraft.clear(ta.dataset.draft); poll.now(); }
           else alert(d.msg || '没发出去，刷新页面再发一次。写的字还在。');
         }).catch(function () { alert('网络不太好，没发出去。写的字还在，稍后再点发送。'); });
     });

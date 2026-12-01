@@ -1185,7 +1185,7 @@ def create_phone_app(secret_key: str) -> Flask:
     def _room_row(r) -> dict:
         from changri.core.overview import slot_text
         return {"id": r["id"], "kind": r["kind"], "slot": slot_text(r), "who": "、".join(m["name"] for m in rooms_core.members(r["id"])),
-                "web": not r["pool_id"] and r["status"] == "open", "grp": rooms_core.group_info(r)}
+                "web": not r["pool_id"] and r["status"] == "open", "grp": rooms_core.group_info(r), "gid": rooms_core.real_gid(r)}
 
     # ---------- 管理员手机：设置平台发一枚一次性令牌进来，不另设密码；能切到任意角色、看所有房间的戏录、开关暂停通讯 ----------
 

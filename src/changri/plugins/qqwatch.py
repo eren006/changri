@@ -1,4 +1,4 @@
-"""QQ 号断线提醒：掉线超过 2 分钟，用卡拉往后台群（没设就公告群）发一条；恢复了再发一条。不发就记日志。
+"""QQ 号断线提醒：掉线满 30 分钟还没连回来（「QQ 号掉线时」能改），用卡拉往后台群（没设就公告群）发一条；恢复了再发一条。不发就记日志。
 掉线备案（core/outage.py，默认开）：掉线时通知所有玩家暂停 QQ 群回戏、自动打开小手机并发激活码；恢复后关回去、@ 大家回 QQ 群。"""
 import asyncio
 import time
@@ -59,7 +59,7 @@ if _notify_cmd not in qqmanager._notifiers:
 @per_bot
 async def _tick():
     from changri.core import qqpool
-    secs = get_int("qqlink_alert_secs", 120)
+    secs = get_int("qqlink_alert_secs", qqmanager.ALERT_AFTER)
     for ln in qqpool.links():
         if not ln["enabled"]:
             continue
