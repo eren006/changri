@@ -9,7 +9,7 @@ from nonebot.params import CommandArg
 
 from changri.core import admins, announce, forum, godmode, roles, windows
 from changri.core.buttons import Btn
-from changri.core.qqsend import finish_usage, reply_buttons, send_to_group
+from changri.core.qqsend import _send_with_buttons, finish_usage, reply_buttons, send_to_group
 from changri.core.textutil import parse_id
 
 NEED_ROLE = "你还没有角色。在你的个人群里发「创建新角色 名字」就能创建。"
@@ -28,14 +28,36 @@ def _is_admin(bot: Bot, event: GroupMessageCreateEvent) -> bool:
     return admins.is_admin(bot.self_id, event.author.member_openid)
 
 
-async def _tell_announce(text: str) -> None:
-    a = announce.get_announce()
-    bot = nonebot.get_bots().get(a[0]) if a else None
-    if bot is not None:
+def _blocked(me, *texts: str) -> str:
+    """跟小手机论坛同一道闸：暂停通讯、违禁词（以前群里发帖、回帖不查，小手机查，2026-12-02 补上）。"""
+    from changri.core import phonegate
+    if phonegate.comm_paused():
+        return phonegate.PAUSE_MSG
+    return "内容里有不能发送的词，请改一改再发。" if phonegate.blocked_hit(me["name"], "论坛", *texts) else ""
+
+
+async def _tell_announce(text: str, btns=None) -> None:
+    """播新帖：只发戏群（作者 2026-12-02 定；没设戏群就不播）。
+    btns：下面挂的按钮，有就整条发成 Markdown（几百字也一条发完）；发不了 Markdown 才退回图 / 文字。"""
+    for bot_id, gid in announce.broadcast_targets("forum"):
+        bot = nonebot.get_bots().get(bot_id)
+        if bot is None:
+            continue
         try:
-            await send_to_group(bot, a[1], text)
-        except Exception:  # noqa: BLE001 公告发不出去不影响发帖
+            if btns and await _send_with_buttons(bot, gid, text, btns, long_md=True) is not None:
+                continue                                 # 一条 Markdown 装下全文 + 按钮
+            await send_to_group(bot, gid, text)          # 没有按钮权限：长的画成图，短的发文字
+        except Exception:  # noqa: BLE001 播报发不出去不影响发帖
             pass
+
+
+def new_post_text(pid: int, sign: str, content: str) -> tuple[str, list]:
+    """新帖播报：全文都放出来（以前只放前 40 个字，玩家得再发「查看帖子」才看得全，作者 2026-12-02 改），发成一条 Markdown，发不了 Markdown 才画成图。
+    下面挂「点赞」「回复」「看评论」。群里发帖和小手机发帖共用。"""
+    n3 = forum.pid(pid)
+    return (f"📰 新帖 #{n3}  {sign}\n\n{content}",
+            [Btn("点赞", f"点赞 {n3}"), Btn("回复", f"回复帖子 {n3} ", enter=False, style="secondary"),
+             Btn("看评论", f"查看帖子 {n3}", style="secondary")])
 
 
 def _split_sign(text: str, role_name: str) -> tuple[str, str]:
@@ -64,11 +86,11 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     sign, content = _split_sign(t, me["name"])
     if len(content) > 1000:
         await post_cmd.finish("帖子太长了（最多 1000 字）。")
-    closed = windows.check("forum") or godmode.check(me["id"], "forum")
+    closed = windows.check("forum") or godmode.check(me["id"], "forum") or _blocked(me, sign, content)
     if closed:
         await post_cmd.finish(closed)
     pid = forum.new_post(me["id"], sign, content)
-    await _tell_announce(f"📰 新帖 #{forum.pid(pid)}  {sign}：{content[:40]}{'…' if len(content) > 40 else ''}")
+    await _tell_announce(*new_post_text(pid, sign, content))
     await post_cmd.finish(f"✅ 已发帖，贴号 {forum.pid(pid)}。")
 
 
@@ -80,7 +102,7 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     p = args.extract_plain_text().split(None, 1)
     n = forum.parse_post_ref(p[0]) if p else None
     if not n or len(p) < 2:
-        await reply_cmd.finish("用法：回复帖子 贴号 [引用N|署名] 内容\n例：回复帖子 001 你说得对！\n　　回复帖子 001 引用2 同意\n　　回复帖子 001 路人乙 我也觉得")
+        await reply_cmd.finish("用法：回复帖子 贴号 [引用N|署名] 内容\n例：回复帖子 001 你说得对！\n　　回复帖子 001 引用2 同意（引用1 = 引用主帖）\n　　回复帖子 001 路人乙 我也觉得")
     rest = p[1].strip()
     quote = 0
     m = re.match(r"^引用(\d+)\s*(.*)$", rest, re.S)
@@ -89,6 +111,9 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     sign, content = (me["name"], rest) if m else _split_sign(rest, me["name"])
     if not content:
         await reply_cmd.finish("回复内容不能为空。")
+    closed = windows.check("forum") or _blocked(me, sign, content)      # 开放时段以前只管发帖、不管回帖（小手机两样都管）
+    if closed:
+        await reply_cmd.finish(closed)
     ok, why, floor = forum.new_reply(n, me["id"], sign, content[:1000], quote)
     await reply_cmd.finish(f"✅ 已回复 {forum.pid(n)}，你在 {floor} 楼。" if ok else f"❌ {why}")
 

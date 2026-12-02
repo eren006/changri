@@ -31,7 +31,8 @@ def new_reply(post_id: int, role_id: int, sign: str, content: str, quote_floor: 
             return False, "没有这个帖子。", 0
         quote = ""
         if quote_floor:
-            q = c.execute("SELECT sign, content FROM replies WHERE post_id=? AND floor=?", (post_id, quote_floor)).fetchone()
+            q = (c.execute("SELECT sign, content FROM posts WHERE id=?", (post_id,)) if quote_floor == 1           # 1 楼是主帖，也能引用
+                 else c.execute("SELECT sign, content FROM replies WHERE post_id=? AND floor=?", (post_id, quote_floor))).fetchone()
             if not q:
                 return False, f"这个帖子没有第 {quote_floor} 楼。", 0
             quote = f"{q['sign']}：{q['content'][:SNIP]}{'…' if len(q['content']) > SNIP else ''}"

@@ -19,7 +19,7 @@
       <select id="sgTo" name="to"><option value="0">大家</option>{% for o in others %}<option value="{{ o.id }}">{{ o.name }}</option>{% endfor %}</select>
       <label for="sgMsg">寄语（可不写）</label>
       <input id="sgMsg" name="message" maxlength="60" autocomplete="off">
-      <p style="color:var(--mute);font-size:13px">歌会以卡片的形式发到{{ where or '戏群' }}。今天已点 {{ used }}/{{ cap if cap > 0 else '不限' }}。{% if not has_ann %}（管理员还没设置戏群或公告群）{% endif %}</p>
+      <p style="color:var(--mute);font-size:13px">歌会以卡片的形式发到{{ where or '戏群' }}。今天已点 {{ used }}/{{ cap if cap > 0 else '不限' }}。{% if not has_ann %}（管理员还没设置戏群，点歌只发戏群）{% endif %}</p>
       <button class="send" type="submit">点歌</button>
     </form>
     <style>

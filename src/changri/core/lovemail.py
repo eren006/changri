@@ -236,7 +236,9 @@ async def _deliver_all(send: Send, announce, send_image, msgimages) -> dict:
     pool = pool_all()
     if not pool:
         return {"success": 0, "fail": 0, "empty": True}
-    expose = get_config("lovemail_expose", "0") == "1" and bool(announce)
+    from .announce import broadcast_targets
+    drop_to = broadcast_targets("lovemail")         # 心动信掉落发到哪：设置「掉落发到哪个群」，默认戏群（作者 2026-12-02 定）；派送完毕那句还是公告群
+    expose = get_config("lovemail_expose", "0") == "1" and bool(drop_to)
     chance = get_int("lovemail_expose_chance", 10)
     from .messaging import hide_receiver as _hide
     hide_receiver = _hide("lovemail")
@@ -275,13 +277,17 @@ async def _deliver_all(send: Send, announce, send_image, msgimages) -> dict:
             if expose and random.randint(1, 100) <= chance:
                 who = "某人" if hide_receiver else name
                 public.append(f"📩 寄给「{who}」的心动信\n来自「{m['signature']}」\n「 {shown_content(m['content'])} 」")
+    from . import publicfeed
+    if public:
+        text = f"✨ 哎呀，有 {len(public)} 份心意在飞往信箱的途中被风吹散了……\n\n" + "\n\n".join(public)
+        for g in drop_to:
+            try:
+                await send(*g, text)
+            except Exception:  # noqa: BLE001 播报发不出去不影响派送结果
+                pass
+        publicfeed.record("lovemail", text)
     if announce:
         try:
-            from . import publicfeed
-            if public:
-                text = f"✨ 哎呀，有 {len(public)} 份心意在飞往信箱的途中被风吹散了……\n\n" + "\n\n".join(public)
-                await send(*announce, text)
-                publicfeed.record("lovemail", text)
             if success:
                 text = f"💌 今日心动信已派送完毕，共派送 {success} 封信件，最高收信 {max_recv} 封～"
                 await send(*announce, text)

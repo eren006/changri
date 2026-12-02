@@ -87,7 +87,7 @@ def register(app, ctx):
             flash(why.replace("🎵 ", ""))
             return back
         if not announce.broadcast_targets("song"):
-            flash("管理员还没设置戏群或公告群，点歌暂时发不出去")
+            flash("管理员还没设置戏群，点歌暂时发不出去")
             return back
         to_name = ""
         if to_id:

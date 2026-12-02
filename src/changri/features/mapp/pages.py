@@ -29,7 +29,7 @@ SHORT = {
     "limit_约会": "每天约会", "limit_电话": "每天电话", "limit_微信": "每天微信", "phone_open_cap": "同时进行的电话", "date_open_cap": "同时进行的约会和心愿", "room_expire_enabled": "到时间自动结束", "room_expire_hours": "结戏限时", "room_expire_warn_hours": "结束前多久提醒",
     "bind_nag": "催没绑 QQ 的玩家", "bind_nag_days": "最多催几天", "bind_nag_hm": "每天几点催", "pool_auto_free": "小号的群自动放回", "room_auto_review": "结束后自动发戏文",
     "lovemail_default_limit": "每人每天最多投", "lovemail_day_limits": "某几天单独的上限", "window_lovemail": "投稿时段", "lovemail_delivery_time": "每天派送", "lovemail_notice10": "派送前 10 分钟提醒玩家", "lovemail_notice5": "派送前 5 分钟发公告群",
-    "lovemail_max_len": "一封最多多少字", "lovemail_image_enabled": "可以附一张图", "lovemail_expose": "随机曝光", "lovemail_expose_chance": "曝光的概率", "lovemail_hide_receiver": "不写收信人", "daily_tip": "派送后的小提示",
+    "lovemail_max_len": "一封最多多少字", "lovemail_image_enabled": "可以附一张图", "lovemail_expose": "随机曝光", "lovemail_expose_chance": "曝光的概率", "lovemail_expose_target": "曝光发到哪个群", "lovemail_hide_receiver": "不写收信人", "daily_tip": "派送后的小提示",
     "sheet_nag": "截止前自动催交", "sheet_nag_hours": "截止前几小时催", "rel_alert_hours": "多久没回算超时", "max_detail_chars": "一段最多多少字", "max_detail_count": "一条线最多几段", "max_rel_total_chars": "一条线总字数", "max_relationships_per_user": "每人最多发起", "max_relationships_total": "每人最多有",
     "dice_default_rule": "群里默认规则", "dice_card": "结果发成小卡片", "dice_status": "卡片上显示角色状态", "item_tracker_success_rate": "追踪器成功率", "item_tracker_show_partner": "追踪器显示和谁在一起", "tap_blur": "窃听被干扰的概率",
     "limit_踩点": "每人每天最多", "min_minutes_踩点": "最短时长", "join_kinds": "哪些房间能申请", "wechat_max_groups": "最多同时占几个群", "wechat_pool_set": "微信专用群组",
@@ -38,7 +38,7 @@ SHORT = {
     "bottle_daily_limit": "每人每天最多", "letter_public_send": "公开播报", "letter_public_target": "播报到哪个群", "letter_public_chance": "播报的概率",
     "chaos_typo": "错字", "chaos_lose": "丢失后半截", "chaos_blackout": "涂黑", "chaos_reverse": "句子乱序", "chaos_sign": "落款写错", "chaos_mis": "误投给别人", "chaos_gift_lost": "礼物丢失", "chaos_gift_mis": "礼物送错人", "chaos_torn": "撕成两半",
     "dinner_poke_cooldown_min": "「戳你一下」冷却", "dinner_dessert_cooldown_sec": "「送甜点」冷却", "dinner_ihave_auto": "自动进下一轮", "dinner_ihave_wait_min": "每轮等多久", "dinner_paranoia_auto": "到点自动下一位", "dinner_paranoia_wait_min": "提问、回答各等多久", "dinner_callnum_auto": "到点自动叫下一位", "dinner_callnum_wait_min": "每人多久",
-    "song_target": "发到哪个群", "song_daily_limit": "每人每天最多", "song_card": "发图文卡片", "sighting_chance": "看见的概率", "sighting_daily_limit": "每人每天最多看见", "sighting_overlap_pct": "重叠多少才算撞见", "sighting_seen_mode": "对方收到的提示", "sighting_notify_seen": "通知被看见的人", "sighting_include_ended": "结束了的约会也算",
+    "song_daily_limit": "每人每天最多", "song_card": "发图文卡片", "sighting_chance": "看见的概率", "sighting_daily_limit": "每人每天最多看见", "sighting_overlap_pct": "重叠多少才算撞见", "sighting_seen_mode": "对方收到的提示", "sighting_notify_seen": "通知被看见的人", "sighting_include_ended": "结束了的约会也算",
     "precall_max_picks": "每轮最多选", "precall_mutual": "互相选了才接通", "precall_group_mode": "翻谁的资料卡", "precall_anonymous": "选人时匿名", "precall_msg_limit": "每人最多说几句", "place_system_enabled": "只能用预设地点", "allow_private_rooms": "可以用「某某的房间」",
     "overdue_phone_hours": "电话多久没回", "overdue_other_hours": "其他房间多久没回", "overdue_quiet_text": "免打扰时段", "overdue_quiet": "免打扰时段",
     "wl_daily_limit": "每人每天最多寄", "wl_cooldown_min": "两封之间隔", "wl_reward": "每封给几个币", "wl_min_chars": "至少写多少字才给", "wl_wish_cost": "挂心愿要花", "wl_date_cost": "发起约会要花",
@@ -52,7 +52,7 @@ SECTS = {
     "gift": [("次数", "gift_daily_limit gift_cooldown_sec gift_image_enabled"), ("公开播报", "gift_public_send gift_public_target gift_public_chance gift_hide_receiver")],
     "play": [("每人每天最多", "limit_约会 limit_电话 limit_微信"), ("同时最多", "date_open_cap phone_open_cap"), ("时间", "min_minutes_约会 min_minutes_电话 window_date window_forum arc_max_hours"),
              ("自动结束", "room_expire_enabled room_expire_hours room_expire_warn_hours"), ("复盘", "room_auto_review room_redo_similarity"), ("QQ 小号", "pool_auto_free bind_nag bind_nag_days bind_nag_hm")],
-    "lovemail": [("投稿", "lovemail_default_limit lovemail_day_limits lovemail_max_len window_lovemail lovemail_image_enabled"), ("派送", "lovemail_delivery_time lovemail_notice10 lovemail_notice5 daily_tip"), ("曝光", "lovemail_expose lovemail_expose_chance lovemail_hide_receiver")],
+    "lovemail": [("投稿", "lovemail_default_limit lovemail_day_limits lovemail_max_len window_lovemail lovemail_image_enabled"), ("派送", "lovemail_delivery_time lovemail_notice10 lovemail_notice5 daily_tip"), ("曝光", "lovemail_expose lovemail_expose_chance lovemail_expose_target lovemail_hide_receiver")],
     "relations": [("公知和二表", "sheet_nag sheet_nag_hours"), ("关系线", "rel_alert_hours max_relationships_per_user max_relationships_total max_detail_count max_detail_chars max_rel_total_chars")],
     "wishes": [("次数", "wish_max_concurrent limit_挂心愿 limit_摘心愿"), ("时间", "window_wish"), ("发到群里", "wish_stage_send wish_public_send")],
     "giftshop": [("逛店", "gift_only_preset gift_shop_refresh_hours gift_shop_bonus_pct"), ("偷礼物", "gift_steal_enabled gift_steal_cooldown_hours gift_steal_min_owned gift_steal_fail_pct gift_steal_take_pct gift_steal_find_pct")],
@@ -62,7 +62,7 @@ SECTS = {
 }
 # 只有打开了前面那项才有用的：关着时这几行变淡
 NEEDS = {"gift_public_target": "gift_public_send", "gift_public_chance": "gift_public_send", "gift_hide_receiver": "gift_public_send", "letter_public_target": "letter_public_send", "letter_public_chance": "letter_public_send",
-         "lovemail_expose_chance": "lovemail_expose", "lovemail_hide_receiver": "lovemail_expose", "room_expire_hours": "room_expire_enabled", "room_expire_warn_hours": "room_expire_enabled", "bind_nag_days": "bind_nag", "bind_nag_hm": "bind_nag",
+         "lovemail_expose_chance": "lovemail_expose", "lovemail_expose_target": "lovemail_expose", "lovemail_hide_receiver": "lovemail_expose", "room_expire_hours": "room_expire_enabled", "room_expire_warn_hours": "room_expire_enabled", "bind_nag_days": "bind_nag", "bind_nag_hm": "bind_nag",
          "sheet_nag_hours": "sheet_nag", "sms_image_max_mb": "sms_image_enabled", "image_min_chars": "long_as_image", "season_poster_skin": "season_report",
          **{f"gift_steal_{k}": "gift_steal_enabled" for k in ("cooldown_hours", "fail_pct", "take_pct", "find_pct", "min_owned")},
          **{f"dinner_{g}_wait_min": f"dinner_{g}_auto" for g in ("ihave", "paranoia", "callnum")}}
@@ -215,7 +215,7 @@ def _now_line(ext_id: str) -> str:
     """这个功能现在是怎么设的，一句话。"""
     v = lambda k: (field(k) or {}).get("show", "")  # noqa: E731
     lines = {"social": lambda: f"每天{v('sms_daily_limit')}", "gift": lambda: f"每天{v('gift_daily_limit')}", "lovemail": lambda: f"{v('lovemail_delivery_time')} 派送",
-             "play": lambda: f"每天{v('limit_约会')}", "wishes": lambda: f"同时挂 {v('wish_max_concurrent')}", "bottle": lambda: f"每天 {v('bottle_daily_limit')}", "song": lambda: f"发到{v('song_target')}", "sighting": lambda: f"看见 {v('sighting_chance')}",
+             "play": lambda: f"每天{v('limit_约会')}", "wishes": lambda: f"同时挂 {v('wish_max_concurrent')}", "bottle": lambda: f"每天 {v('bottle_daily_limit')}", "song": lambda: "只发戏群", "sighting": lambda: f"看见 {v('sighting_chance')}",
              "chaos_letter": lambda: f"错字 {v('chaos_typo')}", "overdue": lambda: f"隔 {v('overdue_phone_hours')}", "dice": lambda: f"默认 {v('dice_default_rule')}", "letters": lambda: f"每天 {v('wl_daily_limit')}",
              "precall": lambda: f"每轮选 {v('precall_max_picks')}", "stakeout": lambda: f"每天{v('limit_踩点')}", "giftshop": lambda: f"{v('gift_shop_refresh_hours')}换一件"}
     return lines[ext_id]() if ext_id in lines else ""

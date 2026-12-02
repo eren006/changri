@@ -724,7 +724,7 @@ class PhoneSearchSongs(Phone):
         self.assertEqual(self.c.get("/p/me/timeline?view=stats").status_code, 200)
         self.assertEqual(self.c.get("/p/me/songs").status_code, 404)           # 点歌扩展关着
         set_config("ext:song", "1")
-        set_config("announce_group", "bot|G1")
+        set_config("stage_group", "bot|G1")                          # 点歌只发戏群（2026-12-02）
         try:
             self.assertEqual(self.c.get("/p/me/songs").status_code, 200)
             sent = []
@@ -735,7 +735,7 @@ class PhoneSearchSongs(Phone):
             self.assertIn("晴天", self.c.get("/p/me/songs").get_data(True))
         finally:
             set_config("ext:song", "0")
-            set_config("announce_group", "")
+            set_config("stage_group", "")
             with get_conn() as c:
                 c.execute("DELETE FROM song_requests")
 
@@ -941,7 +941,7 @@ class PhoneThreads(Phone):
     def test_song_search_then_pick(self):
         """点歌先搜再挑：搜出候选（每人每秒最多一次）；点选的那首按编号重新查，歌名以平台为准，不信页面传来的。"""
         from changri.core import song
-        set_config("ext:song", "1"); set_config("announce_group", "B1|ANN")
+        set_config("ext:song", "1"); set_config("stage_group", "B1|ANN")
         self.app.config["SONG_CANDIDATES"] = lambda kw, pf: [
             {"platform": "qq", "id": "1", "mid": "M0001abcd", "title": "晴天", "artist": "周杰伦", "cover": "", "url": "u"},
             {"platform": "163", "id": "2", "mid": "", "title": "晴天（翻唱）", "artist": "某人", "cover": "", "url": "u"}]

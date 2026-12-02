@@ -136,6 +136,7 @@ class LovemailImages(Base):
         set_config("lovemail_image_enabled", "1")
         set_config("lovemail_expose", "1")
         set_config("lovemail_expose_chance", "100")
+        set_config("stage_group", "B1|ANN")                                      # 掉落发戏群（这里戏群就用 ANN 这个群）
         self.assertTrue(lovemail.add_mail(self.a["id"], self.b["id"], "小风", "", [PNG])[0])      # 只附图
         self.assertTrue(lovemail.add_mail(self.c["id"], self.b["id"], "匿名", "第二封")[0])
         self.assertTrue(lovemail.add_mail(self.a["id"], self.c["id"], "匿名", "撤掉的", [PNG])[0])

@@ -85,14 +85,14 @@ _ITEM = re.compile(r"^\d{1,3}[.、．]\s*\S")     # 「1. 林晚」这种编号�
 _PAIR = re.compile(r"^([^\s：:，。！？]{1,6})[：:]\s*(\S.{0,13})$")   # 短的「地点：家里」：两条并成一行，名目用浅色
 _FRAMED = re.compile(r"^[=＝━─\-—~]{2,}\s*(\S.{0,24}?)\s*[=＝━─\-—~]{2,}$")   # 「==== D100 的日程 ====」两边带线：当小标题
 _HEADING = re.compile(r"^【[^】]{1,20}】$|^[^，。！？\s]{1,16}[：:]$")
-_LETTER_HEAD = re.compile(r"寄给.{1,16}的(?:心动)?信|你收到一封信|包含\s*\d+\s*封信件")          # 信件：个人信、心动信、飘落的信笺
-_LETTER_META = re.compile(r"^来自「|你收到一封信[：:]?$")                      # 信里的署名、「某某，你收到一封信：」这种引子
+_LETTER_HEAD = re.compile(r"寄给.{1,40}的(?:心动)?信|你收到一封信|包含\s*\d+\s*封信件")          # 信件：个人信、心动信、飘落的信笺
+_LETTER_META = re.compile(r"^来自「|你收到一封信[：:]?$|^回你.{0,14}那封信?[：:]|^📅|^D\d+$")                      # 信里的署名、「某某，你收到一封信：」这种引子
 _ADMIN_HINT = re.compile(r"^手动修正[：:]")                                        # 场次总览里给管理员的操作提示，图里不画（文字版仍带着）
 _TIMELINE_HEAD = re.compile(r"共\s*\d+\s*条日程")                                  # 时间线（日程表）第一段「共 3 条日程，1 个群组」
 _DAY_HEAD = re.compile(r"^[=＝\s]*(\S.*?)\s*的日程\s*[=＝\s]*$")                  # 「==== D1 的日程 ====」
 _WECHAT_HEAD = re.compile(r"^(?:我的)?微信群$")
 _EVENT_HEAD = re.compile(r"^【([^】]{1,30})】$")                                   # 「【D1 12:00-13:00】」
-_SIGN = re.compile(r"^署名[：:]\s*(\S.{0,20})$")                                  # 「署名：周屿」画成信末落款
+_SIGN = re.compile(r"^(?:署名[：:]|——)\s*(\S.{0,20})$")                                  # 「署名：周屿」画成信末落款
 _ITEM_HEAD = re.compile(r"^[A-Za-z]{0,3}\d{1,4}\s*「[^」]{1,24}」$")             # 拍卖物品「A01 「旧唱片」」
 _GROUP_HEAD = re.compile(r"^群号[：:]\s*(\d{5,})$")                            # 场次总览里每个群的抬头
 _META_LINE = re.compile(r"\s[|｜]\s")                                          # 「共 2 条 | 单条上限 500 字」：头部的小字说明
@@ -113,12 +113,20 @@ def clean(text: str) -> str:
     """@ 标记换成「@名字」，去掉不可见字符和 emoji（这些字体里没有，画出来是方块）"""
     text = _MENTION.sub(lambda m: "@" + (m.group(1) or "某人"), text or "").replace("{{ATALL}}", "@全体成员")
     text = text.replace("\r\n", "\n").replace("\r", "\n").replace("\t", "    ")
-    out = []
-    for ch in text:
-        if ch in _INVISIBLE:
+    out, drop_space = [], False
+    for i, ch in enumerate(text):
+        if ch in _INVISIBLE or ch == "\u20e3":     # 20E3：键帽（1️⃣）的外框，留下数字本身
             continue
+        if drop_space and ch == " ":                # 去掉的 emoji 后面那个空格一起去掉，行首不留空
+            drop_space = False
+            continue
+        drop_space = False
         cp = ord(ch)
         if cp >= 0x1F000 or 0x2300 <= cp <= 0x23FF or 0x2600 <= cp <= 0x27BF or 0x2B00 <= cp <= 0x2BFF:
+            drop_space = True
+            continue
+        if text[i + 1:i + 2] == "\ufe0f" and text[i + 2:i + 3] != "\u20e3":
+            drop_space = True                       # 后面跟着「按 emoji 显示」的字（↩️ ↔️ ©️ 这类）：字体里也没有，画出来是方块（2026-12-02 回信图里的 ☒）
             continue
         out.append(ch)
     return "\n".join(line.rstrip() for line in "".join(out).split("\n"))
@@ -207,7 +215,7 @@ def _blocks(nodes):
             if not p:
                 if out and out[-1][0] not in ("gap", "rule", "split"):
                     out.append(("gap", ""))
-            elif letter and k == 0 and first_node and len(p) <= 18:
+            elif letter and k == 0 and first_node and (len(p) <= 18 or re.match(r"寄给.{1,40}的(?:心动)?信", p)):
                 out.append(("title", p))                      # 信件抬头：「寄给 某人 的信」
             elif letter and k == 0 and first_node:
                 out.append(("meta", p))                       # 太长的开场白（「亲爱的 X，你有一份…包裹待启封。」）用小字，不当标题

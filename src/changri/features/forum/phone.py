@@ -11,11 +11,11 @@ MAX_LEN = 1000
 def register(app, ctx):
     _ext_or_404, _fmt, _gate, need_login, page = ctx._ext_or_404, ctx._fmt, ctx._gate, ctx.need_login, ctx.page
 
-    def _announce(text: str) -> None:
-        """新帖跟群里一样往公告群播一句；发不出去不影响发帖。"""
+    def _announce(n: int, sign: str, content: str) -> None:
+        """新帖跟群里一样往公告群播全文（带按钮）；发不出去不影响发帖。"""
         try:
             from changri.plugins import forum as forum_plugin
-            loopbridge.run(forum_plugin._tell_announce(text), timeout=20)
+            loopbridge.run(forum_plugin._tell_announce(*forum_plugin.new_post_text(n, sign, content)), timeout=20)
         except Exception:  # noqa: BLE001
             pass
 
@@ -61,7 +61,7 @@ def register(app, ctx):
             flash(why)
             return back
         n = forum.new_post(role["id"], sign, content)
-        app.config["FORUM_ANNOUNCE"](f"📰 新帖 #{forum.pid(n)}  {sign}：{content[:40]}{'…' if len(content) > 40 else ''}")
+        app.config["FORUM_ANNOUNCE"](n, sign, content)
         flash(f"已发帖，贴号 {forum.pid(n)}")
         return redirect(url_for("forum_thread", post_id=n))
 
@@ -102,7 +102,7 @@ def register(app, ctx):
         if why:
             flash(why)
             return back
-        ok, why, floor = forum.new_reply(post_id, role["id"], sign, content, quote if quote >= 2 else 0)
+        ok, why, floor = forum.new_reply(post_id, role["id"], sign, content, quote if quote >= 1 else 0)
         if not ok:
             flash(why)
             return back

@@ -210,6 +210,22 @@ class PlayE2E(unittest.TestCase):
         self.assertEqual(pool.counts()["free"], 1)
         self.assertIn("已经是空闲的备用群", self.say("放回备用群 1234560", member="ADMIN", group="ADM")[0])
 
+    def test_gongzhi_text_only(self):
+        """后台开了「公知只收文字」：带的图连下都不下、不存服务器，只留文字，回执说一声（作者 2026-12-02）；二表照旧收图。"""
+        from unittest import mock
+        from changri.core import sheets
+        from changri.plugins import relations as rel
+        set_config("gongzhi_text_only", "1")
+        img = {"attachments": [{"content_type": "image/png", "url": "https://example.invalid/a.png", "filename": "a.png"}]}
+        with mock.patch.object(rel, "download_images", mock.AsyncMock(return_value=[b"x"])) as dl:
+            out = self.say("提交公知 只要文字", **img)[0]
+            self.assertIn("已提交", out); self.assertIn("图片没有收", out)
+            dl.assert_not_called()
+            self.say("提交二表 二表可以带图", **img)
+            dl.assert_called_once()
+        me = roles.get_role_by_name("甲")
+        self.assertEqual(sheets.get(me["id"], "gongzhi")["text"], "只要文字")
+
     def test_gongzhi_erbiao_submit_and_view(self):
         """提交公知/二表（覆盖）；查看公知出长图；别人看公知要「展示公知」开着；二表只有本人能看。"""
         self.assertIn("没有内容", self.say("提交公知")[0])
@@ -1648,6 +1664,16 @@ class PlayE2E(unittest.TestCase):
         self.assertIn("直接用", self.say("点赞楼层 001 1")[0])
         self.assertIn("没有这个帖子", self.say("查看帖子 099")[0])
         self.assertIn("没有这个帖子", self.say("回复帖子 099 嗯")[0])
+        self.assertIn("你在 5 楼", self.say("回复帖子 001 引用1 顶", member="M2", group="P2")[0])   # 1 楼是主帖，也能引用
+        self.assertIn("引用 路人甲：今天天气真好", self.say("查看帖子 001")[0])
+        set_config("phone_paused", "1")                                                 # 暂停通讯：群里发帖、回帖也停（以前只管小手机）
+        self.assertIn("通讯暂时关闭", self.say("回复帖子 001 嗯")[0])
+        self.assertIn("通讯暂时关闭", self.say("发帖 嗯")[0])
+        set_config("phone_paused", "0")
+        set_config("window_forum", "3:00-3:01")                                          # 不在开放时段：回帖也不行
+        out = self.say("回复帖子 001 嗯")[0]
+        self.assertNotIn("你在", out)
+        set_config("window_forum", "")
 
     def test_relation_withdraw_by_number_or_text(self):
         """撤回关系：按编号（只数自己写的，查看关系线里标着 #几）或整段原文都行；编号超了说一共几段；纯数字的段拉线时就不收。"""

@@ -102,15 +102,18 @@ class LovemailTests(Base):
 
     def test_expose(self):
         set_config("lovemail_expose", "1"); set_config("lovemail_expose_chance", "100"); set_config("drop_hide_receiver", "1")
+        set_config("stage_group", "B1|STAGE")                                     # 掉落默认发戏群（作者 2026-12-02）
         lovemail.add_mail(self.a, self.b, "匿名", "秘密")
         run(lovemail.deliver_all(self.sender(), ("B1", "ANN")))
-        pub = [t for g, t in self.sent if g == "ANN" and "寄给" in t][0]
+        self.assertFalse([t for g, t in self.sent if g == "ANN" and "寄给" in t])  # 公告群只有「派送完毕」
+        pub = [t for g, t in self.sent if g == "STAGE" and "寄给" in t][0]
         self.assertIn("某人", pub); self.assertIn("秘密", pub)
 
     def test_expose_hide_switch_split(self):
         """心动信曝光有自己的「隐藏收信人」开关；没单独设过时照老开关 drop_hide_receiver。"""
         set_config("lovemail_expose", "1"); set_config("lovemail_expose_chance", "100")
         set_config("drop_hide_receiver", "1"); set_config("lovemail_hide_receiver", "0")
+        set_config("stage_group", ""); set_config("announce_group", "B1|ANN")       # 没设戏群：退回公告群
         lovemail.add_mail(self.a, self.b, "匿名", "秘密")
         run(lovemail.deliver_all(self.sender(), ("B1", "ANN")))
         pub = [t for g, t in self.sent if g == "ANN" and "寄给" in t][0]

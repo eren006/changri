@@ -5,7 +5,7 @@ from nonebot.params import CommandArg
 from changri.core.terms import tr
 from changri.core import letters, messaging, roles
 from changri.core.buttons import Btn
-from changri.core.qqsend import IMG, make_send, send_card
+from changri.core.qqsend import make_send, send_card
 from changri.plugins.play import NEED_ROLE, _cmd, _is_admin, _me
 from changri.core.textutil import parse_id
 
@@ -20,17 +20,10 @@ register_items = _cmd("注册写信综基础道具")
 
 
 async def _deliver(role_id: int, text: str, code: str = "") -> bool:
-    """发到收件人的个人群：信一律画成信纸图（跟老版合并转发的信一个样子，长短都一样，作者 2026-12-02 定）。
-    code：这封信的回信暗号，有就在图下面另发一条 @收信人 的回信提示，挂「回信」按钮（填进输入框，收信人接着写）；
-    按钮发不了时提示里写着怎么手打。没有暗号的（望远镜抄送）图前面单发一条 @。"""
-    if not code:
-        ok, _ = await messaging.push_to_role(role_id, IMG + text, make_send())
-        return ok
-    hint = letters.reply_hint(code)
-    body = text[:-len(hint)] if text.endswith(hint) else text
-    ok, _ = await messaging.push_to_role(role_id, IMG + body, make_send(), at=False)
-    if ok:
-        await messaging.push_to_role(role_id, hint.strip(), make_send(), buttons=[Btn("回信", letters.reply_cmd(code), enter=False)])
+    """发到收件人的个人群（开头 @）。一条发得完就发文字，太长才画成信纸图单独发（作者 2026-12-02：信要是文字，不要一律画成图）。
+    code：这封信的回信暗号，有就在下面挂「回信」按钮（填进输入框，收信人接着写）；按钮发不了时信末尾写着怎么手打。"""
+    btns = [Btn("回信", letters.reply_cmd(code), enter=False)] if code else None
+    ok, _ = await messaging.push_to_role(role_id, text, make_send(), buttons=btns)
     return ok
 
 

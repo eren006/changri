@@ -418,11 +418,15 @@ def _make_submit(kind: str):
             from changri.core import deadlines
             await cmd.finish(f"🔒 {label}已于 {deadlines.label(kind)} 截止，不能再提交或修改了。要改请找管理员。")
         text = args.extract_plain_text().strip()
-        images = await download_images(args, limit=sheets.IMG_MAX)
+        text_only = kind == "gongzhi" and get_config("gongzhi_text_only", "0") == "1"
+        images = [] if text_only else await download_images(args, limit=sheets.IMG_MAX)   # 只收文字：图连下都不下，不存服务器
+        dropped = text_only and any(getattr(seg, "type", "") == "image" for seg in args)
+        if text_only and not text:
+            await finish_usage(cmd, f"❌ 没有内容：这里的{label}只收文字，图片不收。请在指令后面写文字。", f"提交{label} ")
         first = sheets.get(me["id"], kind) is None
         ok, info = sheets.submit(me["id"], kind, text, images)
         if not ok:
-            await finish_usage(cmd, f"❌ {info}\n用法：提交{label} 你的内容（可以同时发图片）。重复提交会覆盖上一次。", f"提交{label} ")
+            await finish_usage(cmd, f"❌ {info}\n用法：提交{label} 你的内容" + ("（只收文字，图片不收）" if text_only else "（可以同时发图片）") + "。重复提交会覆盖上一次。", f"提交{label} ")
         if first or kind == "gongzhi":            # 第一次交「已经上交」，公知再交「修改了公知」；二表重交不发
             head = f"📮 {me['name']} 已经上交{label}" if first else f"✏️ {me['name']} 修改了{label}"
             await _tell_group("announce", head)                       # 公告群：只发这一句
@@ -435,7 +439,8 @@ def _make_submit(kind: str):
             dl = deadlines.label("gongzhi")
             extra = (f"；公知 {dl} 截止，截止前可以重复提交修改，截止后自动对所有人展示" if dl
                      else "；别人要等管理员开启「展示公知」才能看")
-        await cmd.finish(f"✅ 「{me['name']}」的{label}已提交（{info}）。发「查看{label}」可以看{extra}。")
+        await cmd.finish(f"✅ 「{me['name']}」的{label}已提交（{info}）。发「查看{label}」可以看{extra}。"
+                         + ("\n（这里的公知只收文字，带的图片没有收。）" if dropped else ""))
     return cmd
 
 

@@ -26,7 +26,7 @@ class PhoneForum(unittest.TestCase):
         phone_app._fails.clear()
         self.app = create_phone_app("k" * 32)
         self.said = []
-        self.app.config["FORUM_ANNOUNCE"] = self.said.append
+        self.app.config["FORUM_ANNOUNCE"] = lambda *a: self.said.append(a)
         self.c = self.app.test_client()
         self.c.get("/p")
         with self.c.session_transaction() as s:
@@ -43,17 +43,19 @@ class PhoneForum(unittest.TestCase):
         pid = forum.list_posts(1)[0]["id"]
         self.assertIn("已发帖，贴号", html); self.assertIn("今天天气真好", html)
         self.assertEqual(forum.get_post(pid)["sign"], "路人甲")
-        self.assertTrue(self.said and "新帖" in self.said[0] and "路人甲" in self.said[0])
+        self.assertEqual(self.said, [(pid, "路人甲", "今天天气真好")])                 # 播全文，跟群里发帖共用 plugins/forum.new_post_text
         self.post(f"/p/me/forum/{pid}/reply", content="同意")                         # 不写署名：用角色名
         html = self.post(f"/p/me/forum/{pid}/reply", content="我也是", quote="2", sign="路人乙")
         self.assertIn("你在 3 楼", html)
         self.assertIn("甲：同意", html)                                              # 引用了 2 楼
+        html = self.post(f"/p/me/forum/{pid}/reply", content="顶", quote="1")
+        self.assertIn("路人甲：今天天气真好", html)                                   # 1 楼（主帖）也能引用（2026-12-02）
         self.post(f"/p/me/forum/{pid}/vote", floor="1", val="1")
         self.assertIn("你已经投过这一边了", self.post(f"/p/me/forum/{pid}/vote", floor="1", val="1"))
         self.assertEqual(forum.tally(f"p{pid}"), (1, 0))
         self.post(f"/p/me/forum/{pid}/vote", floor="3", val="-1")
         self.assertEqual(forum.tally(f"r{forum.reply_id(pid, 3)}"), (0, 1))
-        self.assertIn("2 条回复", self.c.get("/p/me/forum").get_data(as_text=True))
+        self.assertIn("3 条回复", self.c.get("/p/me/forum").get_data(as_text=True))
 
     def test_gate_and_disabled(self):
         words = phonegate.DB_PATH.parent / "blocklist.txt"

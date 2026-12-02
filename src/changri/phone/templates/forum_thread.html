@@ -10,7 +10,7 @@
       <input type="hidden" name="_csrf" value="{{ csrf() }}"><input type="hidden" name="floor" value="{{ floor }}">
       <button name="val" value="1" type="submit" aria-label="赞（现在 {{ up }}）"><svg class="fm-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10v10H4a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1h3Zm0 0 4.2-6.3A1.7 1.7 0 0 1 14.3 5l-.8 4h5.4a2 2 0 0 1 2 2.4l-1.4 7A2 2 0 0 1 17.5 20H7"/></svg><span>{{ up }}</span></button>
       <button name="val" value="-1" type="submit" aria-label="踩（现在 {{ down }}）"><svg class="fm-ic" viewBox="0 0 24 24" aria-hidden="true" style="transform:scaleY(-1)"><path d="M7 10v10H4a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1h3Zm0 0 4.2-6.3A1.7 1.7 0 0 1 14.3 5l-.8 4h5.4a2 2 0 0 1 2 2.4l-1.4 7A2 2 0 0 1 17.5 20H7"/></svg><span>{{ down }}</span></button>
-      {% if floor > 1 and not closed %}<a class="fm-quote-btn" href="{{ url_for('forum_thread', post_id=post.id, quote=floor) }}#reply">引用</a>{% endif %}
+      {% if not closed %}<a class="fm-quote-btn" href="{{ url_for('forum_thread', post_id=post.id, quote=floor) }}#reply">引用</a>{% endif %}
     </form>
     {%- endmacro %}
     <article class="fm-floor" id="f1">
@@ -30,7 +30,7 @@
     <form method="post" action="{{ url_for('forum_reply', post_id=post.id) }}" id="reply" class="fm-reply">
       <input type="hidden" name="_csrf" value="{{ csrf() }}">
       <label for="fmQuote">引用</label>
-      <select id="fmQuote" name="quote"><option value="0">不引用</option>{% for f in floors %}<option value="{{ f.floor }}"{% if f.floor == quote %} selected{% endif %}>{{ f.floor }} 楼 · {{ f.sign }}</option>{% endfor %}</select>
+      <select id="fmQuote" name="quote"><option value="0">不引用</option><option value="1"{% if quote == 1 %} selected{% endif %}>1 楼 · {{ post.sign }}</option>{% for f in floors %}<option value="{{ f.floor }}"{% if f.floor == quote %} selected{% endif %}>{{ f.floor }} 楼 · {{ f.sign }}</option>{% endfor %}</select>
       <label for="fmSign">署名（可不写，不写就用你的角色名）</label>
       <input id="fmSign" name="sign" maxlength="12" autocomplete="off" placeholder="{{ role.name }}">
       <label for="fmText">回复</label>

@@ -380,7 +380,7 @@ class Mapp(unittest.TestCase):
     def test_set_checks_value(self):
         from changri.features.mapp import pages
         for k, good, bad in (("chaos_typo", "35", "101"), ("chaos_typo", "0", "-1"), ("sms_daily_limit", "5", "五"), ("lovemail_delivery_time", "21:30", "25:00"), ("window_sms", "22:00-02:00", "10:00-10:00"),
-                             ("song_target", "announce", "xx"), ("sighting_seen_mode", "匿名", "乱写"), ("arc_max_hours", "1.5", "1.5.5")):
+                             ("gift_public_target", "announce", "xx"), ("sighting_seen_mode", "匿名", "乱写"), ("arc_max_hours", "1.5", "1.5.5")):
             self.assertTrue(self.do("set", key=k, v=good)["ok"], k)
             self.assertEqual(get_config(k), good)
             self.assertFalse(self.do("set", key=k, v=bad)["ok"], (k, bad))

@@ -8,7 +8,7 @@ from changri.core.db import get_conn, init_db, set_config  # noqa: E402
 
 
 def _clear_groups():
-    for k in ("announce_group", "stage_group", "song_target", "gift_public_target", "letter_public_target"):
+    for k in ("announce_group", "stage_group", "gift_public_target", "letter_public_target", "lovemail_expose_target"):
         set_config(k, "")
 
 
@@ -17,11 +17,14 @@ class Targets(unittest.TestCase):
         init_db(); _clear_groups()
 
     def test_default_is_stage_with_fallback(self):
-        self.assertEqual(announce.broadcast_targets("song"), [])
+        self.assertEqual(announce.broadcast_targets("gift"), [])
         set_config("announce_group", "B1|ANN")
-        self.assertEqual(announce.broadcast_targets("song"), [("B1", "ANN")])      # 没设戏群：退回公告群
+        self.assertEqual(announce.broadcast_targets("gift"), [("B1", "ANN")])      # 没设戏群：退回公告群
+        self.assertEqual(announce.broadcast_targets("song"), [])                   # 点歌、论坛只发戏群，不退回（作者 2026-12-02）
+        self.assertEqual(announce.broadcast_targets("forum"), [])
         set_config("stage_group", "B1|STAGE")
-        self.assertEqual(announce.broadcast_targets("song"), [("B1", "STAGE")])    # 默认戏群
+        for k in ("gift", "letter", "forum", "lovemail", "song"):
+            self.assertEqual(announce.broadcast_targets(k), [("B1", "STAGE")], k)  # 默认戏群
         self.assertEqual(announce.broadcast_label("song"), "戏群")
 
     def test_announce_and_both(self):
@@ -33,8 +36,8 @@ class Targets(unittest.TestCase):
         self.assertEqual(announce.broadcast_label("letter"), "戏群和公告群")
         set_config("announce_group", "")
         self.assertEqual(announce.broadcast_targets("gift"), [("B1", "STAGE")])    # 选了公告群但没设：退回戏群
-        set_config("song_target", "乱写")
-        self.assertEqual(announce.broadcast_mode("song"), "stage")
+        set_config("gift_public_target", "乱写")
+        self.assertEqual(announce.broadcast_mode("gift"), "stage")
 
     def test_gift_goes_to_stage(self):
         with get_conn() as c:

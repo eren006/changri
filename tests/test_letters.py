@@ -113,8 +113,8 @@ class Letters(unittest.TestCase):
         self.assertNotIn("甲", reply)                                          # 回执里没有真名
         rid, text, code2 = out["deliver"]
         self.assertEqual(rid, self.r["甲"]["id"])                              # 真的送到写信的人手里
-        self.assertIn("寄给 匿名 的信（回信）", text)
-        self.assertIn("回你那封：「今天的月色很好，你呢？」", text)
+        self.assertIn("寄给 匿名 的信\n", text)                                  # 回信跟普通的信一个样子
+        self.assertIn("那封信：「今天的月色很好，你呢？」", text)
         self.assertIn("我也在看月亮", text)
         self.assertIn("—— 乙", text)
         self.assertNotEqual(code, code2)

@@ -404,9 +404,10 @@ async def send_at_many(bot, group_openid: str, at: list[tuple[str, str]], text: 
     return getattr(r, "id", "") or ""
 
 
-async def _send_with_buttons(bot, group_openid: str, text: str, btns) -> str | None:
+async def _send_with_buttons(bot, group_openid: str, text: str, btns, long_md: bool = False) -> str | None:
     """主动发到群、下面挂按钮（短信、礼物、关系线通知的「回复」）。文本开头的 {{AT:…}} 变成 Markdown 里的真 @。
-    发不了（没开按钮、QQ 拒绝过、内容太长）返回 None，调用方照原来的方式发；QQ 连续拒绝时暂停一会儿（和 reply_buttons 共用计数）。"""
+    发不了（没开按钮、QQ 拒绝过、内容太长）返回 None，调用方照原来的方式发；QQ 连续拒绝时暂停一会儿（和 reply_buttons 共用计数）。
+    long_md：几百字的也发成一条 Markdown（不到 BTN_MD_MAX 字，QQ 一条装得下），不画图（论坛新帖播全文用）。"""
     from nonebot.adapters.qq import Message
     from nonebot.adapters.qq.exception import ActionFailed
     from nonebot.adapters.qq.models import MessageKeyboard
@@ -415,7 +416,7 @@ async def _send_with_buttons(bot, group_openid: str, text: str, btns) -> str | N
 
     m = AT_RE.match(text)
     body = text[m.end():] if m else text
-    if not btns or not buttons.enabled() or time.time() < _btn_off_until.now() or _image_wanted(body) or len(body) > BTN_MD_MAX:
+    if not btns or not buttons.enabled() or time.time() < _btn_off_until.now() or (_image_wanted(body) and not long_md) or len(body) > BTN_MD_MAX:
         return None
     md, kb = buttons.build(body, btns, per_row=3)
     if m:

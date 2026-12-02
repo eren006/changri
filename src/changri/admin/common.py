@@ -152,7 +152,6 @@ SECTIONS = [
         "precall_msg_limit": ("电话里每人最多说几句（0 = 不限）", "0"),
     }),
     ("点歌", {
-        "song_target": ("点歌发到哪个群（选的群没设时自动发另一个）", "stage"),
         "song_daily_limit": ("每人每天最多点几首歌（0 = 不限；没发出去的不算）", "3"),
         "song_card": ("发图文卡片（1 开 / 0 关；关了只发带链接的文字）", "1"),
     }),
@@ -213,6 +212,7 @@ SECTIONS = [
         "lovemail_image_enabled": ("心动信可以附一张图（1 开 / 0 关；只附图不写字也行。派送时图跟在信件包后面发；曝光只公开文字，不公开图。存图前会去掉照片里的拍摄地点等信息。单张大小跟「短信」组的上限）", "0"),
         "lovemail_expose": ("曝光开关（1 开 / 0 关）", "0"),
         "lovemail_expose_chance": ("曝光概率（%）", "10"),
+        "lovemail_expose_target": ("曝光（掉落）的信发到哪个群（选的群没设时自动发另一个）", "stage"),
         "lovemail_hide_receiver": ("心动信曝光时隐藏收信人（1 是 / 0 否）", "0"),
         "daily_tip": ("每日指令提示（派送后发公告群，留空或填「关闭」= 不发）", ""),
     }),
@@ -231,6 +231,7 @@ SECTIONS = [
     }),
     ("关系线", {
         "sheet_nag": ("截止前催交公知、二表（1 开 / 0 关；设了截止时间才会催，在个人群 @ 还没交的人，只发给本人）", "1"),
+        "gongzhi_text_only": ("公知只收文字（1 开 / 0 关；开了以后交公知时带的图片不收、不存到服务器，只留文字部分）", "0"),
         "sheet_nag_hours": ("截止前几小时催（可以写几个，用逗号隔开，比如 12,1）", "12,1"),
         "rel_enabled": ("关系线开关（1 开 / 0 关）", "1"),
         "rel_alert_hours": ("关系线多少小时没人回复就在后台提醒（0 = 不提醒）", "24"),
@@ -496,8 +497,8 @@ def _broadcast_targets():
 
 
 FIELD_CHOICES = {"season_poster_skin": (_poster_skins, "season_poster_preview"), "precall_group_mode": (_precall_modes, ""),
-                 "song_target": (_broadcast_targets, ""), "gift_public_target": (_broadcast_targets, ""),
-                 "letter_public_target": (_broadcast_targets, ""), "record_mode": (_record_modes, ""), "record_target": (_broadcast_targets, "")}
+                 "gift_public_target": (_broadcast_targets, ""),
+                 "letter_public_target": (_broadcast_targets, ""), "lovemail_expose_target": (_broadcast_targets, ""), "record_mode": (_record_modes, ""), "record_target": (_broadcast_targets, "")}
 
 
 LINES_FIELDS = {"hello_text"}          # 这些设置是多行文本框（一行一句）

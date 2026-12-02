@@ -1,4 +1,4 @@
-"""点歌（额外扩展，默认关闭）：回复音乐分享卡片发「点歌」，或「点歌 歌名」让机器人搜；发到公告群。规则在 core/song.py。
+"""点歌（额外扩展，默认关闭）：回复音乐分享卡片发「点歌」，或「点歌 歌名」让机器人搜；只发戏群。规则在 core/song.py。
 
 公告群那条是主动消息：先发图文卡片（msg_type 8，nonebot-adapter-qq 1.7.1 还不认识，直接调原始接口），
 发不出去就退成带链接的文字，再不行退成不带链接的文字。
@@ -23,7 +23,7 @@ USAGE = ("🎵 点歌\n"
          "例：点歌 网易 起风了 给大家\n"
          "③ B 站：分享 → 复制链接，发：点歌 链接 [给 某人] [寄语]（或写 BV 号）\n"
          "回复卡片时也认：点歌 点歌人：小林 留言：送给你 送给：张三\n"
-         "不写点歌人就是匿名，公告群里只写「有人」。")
+         "不写点歌人就是匿名，戏群里只写「有人」。")
 
 pick = _cmd("点歌")
 
@@ -34,10 +34,10 @@ async def _post_group(bot: Bot, group_openid: str, body: dict) -> None:
 
 
 async def announce_song(req: dict, s: dict) -> str:
-    """发到戏群 / 公告群（看「点歌」设置，默认戏群）。至少发出去一个群就算成功：返回空串；否则返回原因。"""
+    """只发戏群（作者 2026-12-02 定）。发出去就算成功：返回空串；否则返回原因。"""
     targets = announce.broadcast_targets("song")
     if not targets:
-        return "还没设置戏群或公告群"
+        return "还没设置戏群（点歌只发戏群）"
     errs = []
     for bot_id, gid in targets:
         errs.append(await _send_song(bot_id, gid, req, s))
@@ -93,7 +93,7 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
             await pick.finish(f"❌ {to['name']} 已拒绝你的联络。")
         req["to"] = to["name"]
     if not announce.broadcast_targets("song"):
-        await pick.finish("❌ 管理员还没设置戏群或公告群，点歌暂时发不出去。")
+        await pick.finish("❌ 管理员还没设置戏群，点歌暂时发不出去（点歌只发戏群）。")
 
     if bili:
         try:

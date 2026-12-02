@@ -1,6 +1,6 @@
 """公告群 / 后台群 / 水群：都记成「机器人ID|群openid」，因为群 openid 是每个机器人各一套，发的时候要用对应的机器人。
 
-- 公告群（announce_group）：给玩家看的播报（心动信派送、礼物公开播报、点歌……）。
+- 公告群（announce_group）：给玩家看的播报（心动信派送、季度开演和换天……）。
 - 后台群（backstage_group）：给管理组看的提醒（QQ 号掉线等）。没设后台群时这些提醒退回发公告群。
 - 水群（water_group）：玩家闲聊的群，记下来避免被当成房间放进群池。
 """
@@ -79,7 +79,8 @@ def roles_of(bot_id: str, group_openid: str) -> list[str]:
 # 选的群没设时退回另一个，免得因为没设戏群就整个发不出去。
 STAGE = "stage_group"
 TARGET_CHOICES = [("stage", "戏群"), ("announce", "公告群"), ("both", "戏群和公告群都发")]
-TARGET_KEYS = {"song": "song_target", "gift": "gift_public_target", "letter": "letter_public_target"}
+TARGET_KEYS = {"gift": "gift_public_target", "letter": "letter_public_target", "lovemail": "lovemail_expose_target"}
+STAGE_ONLY = {"song", "forum"}   # 点歌、论坛新帖只发戏群，不能选、也不退回公告群（作者 2026-12-02 定）
 
 
 def get_stage() -> tuple[str, str] | None:
@@ -87,13 +88,17 @@ def get_stage() -> tuple[str, str] | None:
 
 
 def broadcast_mode(kind: str) -> str:
+    if kind in STAGE_ONLY:
+        return "stage"
     mode = get_config(TARGET_KEYS[kind], "stage")
     return mode if mode in dict(TARGET_CHOICES) else "stage"
 
 
 def broadcast_targets(kind: str) -> list[tuple[str, str]]:
-    """kind 是 song / gift / letter。按设置返回要发的群（去重）；一个都没设就是空列表。"""
+    """kind 是 song / gift / letter / forum / lovemail（心动信掉落）。按设置返回要发的群（去重）；一个都没设就是空列表。"""
     stage, ann = get_stage(), get_announce()
+    if kind in STAGE_ONLY:
+        return [stage] if stage else []
     mode = broadcast_mode(kind)
     if mode == "both":
         out = [g for g in (stage, ann) if g]

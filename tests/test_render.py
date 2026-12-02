@@ -13,6 +13,17 @@ from changri.core.render import forward_image as F  # noqa: E402
 
 
 class RenderTests(unittest.TestCase):
+    def test_emoji_with_fe0f_not_drawn_as_box(self):
+        """↩️ 这种「字 + FE0F」的 emoji 字体里没有，以前画成方块（2026-12-02 回信图）；键帽留下数字；去掉的 emoji 后面的空格一起去。"""
+        self.assertEqual(F.clean("↩️ 回你那封：「x」 → 好 ©️ 1️⃣ 号"), "回你那封：「x」 → 好 1 号")
+
+    def test_long_name_letter_still_letter_paper(self):
+        """收信人名字很长、回信带「回你 D3 那封信」：抬头照样当标题、正文画成信纸、「—— 署名」当落款。"""
+        from changri.core import letters
+        t = letters.render("伟大的八翼赤金天使长兼任精灵女王二宫稚子", "行。", "", "", "吐槽役", quote="回你 D3 那封信：「邀请函」")
+        kinds = [k for k, _ in F._blocks([{"name": F.BRAND, "text": t}])]
+        self.assertEqual(kinds[:1], ["title"]); self.assertIn("letter", kinds); self.assertIn("sign", kinds)
+
     def test_bundled_fonts_exist_and_draw_names(self):
         fonts = Path(__file__).resolve().parent.parent / "src" / "changri" / "assets" / "fonts"
         for n in ("SansSC-Regular.otf", "SansSC-Bold.otf", "SerifSC-Regular.otf"):

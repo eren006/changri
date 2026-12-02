@@ -82,10 +82,10 @@ def cooldown_left(role_id: int) -> int:
 
 
 def render(to_name: str, content: str, date_tag: str, attachment: str, sign: str, note: str = "", quote: str = "") -> str:
-    """信的样子。抬头「寄给 某人 的信」会让出图时画成信纸。quote：回信时写一句回的是哪封（只给收信人看）。"""
+    """信的样子。抬头「寄给 某人 的信」会让出图时画成信纸。quote：回信时写一句回的是哪封（只给收信人看，见 reply_ref）。"""
     out = f"✉️ 寄给 {to_name} 的信{note}\n"
     if quote:
-        out += f"↩️ 回你那封：「{quote}」\n"
+        out += f"{quote}\n"
     if date_tag:
         out += f"📅 {date_tag}\n"
     out += f"\n「{content}」\n\n—— {sign}"
@@ -120,9 +120,28 @@ def reply_hint(code: str) -> str:
     return f"\n\n💌 想回这封信：点下面的「回信」，或者发「回信 {code} 你的回信」。"
 
 
-def _quote(text: str) -> str:
+def _first_sentence(text: str, cap: int = 30) -> str:
     t = re.sub(r"\s+", " ", text or "").strip()
-    return t[:20] + ("…" if len(t) > 20 else "")
+    m = re.match(r"(.+?[。！？!?…]+)", t)
+    t = m.group(1) if m else t
+    return t[:cap] + ("…" if len(t) > cap else "")
+
+
+def _letter_date(r) -> str:
+    """那封信的日期：写信人自己写的【日期】优先；没写就用寄出那天（季度里是 D几，季度外是几月几日）。"""
+    if r["date_tag"]:
+        return r["date_tag"]
+    m = re.match(r"S\d+D(\d+)\.", r["day"] or "")
+    if m:
+        return f"D{m.group(1)}"
+    m = re.match(r"\d{4}-(\d{2})-(\d{2})$", r["day"] or "")
+    return f"{int(m.group(1))}月{int(m.group(2))}日" if m else ""
+
+
+def reply_ref(parent) -> str:
+    """回信里那一句「回的是哪封」：日期 + 那封信的第一句（作者 2026-12-02 定；不带表情符号，长信画成图时也不会出方块）。"""
+    d = _letter_date(parent)
+    return f"回你{' ' + d + ' ' if d else ''}那封信：「{_first_sentence(parent['content'])}」"
 
 
 def _shown_to(r) -> str:
@@ -133,11 +152,11 @@ def delivery(lid: int) -> tuple[int, str, str] | None:
     """送到收信人手里的那一份：(收信人id, 文字, 回信暗号)。比给望远镜、羽毛笔看的多一句「回的是哪封」和回信提示。"""
     with get_conn() as c:
         r = c.execute("SELECT l.*, t.name AS to_name FROM letters l JOIN roles t ON t.id=l.to_id WHERE l.id=?", (lid,)).fetchone()
-        parent = c.execute("SELECT content FROM letters WHERE id=?", (r["reply_to"],)).fetchone() if r and r["reply_to"] else None
+        parent = c.execute("SELECT * FROM letters WHERE id=?", (r["reply_to"],)).fetchone() if r and r["reply_to"] else None
     if not r:
         return None
-    text = render(_shown_to(r), r["content"], r["date_tag"], r["attachment"], r["signature"],
-                  note="（回信）" if r["reply_to"] else "", quote=_quote(parent["content"]) if parent else "")
+    # 回信跟普通的信一个样子，只在抬头下面多一句回的是哪封：日期 + 第一句（作者 2026-12-02）
+    text = render(_shown_to(r), r["content"], r["date_tag"], r["attachment"], r["signature"], quote=reply_ref(parent) if parent else "")
     if r["reply_code"]:
         text += reply_hint(r["reply_code"])
     return r["to_id"], text, r["reply_code"]
