@@ -3,7 +3,7 @@
 import secrets
 import time
 
-from .db import get_conn
+from .db import current_bot, get_conn
 
 ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"      # 去掉容易看错的 I O 0 1
 LENGTH = 10
@@ -59,15 +59,16 @@ def role_by_id(role_id: int):
         return c.execute("SELECT * FROM roles WHERE id=?", (role_id,)).fetchone()
 
 
-_seen_mem: dict[int, float] = {}
+_seen_mem: dict[tuple[str, int], float] = {}         # (机器人, 角色)：角色编号每个机器人各自排
 
 
 def touch(role_id: int) -> None:
     """记一笔「刚来过」，同一角色 5 分钟内只写一次库。"""
     now = time.time()
-    if now - _seen_mem.get(role_id, 0) < 300:
+    key = (current_bot(), role_id)
+    if now - _seen_mem.get(key, 0) < 300:
         return
-    _seen_mem[role_id] = now
+    _seen_mem[key] = now
     with get_conn() as c:
         c.execute("INSERT INTO phone_seen(role_id, first_seen, last_seen) VALUES(?,?,?) "
                   "ON CONFLICT(role_id) DO UPDATE SET last_seen=excluded.last_seen", (role_id, int(now), int(now)))

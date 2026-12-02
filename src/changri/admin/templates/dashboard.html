@@ -257,28 +257,32 @@ a.tile:active{transform:scale(.97)}
     <p class="note" style="margin:0 0 12px">联系 QQ：{% if err_contact %}<b class="tabular">{{ err_contact }}</b>（报错发给作者时会带上，作者需要时可以加你）{% else %}没填（选填：填了以后报错发给作者时会带上，作者需要时可以加你）{% endif %}　<a href="{{ url_for('extensions_page', open='contact_qq') }}">{{ '改' if err_contact else '去填' }}</a></p>
     {% for e in errors %}
     <div class="errrow">
-      <span class="kind {{ {'crash': 'bad', 'notice': ''}.get(e.kind, 'warn') }}">{{ {'crash': '崩溃', 'config': '配置', 'notice': '提醒'}.get(e.kind, '出错') }}</span>
-      <span class="tabular muted">{{ e.ts|ts }}</span>{% if e.reported %} <span class="muted">· 已发送</span>{% endif %}
-      <div>{{ e.message }}</div><div class="muted">{{ e.source }}</div>
-      {% if e.trace %}<details><summary class="muted">详情</summary><pre style="white-space:pre-wrap;font-size:12px;overflow-wrap:anywhere">{{ e.trace }}</pre></details>{% endif %}
+      {# 装的人多半没有电脑基础：只有「要你设置」的那种直接写给他看；程序自己的错写一句人话，原文收进「给作者看的原文」（作者 2026-12-01 定） #}
+      <span class="kind {{ {'crash': 'bad', 'notice': ''}.get(e.kind, 'warn') }}">{{ {'crash': '程序意外停了', 'config': '要你设置', 'notice': '提醒'}.get(e.kind, '程序出错') }}</span>
+      <span class="tabular muted">{{ e.ts|ts }}</span>{% if e.reported and e.kind != 'config' %} <span class="muted">· 已发给作者</span>{% endif %}
+      {% if e.kind in ('config', 'notice') %}<div>{{ e.message }}</div>
+      {% else %}<div>{{ '程序上次没有正常退出，已经自动重新开起来了。' if e.kind == 'crash' else '程序里出了个错。' }}{{ '已经自动发给作者，不用你处理。' if err_url else '不用你处理；想让作者看看，就把下面的原文发给作者。' }}</div>{% endif %}
+      {% if e.kind not in ('config', 'notice') or e.trace %}<details><summary class="muted">给作者看的原文</summary><pre style="white-space:pre-wrap;font-size:12px;overflow-wrap:anywhere">{% if e.kind not in ('config', 'notice') %}{{ e.source }}：{{ e.message }}
+{% endif %}{{ e.trace }}</pre></details>{% endif %}
     </div>
     {% else %}<p class="empty">没有报错。</p>{% endfor %}
     {% if errors %}<form method="post" action="{{ url_for('errors_clear') }}" style="margin-top:14px">{{ csrf() }}<button class="btn sm ghost">清空</button></form>{% endif %}
   </div>
 </details>
 
-<details class="card dcard" id="notice">
+<details class="card dcard" id="notice" >
   <summary><span class="ico c-blue" aria-hidden="true">{{ icon('users') }}</span>
-    <div class="tx"><b>长日bot 通知群</b><span>QQ 群 {{ NOTICE_GROUP }} · 新版本、维护通知都发在这里</span></div>
+    <div class="tx"><b>长日bot 交流群</b><span>QQ 群 {{ NOTICE_GROUP }} · 遇到问题来问，新版本、维护通知也发在这里</span></div>
     <i class="chev" aria-hidden="true"></i></summary>
   <div class="body ng">
-    <img src="{{ url_for('static', filename='notice-group-qr.png') }}" width="160" height="160" alt="长日bot 通知群的 QQ 群二维码">
+    <img src="{{ url_for('static', filename='notice-group-qr.png') }}" width="160" height="160" alt="长日bot 交流群的 QQ 群二维码">
     <div>
       <p>用手机 QQ 扫码加群，或者在 QQ 里搜群号 <b class="tabular">{{ NOTICE_GROUP }}</b>。</p>
       <p class="note">出新版本、要维护的时候会在群里说；用的时候遇到问题，也可以在群里问。</p>
     </div>
   </div>
 </details>
+<script>(function(){function o(){if(location.hash==='#notice'){var d=document.getElementById('notice');if(d){d.open=true;d.scrollIntoView();}}}o();addEventListener('hashchange',o);})();</script>
 </div>
 {% if ask_contact %}
 <dialog class="cq" id="cq" aria-labelledby="cq-t">
@@ -286,7 +290,7 @@ a.tile:active{transform:scale(.97)}
     <h2 id="cq-t">留一个联系 QQ？</h2>
     <p>机器人出错时，报错会自动发给作者。留了 QQ，作者看到报错后可以加你，帮你一起看问题。</p>
     <p class="cq-note">选填。只在发报错时附带，不会用在别处。以后可以在「基础」设置里改或删。</p>
-    <p class="cq-note">也欢迎加长日bot 通知群 {{ NOTICE_GROUP }}，新版本和维护通知都发在群里（总览最下面有二维码）。</p>
+    <p class="cq-note">也欢迎加长日bot 交流群 {{ NOTICE_GROUP }}，有问题可以在群里问，新版本和维护通知也发在群里（总览最下面有二维码）。</p>
     <label for="cq-qq">QQ 号</label>
     <input id="cq-qq" name="qq" inputmode="numeric" pattern="[0-9]{5,12}" maxlength="12" autocomplete="off" placeholder="例如 12345678">
     <div class="cq-act">

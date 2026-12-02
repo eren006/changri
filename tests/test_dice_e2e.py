@@ -284,7 +284,7 @@ class CardE2E(unittest.TestCase):
             for t in ("role_attrs", "role_groups", "roles", "config"):
                 c.execute(f"DELETE FROM {t}")
         import changri.plugins.dice as pd
-        pd._md_off_until = 0.0
+        pd._md_off_until.clear()
         SENT.clear()
         self.bot = CardBot(nonebot.get_adapter(Adapter), "B1", BotInfo(id="B1", token="", secret="x" * 16))
         self.bot.reject = False
@@ -324,10 +324,10 @@ class CardE2E(unittest.TestCase):
         out = self.say("/ra 侦查 70")
         self.assertEqual(len(out), 1)                                              # 只有一条：退回的纯文字
         self.assertTrue(out[0].startswith("侦查 检定：D100="), out)
-        self.assertGreater(pd._md_off_until, 0)
+        self.assertGreater(pd._md_off_until.now(), 0)
         self.bot.reject = False
         self.assertTrue(self.say("/ra 侦查 70")[0].startswith("侦查 检定："))       # 冷却期内不再试 Markdown
-        pd._md_off_until = 0.0
+        pd._md_off_until.clear()
         self.assertTrue(self.say("/ra 侦查 70")[0].startswith("[MD]### "))         # 冷却过了又会试
 
     def test_dedup_does_not_disable_cards(self):
@@ -340,7 +340,7 @@ class CardE2E(unittest.TestCase):
             out = self.say("/ra 侦查 70")
         self.assertEqual(len(out), 1)
         self.assertTrue(out[0].startswith("侦查 检定："), out)
-        self.assertEqual(pd._md_off_until, 0.0)
+        self.assertEqual(pd._md_off_until.now(), 0)
         self.bot.reject = False
         self.assertTrue(self.say("/ra 侦查 70")[0].startswith("[MD]### "))
 
@@ -370,7 +370,7 @@ class StatusLineE2E(unittest.TestCase):
         import changri.plugins.dice as pd
         from changri.core import trpg
         self.pd, self.trpg = pd, trpg
-        pd._md_off_until = 0.0
+        pd._md_off_until.clear()
         SENT.clear()
         self.bot = CardBot(nonebot.get_adapter(Adapter), "B1", BotInfo(id="B1", token="", secret="x" * 16))
         trpg.set_mode("G1", "trpg")

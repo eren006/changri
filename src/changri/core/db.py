@@ -20,7 +20,10 @@ _inited: set[str] = set()                                # 已建好表的工作
 _lock = threading.Lock()
 
 # 属于整个程序、不跟机器人走的设置项（按前缀）。其余设置都在各机器人自己的库里。
-GLOBAL_CONFIG_PREFIXES = ("remote_", "update_", "ext:", "ext_", "heartbeat:", "https_", "phonesrv_")
+# 扩展开关 ext:<id> 以前也在这里（所有机器人共用一份，在一个机器人里关掉，别的机器人也跟着关）；
+# 现在每个机器人各存各的，老的全局值在工作区第一次打开时抄过去（见 _copy_ext_switches）。ext_ 开头的（待重启、崩溃保护、加载报错）还是全局的。
+GLOBAL_CONFIG_PREFIXES = ("remote_", "update_", "ext_", "heartbeat:", "https_", "phonesrv_")
+EXT_COPIED_KEY = "perbot_ext_copied"
 
 from ..storage.migrate import baseline_sql as _baseline_sql
 from ..storage.migrate import migrate
@@ -117,15 +120,19 @@ def for_each_bot():
 
 
 def per_bot(fn):
-    """定时任务专用：对每个启用的机器人各跑一遍（各自的工作区）；一个出错不影响其他的。"""
+    """定时任务专用：对每个启用的机器人各跑一遍（各自的工作区）；一个出错不影响其他的。
+    任务属于某个扩展的，只在开着这个扩展的机器人上跑（扩展开关按机器人各存各的）。"""
     import functools
     import logging
 
     @functools.wraps(fn)
     async def wrap(*a, **kw):
+        from .extensions import module_allowed
         for app_id in list_bot_ids():
             try:
                 with use_bot(app_id):
+                    if not module_allowed(fn.__module__):
+                        continue
                     await fn(*a, **kw)
             except Exception as e:  # noqa: BLE001
                 logging.getLogger("changri.db").warning(f"[{app_id}] 定时任务 {fn.__name__} 出错：{e}")
@@ -210,7 +217,34 @@ def _init_workspace(app_id: str, path: Path) -> None:
             return
         path.parent.mkdir(parents=True, exist_ok=True)
         migrate(path, legacy=_migrate)
+        _copy_ext_switches(path)
         _inited.add(app_id)
+
+
+def _copy_ext_switches(path: Path) -> None:
+    """扩展开关从全局搬到每个机器人自己的库：这个工作区还没抄过，就把全局库里的 ext:<id> 抄一份过来（已有的不覆盖），只抄一次。
+    小手机特殊：这个机器人自己开着小手机（phone_enabled=1）的，算开着——以前关掉别的机器人的小手机会把全局的 ext:phone 一起关掉。"""
+    if path == DB_PATH or not DB_PATH.exists():
+        return
+    conn = _connect(path)
+    try:
+        if conn.execute("SELECT 1 FROM config WHERE key=?", (EXT_COPIED_KEY,)).fetchone():
+            return
+        try:
+            with _connect(DB_PATH) as g:
+                rows = g.execute("SELECT key, value FROM config WHERE key LIKE 'ext:%'").fetchall()
+        except sqlite3.OperationalError:          # 全局库还没建表（测试里常见）：没有老开关要抄
+            rows = []
+        with conn:
+            for r in rows:
+                conn.execute("INSERT OR IGNORE INTO config(key, value) VALUES(?, ?)", (r["key"], r["value"]))
+            phone_on = conn.execute("SELECT value FROM config WHERE key='phone_enabled'").fetchone()
+            if phone_on and phone_on["value"] == "1":
+                conn.execute("INSERT INTO config(key, value) VALUES('ext:phone', '1') "
+                             "ON CONFLICT(key) DO UPDATE SET value='1'")
+            conn.execute("INSERT OR REPLACE INTO config(key, value) VALUES(?, '1')", (EXT_COPIED_KEY,))
+    finally:
+        conn.close()
 
 
 def migrate_to_workspaces() -> str:

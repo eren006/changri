@@ -79,10 +79,11 @@
 </div>
 <div class="rowlist rolelist" id="grid">
   {% for p in people %}
-  <a class="row rp" href="{{ url_for('god_page', role=p.id) }}" data-n="{{ p.name }} {{ p.short or '' }}">
+  <a class="row rp" href="{{ url_for('god_page', role=p.id) }}" data-n="{{ p.name }} {{ p.short or '' }}{% if p.extras %} {{ p.extras|join(' ') }}{% endif %}">
     <span class="av" aria-hidden="true">{{ p.name[:1] }}</span>
     <div class="nm"><b>{{ p.name }}</b>{% if p.short %} <span class="short">{{ p.short }}</span>{% endif %}{% if p.is_npc %} <span class="kind">NPC</span>{% endif %}
-      <div class="muted">{{ p.gender }} · {{ p.age }} 岁{% if p.gid %} · 个人群 <span class="tabular">{{ p.gid }}</span>{% endif %}</div></div>
+      <div class="muted">{{ p.gender }} · {{ p.age }} 岁{% if p.gid %} · 个人群 <span class="tabular">{{ p.gid }}</span>{% endif %}</div>
+      {% for q in p.extras %}<div class="muted extra">└ 额外账号 <span class="tabular">{{ q }}</span></div>{% endfor %}</div>
     {% if not p.bound or p.closed or p.locked %}<div class="flags">
       {% if not p.bound %}<span class="kind warn">等待认群</span>{% endif %}
       {% if p.closed %}<span class="kind bad">{{ p.closed }} 项功能关了</span>{% endif %}
@@ -165,13 +166,17 @@
 <section>
   <div class="sec-head keep"><h2>账号</h2></div>
   <div class="rowlist">
-    <div class="row"><div class="nm"><b>绑定的 QQ 号</b><div class="muted">{% if qqs %}<span class="tabular">{{ qqs|join('、') }}</span>{% else %}还没绑。玩家在个人群里发「绑定QQ」就行，也可以在这里替 TA 补。{% endif %}</div></div>
+    <div class="row"><div class="nm"><b>绑定的 QQ 号</b><div class="muted">{% set main_qqs = qqs|reject('in', extra_accts|map(attribute='qq')|list)|list %}{% if main_qqs %}<span class="tabular">{{ main_qqs|join('、') }}</span>{% else %}还没绑。玩家在个人群里发「绑定QQ」就行，也可以在这里替 TA 补。{% endif %}</div></div>
       <details class="panel"><summary class="btn sm ghost">补绑 QQ</summary>
         <form class="form" method="post" action="{{ url_for('god_bindqq', role_id=role.id) }}">{{ csrf() }}<input type="hidden" name="tab" value="info">
           <div class="fields"><div><label for="bq">QQ 号</label><input id="bq" type="text" name="qq" required pattern="\d{5,12}" inputmode="numeric"></div></div>
           <p class="note">按人认：这个人名下的其他角色也算这个 QQ。以前建的老角色没绑的，在这里补。</p>
           <div class="actions"><button class="btn" type="submit">绑定</button><button class="btn ghost" type="button" onclick="this.closest('details').open=false">取消</button></div>
         </form></details></div>
+    {% for e in extra_accts %}
+    <div class="row"><div class="nm"><b>└ 额外账号</b><div class="muted">QQ <span class="tabular">{{ e.qq }}</span> · 这个号发的指令都算 {{ role.name }}</div></div>
+      <form method="post" action="{{ url_for('god_extra_remove', role_id=role.id, extra_id=e.id) }}" onsubmit="return confirm('把 QQ {{ e.qq }} 从 {{ role.name }} 名下拿掉？拿掉以后这个号发指令就不算 {{ role.name }} 了。')">{{ csrf() }}<input type="hidden" name="tab" value="info"><button class="linkbtn">拿掉</button></form></div>
+    {% endfor %}
     {% if phone_on %}
     <div class="row"><div class="nm"><b>小手机激活码</b><div class="muted">{% if phone_code %}<span class="tabular">{{ phone_code }}</span>{% else %}还没有。玩家在个人群里发「手机码」就会生成。{% endif %}</div></div>
       {% if phone_code %}<form method="post" action="{{ url_for('phone_reset', role_id=role.id) }}" onsubmit="return confirm('重置 {{ role.name }} 的激活码？旧码立刻失效，玩家要重新登录。')">{{ csrf() }}<input type="hidden" name="next" value="{{ url_for('god_page', role=role.id) }}"><button class="linkbtn">重置</button></form>{% endif %}</div>
@@ -287,6 +292,7 @@
 .ui .rolelist>.row.rp:hover{background:var(--soft)}
 .ui .rolelist>.row.rp:focus-visible{outline:2px solid var(--dusk);outline-offset:2px}
 .ui .rolelist>.row.rp[hidden]{display:none}
+.ui .rolelist .muted.extra{margin-top:1px;padding-left:2px;font-size:.92em}
 .ui .rp .flags{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .ui .rp .go{flex:none;width:18px;height:18px;fill:none;stroke:var(--mute);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .ui .short{font:400 14px var(--sans);color:var(--mute)}

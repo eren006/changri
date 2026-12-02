@@ -248,10 +248,34 @@ def create_app() -> Flask:
         last = request.path.rstrip("/").rsplit("/", 1)[-1].lower()
         if request.method == "GET" and "login" in last and request.path != "/login":
             return redirect(url_for("dashboard") if session.get("uid") else url_for("login"))
-        return err
+        return _plain_error(getattr(err, "code", 500) or 500)
+
+    # 出错页：以前是英文的「Not Found」「Internal Server Error」，装的人看不懂。改成「出了什么事 → 怎么办」。
+    # 故意不用 base.html：页面出错时，带菜单的模板很可能也跟着出错。
+    PLAIN_ERRORS = {
+        400: ("没提交成功", "刚才那一下没送到。返回上一页再点一次就好。"),
+        403: ("不能这样做", "这一步没有权限。用主账号登录再试，或者返回上一页。"),
+        404: ("找不到这个页面", "可能是网址打错了，或者这个功能还没打开（在「功能与设置」里打开）。"),
+        405: ("没提交成功", "这个页面不能这样打开。返回上一页再点一次。"),
+        413: ("文件太大", "上传的文件太大了，换一个小一点的再试。"),
+        500: ("这一页出了点问题", "机器人照常在运行，不影响群里。刷新一下再试；还不行的话，「报错日志」里已经自动记下了，可以发给作者看。"),
+    }
+
+    def _plain_error(code: int):
+        from markupsafe import escape
+        title, msg = PLAIN_ERRORS.get(code, PLAIN_ERRORS[500])
+        html = ('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+                f'<title>{escape(title)}</title>'
+                '<body style="font:16px/1.8 system-ui,-apple-system,sans-serif;max-width:520px;margin:12vh auto;padding:0 20px;text-align:center;color:#333;background:#faf8f5">'
+                f'<h1 style="font-size:22px;margin-bottom:8px">{escape(title)}</h1><p>{escape(msg)}</p>'
+                '<p style="margin-top:28px"><a href="javascript:history.back()" style="margin-right:20px">返回上一页</a>'
+                '<a href="/">回后台首页</a></p></body>')
+        return html, code
 
     for _code in (400, 404, 405):
         app.register_error_handler(_code, _stray_login)
+    for _code in (403, 413, 500):
+        app.register_error_handler(_code, lambda err, _c=_code: _plain_error(_c))
 
     @app.post("/logout")
     def logout():
@@ -326,7 +350,30 @@ def create_app() -> Flask:
     @login_required
     def noat_page():
         """怎么让官方机器人不用 @ 也能回：群主在群机器人管理里打开两个开关。说明以前只藏在备用群池页的折叠框里，很多人找不到。"""
-        return render_template("noat.html")
+        from changri.core import grpperm
+        rows = grpperm.groups()
+        return render_template("noat.html", rows=rows, n_ok=sum(1 for r in rows if r["ok"]),
+                               n_probe=sum(1 for r in rows if r["push"] is not True))
+
+    @app.post("/no-at/probe")
+    @login_required
+    def noat_probe():
+        """「主动发言」还不确定或没开的群，各发一条测试消息，马上知道开没开。"""
+        from changri.core import grpperm
+        from changri.core.qqsend import make_send
+        gids = [r["gid"] for r in grpperm.groups() if r["push"] is not True]
+        if not gids:
+            flash("每个群的「主动发言」都确认开着了，不用再试。")
+            return redirect(url_for("noat_page") + "#check")
+        ok, no = loopbridge.run(grpperm.probe(make_send(), current_bot(), gids), timeout=120)
+        left = len(gids) - ok - no
+        msg = f"试发了 {len(gids)} 个群：{ok} 个发出去了"
+        if no:
+            msg += f"，{no} 个还没开「主动发言」，请这些群的群主照上面的步骤打开"
+        if left:
+            msg += f"，{left} 个这次没发成（机器人可能不在线或者太忙），过一会儿再点一次"
+        flash(msg + "。")
+        return redirect(url_for("noat_page") + "#check")
 
     @app.post("/no-at/dismiss")
     @login_required
@@ -697,7 +744,7 @@ def create_app() -> Flask:
             return redirect(url_for("update_page"))
         except Exception as e:  # noqa: BLE001
             log.exception("更新失败")
-            flash(f"更新失败：{type(e).__name__}。原来的版本没有被改动。", "error")
+            flash("更新没成功，原来的版本没有被改动，机器人照常运行。过一会儿再点一次；还不行的话，在「报错日志」里能看到详细情况。", "error")
             return redirect(url_for("update_page"))
         set_config("update_latest", "")
         (DB_PATH.parent / "update_failed.txt").unlink(missing_ok=True)
@@ -863,7 +910,7 @@ def create_app() -> Flask:
         if ext_id not in known:
             abort(404)
         ext_core.set_enabled(ext_id, on)
-        if ext_id == "phone":                          # 小手机：扩展卡片和「小手机」页的开关是同一个，网页立刻启停（「手机码」指令要重启后才有/才没）
+        if ext_id == "phone":                          # 小手机：扩展卡片和「小手机」页的开关是同一个，只管当前这个机器人，网页立刻启停
             from changri.core import outage, phoneserver
             outage.phone_set_by_admin()
             set_config("phone_enabled", "1" if on else "0")
@@ -871,9 +918,12 @@ def create_app() -> Flask:
             if on:
                 from changri.platform import service
                 service.open_firewall_async()
-            flash(("已打开" if on else "已关闭") + f"小手机：{res}。群里的「手机码」指令重启后生效（点右上角「重启并生效」）")
+            flash(("已打开" if on else "已关闭") + f"这个机器人的小手机：{res}。别的机器人的小手机不受影响")
             return redirect(url_for("extensions_page"))
-        flash(("已打开" if on else "已关闭") + "，重启后生效（点右上角「重启并生效」）")
+        if ext_core.pending_restart():                 # 用户扩展这次启动还没加载过：要重启
+            flash(("已打开" if on else "已关闭") + "（只管这个机器人），重启后生效（点右上角「重启并生效」）")
+        else:
+            flash(("已打开" if on else "已关闭") + "，马上生效。只管这个机器人，别的机器人不受影响")
         return redirect(url_for("extensions_page"))
 
     @app.post("/extensions/upload")

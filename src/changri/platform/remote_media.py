@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import threading
 import time
@@ -84,7 +85,8 @@ def fetch(rel: str) -> Path:
             raise
         except Exception as e:  # noqa: BLE001
             tmp.unlink(missing_ok=True)
-            raise MediaError(f"下载失败（{type(e).__name__}）") from e
+            logging.getLogger("changri.media").info("素材下载失败 %s：%s：%s", rel, type(e).__name__, str(e)[:200])
+            raise MediaError("网络暂时不通，没下载下来") from e
         if h.hexdigest() != item["sha256"]:
             tmp.unlink(missing_ok=True)
             raise MediaError("下载的文件校验不对，已丢弃")

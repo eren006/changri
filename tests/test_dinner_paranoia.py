@@ -27,7 +27,7 @@ nonebot.get_driver().register_adapter(Adapter)
 init_db()
 from changri.core import extensions  # noqa: E402
 extensions.load_all()
-nonebot.load_plugin("changri.plugins.dinner")
+(nonebot.get_plugin_by_module_name("changri.plugins.dinner") or nonebot.load_plugin("changri.plugins.dinner"))
 from changri.plugins import dinner as plug  # noqa: E402
 from nonebot.message import handle_event  # noqa: E402
 
@@ -53,7 +53,7 @@ class Paranoia(unittest.TestCase):
         set_config("ext:dinner", "1")
         LOG.clear()
         REFUSE.clear()
-        qqsend._md_off_until = 0
+        qqsend._md_off_until.clear()
         self.bot = FakeBot(nonebot.get_adapter(Adapter), "B1", BotInfo(id="B1", token="", secret="x" * 16))
         self.n = 0
         dinner.start(4, "无菜", "B1", "DIN")

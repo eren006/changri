@@ -51,6 +51,7 @@ def items(url_for) -> list[dict]:
     in_pool = [g for g in pool_core.all_groups() if g["in_pool"]]
     n_pool = len(in_pool)
     qq = qq_needed()
+    perm_all_ok, perm_hint = _perm()
     pool_url = url_for("qqlink_page", view="guide") if qq else url_for("backup_pool_page")
     missing = "" if (ann and back) or not (ann or back) else ("还差后台群。" if ann else "还差公告群。")
     out = [
@@ -60,8 +61,8 @@ def items(url_for) -> list[dict]:
         {"key": "admins", "title": "加 QQ 管理员", "done": n_admins > 0,
          "hint": "有管理员才能在群里用管理指令。", "href": url_for("admins_page"), "go": "去加"},
         {"key": "bot_perm", "title": "打开官方机器人的两个开关", "manual": True,
-         "done": bool(t.get("bot_perm")) or get_config(NOAT_TIP_DONE, "") == "1",
-         "hint": "", "href": url_for("noat_page"), "go": "看要开哪些群、怎么开"},       # 说明都在「不用 @ 也能回」页，不在这里再写一遍
+         "done": perm_all_ok or bool(t.get("bot_perm")) or get_config(NOAT_TIP_DONE, "") == "1",
+         "hint": perm_hint, "href": url_for("noat_page"), "go": "看要开哪些群、每个群开没开"},       # 说明都在「不用 @ 也能回」页，不在这里再写一遍
         {"key": "pool", "title": "备用群池里放好群", "done": n_pool > 0,
          "hint": f"私约、电话从这里分群。现在 {n_pool} 个。", "href": pool_url, "go": "去放群"},
         {"key": "pool_join", "title": "备用群设成「允许任何人加群」", "manual": True, "done": bool(t.get("pool_join")),
@@ -78,6 +79,26 @@ def items(url_for) -> list[dict]:
     out.append({"key": "settings", "title": "对一遍所有设置", "manual": True, "done": bool(t.get("settings")),
                 "hint": "确保所有需要打开和关上的无误。", "href": url_for("manual_page") + "#all", "go": "打开全部设置"})
     return out
+
+
+def _names(xs: list[str], n: int = 3) -> str:
+    return "、".join(xs[:n]) + (f" 等 {len(xs)} 个群" if len(xs) > n else "")
+
+
+def _perm() -> tuple[bool, str]:
+    """第 3 项能不能自动打勾、底下写什么：机器人从收发消息里推出来的每个群开没开（core/grpperm.py）。"""
+    from changri.core import grpperm
+    try:
+        s = grpperm.summary()
+    except Exception:  # noqa: BLE001  查不了就当还不知道，清单照常显示
+        return False, ""
+    if not s["total"]:
+        return False, ""
+    if s["ok"] == s["total"]:
+        return True, f"{s['total']} 个群都开好了。"
+    if s["bad"]:
+        return False, f"{_names(s['bad'])}还没开「主动发言」，请群主去开。"
+    return False, f"{_names(s['unknown'])}还不确定，点右边去看。"
 
 
 def summary(url_for) -> dict:

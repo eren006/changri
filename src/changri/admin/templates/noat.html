@@ -26,6 +26,28 @@
   <li><b>试一下</b>：在群里<b>不 @</b> 直接发「格式」，机器人回了就设好了。</li>
 </ol>
 
+<h2 id="check">现在每个群开没开</h2>
+{% if rows %}
+<p class="note" style="margin:0 0 10px;max-width:62ch">机器人看不到群设置，只能从收发消息里推出来：群里有人<b>不 @</b> 机器人说过话，就说明「全部消息」开着；机器人在群里自己发出去过消息，就说明「主动发言」开着。还不确定的，开季前点下面的按钮试发一条。</p>
+<p style="margin:0 0 12px"><b>{{ n_ok }} / {{ rows|length }}</b> 个群两个开关都确认开好了。</p>
+<div class="tablewrap"><table class="rt">
+  <tr><th>群</th><th>获取群内全部消息</th><th>主动在群聊内发言</th></tr>
+  {% for r in rows %}
+  <tr><td>{{ r.label }}</td>
+    <td data-label="全部消息">{% if r.all %}✅ 开着{% else %}<span class="muted">还不确定：请群里的人不 @ 机器人发一句「格式」</span>{% endif %}</td>
+    <td data-label="主动发言">{% if r.push is true %}✅ 开着{% elif r.push is false %}<b>❌ 没开</b>，请群主打开{% else %}<span class="muted">还不确定</span>{% endif %}</td></tr>
+  {% endfor %}
+</table></div>
+{% if n_probe %}
+<form method="post" action="{{ url_for('noat_probe') }}" style="margin:12px 0 28px">{{ csrf() }}
+  <p class="note" style="margin:0 0 8px">会在 {{ n_probe }} 个「主动发言」还没确认的群里各发一句「（机器人测试：能看到这条，说明机器人可以在这个群主动发消息。不用回复。）」</p>
+  <button class="btn" type="submit">试发一条，看主动发言开没开</button>
+</form>
+{% else %}<div style="margin-bottom:28px"></div>{% endif %}
+{% else %}
+<p class="note" style="margin:0 0 28px">还没有要查的群。设好公告群、后台群，玩家建好角色、认好个人群以后，这里会列出每个群。</p>
+{% endif %}
+
 <h2>要注意</h2>
 <ul class="note" style="margin:0 0 28px;padding-left:1.2em;font-size:14px">
   <li><b>只有群主能改</b>，管理员改不了。</li>

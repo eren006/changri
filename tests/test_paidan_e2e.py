@@ -25,7 +25,7 @@ except ValueError:
     nonebot.init(qq_bots=[], command_start={"/", ".", "。", ""}, log_level="WARNING")
     nonebot.get_driver().register_adapter(Adapter)
     init_db()
-    nonebot.load_plugin("changri.plugins.paidan")
+    (nonebot.get_plugin_by_module_name("changri.plugins.paidan") or nonebot.load_plugin("changri.plugins.paidan"))
 
 from changri.core import qq_compat  # noqa: E402
 qq_compat.apply()          # 机器人启动时也会打：回复消息的 msg_elements 可以没有 message_type / msg_idx

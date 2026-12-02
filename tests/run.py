@@ -36,6 +36,8 @@ POSIX_ONLY = {"test_console_service", "test_errors_service", "test_wishes_servic
 def run_one(path: Path) -> dict:
     env = dict(os.environ)
     env.pop("CHANGRI_DB_PATH", None)                  # 别带进外面设的库
+    for k in ("HOST", "PORT", "LOG_LEVEL", "CHANGRI_TZ"):   # config.py 会用这几个环境变量盖掉默认值：开发机上设过 PORT=8091 时，测里写死的 5091 就对不上
+        env.pop(k, None)
     env["CHANGRI_HOME"] = tempfile.mkdtemp(prefix=f"changri-{path.stem}-")   # 兜底：没自己设库的测试也碰不到真的 data/
     env["PYTHONPATH"] = os.pathsep.join([str(ROOT / "src"), str(ROOT)] + ([env["PYTHONPATH"]] if env.get("PYTHONPATH") else []))
     env["PYTHONDONTWRITEBYTECODE"] = "1"

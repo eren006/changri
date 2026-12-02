@@ -27,7 +27,7 @@ except ValueError:
     init_db()
     from changri.core import extensions
     extensions.load_all()
-nonebot.load_plugin("changri.plugins.dinner")      # 晚餐默认关，load_all 不加载它
+(nonebot.get_plugin_by_module_name("changri.plugins.dinner") or nonebot.load_plugin("changri.plugins.dinner"))      # 晚餐默认关，load_all 不加载它
 
 from nonebot.message import handle_event  # noqa: E402
 
@@ -229,7 +229,7 @@ class E2E(unittest.TestCase):
         from unittest import mock
         from changri.core import qqsend
         from changri.plugins import dinner as P
-        qqsend._md_off_until = 0
+        qqsend._md_off_until.clear()
         g = C.active()
         g["due"] = time.time() - 1
         if g["pending"]:

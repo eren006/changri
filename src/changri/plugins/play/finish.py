@@ -119,7 +119,7 @@ async def _warn_expiring() -> None:
         gi = rooms.group_info(r)
         sent = False
         if gi and gi[1].startswith(pool.QQ_PREFIX):                      # 监听 QQ 号管的群：按 QQ 号 @
-            qqs = [q for m in mem for q in roles.qqs_of_role(m["role_id"])[:1]]
+            qqs = [q for m in mem for q in roles.qqs_of_role(m["role_id"])]       # 主号和额外账号的 QQ 都 @
             sent = not await qqmanager.room_say(gi[0], gi[1][len(pool.QQ_PREFIX):], text, qqs)
         elif gi:                                                         # 官方机器人的群：写上名字
             await _to_group(gi[0], gi[1], " ".join(f"@{m['name']}" for m in mem) + "\n" + text)

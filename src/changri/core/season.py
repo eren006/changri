@@ -371,6 +371,7 @@ def clear_prep_records() -> dict[str, int]:
         out["短信和礼物"] = conn.execute("DELETE FROM messages").rowcount
         for t in ("phone_cheers", "phone_cheer_notes"):                          # 亲友点在这些短信上的爱心、玫瑰、评论
             conn.execute(f"DELETE FROM {t} WHERE kind='msg'")
+        conn.execute("DELETE FROM phone_reacts WHERE kind='msg'")                # 玩家互相贴在短信上的小表情
         out["心动信"] = conn.execute("DELETE FROM lovemails").rowcount
         out["心愿"] = conn.execute("DELETE FROM wishes").rowcount
     from . import milestone
@@ -418,6 +419,11 @@ def end() -> tuple[bool, str]:
     set_config("lovemail_enabled", "0")        # 手动结束季度也关心动信：不然每晚的截止预告、公告群提醒照发（档期到期自动结束时本来就会关）
     set_config("season_wiped", "0")
     _archive(s["id"])
+    try:
+        from . import usage
+        usage.count_season()                    # 匿名上报里只多一个数：又跑完了一季
+    except Exception:  # noqa: BLE001
+        pass
     return True, f"⏹️ 「{s['name']}」已结束。核对完存档后发「收尾」清空本季的角色和互动记录（先预览，再「收尾 确认」）。"
 
 
@@ -543,7 +549,7 @@ def wipe() -> None:
         set_config(k, "0")
     with get_conn() as conn:
         for t in ("tap_outbox", "item_taps", "letter_effects", "letters", "votes", "replies", "posts", "wishes", "join_requests", "room_lines", "room_members", "rooms", "lovemails", "rel_details", "relations", "messages", "blocks", "entrance_images", "entrance", "bind_codes", "role_attrs", "role_groups", "roles",
-                  "public_feed", "masq_reacts", "masq_dance_msgs", "masq_invites", "masq_msgs", "masq_sched", "masq_members"):
+                  "public_feed", "phone_reacts", "masq_reacts", "masq_dance_msgs", "masq_invites", "masq_msgs", "masq_sched", "masq_members"):
             conn.execute(f"DELETE FROM {t}")
         conn.execute("DELETE FROM sqlite_sequence WHERE name='rooms'")        # 新季度的 R 号从 1 重新开始
         conn.execute("UPDATE pool_groups SET state='free', room_id=NULL")

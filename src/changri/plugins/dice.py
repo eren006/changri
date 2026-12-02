@@ -16,12 +16,12 @@ from changri.core import admins, attrs, dice, dicefun, longterm, messaging, role
 from changri.core.db import get_config, set_config
 from changri.core import dicecard
 from changri.core.errlog import is_dup_error
-from changri.core.qqsend import make_send, reply_long
+from changri.core.qqsend import PerBot, make_send, reply_long
 from changri.plugins._mentions import mentioned
 
 NEED_ROLE = "你还没有角色。在你的个人群里发「创建新角色 名字」就能创建。"
 MD_MAX_CHARS = 1500                       # 卡片再长就按纯文字发
-_md_off_until = 0.0                       # QQ 拒绝过 Markdown（多半是没权限）后，这个时间点之前不再试
+_md_off_until = PerBot()                       # QQ 拒绝过 Markdown（多半是没权限）后，这个时间点之前不再试
 
 
 def _bid() -> str:
@@ -191,9 +191,8 @@ async def _reply(matcher, text, event: MessageEvent | None = None, proxy: bool =
     后台「跑团骰子」里的 dice_card 设成 0 可以整个关掉卡片。
     传了 event 的才会加状态栏（一个人的骰子才传；对抗、队伍、成长批量掷涉及多人或多项，不传）；
     proxy：这个指令认代骰，状态栏显示被 @ 的人。log 里记的永远是纯文字。"""
-    global _md_off_until
     card = getattr(text, "card", None)
-    if card and get_config("dice_card", "1") == "1" and time.time() >= _md_off_until and len(card) <= MD_MAX_CHARS:
+    if card and get_config("dice_card", "1") == "1" and time.time() >= _md_off_until.now() and len(card) <= MD_MAX_CHARS:
         if event is not None:
             card = _with_status(card, event, proxy)
         try:
@@ -202,7 +201,7 @@ async def _reply(matcher, text, event: MessageEvent | None = None, proxy: bool =
             if is_dup_error(str(e)):            # 消息被去重（可能两处在跑）：不是 Markdown 的问题，不停用卡片
                 logger.warning("[骰子] 卡片被 QQ 去重，这一条改发纯文字：" + ascii(str(e))[:200])
             else:
-                _md_off_until = time.time() + 3600
+                _md_off_until.put(time.time() + 3600)
                 logger.warning("[骰子] Markdown 被 QQ 拒绝，一小时内改发纯文字：" + ascii(str(e))[:200])
         except Exception as e:  # noqa: BLE001
             logger.warning("[骰子] Markdown 发送出现异常（可能已发出，不再补发纯文字）：" + type(e).__name__ + " " + ascii(str(e))[:200])

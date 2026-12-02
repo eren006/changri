@@ -235,8 +235,8 @@ class ButtonsE2E(unittest.TestCase):
                 except Exception:  # noqa: BLE001 表名随版本可能不同
                     pass
         import changri.core.qqsend as qs
-        qs._btn_off_until = 0.0
-        qs._btn_fails = 0
+        qs._btn_off_until.clear()
+        qs._btn_fails.clear()
         SENT.clear(); PUSHED.clear()
         self.bot = BtnBot(nonebot.get_adapter(Adapter), "B1", BotInfo(id="B1", token="", secret="x" * 16))
         self.bot.reject = False
@@ -392,7 +392,7 @@ class ButtonsE2E(unittest.TestCase):
         from changri.core import rpg
         set_config("ext:wishes", "1")
         if "changri.plugins.wishes" not in {p.module_name for p in nonebot.get_loaded_plugins()}:
-            nonebot.load_plugin("changri.plugins.wishes")                        # 心愿默认关，启动时没加载
+            (nonebot.get_plugin_by_module_name("changri.plugins.wishes") or nonebot.load_plugin("changri.plugins.wishes"))                        # 心愿默认关，启动时没加载
         a, b = roles.get_role_by_name("甲")["id"], roles.get_role_by_name("乙")["id"]
         with get_conn() as c:
             c.execute("DELETE FROM wishes")
@@ -425,7 +425,7 @@ class ButtonsE2E(unittest.TestCase):
         from changri.core import dinner
         set_config("ext:dinner", "1")
         if "changri.plugins.dinner" not in {p.module_name for p in nonebot.get_loaded_plugins()}:
-            nonebot.load_plugin("changri.plugins.dinner")                        # 晚餐默认关，启动时没加载
+            (nonebot.get_plugin_by_module_name("changri.plugins.dinner") or nonebot.load_plugin("changri.plugins.dinner"))                        # 晚餐默认关，启动时没加载
         dinner.start(4, "无菜")
         text, btns = self.say("入座", member="M1", group="G1")[0]
         self.assertIn("点空位入座", text)
@@ -493,7 +493,7 @@ class ButtonsE2E(unittest.TestCase):
         from changri.core import dinner
         set_config("ext:dinner", "1")
         if "changri.plugins.dinner" not in {p.module_name for p in nonebot.get_loaded_plugins()}:
-            nonebot.load_plugin("changri.plugins.dinner")
+            (nonebot.get_plugin_by_module_name("changri.plugins.dinner") or nonebot.load_plugin("changri.plugins.dinner"))
         dinner.start(4, "无菜")
         self.assertIn("还没入座", self.say("戳你一下", member="M1", group="G1")[0][0])
         dinner.sit("甲", 1); dinner.sit("乙", 2); dinner.sit("丙", 4)
@@ -702,13 +702,13 @@ class ButtonsE2E(unittest.TestCase):
         self.bot.reject = True
         for _ in range(qs.BTN_FAIL_LIMIT - 1):
             self.say("格式")
-        self.assertEqual(qs._btn_off_until, 0.0)                            # 还没到次数，不暂停
+        self.assertEqual(qs._btn_off_until.now(), 0)                            # 还没到次数，不暂停
         self.say("格式")
-        self.assertGreater(qs._btn_off_until, 0)
-        self.assertLessEqual(qs._btn_off_until - __import__("time").time(), qs.BTN_COOLDOWN)
+        self.assertGreater(qs._btn_off_until.now(), 0)
+        self.assertLessEqual(qs._btn_off_until.now() - __import__("time").time(), qs.BTN_COOLDOWN)
         self.bot.reject = False
         self.assertFalse(self.say("格式")[0][0].startswith("[MD]"))         # 暂停期内不再试
-        qs._btn_off_until = 0.0
+        qs._btn_off_until.clear()
         self.assertTrue(self.say("格式")[0][0].startswith("[MD]"))          # 暂停过了又会试
 
     def test_success_resets_reject_count(self):
@@ -720,7 +720,7 @@ class ButtonsE2E(unittest.TestCase):
             self.assertTrue(self.say("格式")[0][0].startswith("[MD]"))      # 中间成功一次就清零
         self.bot.reject = True
         self.say("格式")
-        self.assertEqual(qs._btn_off_until, 0.0)                            # 不是连续的，不暂停
+        self.assertEqual(qs._btn_off_until.now(), 0)                            # 不是连续的，不暂停
 
     def test_card_plain_fallback(self):
         """按钮发不出去（关了 / QQ 拒收）：选人卡片改发纯文字，列出名字和照抄的格式，不说「点」。"""

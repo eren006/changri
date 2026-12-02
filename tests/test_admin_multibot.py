@@ -209,6 +209,98 @@ class AdminMultiBot(unittest.TestCase):
             self.assertNotIn("自动从 0.22.6 更新到", html)                      # 关掉了
             self.assertTrue(json.loads((d / "update_auto.json").read_text(encoding="utf-8"))["seen"])
 
+    def test_phone_switch_is_per_bot(self):
+        """两个机器人：关掉甲的小手机，乙的照旧开着；左侧菜单、选机器人页、小手机服务看到的都一样（作者 12-01 反馈：关紫鸢的，未央的菜单也变成「未开启」）。"""
+        if type(self) is not AdminMultiBot:
+            return
+        from unittest import mock
+        from changri.core import extensions, phoneserver
+        botconf.add_account("222222", "b" * 20, "乙号")
+        for bid in ("111111", "222222"):
+            with db.use_bot(bid):
+                db.set_config("phone_enabled", "1")
+        with mock.patch.object(phoneserver, "start", return_value="小手机已关闭"):
+            self.c.post("/b/111111/extensions/toggle", data={"id": "phone", "on": "0", "_csrf": self._csrf("/b/111111/extensions")})
+        with db.use_bot("111111"):
+            self.assertFalse(extensions.is_enabled("phone"))
+            self.assertIn("phone_page", extensions.disabled_nav())
+        with db.use_bot("222222"):
+            self.assertTrue(extensions.is_enabled("phone"))
+            self.assertNotIn("phone_page", extensions.disabled_nav())
+        self.assertEqual(phoneserver.phone_bots(fresh=True), ["222222"])
+        from changri.admin.common import _bot_cards
+        on = {c["id"]: c["phone_on"] for c in _bot_cards()}
+        self.assertEqual(on, {"111111": False, "222222": True})
+        menu = self.c.get("/b/222222/").get_data(as_text=True)
+        more = menu.split("更多（未开启）", 1)[1].split("</details>", 1)[0] if "更多（未开启）" in menu else ""
+        self.assertNotIn("小手机", more)
+
+    def test_ext_switches_are_per_bot(self):
+        """所有扩展开关按机器人各存各的：在甲里关心动信，乙的照开；指令、定时任务、「我的待回」都按当前机器人判断（作者 12-01 定）。"""
+        if type(self) is not AdminMultiBot:
+            return
+        import asyncio
+        from changri.core import extensions
+        botconf.add_account("222222", "b" * 20, "乙号")
+        self.c.post("/b/111111/extensions/toggle", data={"id": "lovemail", "on": "0", "_csrf": self._csrf("/b/111111/extensions")})
+        self.c.post("/b/222222/extensions/toggle", data={"id": "giftshop", "on": "1", "_csrf": self._csrf("/b/222222/extensions")})
+        with db.use_bot("111111"):
+            self.assertFalse(extensions.is_enabled("lovemail"))
+            self.assertFalse(extensions.is_enabled("giftshop"))
+            self.assertFalse(extensions.module_allowed("changri.plugins.lovemail"))
+            self.assertTrue(extensions.module_allowed("changri.plugins.play.finish"))     # 核心模块总是放行
+        with db.use_bot("222222"):
+            self.assertTrue(extensions.is_enabled("lovemail"))
+            self.assertTrue(extensions.is_enabled("giftshop"))
+            self.assertTrue(extensions.module_allowed("changri.plugins.lovemail"))
+        self.assertFalse(extensions.pending_restart())                                   # 官方扩展不用重启
+        ran = []
+
+        async def tick():
+            ran.append(db.current_bot())
+        tick.__module__ = "changri.plugins.lovemail"
+        asyncio.run(db.per_bot(tick)())
+        self.assertEqual(ran, ["222222"])                                                 # 定时任务只在开着的机器人上跑
+        from changri.core import pending
+        hit = []
+
+        def prov(role):
+            hit.append(db.current_bot())
+            return ["x"]
+        prov.__module__ = "changri.plugins.lovemail"
+        pending.register("测试", prov)
+        try:
+            for bid in ("111111", "222222"):
+                with db.use_bot(bid):
+                    pending.collect({"id": 1})
+        finally:
+            pending._PROVIDERS = [x for x in pending._PROVIDERS if x[0] != "测试"]
+        self.assertEqual(hit, ["222222"])
+
+    def test_old_global_ext_switches_copied_once(self):
+        """升级：老的全局开关抄进每个机器人的库；小手机自己开着的机器人算开（以前被别的机器人关掉了）。"""
+        if type(self) is not AdminMultiBot:
+            return
+        from changri.core import extensions
+        with db.get_global_conn() as g:
+            g.execute("INSERT OR REPLACE INTO config(key, value) VALUES('ext:lovemail', '0'), ('ext:phone', '0'), ('ext:giftshop', '1')")
+        ws = db.workspace_path("333333")
+        ws.parent.mkdir(parents=True, exist_ok=True)
+        import sqlite3
+        from changri.storage.migrate import migrate
+        migrate(ws)
+        with sqlite3.connect(ws) as c:
+            c.execute("INSERT OR REPLACE INTO config(key, value) VALUES('phone_enabled', '1')")
+        botconf.add_account("333333", "c" * 20, "丙号")
+        with db.use_bot("333333"):
+            self.assertFalse(extensions.is_enabled("lovemail"))
+            self.assertTrue(extensions.is_enabled("giftshop"))
+            self.assertTrue(extensions.is_enabled("phone"))
+            extensions.set_enabled("giftshop", False)
+        db._inited.discard("333333")
+        with db.use_bot("333333"):
+            self.assertFalse(extensions.is_enabled("giftshop"))                            # 只抄一次，不会把改过的又盖回去
+
     def _csrf(self, path):
         import re
         html = self.c.get(path).get_data(as_text=True)

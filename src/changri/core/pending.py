@@ -14,8 +14,11 @@ def collect_entries(role) -> list[tuple[str, str]]:
     """[(key, 文字)]。扩展可以返回字符串，也可以返回 (key, 文字)：key 给小手机「暂不提醒」认是不是同一次等待；
     只给字符串时按文字算 key（文字变了就当新的一条）。"""
     import hashlib
+    from .extensions import module_allowed
     out: list[tuple[str, str]] = []
     for name, fn in _PROVIDERS:
+        if not module_allowed(getattr(fn, "__module__", "")):       # 这个机器人没开这个扩展（扩展开关按机器人各存各的）
+            continue
         try:
             for x in list(fn(role) or []):
                 out.append(x if isinstance(x, tuple) else (f"p:{name}:" + hashlib.sha1(x.encode()).hexdigest()[:12], x))

@@ -5,7 +5,9 @@
 Python 自带 logging 记的也收（接到 loguru 上，见 _StdBridge），不只是 nonebot 的 logger。
 记在本机 data/errors.jsonl：超过一天的自动清掉（要发的已经发出去了才清），最多留 200 条，满了先挤掉提醒。发出去的内容只有：时间、种类、版本、实例编号（本机随机生成的，见 core/usage.py）、出错位置和报错文字，
 并且把长得像密钥/口令的字符串抹掉；不带聊天内容、群号、QQ 号。
-唯一的例外是装的人自己在后台「基础」里填的「联系 QQ」（选填）：填了才随报错一起发，方便作者看到报错后联系他。"""
+唯一的例外是装的人自己在后台「基础」里填的「联系 QQ」（选填）：填了才随报错一起发，方便作者看到报错后联系他。
+config（装的人自己要去改的：IP 白名单、AppSecret、群没开主动发言……）只留在本机后台给装的人看，不发给作者（作者 2026-12-01 定：
+这些是操作问题，不是程序的错，发上来作者也帮不上；文字也写成没有电脑基础的人看得懂的样子）。"""
 from __future__ import annotations
 
 import asyncio
@@ -22,6 +24,7 @@ import urllib.request
 from . import db
 
 KEEP = 200
+LOCAL_ONLY = ("config",)       # 这些种类只存本机、不发给作者（标成已发，到时间照样清）
 RETAIN = 24 * 3600             # 超过一天的清掉（已经发出去的、或者没填接收地址的）
 MAINTAIN_EVERY = 3600          # 每小时：把没发的发出去，再清一次旧的
 DEFAULT_URL = "https://system.changri.work/api/errors"       # 主站（和更新服务同一个域名）；后台「基础」设置里可以改，清空 = 只存本机
@@ -80,7 +83,7 @@ def _write(rows: list[dict]) -> None:
 def record(kind: str, source: str, message: str, trace: str = "", now: float | None = None) -> None:
     """记一条。kind: error（程序里出的错）/ crash（上次没正常退出）/ config（装的人要去改的配置问题，比如 IP 白名单）/ notice（提醒）。"""
     row = {"ts": int(now or time.time()), "kind": kind, "source": source[:120], "message": scrub(message)[:600],
-           "trace": scrub(trace)[-1500:], "version": _version(), "reported": 0}
+           "trace": scrub(trace)[-1500:], "version": _version(), "reported": 1 if kind in LOCAL_ONLY else 0}
     with _lock:
         try:
             _write(_trim(read_all() + [row]))
@@ -137,9 +140,9 @@ def clear() -> None:
 
 WHITELIST_SOURCE = "IP 白名单"
 WHITELIST_MARKS = ("code=11298", "接口访问源IP不在白名单")
-WHITELIST_TEXT = ("QQ 拒绝了机器人发消息：这台服务器的公网 IP 不在 QQ 开放平台的 IP 白名单里（没加，或者 IP 变了）。"
-                  "请到 QQ 开放平台（q.qq.com）「机器人 → 去创建或管理我的 QQ 机器人 → 点你的机器人 → 开发设置 → 服务器 IP 白名单 → 添加 IP」加上这台服务器的公网 IP；"
-                  "不知道 IP 是多少、不知道怎么加，就到设置平台「机器人接入」页，那里有一步步的说明，点「检查连接」也会告诉你 IP。")
+WHITELIST_TEXT = ("机器人现在回不了话：QQ 还不认识这台服务器的网络地址（IP）。没加过，或者服务器的 IP 变了，都会这样。"
+                  "怎么办：打开设置平台「机器人接入」页，点「检查连接」，页面会告诉你这台服务器的 IP，"
+                  "再照页面上的步骤把它加进 QQ 开放平台（q.qq.com）的「IP 白名单」。加好以后机器人马上就能回话，这条提醒半小时内自己消失。")
 WHITELIST_QUIET = 600          # 同一个问题 10 分钟内只记一条（每条指令都会撞一次，不刷屏）
 WHITELIST_SHOW = 1800          # 最近 30 分钟内撞过，后台总览才提醒；改好以后不再撞，提醒自己消失
 
@@ -179,9 +182,10 @@ AUTH_SOURCE = "AppID / AppSecret"
 AUTH_MARKS = ("invalid appid or secret", "Get authorization failed")
 AUTH_QUIET = 600
 AUTH_SHOW = 1800
-AUTH_TEXT = ("QQ 不认这个机器人的 AppID / AppSecret（invalid appid or secret），机器人连不上 QQ，群里发什么都不会回。"
-             "多半是 AppSecret 填错了，或者在 QQ 开放平台点过「重置 AppSecret」，旧的作废了。"
-             "请到 QQ 开放平台（q.qq.com）「机器人 → 去创建或管理我的 QQ 机器人 → 点你的机器人 → 开发设置」核对 AppID、重新生成 AppSecret，再到设置平台「机器人接入」页把这个机器人的 AppSecret 改成新的。")
+AUTH_TEXT = ("机器人登录不上 QQ，群里发什么都不会回：AppSecret（相当于机器人的密码）不对。"
+             "多半是填的时候少复制了几个字，或者在 QQ 开放平台点过「重置 AppSecret」，旧的就作废了。"
+             "怎么办：打开 QQ 开放平台（q.qq.com）→ 你的机器人 → 开发设置，重新生成一个 AppSecret 复制下来，"
+             "填到设置平台「机器人接入」页这个机器人的 AppSecret 里保存。顺便核对一下 AppID 是不是这个机器人的。")
 
 
 def is_auth_error(text: str, trace: str = "") -> bool:
@@ -227,9 +231,9 @@ def is_no_push_error(text: str) -> bool:
 
 def no_push_text(what: str = "") -> str:
     head = f"{what.strip()[:150]}——" if what.strip() else ""
-    return (f"{head}QQ 拦下了机器人主动发的消息（主动消息失败, 无权限）：这个群的群主还没打开「机器人主动在群聊内发言」。"
-            "请群主打开：群设置 → 群机器人 → 管理 → 点机器人 →「机器人主动在群聊内发言」。"
-            "没打开时机器人照样能回复指令，但播报、通知、@人、点歌这些它自己发的消息都会被拦；不是按钮或 Markdown 的问题，改发纯文字也一样发不出。")
+    return (f"{head}机器人自己发的消息被 QQ 拦下了：这个群还没打开「机器人主动发言」。"
+            "机器人回复指令不受影响，但播报、通知、@人、点歌这些它自己发的消息都发不出去。"
+            "怎么办：请群主在 QQ 里打开 群设置 → 群机器人 → 管理 → 点这个机器人 →「机器人主动在群聊内发言」。")
 
 
 def note_no_push(what: str = "", now: float | None = None) -> bool:
@@ -253,10 +257,10 @@ DUP_SOURCE = "同一个机器人在两处运行"
 DUP_MIN = 3
 DUP_WINDOW = 600
 _DUP_MARKS = ("消息被去重", ascii("消息被去重")[1:-1], "40054005")     # 有的日志用 ascii() 写，中文成了 \uXXXX
-DUP_TEXT = ("QQ 连续拒收机器人的回复（消息被去重，请检查请求msgseq）：这个机器人可能同时在两处运行，比如旧服务器没关、换了服务器以后两边都开着，"
-            "或者同一台机器上开了两份。两边会各回一次指令，数据也各记各的，玩家会看到互相矛盾的回复。"
-            "请只留一处，把另一处的长日bot 和开机自启都关掉；找不到另一处在哪，就到 QQ 开放平台重置 AppSecret，只填进要留的这一处。"
-            "确定只开了一处的话，可能是某个扩展把同一条回复发重了，把这一条发给维护的人。")
+DUP_TEXT = ("这个机器人好像同时开了两份：比如换了服务器以后旧的没关，或者同一台电脑上开了两次。"
+            "两份会各回一次，数据也各记各的，玩家会收到互相对不上的回复，QQ 也会把后到的那条拦下。"
+            "怎么办：只留一处，把另一处的长日bot 和开机自启都关掉。找不到另一处在哪，就到 QQ 开放平台重置 AppSecret，只填进要留的这一处。"
+            "确定只开了一份还一直出现这条，联系作者。")
 _dup_times: list[float] = []
 _dup_noted = 0.0
 
@@ -305,9 +309,9 @@ def note_button_rejected(where: str, err: str, now: float | None = None) -> bool
                 return False
             break
     record("config", BUTTON_SOURCE,
-           f"{where}带按钮的消息被 QQ 拒绝，这一条已改发纯文字；连续被拒 3 次会暂停按钮 10 分钟（玩家照文字提示手打指令，功能不受影响）。"
-           f"QQ 返回：{(err or '').strip()[:300] or '（没有说明）'}。"
-           "常见原因：机器人没有群 Markdown 权限，或没有开通自定义按钮；把这一条整段发给维护的人就能查。")
+           f"{where}带按钮的消息被 QQ 拒绝了，已经自动改发纯文字，玩家照着文字提示手打指令就行，功能不受影响。"
+           "常见原因：这个机器人在 QQ 开放平台还没开通「Markdown」或「自定义按钮」的权限，去申请开通就好。",
+           f"QQ 的原话：{(err or '').strip()[:300] or '没有说明'}")         # 原话放「给作者看的原文」里，不塞进给装的人看的那句
     return True
 
 
@@ -329,10 +333,46 @@ def _notice_key(source: str, message: str) -> str:
     return source.split(":")[0] + "|" + _NUM.sub("#", _TAG.sub("", message))[:60]
 
 
+# ---------- 要装的人自己设置的：只在本机提醒，写成大白话 ----------
+# 作者 2026-12-01：QQ 号掉线、私聊管理员发不出去（没加好友、机器人还在测试状态）这类是装的人自己的设置问题，
+# 以前记成「提醒」发给作者，原话里还带着 ActionFailed、code=… 这种看不懂的字。现在记成「配置」（不上报），原话收进给作者看的原文。
+
+SETUP_QUIET = 6 * 3600         # 同一件事 6 小时内只记一条
+DM_SOURCE = "私聊发不出去"
+DM_FRIEND = ("私聊发不出去：对方还没加机器人为好友，QQ 不让机器人先私聊别人。"
+             "怎么办：请对方在 QQ 里搜这个机器人，加好友后给它发一句话，以后就能收到私聊了。")
+DM_SANDBOX = ("私聊发不出去：这个机器人在 QQ 开放平台还是「测试中」（沙箱），只能私聊测试名单里的人。"
+              "怎么办：到 QQ 开放平台（q.qq.com）→ 你的机器人 → 沙箱配置，把对方加进测试成员；或者把机器人提交审核、正式上线。")
+_SETUP_RULES = (("无好友关系", DM_SOURCE, DM_FRIEND), ("沙箱环境不能访问", DM_SOURCE, DM_SANDBOX))
+
+
+def setup_rule(text: str) -> tuple[str, str] | None:
+    """这段原话是不是装的人自己设置的问题：是就返回（来源, 给装的人看的大白话）。"""
+    for mark, src, plain in _SETUP_RULES:
+        if mark in (text or ""):
+            return src, plain
+    return None
+
+
+def note_setup(source: str, message: str, trace: str = "", now: float | None = None, quiet: int = SETUP_QUIET) -> bool:
+    """记一条「要你设置」（只存本机，不发给作者）。同来源同内容 quiet 秒内记过就不再记。返回这次有没有记。"""
+    now = now or time.time()
+    for r in reversed(read_all()):
+        if r.get("kind") == "config" and r.get("source") == source and r.get("message") == scrub(message)[:600]:
+            if now - r.get("ts", 0) < quiet:
+                return False
+            break
+    record("config", source, message, trace, now=now)
+    return True
+
+
 def note_notice(source: str, message: str, trace: str = "", now: float | None = None) -> bool:
     """记一条提醒。30 分钟内同样的记过就只数次数。返回这次有没有记。"""
     if any(m in (message or "") for m in NOTICE_SKIP):
         return False
+    rule = setup_rule(message)
+    if rule:                                       # 其实是装的人自己设置的问题：改记「要你设置」，原话放进原文
+        return note_setup(rule[0], rule[1], (_TAG.sub("", message) + "\n" + (trace or "")).strip(), now=now)
     now = now or time.time()
     key = _notice_key(source, message)
     with _lock:
@@ -567,7 +607,7 @@ def report_pending() -> int:
         return 0
     with _lock:
         rows = read_all()
-    todo = [r for r in rows if not r.get("reported")]
+    todo = [r for r in rows if not r.get("reported") and r.get("kind") not in LOCAL_ONLY]      # 旧版本记下的配置问题也不发
     if not todo:
         return 0
     try:

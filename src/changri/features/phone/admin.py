@@ -8,7 +8,7 @@ from changri.core.db import current_bot, get_config, set_config
 
 
 def _sync_ext(on: bool) -> None:
-    """「扩展」页的小手机卡片跟着这里变。只在真的变了时才改（改了会提示「重启后生效」，因为「手机码」指令要重启才加载）。"""
+    """「扩展」页的小手机卡片跟着这里变（两边是同一个开关：这个机器人的 phone_enabled）。"""
     if ext_core.is_enabled("phone") != on:
         ext_core.set_enabled("phone", on)
 

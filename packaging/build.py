@@ -325,11 +325,17 @@ def _zip_dir(src: Path, out: Path, prefix: str) -> None:
                 _zip_add(z, f"{prefix}{p.relative_to(src).as_posix()}", p.read_bytes(), p.stat().st_mode)
 
 
+GENERIC_USERS = {"root", "runner", "ubuntu", "user", "admin", "administrator", "home", "debian", "ec2-user", "vagrant", "build", "ci"}
+
+
 def _local_secrets() -> dict[str, str]:
     """发布者本机上不该进安装包的东西：家目录路径、用户名、.env 里的口令、~/.changri_secrets 里的值。只拿来比对，不打印。"""
     import re
     home = Path.home()
-    out = {"本机家目录路径": str(home), "本机用户名": home.name}
+    out = {"本机家目录路径": str(home)}
+    # 云端测试机、CI 的用户名是 root / runner 这类通用词，代码里本来就到处是，比对它只会误拦（不是私人信息）
+    if home.name.lower() not in GENERIC_USERS:
+        out["本机用户名"] = home.name
     env = ROOT / ".env"
     if env.exists():
         for line in env.read_text(errors="ignore").splitlines():

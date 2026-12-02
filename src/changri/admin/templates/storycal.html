@@ -10,7 +10,7 @@
 </style>
 <h1>故事历</h1>
 <p class="lede">把一个 D（现实里的一天）平分成若干个故事日，只用来<b>显示和写时间</b>。心动信、每日上限、自动天数照旧按 D 和现实时间走。年号写一次，所有 D 共用；每个 D 写故事日期的起止，这一天有几个故事日，现实的一天就平分成几份，所以每个 D 的流速可以不一样。</p>
-{% if not enabled %}<div class="warnbox">故事历现在是关着的：到「功能与设置 → 个性化模块」打开开关，再点「重启并生效」。</div>{% endif %}
+{% if not enabled %}<div class="warnbox">故事历现在是关着的：到「功能与设置 → 个性化模块」打开开关，马上生效。</div>{% endif %}
 {% if now %}<p class="note">现在故事里是：<b>{{ now }}</b></p>{% endif %}
 <form method="post" action="{{ url_for('storycal_save') }}">{{ csrf() }}
   <div class="field"><label for="era">年号</label><p class="d">放在日期最前面，比如「康熙十四年」。可以留空。</p>

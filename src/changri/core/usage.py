@@ -1,7 +1,7 @@
 """匿名使用情况上报：告诉作者「这台机器装着长日bot、是哪个版本、最近有没有人在用」，作者那边好知道装了的人是不是真在用。
 
 发出去的只有：实例编号（第一次运行时本机随机生成，和 QQ、群、服务器都没关系）、版本、系统平台、
-配了几个机器人、几个连着、上次上报以来处理了多少次指令（以及每个指令各几次，只有指令名，比如「ra 12」，
+配了几个机器人、几个连着、上次上报以来跑完了几季（「结束季度」的次数，作者那边只看这个好消息）、处理了多少次指令（以及每个指令各几次，只有指令名，比如「ra 12」，
 不带指令后面写的内容；只算长日bot 自带的指令，用户自己装的扩展不算）、开着哪些官方扩展、程序连续运行了多久、小手机开没开 / 在不在运行和它的端口号
 （作者那边按这个从外面连一下，看玩家能不能打开小手机）。
 不带群号、QQ 号、角色名、聊天内容。后台「基础」设置里「匿名使用情况上报」关掉就不发。
@@ -26,6 +26,7 @@ DEFAULT_URL = "https://system.changri.work/api/ping"
 _started = time.time()
 _lock = threading.Lock()
 _cmds = 0
+_seasons = 0               # 上次上报以来结束了几季（所有机器人合计）
 _by_name: dict[str, int] = {}
 _loaded = False            # data/usage_pending.json（上次没报出去的数）读进来没有
 _dirty = False             # 内存里的数和文件里的不一样，要存
@@ -58,13 +59,14 @@ def _pending_path():
 
 def _ensure_loaded() -> None:
     """第一次用到时把上次没报出去的数（data/usage_pending.json）并进来。调用方要拿着 _lock。"""
-    global _loaded, _cmds
+    global _loaded, _cmds, _seasons
     if _loaded:
         return
     _loaded = True
     try:
         d = json.loads(_pending_path().read_text(encoding="utf-8"))
         _cmds += max(0, int(d.get("cmds", 0)))
+        _seasons += max(0, int(d.get("seasons", 0)))
         for k, v in (d.get("by_cmd") or {}).items():
             k = str(k)[:CMD_NAME_MAX]
             if k and int(v) > 0:
@@ -80,16 +82,16 @@ def save_pending() -> None:
         _ensure_loaded()
         if not _dirty:
             return
-        n, by = _cmds, dict(_by_name)
+        n, by, ns = _cmds, dict(_by_name), _seasons
         _dirty = False
     p = _pending_path()
     try:
-        if n <= 0:
+        if n <= 0 and ns <= 0:
             p.unlink(missing_ok=True)
         else:
             p.parent.mkdir(parents=True, exist_ok=True)
             tmp = p.with_suffix(".tmp")
-            tmp.write_text(json.dumps({"cmds": n, "by_cmd": by}, ensure_ascii=False), encoding="utf-8")
+            tmp.write_text(json.dumps({"cmds": n, "by_cmd": by, **({"seasons": ns} if ns else {})}, ensure_ascii=False), encoding="utf-8")
             tmp.replace(p)
     except OSError:
         with _lock:
@@ -108,6 +110,16 @@ def count_command(name: str = "") -> None:
             _by_name[name] = _by_name.get(name, 0) + 1
 
 
+def count_season() -> None:
+    """有一季结束了（season.end 调）。重启不丢：和指令次数一起存在 data/usage_pending.json。"""
+    global _seasons, _dirty
+    with _lock:
+        _ensure_loaded()
+        _seasons += 1
+        _dirty = True
+    save_pending()
+
+
 def _take_count() -> tuple[int, dict[str, int]]:
     global _cmds, _by_name, _dirty
     with _lock:
@@ -117,10 +129,20 @@ def _take_count() -> tuple[int, dict[str, int]]:
     return n, by
 
 
-def _put_back(n: int, by: dict[str, int]) -> None:
-    global _cmds, _dirty
+def _take_seasons() -> int:
+    global _seasons, _dirty
+    with _lock:
+        _ensure_loaded()
+        n, _seasons = _seasons, 0
+        _dirty = True
+    return n
+
+
+def _put_back(n: int, by: dict[str, int], seasons: int = 0) -> None:
+    global _cmds, _seasons, _dirty
     with _lock:
         _cmds += n
+        _seasons += seasons
         _dirty = True
         for k, v in by.items():
             _by_name[k] = _by_name.get(k, 0) + v
@@ -151,12 +173,12 @@ def enabled() -> bool:
 
 
 def payload(bots: int, online: int, cmds: int, by_name: dict[str, int] | None = None,
-            exts: list[str] | None = None) -> dict:
+            exts: list[str] | None = None, seasons: int = 0) -> dict:
     from . import updater
     top = sorted((by_name or {}).items(), key=lambda kv: -kv[1])[:CMD_KINDS_MAX]
     return {"install": install_id(), "version": updater.current_version(),
             "plat": f"{sys.platform}-{platform.machine().lower()}"[:40],
-            "bots": int(bots), "online": int(online), "cmds": int(cmds),
+            "bots": int(bots), "online": int(online), "cmds": int(cmds), "seasons": int(seasons),
             "by_cmd": dict(top), "exts": list(exts or []),
             "uptime": int(time.time() - _started), **phone_state()}
 
@@ -184,10 +206,12 @@ def report(bots: int, online: int, url: str = DEFAULT_URL) -> bool:
     global _last_online
     if not enabled():
         _take_count()
+        _take_seasons()
         save_pending()
         return False
     cmds, by = _take_count()
-    body = json.dumps(payload(bots, online, cmds, by, official_exts_on()), ensure_ascii=False).encode()
+    seasons = _take_seasons()
+    body = json.dumps(payload(bots, online, cmds, by, official_exts_on(), seasons), ensure_ascii=False).encode()
     try:
         req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json", "User-Agent": "changri-bot"})
         with urllib.request.urlopen(req, timeout=8) as r:        # noqa: S310
@@ -201,6 +225,6 @@ def report(bots: int, online: int, url: str = DEFAULT_URL) -> bool:
     if ok:
         _last_online = int(online)
     else:
-        _put_back(cmds, by)
+        _put_back(cmds, by, seasons)
     save_pending()
     return ok

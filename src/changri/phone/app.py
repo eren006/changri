@@ -444,6 +444,28 @@ def create_phone_app(secret_key: str) -> Flask:
             return {"who": "fan", "map": phonefans.for_fan(role["id"], _fan(), kind, sh), "kind": kind, "shared": sh}
         return {"who": "me", "map": phonefans.totals(role["id"], kind), "kind": kind}
 
+    def reacts(role, keys) -> dict:
+        """玩家互相贴的小表情：页面上每一条下面画什么。亲友链接、管理员代看只能看，不能贴。"""
+        from changri.core import phonereact
+        if role is None or not phonereact.enabled():
+            return {"on": False, "map": {}}
+        return {"on": True, "can": not readonly(), "emojis": phonereact.EMOJIS, "map": phonereact.summary(role["id"], keys)}
+
+    @app.post("/p/me/react")
+    def react_toggle():
+        role = current()
+        if not role:
+            return jsonify(ok=False, msg="手机登录已失效，重新输一次手机码"), 401
+        if readonly():
+            return _mjson(False, "现在是只能看的模式，贴不了表情")
+        from changri.core import phonereact
+        if phonegate.comm_paused():
+            return _mjson(False, phonegate.PAUSE_MSG)
+        kind, ref = request.form.get("kind", ""), request.form.get("id", type=int) or 0
+        ok, msg = phonereact.toggle(role["id"], kind, ref, request.form.get("emoji", "").strip())
+        rx = reacts(role, [(kind, ref)])
+        return _mjson(ok, msg, html=render_template("_phone_react_one.html", rx=rx, kind=kind, ref=ref) if ok else "")
+
     @app.post("/p/fan/cheer")
     def fan_cheer():
         from changri.core import phonefans
@@ -640,7 +662,7 @@ def create_phone_app(secret_key: str) -> Flask:
             session.pop("msg_draft", None)
         else:
             d = {}
-        return page("thread.html", cheers=cheers(role, "msg"), role=role, me=role["name"], other=who["name"], other_id=other, items=items, mode="thread",
+        return page("thread.html", cheers=cheers(role, "msg"), rx=reacts(role, [("msg", m["id"]) for m in items]), role=role, me=role["name"], other=who["name"], other_id=other, items=items, mode="thread",
                     blocked=blk, can_recall=bool(messaging.last_recallable(role["id"])),
                     recall_ids={r["id"] for r in messaging.recallable(role["id"])},
                     items_catalog=gifts.catalog(role["id"]), only_preset=gifts.only_preset(), draft_gift=request.args.get("gift", "") or d.get("gift", ""), draft_text=d.get("text", ""),
@@ -691,7 +713,8 @@ def create_phone_app(secret_key: str) -> Flask:
             abort(404)
         items = [{"id": 0, "song_id": r.get("song_id", 0), "mine": r["mine"], "kind": "sms", "title": "", "text": r["text"], "imgs": [], "url": r.get("url", ""),
                   "time": time.strftime("%m-%d %H:%M", time.localtime(r["ts"]))} for r in rows]
-        return page("special_thread.html", role=role, title=title, items=items, mode="thread", note="")
+        rx = reacts(role, [("song", m["song_id"]) for m in items if m["song_id"]]) if kind == "song" else None
+        return page("special_thread.html", role=role, title=title, items=items, mode="thread", note="", rx=rx)
 
     @app.post("/p/me/alias")
     def alias_create():
@@ -1352,7 +1375,9 @@ def create_phone_app(secret_key: str) -> Flask:
             return bad
         from changri.core import overview          # 顶上「全员今天」统计条（照老系统的公开播报 ticker）
         _mine, totals = overview.my_counts(role["id"])
-        return page("public.html", role=role, items=publicfeed.recent(), mode="public", totals=totals,
+        items = publicfeed.recent()
+        return page("public.html", role=role, items=items, mode="public", totals=totals,
+                    rx=reacts(role, [("song" if it["kind"] == "song" else "pub", it["id"]) for it in items]),
                     day_label=season.day_label() if season.running() else "今天")
 
     @app.post("/p/me/nickname")

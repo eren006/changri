@@ -78,6 +78,10 @@ def create_role(name: str, bot_id: str, group_openid: str, member_openid: str, r
         ).fetchone()
         if row:
             return False, f"你已经有角色「{row['name']}」了。"
+        row = conn.execute("SELECT r.name FROM role_extra_accounts e JOIN roles r ON r.id=e.role_id WHERE e.bot_id=? AND e.member_openid=?",
+                           (bot_id, member_openid)).fetchone()
+        if row:
+            return False, f"你现在用的这个号是「{row['name']}」的额外账号，不能再建角色。要用它建新角色，先让「{row['name']}」用主号发「额外账号 删除 QQ号」把它拿掉。"
         if conn.execute("SELECT 1 FROM role_profiles WHERE short=?", (name,)).fetchone():
             return False, f"「{name}」已经是别人的简称了，换一个名字。"
         if conn.execute("SELECT 1 FROM role_former_names WHERE name=?", (name,)).fetchone():
@@ -103,8 +107,14 @@ def find_role_for_sender(bot_id: str, group_openid: str, member_openid: str):
         ).fetchone()
         if row:
             return row
-        return conn.execute(
+        row = conn.execute(
             "SELECT r.* FROM role_groups g JOIN roles r ON r.id=g.role_id WHERE g.bot_id=? AND g.member_openid=? ORDER BY g.id LIMIT 1",
+            (bot_id, member_openid),
+        ).fetchone()
+        if row:
+            return row
+        return conn.execute(                                   # 额外账号（小号）：认成它挂靠的角色，见 core/extra_accounts.py
+            "SELECT r.* FROM role_extra_accounts e JOIN roles r ON r.id=e.role_id WHERE e.bot_id=? AND e.member_openid=?",
             (bot_id, member_openid),
         ).fetchone()
 

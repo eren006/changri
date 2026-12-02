@@ -291,6 +291,10 @@ body[data-role="player"] .only-admin,body[data-role="admin"] .only-player{displa
 .pickup{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:22px 0;padding:18px 20px;border-radius:18px;color:inherit;text-decoration:none}
 .pickup b{display:block;font-size:17px}.pickup small{color:var(--mute);font-size:14px}.pickup .btn{flex:none}
 @media (max-width:480px){.pickup{flex-direction:column;align-items:stretch;text-align:center}.pickup .btn{justify-content:center}}
+.grp{display:flex;align-items:center;gap:18px;margin:22px 0;padding:18px 20px;border-radius:18px}
+.grp img{flex:none;width:112px;height:112px;border-radius:12px;background:#fff;padding:6px}
+.grp b{display:block;font-size:17px;margin-bottom:2px}.grp p{margin:4px 0;color:var(--mute);font-size:14px;line-height:1.65}
+@media (max-width:480px){.grp{flex-direction:column;text-align:center}}
 .shots{display:flex;gap:14px;overflow-x:auto;padding:4px 2px 14px;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch}
 .shots figure{flex:0 0 210px;margin:0;scroll-snap-align:start}
 .cheerband{display:grid;grid-template-columns:1fr 300px;gap:32px;align-items:center;margin-top:16px;color:inherit;text-decoration:none;padding-bottom:0;padding-top:0}
@@ -659,9 +663,10 @@ article h2 .n::after{top:-9px;width:6px;height:7px}
         <div class="cta">
           <a class="btn pri" href="#/install">开始安装 <span aria-hidden="true">→</span></a>
           <a class="btn sec" href="#/season">读恋综指南</a>
+          <a class="btn sec" href="#/faq#f-group">加交流群</a>
         </div>
         <div class="meta">
-          <div><b>3 分钟</b>Linux 一条命令装好</div>
+          <div><b>7 步</b>从零到群里能用，<a href="#/install#i-map">看全程</a></div>
           <div><b>0</b>需要另装的依赖</div>
           <div><b>多机器人</b>一台服务器各管各的</div>
         </div>
@@ -732,6 +737,20 @@ article h2 .n::after{top:-9px;width:6px;height:7px}
       <p class="psub">安装包自带运行环境，不用装 Python，也不用联网装依赖。Linux 只需一条命令，Windows 解压即用。当前版本 <code>@VERSION@</code>。</p>
 
       <div class="callout"><p><b>完全不懂技术？</b>拉到最下面<a href="#/install#i-ai">「让 AI 一步步带你」</a>，复制那段提示词发给 DeepSeek，它会一步一步带你装。</p></div>
+      <div class="grp glass" id="i-group"><img src="assets/group-qr.png" width="112" height="112" alt="长日bot 交流群的 QQ 群二维码"><div><b>装的时候卡住了？来交流群问</b><p>装机、设置、玩法上的问题都可以在群里问；出新版本、要维护的时候也会在群里说。</p><p>手机 QQ 扫这个码，或者在 QQ 里搜群号 <code data-copy="120287262">120287262</code>（点一下复制）。</p></div></div>
+
+      <h2 id="i-map">全程一共 7 步</h2>
+      <p>装程序本身只要一条命令、大约 3 分钟。但从零到群里能用，要在下面这几个地方来回切。第一次装，建议找一段空闲时间一口气做完；卡在哪一步，就把那一步的截图发给 AI（见最下面）。</p>
+      <div class="tblwrap"><table class="tbl">
+        <tr><th>#</th><th>做什么</th><th>在哪做</th></tr>
+        <tr><td>1</td><td>买一台云服务器（2 核 2G 够用），<a href="#/install#i-prep">要什么样的</a></td><td>腾讯云、阿里云等网站</td></tr>
+        <tr><td>2</td><td>申请 QQ 官方机器人，记下 AppID 和 AppSecret，<a href="#/install#i-apply">怎么申请</a></td><td>QQ 开放平台</td></tr>
+        <tr><td>3</td><td>装长日bot（一条命令，约 3 分钟），<a href="#/install#i-setup">怎么装</a></td><td>服务器</td></tr>
+        <tr><td>4</td><td>放行 <code>5091</code>、<code>5092</code> 两个端口，<a href="#/install#i-first">怎么放</a></td><td>腾讯云、阿里云等网站</td></tr>
+        <tr><td>5</td><td>打开设置平台，跟着向导填 AppID 和 AppSecret</td><td>你自己电脑的浏览器</td></tr>
+        <tr><td>6</td><td>把服务器 IP 加进白名单，<a href="#/install#i-ip">怎么加</a></td><td>QQ 开放平台</td></tr>
+        <tr><td>7</td><td>拉机器人进群，群主打开两个开关，发 <code>/ping</code> 回「收到」就成了，<a href="#/install#i-pool">要开哪两个</a></td><td>QQ 群</td></tr>
+      </table></div>
 
       <h2 id="i-prep"><span class="n">01</span>准备</h2>
       <div class="gloss">
@@ -1374,6 +1393,8 @@ article h2 .n::after{top:-9px;width:6px;height:7px}
     <article>
       <h1 class="ptitle">问答与许愿</h1>
       <p class="psub">遇到问题先跑一次自检：Linux <code>sudo /opt/changri-bot/changri doctor</code>，Windows 双击 <code>Doctor.bat</code>。这里没找到答案、或者想要新功能，到下面的 <a href="#/faq#f-wish">许愿池</a> 说一声。</p>
+      <h2 id="f-group">加交流群</h2>
+      <div class="grp glass"><img src="assets/group-qr.png" width="112" height="112" alt="长日bot 交流群的 QQ 群二维码"><div><b>长日bot 交流群</b><p>遇到问题、想要新功能都可以在群里说，装的人、开团的人都在；出新版本、要维护的时候也会在群里通知。</p><p>手机 QQ 扫这个码，或者在 QQ 里搜群号 <code data-copy="120287262">120287262</code>（点一下复制）。</p></div></div>
       <h2 id="f-run"><span class="n">01</span>运行</h2>
       <details class="qa"><summary>机器人一直不在线 / 不回话</summary><div>多半是 IP 白名单没加对，照<a href="#/install#i-ip">这一节</a>加。后台「机器人接入」点「检查连接」，它会告诉你该加哪个 IP。</div></details>
       <details class="qa"><summary>打不开设置平台</summary><div>检查云服务商安全组是否放行了 TCP 5091；Linux 用 <code>systemctl status changri-bot</code> 看服务是否在跑。</div></details>
@@ -1552,7 +1573,7 @@ article h2 .n::after{top:-9px;width:6px;height:7px}
 <footer>
   <div class="wrap">
     <div><a class="brand" href="#/"><span class="mark"></span>长日<small>bot</small></a><p style="margin:10px 0 0">对接恋综的 QQ 官方机器人 · v@VERSION@</p></div>
-    <div style="text-align:right"><a href="@BASE@/install">下载安装包</a> · <a href="https://github.com/eren006/changri" target="_blank" rel="noopener">GitHub</a> · <a href="#/app">申请专属 App</a><p style="margin:10px 0 0">投诉举报 QQ：3052553938 · <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener" style="color:inherit">浙ICP备2026078867号-1</a></p><p style="margin:2px 0 0">部分规则改编自「长日将尽」CC BY-NC-SA 作品</p></div>
+    <div style="text-align:right"><a href="@BASE@/install">下载安装包</a> · <a href="https://github.com/eren006/changri" target="_blank" rel="noopener">GitHub</a> · <a href="#/app">申请专属 App</a> · <a href="#/faq#f-group">交流群 120287262</a><p style="margin:10px 0 0">投诉举报 QQ：3052553938 · <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener" style="color:inherit">浙ICP备2026078867号-1</a></p><p style="margin:2px 0 0">部分规则改编自「长日将尽」CC BY-NC-SA 作品</p></div>
   </div>
 </footer>
 

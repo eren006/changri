@@ -5,7 +5,13 @@
   赏金（每封给几个写信币）、拿赏金的最低字数在设置「写信综」里。「今天」按季度天数算（season.day_key）。
 - 望远镜：用在某人身上，TA 寄出的下一封信抄一份给你。羽毛笔：用在某人身上，TA 的下一封信先截到你手里，
   你「羽毛笔修改 序号 新内容」改完才发出去（寄给你自己的信不截）。两种都有时，先用的先生效。
-- 写信币、望远镜、羽毛笔第一次用到时自动在物品库里建好（ensure_items）。"""
+- 写信币、望远镜、羽毛笔第一次用到时自动在物品库里建好（ensure_items）。
+- 回信（作者 2026-12-01 定）：每封信记一个随机暗号 reply_code，收到的信下面挂「回信」按钮（填进输入框「回信 暗号 」）。
+  暗号是每封信一个、不是每个人一个，同一个人写的几封匿名信暗号都不一样，认不出是同一个人；只有收信人能用。
+  回信算一封信（占封数、冷却，够字数给写信币）。回信里收件人一律写成原信的署名（to_label），回执、望远镜、
+  羽毛笔都看不到真名；接着往回写时，默认署名沿用自己上一封的署名，不会一不小心署上真名。
+  原信的人拉黑了回信人：明着拉黑直接拒；静默拉黑看着寄出去了，其实不送（status=failed）。"""
+import random
 import re
 from changri.core.terms import tr
 import time
@@ -41,6 +47,23 @@ def parse(text: str) -> dict:
     return {"to": tag("收件人", "发送对象"), "content": tag("内容"), "date": tag("日期"), "attachment": tag("附件"), "sign": tag("署名")}
 
 
+FILL = "发送信件\n【收件人】{name}\n【内容】\n【署名】"
+
+
+def pick_card(me_id: int) -> tuple[str, list[tuple[str, str, bool]], str]:
+    """只发「发送信件」：选人卡片（照 datepick.form_card），点名字把格式填进输入框，收件人已经写好。
+    返回 (正文, 按钮, 发不了按钮时的纯文字)。"""
+    from . import charprofile, datepick
+    shown, more = datepick.people(me_id)
+    btns = [(charprofile.btn_name(r["name"], r["short"]), FILL.format(name=r["name"]), False) for r in shown]
+    lines = ["写信 · 选一个人", "点名字会把格式填进输入框，收件人已经写好，写上内容再发。署名不写就是你自己的名字，想匿名就写「匿名」"]
+    if more:
+        lines.append(f"还有 {more} 位没放下：点「自己写」，收件人那里填名字")
+    btns += [("自己写", FILL.format(name=""), False), ("帮助", "写信综指南", True)]
+    plain = f"写信 · 写给谁\n可以写给：{datepick._all_names(me_id)}\n\n照这个格式发：\n{TEMPLATE}"
+    return "\n".join(lines), btns, plain
+
+
 TEMPLATE = "发送信件\n【收件人】小明\n【内容】亲爱的小明，今天天气真好……\n【日期】2026年4月28日（选填）\n【附件】随信附上一片银杏叶（选填）\n【署名】小红（选填）"
 
 
@@ -58,9 +81,11 @@ def cooldown_left(role_id: int) -> int:
     return max(0, last + cd - int(time.time()))
 
 
-def render(to_name: str, content: str, date_tag: str, attachment: str, sign: str, note: str = "") -> str:
-    """信的样子。抬头「寄给 某人 的信」会让出图时画成信纸。"""
+def render(to_name: str, content: str, date_tag: str, attachment: str, sign: str, note: str = "", quote: str = "") -> str:
+    """信的样子。抬头「寄给 某人 的信」会让出图时画成信纸。quote：回信时写一句回的是哪封（只给收信人看）。"""
     out = f"✉️ 寄给 {to_name} 的信{note}\n"
+    if quote:
+        out += f"↩️ 回你那封：「{quote}」\n"
     if date_tag:
         out += f"📅 {date_tag}\n"
     out += f"\n「{content}」\n\n—— {sign}"
@@ -69,13 +94,119 @@ def render(to_name: str, content: str, date_tag: str, attachment: str, sign: str
     return out
 
 
+# ---------- 回信暗号 ----------
+
+CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"      # 去掉了容易看错的 0 O 1 I L
+CODE_LEN = 4
+
+
+def _new_code(c) -> str:
+    for _ in range(50):
+        code = "".join(random.choice(CODE_CHARS) for _ in range(CODE_LEN))
+        if not c.execute("SELECT 1 FROM letters WHERE reply_code=?", (code,)).fetchone():
+            return code
+    return "".join(random.choice(CODE_CHARS) for _ in range(CODE_LEN + 2))     # 几乎不会走到：换长一点的
+
+
+def norm_code(code: str) -> str:
+    return re.sub(r"[\s#＃]", "", code or "").upper()
+
+
+def reply_cmd(code: str) -> str:
+    return f"回信 {code} "
+
+
+def reply_hint(code: str) -> str:
+    return f"\n\n💌 想回这封信：点下面的「回信」，或者发「回信 {code} 你的回信」。"
+
+
+def _quote(text: str) -> str:
+    t = re.sub(r"\s+", " ", text or "").strip()
+    return t[:20] + ("…" if len(t) > 20 else "")
+
+
+def _shown_to(r) -> str:
+    return r["to_label"] or r["to_name"]
+
+
+def delivery(lid: int) -> tuple[int, str, str] | None:
+    """送到收信人手里的那一份：(收信人id, 文字, 回信暗号)。比给望远镜、羽毛笔看的多一句「回的是哪封」和回信提示。"""
+    with get_conn() as c:
+        r = c.execute("SELECT l.*, t.name AS to_name FROM letters l JOIN roles t ON t.id=l.to_id WHERE l.id=?", (lid,)).fetchone()
+        parent = c.execute("SELECT content FROM letters WHERE id=?", (r["reply_to"],)).fetchone() if r and r["reply_to"] else None
+    if not r:
+        return None
+    text = render(_shown_to(r), r["content"], r["date_tag"], r["attachment"], r["signature"],
+                  note="（回信）" if r["reply_to"] else "", quote=_quote(parent["content"]) if parent else "")
+    if r["reply_code"]:
+        text += reply_hint(r["reply_code"])
+    return r["to_id"], text, r["reply_code"]
+
+
+def find_for_reply(me_id: int, code: str):
+    """收信人拿暗号找到那封信（别人的、还没送到的、找不到的都返回 None）。"""
+    code = norm_code(code)
+    if not code:
+        return None
+    with get_conn() as c:
+        return c.execute("SELECT * FROM letters WHERE reply_code=? AND to_id=? AND status='sent'", (code, me_id)).fetchone()
+
+
+def default_reply_sign(me, orig) -> str:
+    """接着往回写时的默认署名：这封原信是回我哪封的，就沿用我那封的署名（匿名写的接着匿名）；否则用本名。"""
+    if orig["reply_to"]:
+        with get_conn() as c:
+            mine = c.execute("SELECT signature FROM letters WHERE id=? AND from_id=?", (orig["reply_to"], me["id"])).fetchone()
+        if mine and mine["signature"]:
+            return mine["signature"]
+    return me["name"]
+
+
+def parse_reply(text: str) -> tuple[str, dict]:
+    """「回信 暗号 内容」或「回信 暗号」后面跟【内容】【署名】【日期】【附件】。返回 (暗号, parse 的结果)。"""
+    text = (text or "").strip()
+    m = re.match(r"[#＃]?([A-Za-z0-9]{3,8})(?![A-Za-z0-9])\s*", text)
+    if not m:
+        return "", parse("")
+    rest = text[m.end():]
+    p = parse(rest)
+    if not re.search(r"【(内容|署名|日期|附件)】", rest):
+        p["content"] = rest.strip()
+    return m.group(1), p
+
+
+REPLY_USAGE = "用法：点收到的信下面的「回信」按钮，接着写你想说的话再发出去。\n也可以照信末尾写的发：回信 暗号 你的回信"
+
+
+def reply(me, code: str, p: dict) -> tuple[bool, str, dict]:
+    """回信：找到原信，寄给原信的人。规则和普通寄信一样（compose），只是收件人用原信的署名称呼。"""
+    from . import blocks, roles
+    orig = find_for_reply(me["id"], code)
+    if not orig:
+        return False, "找不到这封信。回信要点你收到的那封信下面的「回信」按钮，或者照信末尾写的暗号发。", {}
+    to = roles.get_role(orig["from_id"])
+    if not to:
+        return False, "写这封信的人已经不在了，回不了。", {}
+    label = orig["signature"] or to["name"]
+    if not (p.get("content") or "").strip():
+        return False, f"回信要写内容：回信 {orig['reply_code']} 你想说的话", {}
+    blk = blocks.get_block(to["id"], me["id"])
+    if blk and not blk["silent"]:
+        return False, f"「{label}」已拒绝你的联络。", {}
+    p = dict(p)
+    if not p.get("sign"):
+        p["sign"] = default_reply_sign(me, orig)
+    return compose(me, to, p, reply_to=orig["id"], to_label=label, swallow=bool(blk))
+
+
 def _first_effect(c, target_id: int):
     return c.execute("SELECT * FROM letter_effects WHERE target_id=? ORDER BY ts, id LIMIT 1", (target_id,)).fetchone()
 
 
-def compose(me, to, p: dict) -> tuple[bool, str, dict]:
+def compose(me, to, p: dict, reply_to: int = 0, to_label: str = "", swallow: bool = False) -> tuple[bool, str, dict]:
     """检查 + 记下一封信。返回 (成功, 给发件人的话, 要发的东西)。
-    要发的东西：{"deliver": (收件人id, 文字) or None, "copy": (望远镜的人id, 文字) or None, "held": (羽毛笔的人id, 文字) or None}"""
+    要发的东西：{"deliver": (收件人id, 文字, 回信暗号) or None, "copy": (望远镜的人id, 文字) or None, "held": (羽毛笔的人id, 文字) or None}
+    reply_to / to_label：回信用（见 reply）；swallow：收件人静默拉黑了寄信人，看着寄出去了，其实不送。"""
     ensure_items()
     s = settings()
     if not p["content"]:
@@ -89,26 +220,34 @@ def compose(me, to, p: dict) -> tuple[bool, str, dict]:
     if left:
         return False, f"⏳ 寄信冷却中，还要等 {(left + 59) // 60} 分钟。", {}
     sign = p["sign"][:20] or me["name"]
-    text = render(to["name"], p["content"], p["date"], p["attachment"], sign)
+    shown_to = to_label or to["name"]
+    text = render(shown_to, p["content"], p["date"], p["attachment"], sign, note="（回信）" if reply_to else "")
     out = {"deliver": None, "copy": None, "held": None}
     now = int(time.time())
     with get_conn() as c:
         eff = _first_effect(c, me["id"])
         status, held_by = "sent", None
-        if eff and eff["kind"] == "quill" and eff["applier_id"] != to["id"]:
+        if swallow:
+            status = "failed"
+        elif eff and eff["kind"] == "quill" and eff["applier_id"] != to["id"]:
             status, held_by = "held", eff["applier_id"]
-        lid = c.execute("INSERT INTO letters(from_id,to_id,content,date_tag,attachment,signature,day,status,held_by,ts) VALUES(?,?,?,?,?,?,?,?,?,?)",
-                        (me["id"], to["id"], p["content"], p["date"], p["attachment"], sign, season.day_key(), status, held_by, now)).lastrowid
+        lid = c.execute("INSERT INTO letters(from_id,to_id,content,date_tag,attachment,signature,day,status,held_by,ts,reply_code,reply_to,to_label) "
+                        "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                        (me["id"], to["id"], p["content"], p["date"], p["attachment"], sign, season.day_key(), status, held_by, now,
+                         _new_code(c), reply_to, to_label)).lastrowid
         if eff:
             c.execute("DELETE FROM letter_effects WHERE id=?", (eff["id"],))
         if status == "held":
             idx = c.execute("SELECT COUNT(*) FROM letters WHERE status='held' AND held_by=? AND id<=?", (held_by, lid)).fetchone()[0]
-            out["held"] = (held_by, f"✏️【羽毛笔截获】第 {idx} 封：{me['name']} 寄给 {to['name']}\n{text}\n\n发「羽毛笔修改 {idx} 新内容」改好后才会送出去。")
-        else:
-            out["deliver"] = (to["id"], text)
+            out["held"] = (held_by, f"✏️【羽毛笔截获】第 {idx} 封：{me['name']} 寄给 {shown_to}\n{text}\n\n发「羽毛笔修改 {idx} 新内容」改好后才会送出去。")
+        elif status == "sent":
+            out["deliver"] = "later"
+        if status != "held":
             if eff and eff["kind"] == "telescope":
                 out["copy"] = (eff["applier_id"], f"🔭【望远镜抄录】{me['name']} 寄出了一封信：\n{text}")
-    reply = f"✉️ 信件已寄给「{to['name']}」。\n🖋️ 落款：{sign}\n📅 {season.day_label() if season.running() else '今天'}（今天还能寄 "
+    if out["deliver"] == "later":
+        out["deliver"] = delivery(lid)
+    reply = f"✉️ {'回信' if reply_to else '信件'}已寄给「{shown_to}」。\n🖋️ 落款：{sign}\n📅 {season.day_label() if season.running() else '今天'}（今天还能寄 "
     reply += (f"{s['limit'] - used - 1}/{s['limit']} 封）" if s["limit"] > 0 else "不限）")
     chars = len(re.sub(r"\s", "", p["content"]))
     if s["reward"] > 0:
@@ -137,12 +276,13 @@ def apply_item(me, target, kind: str) -> tuple[bool, str]:
 
 def held(role_id: int) -> list:
     with get_conn() as c:
-        return c.execute("SELECT l.*, f.name AS from_name, t.name AS to_name FROM letters l JOIN roles f ON f.id=l.from_id JOIN roles t ON t.id=l.to_id "
+        return c.execute("SELECT l.*, f.name AS from_name, COALESCE(NULLIF(l.to_label, ''), t.name) AS to_name FROM letters l "
+                         "JOIN roles f ON f.id=l.from_id JOIN roles t ON t.id=l.to_id "
                          "WHERE l.status='held' AND l.held_by=? ORDER BY l.id", (role_id,)).fetchall()
 
 
 def quill_edit(role_id: int, idx: int, new_content: str) -> tuple[bool, str, tuple | None]:
-    """改好截下的第 idx 封信并放行。返回 (成功, 回复, (收件人id, 信的文字))。"""
+    """改好截下的第 idx 封信并放行。返回 (成功, 回复, (收件人id, 信的文字, 回信暗号))。"""
     rows = held(role_id)
     if not 1 <= idx <= len(rows):
         return False, f"序号不对，现在有 {len(rows)} 封待修改。" if rows else "没有待修改的信。", None
@@ -152,7 +292,7 @@ def quill_edit(role_id: int, idx: int, new_content: str) -> tuple[bool, str, tup
     r = rows[idx - 1]
     with get_conn() as c:
         c.execute("UPDATE letters SET content=?, status='sent', edited=1 WHERE id=?", (new_content, r["id"]))
-    return True, f"✏️ 已改好，寄给 {r['to_name']} 的信放行了。", (r["to_id"], render(r["to_name"], new_content, r["date_tag"], r["attachment"], r["signature"]))
+    return True, f"✏️ 已改好，寄给 {r['to_name']} 的信放行了。", delivery(r["id"])
 
 
 def held_list(role_id: int) -> str:
@@ -180,11 +320,12 @@ def status(role_id: int) -> str:
 
 GUIDE = ("📖 写信综\n"
          "① 寄信：在自己的个人群发\n" + TEMPLATE + "\n"
-         "② 看额度：信件状态\n"
-         "③ 道具（物品库里的「望远镜」「羽毛笔」，可以在商城上架或由管理员发放）：\n"
+         "② 回信：点收到的信下面的「回信」，接着写内容发出去。匿名信也能回：回信会送到写信的人手里，但你不会知道 TA 是谁\n"
+         "③ 看额度：信件状态\n"
+         "④ 道具（物品库里的「望远镜」「羽毛笔」，可以在商城上架或由管理员发放）：\n"
          "· 使用望远镜 角色名：TA 寄出的下一封信抄一份给你\n"
          "· 使用羽毛笔 角色名：TA 的下一封信先送到你手里，「羽毛笔修改 序号 新内容」改完才寄出去；只发「羽毛笔修改」看清单\n"
-         "④ 写信币：管理员可以设成挂心愿、发起约会要花写信币，寄信赚的写信币就有用处了。\n"
+         "⑤ 写信币：管理员可以设成挂心愿、发起约会要花写信币，寄信赚的写信币就有用处了。\n"
          "管理员在后台「功能与设置 → 写信综」调每天封数、冷却、写信币赏金、最低字数和心愿 / 约会的花费。")
 
 

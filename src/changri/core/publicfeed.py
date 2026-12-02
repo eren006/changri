@@ -19,14 +19,14 @@ def record(kind: str, text: str) -> None:
 
 
 def recent(limit: int = 80) -> list[dict]:
-    """旧 → 新。{"kind","ts","time","text","song"}，song 只有点歌条目才有。"""
+    """旧 → 新。{"id","kind","ts","time","text","song"}，song 只有点歌条目才有；点歌的 id 是 song_requests.id，其余是 public_feed.id。"""
     with get_conn() as c:
-        rows = [dict(kind=r["kind"], ts=r["ts"], text=r["text"], song=None) for r in c.execute("SELECT * FROM public_feed ORDER BY id DESC LIMIT ?", (limit,))]
+        rows = [dict(id=r["id"], kind=r["kind"], ts=r["ts"], text=r["text"], song=None) for r in c.execute("SELECT * FROM public_feed ORDER BY id DESC LIMIT ?", (limit,))]
         try:
             for r in c.execute("SELECT * FROM song_requests WHERE announced=1 ORDER BY id DESC LIMIT ?", (limit,)):
                 who = r["signer"] or "有人"
                 to = r["to_name"] or "大家"
-                rows.append(dict(kind="song", ts=r["ts"], text=r["message"] or "", song={"title": r["title"], "artist": r["artist"], "url": r["url"]}, head=f"{who} 点给 {to}"))
+                rows.append(dict(id=r["id"], kind="song", ts=r["ts"], text=r["message"] or "", song={"title": r["title"], "artist": r["artist"], "url": r["url"]}, head=f"{who} 点给 {to}"))
         except Exception:  # noqa: BLE001  点歌表还没有（老库）就当没有
             pass
     rows.sort(key=lambda x: x["ts"])

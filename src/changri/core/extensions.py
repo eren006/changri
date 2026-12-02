@@ -24,7 +24,7 @@ USER_DIR = Path(os.environ.get("CHANGRI_EXT_DIR") or DATA_DIR / "extensions")   
 API_VERSION = 4
 
 # 核心：别的功能的地基，不能关
-CORE_MODULES = ["changri.plugins.ping", "changri.plugins.botsync", "changri.plugins.adminpush", "changri.plugins.social", "changri.plugins.charcard", "changri.plugins.core_admin", "changri.plugins.season", "changri.plugins.play", "changri.plugins.autoreply", "changri.plugins.trpg", "changri.plugins.trpglog", "changri.plugins.prefix", "changri.plugins.qqwatch", "changri.plugins.msgmon", "changri.plugins.decks", "changri.plugins.bindnag", "changri.plugins.joinapprove"]  # 季度与游戏天数是地基：短信礼物、心动信的每日次数都按它算「今天」
+CORE_MODULES = ["changri.plugins.extgate", "changri.plugins.ping", "changri.plugins.botsync", "changri.plugins.adminpush", "changri.plugins.social", "changri.plugins.charcard", "changri.plugins.core_admin", "changri.plugins.season", "changri.plugins.play", "changri.plugins.autoreply", "changri.plugins.trpg", "changri.plugins.trpglog", "changri.plugins.prefix", "changri.plugins.qqwatch", "changri.plugins.msgmon", "changri.plugins.grpperm", "changri.plugins.decks", "changri.plugins.bindnag", "changri.plugins.joinapprove", "changri.plugins.crashreply"]  # 季度与游戏天数是地基：短信礼物、心动信的每日次数都按它算「今天」
 
 # 官方扩展：随包带的可选功能。settings_group = 设置页里属于它的那一组；nav = 左侧菜单里属于它的页面
 OFFICIAL = registry.official()        # 每个功能在 features/<功能>/__init__.py 里写 FEATURE 声明自己
@@ -48,6 +48,8 @@ PHONE_FEATURES = {"moments": False, "masquerade": False, "games": True, "chatroo
 
 def is_enabled(ext_id: str) -> bool:
     """没手动开关过的，按官方扩展自己的默认（大多数默认开；心愿默认关）。"""
+    if ext_id == "phone" and get_config("qqdown_phone_auto", "0") == "1":
+        return True          # QQ 号掉线自动打开的（core/outage.py）：平时关着小手机时这张卡片也是关的，不算开玩家就打不开
     if ext_id in PHONE_FEATURES:
         return get_config(f"ext:{ext_id}", "1" if PHONE_FEATURES[ext_id] else "0") != "0"
     default = "1" if next((e.get("default_on", True) for e in OFFICIAL if e["id"] == ext_id), True) else "0"
@@ -59,8 +61,6 @@ def is_enabled(ext_id: str) -> bool:
         default = "1"            # 升级前已经有人申请加入过的，变成扩展卡片后保持开启
     if ext_id == "phone" and get_config("phone_enabled", "0") == "1":
         default = "1"            # 升级前已经在用小手机的，不能因为它变成可选项就被关掉
-    if ext_id == "phone" and get_config("qqdown_phone_auto", "0") == "1":
-        return True              # QQ 号掉线自动打开的（core/outage.py）：平时关着小手机时这张卡片也是关的，不算开玩家就打不开
     return get_config(f"ext:{ext_id}", default) != "0"
 
 
@@ -74,8 +74,53 @@ def _joinreq_used() -> bool:
 
 
 def set_enabled(ext_id: str, on: bool) -> None:
+    """只开关当前这个机器人的（扩展开关按机器人各存各的）。官方扩展的指令一直加载着、消息进来时才看这个机器人开没开，所以马上生效；
+    用户扩展这次启动没加载过的，要重启才加载。"""
     set_config(f"ext:{ext_id}", "1" if on else "0")
-    set_config("ext_pending_restart", "1")
+    if on and ext_id not in _OFFICIAL_IDS and ext_id not in _loaded_user:
+        set_config("ext_pending_restart", "1")
+
+
+def _set_everywhere(ext_id: str, value: str) -> None:
+    """所有机器人一起改（删掉用户扩展、崩溃保护停用它时用）。"""
+    from .db import list_bot_ids, use_bot
+    for bid in list_bot_ids(False) or [""]:
+        with use_bot(bid):
+            set_config(f"ext:{ext_id}", value)
+
+
+def enabled_anywhere(ext_id: str, user: bool = False) -> bool:
+    """有没有哪个启用的机器人开着它（决定启动时要不要加载用户扩展）。"""
+    from .db import list_bot_ids, use_bot
+    for bid in list_bot_ids(True) or [""]:
+        with use_bot(bid):
+            if user_is_enabled(ext_id) if user else is_enabled(ext_id):
+                return True
+    return False
+
+
+# 模块名 → 扩展 id：消息进来、定时任务要跑时，按这个查它属于哪个扩展，再看当前机器人开没开（core/extgate.py 用）
+_OFFICIAL_IDS = {e["id"] for e in OFFICIAL}
+_module_ext: dict[str, str] = {e["module"]: e["id"] for e in OFFICIAL if e["module"]}
+_loaded_user: set[str] = set()
+
+
+def ext_of_module(module_name: str) -> str:
+    """这个模块属于哪个扩展；核心模块返回空串。子模块（changri.plugins.play.finish）按最长前缀认。"""
+    name = str(module_name or "")
+    best = ""
+    for mod, ext_id in _module_ext.items():
+        if (name == mod or name.startswith(mod + ".")) and len(mod) > len(best):
+            best = mod
+    return _module_ext.get(best, "")
+
+
+def module_allowed(module_name: str) -> bool:
+    """当前机器人能不能跑这个模块里的指令 / 定时任务。不属于任何扩展的（核心）总是可以。"""
+    ext_id = ext_of_module(module_name)
+    if not ext_id:
+        return True
+    return is_enabled(ext_id) if ext_id in _OFFICIAL_IDS else user_is_enabled(ext_id)
 
 
 def personal_ids() -> list[str]:
@@ -485,7 +530,7 @@ def delete_user(ext_id: str) -> bool:
     if not ID_RE.match(ext_id) or not (USER_DIR / ext_id).is_dir():
         return False
     shutil.rmtree(USER_DIR / ext_id)
-    set_config(f"ext:{ext_id}", "0")
+    _set_everywhere(ext_id, "0")
     set_config("ext_pending_restart", "1")
     return True
 
@@ -515,32 +560,39 @@ def load_all() -> dict[str, str]:
     except Exception:  # noqa: BLE001  换不成功就照旧用老版本
         pass
     for mod in CORE_MODULES:
-        nonebot.load_plugin(mod)
+        if not nonebot.get_plugin_by_module_name(mod):
+            nonebot.load_plugin(mod)
     failed: dict[str, str] = {}
-    for e in enabled_official():
+    # 官方扩展全部加载：开关按机器人各存各的，同一个进程里有的机器人开、有的关，
+    # 消息进来 / 定时任务要跑时由 changri.plugins.extgate 按当前机器人放行或拦下，开关不用重启
+    for e in OFFICIAL:
         try:
-            if e["module"] and nonebot.load_plugin(e["module"]) is None:       # module 为空 = 只有网页/小手机的功能，没有群里的指令
+            if e["module"] and not nonebot.get_plugin_by_module_name(e["module"]) and nonebot.load_plugin(e["module"]) is None:       # module 为空 = 只有网页/小手机的功能，没有群里的指令
                 failed[e["id"]] = "加载失败（详见日志）"
         except Exception as ex:  # noqa: BLE001
             failed[e["id"]] = str(ex)[:200]
     # 崩溃保护：上次启动加载的用户扩展没来得及「确认平安」进程就没了（崩溃、被杀、死循环），这次全部先停用，免得开机就崩、网页都进不去
     suspects = [x for x in get_config("ext_boot_guard", "").split(",") if x]
     for ext_id in suspects:
-        set_config(f"ext:{ext_id}", "0")
+        _set_everywhere(ext_id, "0")
         failed[ext_id] = "上次启动没有成功（可能就是它导致的），已自动停用。改好后可以重新打开。"
     set_config("ext_boot_guard", "")
     safe_mode = os.environ.get("CHANGRI_SAFE_MODE") == "1"      # 手动安全模式：只跑核心和官方扩展
     loaded_user: list[str] = []
     for m in scan_user():
-        if m["error"] or not user_is_enabled(m["id"]) or safe_mode:
+        if m["error"] or not enabled_anywhere(m["id"], user=True) or safe_mode:     # 哪个机器人开着就加载，没开的机器人由 extgate 拦下
             if m["error"]:
                 failed[m["id"]] = m["error"]
             continue
         loaded_user.append(m["id"])
         set_config("ext_boot_guard", ",".join(loaded_user))
         try:
-            if nonebot.load_plugin(Path(m["path"])) is None:
+            plugin = nonebot.load_plugin(Path(m["path"]))
+            if plugin is None:
                 failed[m["id"]] = "加载失败（详见日志）"
+            else:
+                _module_ext[plugin.module_name] = m["id"]
+                _loaded_user.add(m["id"])
         except Exception as ex:  # noqa: BLE001
             failed[m["id"]] = str(ex)[:200]
     for k in [k for k in list_keys("ext_error:")]:

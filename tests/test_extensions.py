@@ -318,10 +318,10 @@ set_config("ext:broken", "1")
 nonebot.init(qq_bots=[], log_level="ERROR")
 failed = E.load_all()
 names = sorted(p.name for p in nonebot.get_loaded_plugins())
-print("RESULT", "dice" in names, "season" in names, "social" in names, "hello_demo" in names, sorted(failed))
+print("RESULT", "dice" in names, E.module_allowed("changri.plugins.dice"), "season" in names, "social" in names, "hello_demo" in names, sorted(failed))
 '''
         out = self.run_py(code, {"CHANGRI_DB_PATH": str(d / "f.db"), "CHANGRI_EXT_DIR": str(ext_dir)})
-        self.assertEqual(out, "RESULT False True True True ['broken']")      # 骰子没加载；核心和别的官方扩展在；示例扩展加载；坏的只影响它自己
+        self.assertEqual(out, "RESULT True False True True True ['broken']")      # 骰子照样加载（别的机器人可能开着），但这个机器人拦下；核心和别的官方扩展在；示例扩展加载；坏的只影响它自己
 
     def test_default_user_ext_not_loaded(self):
         d = self._tmp()

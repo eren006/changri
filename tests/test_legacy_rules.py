@@ -135,6 +135,15 @@ class Dates(Base):
         self.assertFalse(self.room("约会", "乙甲", "1430-1530")[0])                      # 是发起人自己撞了：不给别人留言
         self.assertIsNone(rooms.pop_missed(self.id["乙"]))
 
+    def test_missed_notice_stays_with_its_bot(self):
+        """角色编号每个机器人各自从 1 排：别的机器人里同号的角色不能把这条取走。"""
+        from changri.core.db import use_bot
+        self.assertTrue(self.room("约会", "乙丙", "1400-1500")[0])
+        self.assertFalse(self.room("约会", "甲乙", "1430-1530")[0])
+        with use_bot("另一个机器人"):
+            self.assertIsNone(rooms.pop_missed(self.id["甲"]))
+        self.assertIsNotNone(rooms.pop_missed(self.id["甲"]))
+
 
 class Gifts(Base):
     def _send(self, sent):

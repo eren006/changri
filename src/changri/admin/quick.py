@@ -181,7 +181,7 @@ def _window_rows(url_for) -> list[dict]:
     return out
 
 
-# 功能卡片的总开关：改了要重启才生效，所以总览上只显示开没开，点了去「功能与设置」
+# 功能卡片的总开关：只显示开没开，点了去「功能与设置」
 _MASTER = [("relations", "关系线"), ("dice", "跑团骰子")]
 
 
@@ -194,7 +194,7 @@ def _master_rows(url_for) -> list[dict]:
         on = extensions.is_enabled(ext)
         tab = "custom" if known[ext].get("personal") else "aux"
         out.append({"key": f"ext:{ext}", "label": name, "value": "开着" if on else "关着",
-                    "desc": "整个功能（群指令和后台页面）的总开关；在「功能与设置」的卡片上改，改完要重启才生效", "note": "",
+                    "desc": "整个功能（群指令和后台页面）的总开关；在「功能与设置」的卡片上改，马上生效，只管这个机器人", "note": "",
                     "page": url_for("extensions_page", tab=tab)})
     return out
 

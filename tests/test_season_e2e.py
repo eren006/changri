@@ -146,12 +146,12 @@ class SeasonE2E(unittest.TestCase):
         self.say("设为戏群", group="STAGE")
         self.say("抽取出场顺序")
         FakeBot.allow_md = True
-        L._md_off_until = 0.0
+        L._md_off_until.clear()
         try:
             out = self.say("开始出场")
         finally:
             FakeBot.allow_md = False
-            L._md_off_until = 0.0
+            L._md_off_until.clear()
         self.assertTrue(any("[P0]" in o and '<qqbot-at-user id="M0" />' in o and "轮到你出场" in o for o in out))
         # 被拒一次后一小时内不再试 markdown，直接纯文字
         self.say("跳过出场")

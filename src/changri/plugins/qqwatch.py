@@ -6,7 +6,7 @@ import time
 import nonebot
 from nonebot import logger
 
-from changri.core import admins, announce, messaging, outage, qqmanager
+from changri.core import admins, announce, errlog, messaging, outage, qqmanager
 from changri.core.db import current_bot, get_int, per_bot
 from changri.core.qqsend import make_send, send_to_group
 
@@ -14,16 +14,28 @@ nonebot.require("nonebot_plugin_apscheduler")
 from nonebot_plugin_apscheduler import scheduler  # noqa: E402
 
 
+LINK_SOURCE = "QQ 号掉线提醒"
+# 作者 2026-12-01：QQ 号掉线是登录 QQ 号的那个程序的事，不是长日bot 的问题，要在提醒里说清楚
+CLIENT_HINT = "这不是长日bot 的问题：请检查你的 LLBot、NapCat 或 SnowLuma（登录这个 QQ 号的程序），在里面重新扫码登录。"
+
+
 async def _notify(text: str) -> None:
     ann = announce.get_staff_notice()          # 后台群优先，没设退回公告群
     bot = nonebot.get_bots().get(ann[0]) if ann else None
+    # 发不出去的都是装的人自己的设置问题：记成「要你设置」只留在本机后台，不发给作者（作者 2026-12-01 定）
     if not bot:
-        logger.warning(f"[QQ号监听] {text}（没有设后台群/公告群或机器人不在线，只记日志）")
+        logger.info(f"[QQ号监听] {text}（没有设后台群/公告群或机器人不在线，只记日志）")
+        errlog.note_setup(LINK_SOURCE, text.lstrip("⚠️✅ ") + "（这条本来要发到后台群提醒管理员，但还没设后台群或公告群，或者机器人这会儿不在线，所以只记在这里。"
+                          "想在群里收到：管理员在要用的群里发「设为后台群」。）")
         return
     try:
         await send_to_group(bot, ann[1], text)
     except Exception as e:  # noqa: BLE001
-        logger.warning(f"[QQ号监听] 提醒发送失败：{e}")
+        logger.info(f"[QQ号监听] 提醒发送失败：{e}")
+        rule = errlog.setup_rule(str(e))
+        errlog.note_setup(LINK_SOURCE, "QQ 号掉线 / 恢复的提醒没发到后台群。" + (rule[1] if rule else
+                          "常见原因：这个群里机器人没打开「主动发言」，请群主在 群设置 → 群机器人 → 管理 → 点机器人 里打开「机器人主动在群聊内发言」。"),
+                          f"{text}\n{e}")
 
 
 async def _dm_admins(text: str) -> int:
@@ -31,7 +43,8 @@ async def _dm_admins(text: str) -> int:
     bid = current_bot()
     bot = nonebot.get_bots().get(bid)
     if not bot:
-        logger.warning(f"[QQ号监听] 机器人 {bid} 不在线，没法私聊管理员")
+        logger.info(f"[QQ号监听] 机器人 {bid} 不在线，没法私聊管理员")
+        errlog.note_setup(LINK_SOURCE, "机器人这会儿不在线，没能私聊管理员告诉他们 QQ 号的情况。机器人连回来以后会照常提醒。", text)
         return 0
     n = 0
     for a in admins.list_admins():
@@ -41,7 +54,11 @@ async def _dm_admins(text: str) -> int:
             await bot.send_to_c2c(openid=a["member_openid"], message=text)
             n += 1
         except Exception as e:  # noqa: BLE001
-            logger.warning(f"[QQ号监听] 私聊管理员 {a['note'] or a['member_openid'][:8]} 失败：{e}")
+            who = a["note"] or "一位管理员"
+            logger.info(f"[QQ号监听] 私聊管理员 {a['note'] or a['member_openid'][:8]} 失败：{e}")
+            rule = errlog.setup_rule(str(e))
+            errlog.note_setup(errlog.DM_SOURCE, f"没能私聊「{who}」告诉 TA QQ 号的情况。" + (rule[1].split("：", 1)[1] if rule else
+                              "QQ 没让机器人发这条私聊。"), f"{text}\n{e}")
     return n
 
 
@@ -68,7 +85,8 @@ async def _tick():
             kind, reason = res
             st = qqmanager.link_status(current_bot(), ln["id"])
             who = f"QQ {st['self_id']}（{ln['name']}）" if st["self_id"] else f"监听用的 QQ 号「{ln['name']}」"
-            text = f"⚠️ {who} 掉线了：{reason}。听群消息、改群名暂时不能用，管理员请处理。" if kind == "alert" else f"✅ {who} 已恢复连接。"
+            text = (f"⚠️ {who} 掉线了：{reason}。听群消息、改群名暂时不能用。"
+                    f"{CLIENT_HINT}" if kind == "alert" else f"✅ {who} 已恢复连接。")
             await _notify(text)
             await _dm_admins(text)                          # 群里有没有发出去，都再私聊每位管理员一份
         # 掉线备案按「现在的状态」做，不只在提醒的那一下做：这一轮没做成（出错、机器人刚好不在线），下一轮（30 秒后）接着做。

@@ -106,7 +106,8 @@ class ResumeTests(unittest.TestCase):
         self.cfg["dead"] = True
         with self.assertRaises(updater.UpdateError) as cm:
             updater._download(self.item(), self.tmp / "a.zip", updater.MAX_APP, None)
-        self.assertIn("下载失败", str(cm.exception))
+        self.assertIn("没下载下来", str(cm.exception))
+        self.assertNotRegex(str(cm.exception), r"[A-Za-z]{4,}")                 # 给装的人看的：不带英文的错误名
         self.assertEqual(len(self.cfg["log"]), updater.STALL_TRIES)
         self.assertFalse((self.tmp / "a.zip").exists())
 

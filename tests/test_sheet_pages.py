@@ -23,7 +23,7 @@ from PIL import Image  # noqa: E402
 from changri.core.db import init_db  # noqa: E402
 
 init_db()
-R = nonebot.load_plugin("changri.plugins.relations").module
+R = (nonebot.get_plugin_by_module_name("changri.plugins.relations") or nonebot.load_plugin("changri.plugins.relations")).module
 
 
 def png(h: int, w: int = 760) -> bytes:

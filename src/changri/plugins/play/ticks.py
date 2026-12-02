@@ -115,7 +115,7 @@ async def _receipt_all_here(room) -> None:
     gi = rooms.group_info(room)
     mem = rooms.members(room["id"])
     if gi and gi[1].startswith(pool.QQ_PREFIX):
-        qqs = [q for m in mem for q in roles.qqs_of_role(m["role_id"])[:1]]
+        qqs = [q for m in mem for q in roles.qqs_of_role(m["role_id"])]       # 主号和额外账号的 QQ 都 @
         names = "、".join(m["name"] for m in mem)
         text = (f"✅ 人都到齐了：R{room['id']} {tr(room['kind'])}\n时间地点：{_slot(room)}\n参与者：{names}\n"
                 f"聊完了，直接在这个群里发「结束{tr(room['kind'])}」就行。")

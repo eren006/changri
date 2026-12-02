@@ -9,7 +9,7 @@ import time
 from nonebot import logger
 from nonebot.adapters.qq import MessageSegment
 
-from changri.core.db import get_config, get_int
+from changri.core.db import current_bot, get_config, get_int
 from changri.core.errlog import is_dup_error
 from changri.core.textutil import chunk_text
 
@@ -107,29 +107,40 @@ BTN_MD_MAX = 1200      # 正文再长就按原来的方式发（长图 / 拆文�
 # 真没有权限时每条都被拒，照样很快进入暂停，不会一直刷。
 BTN_FAIL_LIMIT = 3
 BTN_COOLDOWN = 600
-_btn_off_until = 0.0
-_btn_fails = 0
+
+
+class PerBot(dict):
+    """按机器人分开记的数（键 = AppID）。按钮、格式消息的权限是每个机器人在 QQ 开放平台各自申请的：
+    一个机器人没权限被拒，不能连累另一个有权限的也停用。"""
+
+    def now(self, default=0):
+        return self.get(current_bot(), default)
+
+    def put(self, value) -> None:
+        self[current_bot()] = value
+
+
+_btn_off_until = PerBot()      # 这个机器人暂停按钮到什么时候
+_btn_fails = PerBot()          # 这个机器人连续被拒几次
 
 
 def _btn_rejected() -> bool:
     """记一次被拒。连续到 BTN_FAIL_LIMIT 次就暂停按钮 BTN_COOLDOWN 秒并清零计数，返回这次是否进入了暂停。"""
-    global _btn_off_until, _btn_fails
-    _btn_fails += 1
-    if _btn_fails < BTN_FAIL_LIMIT:
+    _btn_fails.put(_btn_fails.now() + 1)
+    if _btn_fails.now() < BTN_FAIL_LIMIT:
         return False
-    _btn_fails = 0
-    _btn_off_until = time.time() + BTN_COOLDOWN
+    _btn_fails.put(0)
+    _btn_off_until.put(time.time() + BTN_COOLDOWN)
     return True
 
 
 def _btn_sent() -> None:
-    global _btn_fails
-    _btn_fails = 0
+    _btn_fails.put(0)
 
 
 def _btn_reject_note(paused: bool) -> str:
     return (f"连续 {BTN_FAIL_LIMIT} 次被拒，{BTN_COOLDOWN // 60} 分钟内改发纯文字" if paused
-            else f"这一条改发纯文字（第 {_btn_fails} 次连续被拒，到 {BTN_FAIL_LIMIT} 次暂停 {BTN_COOLDOWN // 60} 分钟）")
+            else f"这一条改发纯文字（第 {_btn_fails.now()} 次连续被拒，到 {BTN_FAIL_LIMIT} 次暂停 {BTN_COOLDOWN // 60} 分钟）")
 
 
 def _note_btn_rejected(where: str, e: Exception) -> None:
@@ -156,7 +167,7 @@ async def reply_buttons(matcher, text: str, btns, per_row: int = 3, tail: str = 
     from changri.core import buttons
 
     btns = [b for b in (btns or []) if b]
-    if not btns or not buttons.enabled() or time.time() < _btn_off_until:
+    if not btns or not buttons.enabled() or time.time() < _btn_off_until.now():
         if fallback:
             await reply_long(matcher, plain or text)
         return False
@@ -230,7 +241,7 @@ async def _send_parts(passive, active, parts, btns) -> tuple[int, int, str]:
         pieces = recapmd.split(part) if _md_max and len(md) > _md_max else []
         if not pieces:
             kb = [MessageSegment.keyboard(MessageKeyboard.model_validate(buttons.keyboard(buttons.fitted(btns, 5)[0])))] \
-                if last and btns and buttons.enabled() and time.time() >= _btn_off_until else []
+                if last and btns and buttons.enabled() and time.time() >= _btn_off_until.now() else []
             for extra in ([kb, []] if kb else [[]]):
                 try:
                     await one(Message([MessageSegment.markdown(md), *extra]))
@@ -340,18 +351,17 @@ async def send_card(matcher, text: str, items, plain: str = "", per_row: int | N
 
 
 AT_RE = re.compile(r"\A\{\{AT:(\w+):([^}]*)\}\}")
-_md_off_until = 0.0
+_md_off_until = PerBot()        # 这个机器人的 markdown @ 被拒后，到什么时候之前不再试
 
 
 async def send_at(bot, group_openid: str, member_openid: str, name: str, text: str) -> str:
     """开头 @ 一个人。官方机器人只有 markdown 消息里的 <qqbot-at-user> 才是真 @（要机器人有群 markdown 权限）；
     没权限或被拒，就退回纯文字「@名字」，并且一小时内不再试 markdown。群消息里的 <@openid> 不会渲染成 @，所以不用。
     返回发出去的那条消息的 id（撤回要用）。内容很长要发图时：先单发一条 @，图另发，返回图的 id。"""
-    global _md_off_until
     if _image_wanted(text):
         await send_at(bot, group_openid, member_openid, name, "")
         return await send_to_group(bot, group_openid, text)
-    if time.time() >= _md_off_until:
+    if time.time() >= _md_off_until.now():
         try:
             r = await bot.send_to_group(group_openid=group_openid,
                                         message=MessageSegment.markdown(f'<qqbot-at-user id="{member_openid}" />\n{text}'))
@@ -360,7 +370,7 @@ async def send_at(bot, group_openid: str, member_openid: str, name: str, text: s
             if "主动消息失败" in str(e) and "无权限" in str(e):     # 群里没开主动发言：纯文字也一样被拦，不怪 markdown
                 logger.warning(f"[@] 没发出去（群里没打开机器人主动在群聊内发言）：{e}")
                 raise
-            _md_off_until = time.time() + 3600
+            _md_off_until.put(time.time() + 3600)
             logger.warning(f"[@] markdown 发送失败（多半是机器人没有群 markdown 权限），一小时内改发纯文字 @：{e}")
     r = await bot.send_to_group(group_openid=group_openid, message=f"@{name} {text}")
     return getattr(r, "id", "") or ""
@@ -376,10 +386,9 @@ def at_markdown(text: str, at: list[tuple[str, str]]) -> str:
 async def send_at_many(bot, group_openid: str, at: list[tuple[str, str]], text: str) -> str:
     """主动发到群里，开头 @ 一串人（send_at 的多人版，退回纯文字的规矩一样）。
     只有 QQ 明确说不行才改发纯文字；没开主动发言、限频、超时照样抛出去，由调用方决定重发还是算了。"""
-    global _md_off_until
     from nonebot.adapters.qq.exception import ActionFailed, RateLimitException
 
-    if any(o for _, o in at) and time.time() >= _md_off_until:
+    if any(o for _, o in at) and time.time() >= _md_off_until.now():
         try:
             r = await bot.send_to_group(group_openid=group_openid, message=MessageSegment.markdown(at_markdown(text, at)))
             return getattr(r, "id", "") or ""
@@ -388,7 +397,7 @@ async def send_at_many(bot, group_openid: str, at: list[tuple[str, str]], text: 
         except ActionFailed as e:
             if is_dup_error(str(e)) or ("主动消息失败" in str(e) and "无权限" in str(e)):
                 raise
-            _md_off_until = time.time() + 3600
+            _md_off_until.put(time.time() + 3600)
             logger.warning(f"[@] markdown 发送失败（多半是机器人没有群 markdown 权限），一小时内改发纯文字 @：{e}")
     head = " ".join(f"@{n}" for n, _ in at)
     r = await bot.send_to_group(group_openid=group_openid, message=(head + "\n" if head else "") + text)
@@ -406,7 +415,7 @@ async def _send_with_buttons(bot, group_openid: str, text: str, btns) -> str | N
 
     m = AT_RE.match(text)
     body = text[m.end():] if m else text
-    if not btns or not buttons.enabled() or time.time() < _btn_off_until or _image_wanted(body) or len(body) > BTN_MD_MAX:
+    if not btns or not buttons.enabled() or time.time() < _btn_off_until.now() or _image_wanted(body) or len(body) > BTN_MD_MAX:
         return None
     md, kb = buttons.build(body, btns, per_row=3)
     if m:
@@ -426,6 +435,28 @@ async def _send_with_buttons(bot, group_openid: str, text: str, btns) -> str | N
     return getattr(r, "id", "") or ""
 
 
+async def _send_once(bot, group_openid: str, text: str, buttons) -> str:
+    if buttons:
+        mid = await _send_with_buttons(bot, group_openid, text, buttons)
+        if mid is not None:
+            return mid
+    m = AT_RE.match(text)
+    if m:
+        return await send_at(bot, group_openid, m.group(1), m.group(2), text[m.end():])
+    return await send_to_group(bot, group_openid, text)
+
+
+def _note_push(bot_id: str, group_openid: str, ok: bool) -> None:
+    """记下这个群「主动发言」开没开（后台「不用 @ 也能回」页和开季清单看它）。记不了就算了，不影响发消息。"""
+    try:
+        from changri.core import grpperm
+        from changri.core.db import use_bot
+        with use_bot(bot_id):
+            grpperm.note_push(group_openid, ok)
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"[群开关] 记录失败：{e}")
+
+
 def make_send():
     """按群所属的机器人选发送者（定时任务、出场用）。文本开头写 {{AT:成员openid:名字}} 就会在开头 @ 这个人。
     buttons=[Btn…] 时在消息下面挂按钮，发不了就照常发文字（见 _send_with_buttons）。"""
@@ -435,14 +466,14 @@ def make_send():
         bot = nonebot.get_bots().get(bot_id)
         if bot is None:
             raise RuntimeError(f"机器人 {bot_id} 当前不在线")
-        if buttons:
-            mid = await _send_with_buttons(bot, group_openid, text, buttons)
-            if mid is not None:
-                return mid
-        m = AT_RE.match(text)
-        if m:
-            return await send_at(bot, group_openid, m.group(1), m.group(2), text[m.end():])
-        return await send_to_group(bot, group_openid, text)
+        try:
+            mid = await _send_once(bot, group_openid, text, buttons)
+        except Exception as e:
+            if "主动消息失败" in str(e) and "无权限" in str(e):
+                _note_push(bot_id, group_openid, False)
+            raise
+        _note_push(bot_id, group_openid, True)
+        return mid
 
     send.buttons_ok = True          # messaging.push_to_role_ex 看这个决定传不传按钮（测试里的假 send 没有）
     return send

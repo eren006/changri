@@ -29,7 +29,7 @@ except ValueError:
     from changri.core import extensions
     extensions.load_all()
 
-nonebot.load_plugin("changri.plugins.giftshop")      # 礼品店是可选扩展，这里要它的指令加载进来（别的测试先初始化过也一样）
+(nonebot.get_plugin_by_module_name("changri.plugins.giftshop") or nonebot.load_plugin("changri.plugins.giftshop"))      # 礼品店是可选扩展，这里要它的指令加载进来（别的测试先初始化过也一样）
 
 from nonebot.message import handle_event  # noqa: E402
 
@@ -275,6 +275,7 @@ class SocialE2E(unittest.TestCase):
         self.assertIn("还是空的", self.say("我的图鉴")[0])
 
     def test_catalog_and_only_preset(self):
+        set_config("ext:giftshop", "1")     # 礼品店默认关：扩展开关按机器人判断，没开的机器人不响应它的指令
         self.assertIn("货架上什么都没有", self.say("礼品店")[0])
         set_config("gift_catalog", "玫瑰、巧克力")           # 升级前的老格式：第一次用时搬进礼品店表，编号 1、2
         set_config("gift_shop_bonus_pct", "0")

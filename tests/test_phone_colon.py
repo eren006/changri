@@ -122,7 +122,7 @@ class PhoneColon(unittest.TestCase):
         except ValueError:
             nonebot.init(qq_bots=[], driver="~fastapi+~httpx+~websockets", log_level="ERROR")
             nonebot.get_driver().register_adapter(Adapter)
-        nonebot.load_plugin("changri.plugins.play")
+        (nonebot.get_plugin_by_module_name("changri.plugins.play") or nonebot.load_plugin("changri.plugins.play"))
         from changri.plugins.play.common import PHONE_COLON_TIP, _room_text
         self.assertIn(PHONE_COLON_TIP, _room_text(rooms.get(self.rid)))
         self.kind("约会")

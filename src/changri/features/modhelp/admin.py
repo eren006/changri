@@ -30,7 +30,7 @@ def feature_groups() -> list[dict]:
     from changri.core import extensions
     from .guide import GUIDE
     groups = [{"key": "core", "title": "核心功能", "lede": "一直开着，不能关。", "items": []},
-              {"key": "aux", "title": "辅助功能", "lede": "有开关：关着的功能，指令不响应、后台页面也不显示。打开或关掉以后点「重启并生效」。", "items": []}]
+              {"key": "aux", "title": "辅助功能", "lede": "有开关：关着的功能，指令不响应、后台页面也不显示。打开或关掉马上生效，每个机器人各开各的。", "items": []}]
     cards = [(0, c) for c in extensions.CORE_CARDS] + [(1, e) for e in extensions.OFFICIAL if not e.get("personal")]
     for gi, c in cards:
         g = GUIDE.get(c["id"])

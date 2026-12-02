@@ -1,6 +1,8 @@
 {% extends 'base.html' %}
 {% block title %}{{ skin.words.public }} · {{ brand }}{% endblock %}
 {% block body %}
+{% import '_phone_react.html' as rxm with context %}
+{{ rxm.react_assets(rx|default(none), csrf()) }}
   <header class="bar">
     <a class="back" href="{{ url_for('inbox') }}">{{ skin.words.messages }}</a>
     <div class="title">{{ skin.words.public }}</div>
@@ -29,6 +31,7 @@
           <div class="bc-head">{{ phone_symbol('gift' if it.kind == 'gift' else 'mail') }} {{ {'gift':'礼物','wish':tr('心愿'),'lovemail':'心动信'}.get(it.kind, '播报') }}<span class="bc-time">{{ it.time[6:] }}</span></div>
           {% endif %}
           {% if it.text %}<div class="bc-text">{{ it.text }}</div>{% endif %}
+          {{ rxm.react_row(rx|default(none), 'song' if it.kind == 'song' else 'pub', it.id) }}
         </div>
       {% else %}
         <div class="empty">还没有公开播报</div>

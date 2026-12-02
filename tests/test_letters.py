@@ -18,7 +18,7 @@ class Letters(unittest.TestCase):
     def setUp(self):
         init_db()
         with get_conn() as c:
-            for t in ("letter_effects", "letters", "rpg_inventory", "role_groups", "roles", "config"):
+            for t in ("letter_effects", "letters", "blocks", "rpg_inventory", "role_groups", "roles", "config"):
                 c.execute(f"DELETE FROM {t}")
         for i, n in enumerate("甲乙丙"):
             roles.create_role(n, "B", f"G{i}", f"M{i}")
@@ -37,7 +37,8 @@ class Letters(unittest.TestCase):
         ok, reply, out = self.send()
         self.assertTrue(ok)
         self.assertIn("已寄给「乙」", reply)
-        rid, text = out["deliver"]
+        rid, text, code = out["deliver"]
+        self.assertIn(f"回信 {code}", text)                       # 按钮发不了时照着手打
         self.assertEqual(rid, self.r["乙"]["id"])
         self.assertIn("寄给 乙 的信", text)                       # 抬头让出图画成信纸
         self.assertIn("一片银杏叶", text)
@@ -81,6 +82,7 @@ class Letters(unittest.TestCase):
         self.assertTrue(ok)
         self.assertEqual(letter[0], self.r["乙"]["id"])
         self.assertIn("我讨厌月亮", letter[1])
+        self.assertTrue(L.find_for_reply(self.r["乙"]["id"], letter[2]))         # 改完放行的信也能回
         self.assertIn("没有待修改", L.held_list(self.r["丙"]["id"]))
 
     def test_quill_skips_letter_to_applier(self):
@@ -96,6 +98,114 @@ class Letters(unittest.TestCase):
         with get_conn() as c:
             self.assertEqual(c.execute("SELECT COUNT(*) FROM letters").fetchone()[0], 0)
 
+    # ---------- 回信 ----------
+
+    def anon(self, who="甲", to="乙", text="今天的月色很好，你呢？"):
+        ok, _, out = self.send(who, f"【收件人】{to}\n【内容】{text}\n【署名】匿名")
+        self.assertTrue(ok)
+        return out["deliver"][2]
+
+    def test_reply_to_anonymous_letter(self):
+        code = self.anon()
+        ok, reply, out = L.reply(self.r["乙"], code, L.parse_reply(code + " 我也在看月亮")[1])
+        self.assertTrue(ok, reply)
+        self.assertIn("回信已寄给「匿名」", reply)
+        self.assertNotIn("甲", reply)                                          # 回执里没有真名
+        rid, text, code2 = out["deliver"]
+        self.assertEqual(rid, self.r["甲"]["id"])                              # 真的送到写信的人手里
+        self.assertIn("寄给 匿名 的信（回信）", text)
+        self.assertIn("回你那封：「今天的月色很好，你呢？」", text)
+        self.assertIn("我也在看月亮", text)
+        self.assertIn("—— 乙", text)
+        self.assertNotEqual(code, code2)
+
+    def test_codes_are_per_letter(self):
+        codes = {self.anon(text=f"第{i}封") for i in range(3)}
+        self.assertEqual(len(codes), 3)                                         # 同一个人写的几封，暗号都不一样
+        for c in codes:
+            self.assertRegex(c, r"^[A-Z2-9]{4}$")
+
+    def test_only_receiver_can_use_code(self):
+        code = self.anon()
+        self.assertFalse(L.reply(self.r["丙"], code, {"content": "x", "sign": "", "date": "", "attachment": ""})[0])
+        self.assertFalse(L.reply(self.r["甲"], code, {"content": "x", "sign": "", "date": "", "attachment": ""})[0])
+        self.assertTrue(L.reply(self.r["乙"], code.lower(), {"content": "x", "sign": "", "date": "", "attachment": ""})[0])   # 小写也认
+        self.assertFalse(L.reply(self.r["乙"], "", {"content": "x", "sign": "", "date": "", "attachment": ""})[0])
+
+    def test_back_and_forth_keeps_anonymous_sign(self):
+        code = self.anon()
+        out = L.reply(self.r["乙"], code, L.parse_reply(code + " 你是谁？")[1])[2]
+        ok, reply, out2 = L.reply(self.r["甲"], out["deliver"][2], L.parse_reply(out["deliver"][2] + " 不告诉你")[1])
+        self.assertTrue(ok, reply)
+        rid, text, _ = out2["deliver"]
+        self.assertEqual(rid, self.r["乙"]["id"])
+        self.assertIn("—— 匿名", text)                                          # 默认沿用自己上一封的署名，不会署上「甲」
+        self.assertNotIn("甲", text)
+        ok, _, out3 = L.reply(self.r["甲"], out["deliver"][2], L.parse_reply(out["deliver"][2] + " 【内容】算了告诉你【署名】甲")[1])
+        self.assertIn("—— 甲", out3["deliver"][1])                              # 自己写了署名就照写的
+
+    def test_reply_counts_as_letter(self):
+        set_config("wl_daily_limit", "1")
+        code = self.anon()
+        self.send("乙", "【收件人】丙【内容】先寄一封")
+        ok, reply, _ = L.reply(self.r["乙"], code, L.parse_reply(code + " 回你")[1])
+        self.assertFalse(ok)
+        self.assertIn("今天已经寄了 1/1", reply)
+
+    def test_reply_respects_block(self):
+        from changri.core import blocks
+        code = self.anon()
+        with get_conn() as c:
+            c.execute("INSERT INTO blocks(blocker_id, blocked_id, silent, since_ts) VALUES(?,?,0,0)", (self.r["甲"]["id"], self.r["乙"]["id"]))
+        ok, reply, _ = L.reply(self.r["乙"], code, L.parse_reply(code + " 回你")[1])
+        self.assertFalse(ok)
+        self.assertIn("「匿名」已拒绝", reply)
+        self.assertNotIn("甲", reply)
+        with get_conn() as c:
+            c.execute("UPDATE blocks SET silent=1")
+        ok, reply, out = L.reply(self.r["乙"], code, L.parse_reply(code + " 回你")[1])
+        self.assertTrue(ok)                                                     # 静默拉黑：看着寄出去了
+        self.assertIsNone(out["deliver"])                                       # 其实不送
+        self.assertIsNotNone(blocks.get_block(self.r["甲"]["id"], self.r["乙"]["id"]))
+
+    def test_telescope_and_quill_do_not_see_real_name(self):
+        L.ensure_items()
+        code = self.anon()
+        rpg.adjust(self.r["丙"]["id"], "望远镜", 1)
+        L.apply_item(self.r["丙"], self.r["乙"], "telescope")
+        out = L.reply(self.r["乙"], code, L.parse_reply(code + " 回你")[1])[2]
+        self.assertIn("寄给 匿名 的信", out["copy"][1])
+        self.assertNotIn("甲", out["copy"][1])
+        self.assertNotIn("今天的月色", out["copy"][1])                           # 原信内容只给收信人看
+        self.assertNotIn(code, out["copy"][1])
+        rpg.adjust(self.r["丙"]["id"], "羽毛笔", 1)
+        L.apply_item(self.r["丙"], self.r["乙"], "quill")
+        set_config("wl_cooldown_min", "0")
+        out = L.reply(self.r["乙"], code, L.parse_reply(code + " 再回你")[1])[2]
+        self.assertNotIn("甲", out["held"][1])
+        self.assertIn("乙 → 匿名", L.held_list(self.r["丙"]["id"]))
+
+    def test_parse_reply(self):
+        self.assertEqual(L.parse_reply("K7Q2 你好 呀")[0], "K7Q2")
+        self.assertEqual(L.parse_reply("K7Q2 你好 呀")[1]["content"], "你好 呀")
+        code, p = L.parse_reply("#k7q2\n【内容】长信\n【署名】无名")
+        self.assertEqual((code, p["content"], p["sign"]), ("k7q2", "长信", "无名"))
+        self.assertEqual(L.parse_reply("")[0], "")
+        code = self.anon()
+        ok, reply, _ = L.reply(self.r["乙"], code, L.parse_reply(code)[1])
+        self.assertFalse(ok)
+        self.assertIn(f"回信 {code} 你想说的话", reply)
+
+    def test_pick_card(self):
+        text, btns, plain = L.pick_card(self.r["甲"]["id"])
+        self.assertIn("选一个人", text)
+        cmds = {label: cmd for label, cmd, _ in btns}
+        self.assertEqual(cmds["乙"], "发送信件\n【收件人】乙\n【内容】\n【署名】")
+        self.assertNotIn("甲", cmds)                                            # 不含自己
+        self.assertTrue(all(not send for label, _, send in btns if label != "帮助"))   # 点名字只填进输入框
+        self.assertIn("可以写给：", plain)
+        p = L.parse(cmds["乙"].replace("【内容】", "【内容】你好"))
+        self.assertEqual((p["to"], p["content"], p["sign"]), ("乙", "你好", ""))                       # 署名空着就用本名
 
     def test_cost_for_wish_and_date(self):
         from changri.core import extensions

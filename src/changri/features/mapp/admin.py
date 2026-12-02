@@ -440,7 +440,7 @@ def register(app, login_required):
             if on:
                 from changri.platform import service
                 service.open_firewall_async()
-        return True, ("打开" if on else "关") + "了，重启后生效"
+        return True, ("打开" if on else "关") + "了，马上生效，只管这个机器人"
 
     def do_ext_restart(f):
         from changri.core import extensions

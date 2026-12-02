@@ -9,6 +9,7 @@
 - 只动名字以 changri_ 开头的 Caddy 站点和我们自己那张证书的申请规则，同一台 Caddy 上别的网站不受影响。
 """
 import json
+import logging
 import os
 import re
 import shutil
@@ -161,9 +162,11 @@ def _api(method: str, path: str, body: dict | None = None, timeout: float = 10):
             detail = json.loads(detail).get("error", detail)
         except ValueError:
             pass
-        raise CaddyError(detail.strip()[:400] or f"HTTP {e.code}") from None
+        logging.getLogger("changri.https").warning("Caddy 拒绝了配置（%s）：%s", e.code, detail.strip()[:400])   # 原文留给日志，页面上只说人话
+        raise CaddyError("负责加密网址的程序没接受这次设置。过一会儿再试一次；还不行的话，在「报错日志」里能看到详细情况。") from None
     except OSError as e:
-        raise CaddyError(f"连不上 Caddy（{e}）") from None
+        logging.getLogger("changri.https").warning("连不上 Caddy：%s", e)
+        raise CaddyError("负责加密网址的程序没在运行。重启一下机器人再试；还不行的话，在「报错日志」里能看到详细情况。") from None
     return json.loads(text) if text.strip() else None
 
 

@@ -142,7 +142,7 @@ class UpdaterTests(unittest.TestCase):
 
     def test_no_runtime_for_this_platform(self):
         self.release(runtime=RT_NEW, runtime_plats=("windows-x64",))
-        with self.assertRaisesRegex(updater.UpdateError, "linux-x64"):
+        with self.assertRaisesRegex(updater.UpdateError, "没有适合这台服务器"):
             updater.update_now(self.data)
         self.assert_untouched()
 

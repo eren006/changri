@@ -59,7 +59,7 @@ class WhitelistHint(unittest.TestCase):
         html = c.get("/").get_data(as_text=True)
         self.assertIn("IP 白名单没加对，机器人现在回不了话", html)
         self.assertIn("1.2.3.4", html)
-        self.assertIn("配置", html)
+        self.assertIn("要你设置", html)
 
 
 if __name__ == "__main__":

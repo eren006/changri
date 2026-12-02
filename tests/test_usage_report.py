@@ -42,6 +42,7 @@ class _Resp:
 def _restart():
     """模拟重启：内存里的数全没了，下次用到时重新读文件。"""
     usage._cmds, usage._by_name, usage._loaded, usage._dirty, usage._last_online = 0, {}, False, False, -1
+    usage._seasons = 0
 
 
 class UsagePending(unittest.TestCase):
@@ -86,6 +87,28 @@ class UsagePending(unittest.TestCase):
             self.assertFalse(usage.report(1, 1))
         self.assertEqual(json.loads(self.pending.read_text(encoding="utf-8"))["cmds"], 1)
         self.assertEqual(usage.last_online(), -1)
+
+    def test_season_end_reported_once(self):
+        """「结束季度」算一次跑完一季：重启不丢，报出去以后清零；报失败留到下次。"""
+        usage.count_season()
+        self.assertEqual(json.loads(self.pending.read_text(encoding="utf-8"))["seasons"], 1)
+        _restart()
+        with mock.patch.object(usage.urllib.request, "urlopen", side_effect=OSError("down")):
+            self.assertFalse(usage.report(1, 1))
+        with mock.patch.object(usage.urllib.request, "urlopen", return_value=_Resp()) as up:
+            self.assertTrue(usage.report(1, 1))
+        self.assertEqual(json.loads(up.call_args[0][0].data)["seasons"], 1)
+        with mock.patch.object(usage.urllib.request, "urlopen", return_value=_Resp()) as up:
+            usage.report(1, 1)
+        self.assertEqual(json.loads(up.call_args[0][0].data)["seasons"], 0)
+
+    def test_season_end_counts(self):
+        from changri.core import season
+        with mock.patch.object(season, "running", return_value={"id": 1, "name": "第一季"}), \
+                mock.patch.object(season, "_archive"), mock.patch.object(usage, "count_season") as cs:
+            ok, _ = season.end()
+        self.assertTrue(ok)
+        cs.assert_called_once()
 
     def test_disabled_drops_counts(self):
         set_config("usage_report", "0")

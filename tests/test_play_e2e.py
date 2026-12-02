@@ -29,7 +29,7 @@ except ValueError:
     from changri.core import extensions
     extensions.load_all()
 
-nonebot.load_plugin("changri.plugins.wishes")
+(nonebot.get_plugin_by_module_name("changri.plugins.wishes") or nonebot.load_plugin("changri.plugins.wishes"))
 from nonebot.message import handle_event  # noqa: E402
 from changri.core import qq_compat  # noqa: E402
 

@@ -4,11 +4,13 @@ from nonebot.params import CommandArg
 
 from changri.core.terms import tr
 from changri.core import letters, messaging, roles
-from changri.core.qqsend import make_send
+from changri.core.buttons import Btn
+from changri.core.qqsend import make_send, send_card
 from changri.plugins.play import NEED_ROLE, _cmd, _is_admin, _me
 from changri.core.textutil import parse_id
 
 send_letter = _cmd("发送信件", {"写信"})
+reply_letter = _cmd("回信")
 letter_status = _cmd("信件状态")
 quill_edit = _cmd("羽毛笔修改")
 use_telescope = _cmd("使用望远镜")
@@ -17,10 +19,24 @@ guide = _cmd("写信综指南")
 register_items = _cmd("注册写信综基础道具")
 
 
-async def _deliver(role_id: int, text: str) -> bool:
-    """发到收件人的个人群（开头 @）。一条发得完就发文字，太长才画成信纸图单独发。"""
-    ok, _ = await messaging.push_to_role(role_id, text, make_send())
+async def _deliver(role_id: int, text: str, code: str = "") -> bool:
+    """发到收件人的个人群（开头 @）。一条发得完就发文字，太长才画成信纸图单独发。
+    code：这封信的回信暗号，有就在下面挂「回信」按钮（填进输入框，收信人接着写）；按钮发不了时信末尾写着怎么手打。"""
+    btns = [Btn("回信", letters.reply_cmd(code), enter=False)] if code else None
+    ok, _ = await messaging.push_to_role(role_id, text, make_send(), buttons=btns)
     return ok
+
+
+async def _send_out(matcher, ok: bool, reply: str, out: dict):
+    if not ok:
+        await matcher.finish("❌ " + reply)
+    if out["deliver"] and not await _deliver(*out["deliver"]):
+        reply += "\n（对方那边暂时收不到，信丢了……）"
+    if out["copy"]:
+        await _deliver(*out["copy"])
+    if out["held"]:
+        await messaging.push_to_role(out["held"][0], out["held"][1], make_send())
+    await matcher.finish(reply)
 
 
 @send_letter.handle()
@@ -28,22 +44,27 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     me = _me(bot, event)
     if not me:
         await send_letter.finish(NEED_ROLE)
-    p = letters.parse(args.extract_plain_text())
+    text = args.extract_plain_text()
+    if not text.strip():                                  # 只发「发送信件」：选人卡片，点名字填好收件人
+        await send_card(send_letter, *letters.pick_card(me["id"]))
+    p = letters.parse(text)
     if not p["to"]:
         await send_letter.finish("⚠️ 要写【收件人】。照这个格式发：\n" + letters.TEMPLATE)
     to = roles.get_role_by_name(p["to"])
     if not to:
         await send_letter.finish(f"⚠️ 找不到角色「{p['to']}」。")
-    ok, reply, out = letters.compose(me, to, p)
-    if not ok:
-        await send_letter.finish("❌ " + reply)
-    if out["deliver"] and not await _deliver(*out["deliver"]):
-        reply += "\n（对方那边暂时收不到，信丢了……）"
-    if out["copy"]:
-        await _deliver(*out["copy"])
-    if out["held"]:
-        await messaging.push_to_role(out["held"][0], out["held"][1], make_send())
-    await send_letter.finish(reply)
+    await _send_out(send_letter, *letters.compose(me, to, p))
+
+
+@reply_letter.handle()
+async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
+    me = _me(bot, event)
+    if not me:
+        await reply_letter.finish(NEED_ROLE)
+    code, p = letters.parse_reply(args.extract_plain_text())
+    if not code:
+        await reply_letter.finish(letters.REPLY_USAGE)
+    await _send_out(reply_letter, *letters.reply(me, code, p))
 
 
 @letter_status.handle()

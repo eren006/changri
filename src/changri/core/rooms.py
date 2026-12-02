@@ -5,7 +5,7 @@ import re
 import time
 
 from . import blocks, pool, rpg, season, windows
-from .db import get_conn, get_config, get_int
+from .db import current_bot, get_conn, get_config, get_int
 from .textutil import hm_text, norm_time
 from changri.core.terms import tr
 
@@ -130,12 +130,12 @@ def blocked_hit(day: int | None, a: str, b: str) -> str:
     return f"{'，'.join(parts)} 不开放{tr('约会')}，请换个时间。"
 
 
-_missed: dict[int, dict] = {}
+_missed: dict[tuple[str, int], dict] = {}          # (机器人, 发起人)：角色编号每个机器人各自从 1 排，只用编号会串到别的机器人
 
 
 def pop_missed(creator_id: int) -> dict | None:
     """刚才没约成、是因为对方那个时间有安排：取出这次的情况（谁、哪天、几点、什么类型），好给对方留一句。取一次就没了。"""
-    return _missed.pop(creator_id, None)
+    return _missed.pop((current_bot(), creator_id), None)
 
 
 def _overlap(a1: str, a2: str, b1: str, b2: str) -> bool:
@@ -319,7 +319,7 @@ def create(kind: str, creator_id: int, target_ids: list[int], time_text: str, pl
                 return False, short, 0
     else:
         hm = ("", "")
-    _missed.pop(creator_id, None)
+    _missed.pop((current_bot(), creator_id), None)
     ids = list(dict.fromkeys(target_ids))
     if creator_id in ids:
         return False, "不能约自己。", 0
@@ -386,7 +386,7 @@ def create(kind: str, creator_id: int, target_ids: list[int], time_text: str, pl
             hit = conflict(rid, day, hm[0], hm[1], locks=not official, ignore_wish=wish_id)
             if hit:
                 if rid != creator_id and not official and hit["id"]:       # 对方真的有一场安排（不是管理员锁的时间）：记下来，好给对方留一句
-                    _missed[creator_id] = {"role_id": rid, "kind": kind, "day": day, "start_hm": hm[0], "end_hm": hm[1]}
+                    _missed[(current_bot(), creator_id)] = {"role_id": rid, "kind": kind, "day": day, "start_hm": hm[0], "end_hm": hm[1]}
                 # 官约由管理员发起，creator 只是名单上的第一个人：写「你」管理员会以为是自己撞了
                 who = "你" if rid == creator_id and not official else f"「{names.get(rid, '对方')}」"
                 return False, f"{who}在 {clash_when(hit, day)} 已经有安排（{tr(hit['kind'])}），时间撞了。", 0

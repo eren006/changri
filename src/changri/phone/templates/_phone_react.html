@@ -1,0 +1,93 @@
+{# 玩家互相贴的小表情（短信、点歌、公开播报）。rx 由 phone/app.py 的 reacts() 给：on / can / emojis / map["kind:id"] #}
+{% macro react_row(rx, kind, ref) %}{% if rx and rx.on and ref %}{% set o = rx.map.get(kind ~ ':' ~ ref) %}{% if rx.can or o %}<div class="rx" data-kind="{{ kind }}" data-id="{{ ref }}">{% for c in (o.chips if o else []) %}<button type="button" class="rx-chip{{ ' on' if c.mine }}" data-e="{{ c.e }}" aria-pressed="{{ 'true' if c.mine else 'false' }}" aria-label="{{ c.e }} {{ c.n }} 个{{ '，你贴的，再点一下收回' if c.mine }}"{% if not rx.can %} disabled{% endif %}>{{ c.e }}<span>{{ c.n }}</span></button>{% endfor %}{% if rx.can %}<button type="button" class="rx-add" aria-label="贴个表情" title="贴个表情" aria-haspopup="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="12.5" r="7.5"/><path d="M8.3 14.3c.7 1 1.6 1.5 2.7 1.5s2-.5 2.7-1.5"/><circle cx="8.6" cy="10.6" r=".6" fill="currentColor"/><circle cx="13.4" cy="10.6" r=".6" fill="currentColor"/><path d="M19.5 2.5v5M17 5h5"/></svg></button>{% endif %}{% if o and o.who %}<small class="rx-who">{{ o.who }}</small>{% endif %}</div>{% endif %}{% endif %}{% endmacro %}
+{% macro react_assets(rx, token) %}{% if rx and rx.on %}
+<style>
+.rx{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:2px 2px 0;max-width:100%}
+.msg.mine .rx{justify-content:flex-end}
+.rx-chip{display:inline-flex;align-items:center;gap:3px;min-height:32px;padding:0 9px;border:1px solid var(--line);border-radius:16px;background:var(--bg);color:var(--text);font:inherit;font-size:15px;line-height:1;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.rx-chip span{font-size:12px;font-variant-numeric:tabular-nums;color:var(--muted,var(--mute))}
+.rx-chip.on{border-color:var(--mine,#d3344f);background:color-mix(in srgb,var(--mine,#d3344f) 14%,var(--bg))}
+.rx-chip:disabled{cursor:default}
+.rx-add{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;margin:-6px -4px;padding:0;border:0;background:none;color:var(--muted,var(--mute));opacity:.7;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.rx-add svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round}
+.rx-who{flex-basis:100%;color:var(--muted,var(--mute));font-size:12px}.msg.mine .rx-who{text-align:right}
+.rx-pick{position:fixed;z-index:70;display:flex;gap:2px;padding:4px 6px;border-radius:24px;background:var(--bg);border:1px solid var(--line);box-shadow:0 8px 24px rgba(0,0,0,.18)}
+.rx-pick button{width:44px;height:44px;border:0;border-radius:50%;background:none;font-size:24px;line-height:1;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.rx-pick button[aria-pressed=true]{background:color-mix(in srgb,var(--mine,#d3344f) 18%,var(--bg))}
+.rx-pick button:active{transform:scale(1.2)}
+.rx-pick .rx-copy{width:auto;height:44px;margin-left:4px;padding:0 10px 0 12px;border-radius:0;border-left:1px solid var(--line);font-size:14px;color:var(--text);background:none}
+.rx-hold{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+#rxTip{position:fixed;left:50%;transform:translateX(-50%);bottom:84px;z-index:71;max-width:calc(100% - 32px);padding:9px 15px;border-radius:12px;background:rgba(20,18,16,.9);color:#fff;font-size:14px}
+@media (prefers-reduced-motion: reduce){.rx-pick button:active{transform:none}}
+</style>
+<div id="rxTip" role="status" hidden></div>
+<script>
+(function () {
+  var EM = {{ rx.emojis|tojson }}, tok = {{ token|tojson }}, url = {{ url_for('react_toggle')|tojson }}, tip = document.getElementById('rxTip'), tt, pick = null;
+  function say(t) { tip.textContent = t; tip.hidden = false; clearTimeout(tt); tt = setTimeout(function () { tip.hidden = true; }, 3000); }
+  function close() { if (pick) { pick.remove(); pick = null; } }
+  function send(row, e) {
+    close();
+    var f = new FormData(); f.append('_csrf', tok); f.append('kind', row.dataset.kind); f.append('id', row.dataset.id); f.append('emoji', e);
+    fetch(url, { method: 'POST', body: f, credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d.ok) return say(d.msg || '没贴上，再试一次');
+        var box = document.createElement('div'); box.innerHTML = d.html;
+        if (box.firstElementChild) row.replaceWith(box.firstElementChild);
+      }).catch(function () { say('没贴上，检查一下网络'); });
+  }
+  function open(row) {
+    close();
+    var mine = (row.querySelector('.rx-chip.on') || {}).dataset;
+    pick = document.createElement('div'); pick.className = 'rx-pick'; pick.setAttribute('role', 'menu'); pick.setAttribute('aria-label', '选一个表情');
+    EM.forEach(function (e) {
+      var b = document.createElement('button'); b.type = 'button'; b.textContent = e; b.setAttribute('role', 'menuitem');
+      b.setAttribute('aria-pressed', String(!!(mine && mine.e === e)));
+      b.addEventListener('click', function () { send(row, e); });
+      pick.appendChild(b);
+    });
+    var host = row.closest('.msg,.broadcast'), bub = host && host.querySelector('.bubble,.bc-text,.gnote');
+    if (bub && bub.textContent.trim() && navigator.clipboard) {          // 长按后文字选不了，顺手给个「复制」
+      var cp = document.createElement('button'); cp.type = 'button'; cp.className = 'rx-copy'; cp.textContent = '复制'; cp.setAttribute('role', 'menuitem');
+      cp.addEventListener('click', function () { close(); navigator.clipboard.writeText(bub.textContent.trim()).then(function () { say('复制好了'); }, function () { say('没复制上'); }); });
+      pick.appendChild(cp);
+    }
+    document.body.appendChild(pick);
+    var r = row.getBoundingClientRect(), w = pick.offsetWidth, h = pick.offsetHeight, vw = document.documentElement.clientWidth;
+    var mineSide = !!row.closest('.msg.mine');
+    var left = mineSide ? r.right - w : r.left;
+    pick.style.left = Math.max(8, Math.min(vw - w - 8, left)) + 'px';
+    pick.style.top = (r.top - h - 6 > 8 ? r.top - h - 6 : r.bottom + 6) + 'px';
+    pick.querySelector('button').focus({ preventScroll: true });
+  }
+  document.addEventListener('click', function (ev) {
+    var t = ev.target;
+    if (pick && !pick.contains(t)) { close(); if (!(t.closest && t.closest('.rx-add'))) return; }
+    var add = t.closest && t.closest('.rx-add'); if (add) { open(add.closest('.rx')); return; }
+    var chip = t.closest && t.closest('.rx-chip'); if (chip && !chip.disabled) send(chip.closest('.rx'), chip.dataset.e);
+  });
+  document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') close(); });
+  document.addEventListener('scroll', close, true);
+  // 长按一条（短信气泡、礼物、播报）也能贴：按住半秒弹出表情
+  var timer = 0, sx = 0, sy = 0, fired = false;
+  function holder(t) {
+    if (!t.closest || t.closest('a,button,input,textarea,img,.rx')) return null;
+    var el = t.closest('.bubble,.gift,.broadcast'); if (!el) return null;
+    var host = el.closest('.msg,.broadcast');
+    return host && host.querySelector('.rx .rx-add') ? host.querySelector('.rx') : null;
+  }
+  document.addEventListener('touchstart', function (ev) {
+    var row = holder(ev.target); if (!row || ev.touches.length > 1) return;
+    fired = false; sx = ev.touches[0].clientX; sy = ev.touches[0].clientY;
+    clearTimeout(timer); timer = setTimeout(function () { fired = true; if (navigator.vibrate) navigator.vibrate(10); open(row); }, 500);
+  }, { passive: true });
+  document.addEventListener('touchmove', function (ev) {
+    if (Math.abs(ev.touches[0].clientX - sx) > 10 || Math.abs(ev.touches[0].clientY - sy) > 10) clearTimeout(timer);
+  }, { passive: true });
+  document.addEventListener('touchend', function (ev) { clearTimeout(timer); if (fired) { ev.preventDefault(); fired = false; } });
+  document.addEventListener('contextmenu', function (ev) { if (holder(ev.target)) ev.preventDefault(); });
+  document.querySelectorAll('.bubble,.gift,.broadcast').forEach(function (el) { if (holder(el)) el.classList.add('rx-hold'); });
+})();
+</script>
+{% endif %}{% endmacro %}

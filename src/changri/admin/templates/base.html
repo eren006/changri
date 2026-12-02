@@ -458,6 +458,7 @@ button.ck-box:hover{border-color:var(--dusk);color:color-mix(in srgb,var(--dusk)
       {% endif %}
       <details class="grp" data-k="全部机器人共用" open><summary><h3>全部机器人共用</h3></summary>
         <ul>
+          <li><a href="{% if in_bot %}{{ url_for('dashboard') }}#notice{% else %}https://system.changri.work/#/faq#f-group{% endif %}"{% if not in_bot %} target="_blank" rel="noopener"{% endif %}>交流群 · 有问题来问</a></li>
           <li><a href="{{ root_url('dashboard') }}?pick=1" {% if request.endpoint == 'dashboard' and not in_bot %}aria-current="page"{% endif %}>选择机器人</a></li>
           {% for ep, label in [('wizard','安装向导'),('bots_page','机器人接入'),('accounts_page','账号'),('remote_page','远程访问'),('https_page','HTTPS'),('app_page','手机 App'),('update_page','更新')] %}{% if (ep not in ('update_page','wizard','https_page')) or is_owner %}<li><a href="{{ root_url(ep) }}" {% if request.endpoint == ep %}aria-current="page"{% endif %}>{{ label }}{% if ep == 'update_page' and update_dot %}<span class="reddot" title="有新版本 {{ update_dot }}" aria-label="有新版本 {{ update_dot }}"></span>{% endif %}</a></li>{% endif %}{% endfor %}
         </ul>

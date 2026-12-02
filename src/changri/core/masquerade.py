@@ -8,7 +8,7 @@ import json
 import random
 import time
 
-from .db import get_config, get_conn, set_config
+from .db import current_bot, get_config, get_conn, set_config
 
 MUSIC = {
     "medieval": {"title": "Maschera di Roma", "label": "欧洲中世纪", "file": "maschera_di_roma.m4a"},
@@ -214,6 +214,7 @@ def narrate(text: str, ts: int | None = None) -> None:
 
 def throttle(key) -> bool:
     now = _now()
+    key = (current_bot(), key)          # 角色编号每个机器人各自排：不带机器人的话，两个团的同号角色会互相挡
     if now - _rate.get(key, 0) < GAP_MS:
         return True
     _rate[key] = now

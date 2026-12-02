@@ -38,7 +38,7 @@ class DupTest(unittest.TestCase):
         errlog._dup_times.clear()
         errlog._dup_noted = 0.0
         errlog._notice_seen.clear()
-        qqsend._btn_fails, qqsend._btn_off_until = 0, 0.0
+        qqsend._btn_fails.clear(); qqsend._btn_off_until.clear()
         self.sink = logger.add(errlog._loguru_sink, level="WARNING")
         self.addCleanup(logger.remove, self.sink)
 
@@ -80,7 +80,7 @@ class DupTest(unittest.TestCase):
         with mock.patch("changri.core.buttons.enabled", return_value=True):
             for _ in range(qqsend.BTN_FAIL_LIMIT + 1):
                 asyncio.run(qqsend.reply_buttons(m, "你好", [Btn("a", "b")]))
-        self.assertEqual((qqsend._btn_fails, qqsend._btn_off_until), (0, 0.0))
+        self.assertEqual((qqsend._btn_fails.now(), qqsend._btn_off_until.now()), (0, 0))
         self.assertEqual(len(m.sent), qqsend.BTN_FAIL_LIMIT + 1)                 # 照样退回纯文字
         self.assertEqual(self.kinds(), [("config", errlog.DUP_SOURCE)])          # ascii 写的日志也数得到，不记成「QQ 按钮」
 

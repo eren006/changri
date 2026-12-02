@@ -153,5 +153,25 @@ class Report(Base):
         self.assertEqual(sum(1 for r in errlog.read_all() if r["reported"]), 50)   # 第二批没发出去，不能标成已发
 
 
+class SetupNotReported(Base):
+    """装的人自己设置的问题（私聊没加好友、机器人在沙箱）：记成「要你设置」，大白话，不带 ActionFailed 原话，不发给作者（作者 2026-12-01）。"""
+    def test_dm_failures_become_local_setup(self):
+        errlog._loguru_sink(Msg("[QQ号监听] 私聊管理员 E2CE4C8B 失败：<ActionFailed: 400, code=40034008, message=消息发送失败, 无好友关系, trace_id=x>"))
+        errlog._loguru_sink(Msg("[QQ号监听] 私聊管理员 26FA3A7D 失败：<ActionFailed: 400, code=11292, message=沙箱环境不能访问此资源, trace_id=x>"))
+        errlog._loguru_sink(Msg("[QQ号监听] 私聊管理员 80C53E44 失败：<ActionFailed: 400, code=40034008, message=消息发送失败, 无好友关系, trace_id=y>"))
+        rows = errlog.read_all()
+        self.assertEqual([r["kind"] for r in rows], ["config", "config"])                 # 同一件事 6 小时只记一条
+        self.assertTrue(all(r["reported"] for r in rows))
+        for r in rows:
+            self.assertNotIn("ActionFailed", r["message"]); self.assertNotIn("code", r["message"])
+            self.assertIn("ActionFailed", r["trace"])
+        self.assertIn("加好友", rows[0]["message"]); self.assertIn("沙箱", rows[1]["message"])
+
+    def test_note_setup_quiet(self):
+        self.assertTrue(errlog.note_setup("QQ 号掉线提醒", "x", now=1000))
+        self.assertFalse(errlog.note_setup("QQ 号掉线提醒", "x", now=2000))
+        self.assertTrue(errlog.note_setup("QQ 号掉线提醒", "x", now=1000 + errlog.SETUP_QUIET + 1))
+
+
 if __name__ == "__main__":
     unittest.main()

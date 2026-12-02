@@ -21,7 +21,8 @@ class ButtonRejected(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         self.assertEqual((rows[0]["kind"], rows[0]["source"]), ("config", errlog.BUTTON_SOURCE))
         self.assertIn("主动推送通知时", rows[0]["message"])
-        self.assertIn("keyboard not allowed", rows[0]["message"])
+        self.assertIn("keyboard not allowed", rows[0]["trace"])                 # QQ 原话放在「给作者看的原文」里
+        self.assertNotIn("keyboard", rows[0]["message"])
 
     def test_quiet_for_ten_minutes(self):
         t = 1_000_000.0

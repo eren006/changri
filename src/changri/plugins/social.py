@@ -189,6 +189,52 @@ async def _(event: GroupMessageCreateEvent, args=CommandArg()):
     await claim.finish(msg)
 
 
+# ---------- 额外账号（小号）----------
+
+extra_cmd = _cmd("额外账号", {"小号"})
+EXTRA_USAGE = ("额外账号：把你的另一个 QQ 号（小号）挂到角色名下，小号发指令、发短信都算你的角色。\n"
+               "1. 用主号在自己的个人群里发「额外账号」，拿一个码（10 分钟有效）\n"
+               "2. 用小号到有这个机器人的群里发「额外账号 码 小号的QQ号」\n"
+               "查看：主号发「额外账号」　拿掉：主号发「额外账号 删除 小号的QQ号」")
+
+
+@extra_cmd.handle()
+async def _(event: GroupMessageCreateEvent, args=CommandArg()):
+    from changri.core import extra_accounts as extra
+    parts = args.extract_plain_text().split()
+    bid, me = _bid(), _sender(event)
+    if parts and parts[0] in ("删除", "删", "解绑", "取消"):
+        if extra.role_of(bid, me):
+            await extra_cmd.finish("请用主号来拿掉额外账号。")
+        role = _sender_role(event)
+        if not role:
+            await extra_cmd.finish("你还没有角色。在你的个人群里发「创建新角色 名字」就能创建。")
+        if len(parts) != 2:
+            await extra_cmd.finish("格式：额外账号 删除 小号的QQ号")
+        ok = extra.remove(role["id"], parts[1])
+        await extra_cmd.finish(f"✅ 已把 QQ {parts[1]} 从「{role['name']}」名下拿掉了。" if ok else f"「{role['name']}」名下没有 QQ {parts[1]} 这个额外账号。发「额外账号」看看挂了哪些。")
+    if parts:
+        if len(parts) == 1 and extra.looks_like_code(parts[0]):
+            await extra_cmd.finish("还差小号的 QQ 号。格式：额外账号 码 小号的QQ号")
+        if len(parts) != 2 or not extra.looks_like_code(parts[0]):
+            await extra_cmd.finish(EXTRA_USAGE)
+        ok, msg = extra.use_code(parts[0], parts[1], bid, me)
+        await extra_cmd.finish(msg)
+    owner = extra.role_of(bid, me)
+    if owner:
+        await extra_cmd.finish(f"你现在用的这个号是「{owner['name']}」的额外账号。要拿掉，请用主号发「额外账号 删除 QQ号」。")
+    role = _sender_role(event)
+    if not role:
+        await extra_cmd.finish("你还没有角色。先用主号在个人群里发「创建新角色 名字」。\n" + EXTRA_USAGE)
+    mine = extra.list_for(role["id"])
+    have = ("现在挂着的额外账号：" + "、".join(f"QQ {e['qq']}" for e in mine) + "\n\n") if mine else "现在还没有额外账号。\n\n"
+    if not roles.is_own_group(role["id"], bid, event.group_openid):
+        await extra_cmd.finish(have + "拿码要回你自己的个人群：这里别人也看得到，别人拿到码就能用他的号冒充你的角色。")
+    code = extra.make_code(role["id"])
+    await extra_cmd.finish(have + f"你的码：{code}（10 分钟内有效，用一次就作废，别给别人）\n"
+                           f"用小号到有这个机器人的群里发：额外账号 {code} 小号的QQ号")
+
+
 # ---------- 短信 / 礼物 ----------
 
 KIND_NAME = {"sms": "短信", "gift": "礼物"}

@@ -32,7 +32,7 @@ init_db()
 from changri.core import extensions  # noqa: E402
 
 extensions.load_all()
-nonebot.load_plugin("changri.plugins.wishes")
+(nonebot.get_plugin_by_module_name("changri.plugins.wishes") or nonebot.load_plugin("changri.plugins.wishes"))
 from nonebot.message import handle_event  # noqa: E402
 
 from changri.core import admins, announce, pool, qq_compat, qqmanager, roles, rooms, season  # noqa: E402

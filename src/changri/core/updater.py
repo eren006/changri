@@ -32,6 +32,8 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
+import logging
+
 from ..paths import DATA_DIR
 from ..platform import layout
 
@@ -137,7 +139,8 @@ def fetch_manifest(url: str | None = None) -> dict:
         raise
     except Exception as e:  # noqa: BLE001
         why = str(getattr(e, "reason", "") or e)[:200]
-        raise UpdateError(f"连不上更新服务器（{type(e).__name__}：{why}）。请稍后再试。") from e
+        logging.getLogger("changri.updater").info("连不上更新服务器：%s：%s", type(e).__name__, why)   # 原文留给日志，页面上只说人话
+        raise UpdateError("连不上更新服务器，可能是网络暂时不通。过几分钟再点一次；一直不行就检查这台服务器能不能上网。") from e
     if not isinstance(data, dict):
         raise UpdateError("更新信息的格式不对。")
     version, runtime = str(data.get("version", "")), str(data.get("runtime", ""))
@@ -310,7 +313,8 @@ def _download(item: dict, dest: Path, limit: int, message: bytes | None) -> Path
                 urls.append(d)
     if last is not None:
         dest.unlink(missing_ok=True)
-        raise UpdateError(f"下载失败（{type(last).__name__}）。已重试、断点续传并尝试直连，请换个网络再试。") from last
+        logging.getLogger("changri.updater").info("更新包下载失败：%s：%s", type(last).__name__, str(last)[:200])
+        raise UpdateError("更新包没下载下来（已经自动重试了好几次）。原来的版本没有被改动，过一会儿再点一次；一直不行就检查这台服务器的网络。") from last
     if _sha256_file(dest) != item["sha256"]:
         dest.unlink(missing_ok=True)
         raise UpdateError("下载下来的文件和清单对不上（可能传输出错），已丢弃。")
@@ -375,7 +379,7 @@ def update_now(data_dir: Path | None = None, extra: dict | None = None) -> dict:
             raise UpdateError("已经是最新版本。")
         v, rt, plat = info["version"], info["runtime"], layout.platform_tag()
         if info["runtime_needed"] and plat not in info["runtimes"]:
-            raise UpdateError(f"这个版本还没有适合这台机器（{plat}）的安装包，请等发布者补上。")
+            raise UpdateError("这个新版本暂时还没有适合这台服务器的安装包，等发布者补上后再更新就好，现在什么都不用做。")
         with tempfile.TemporaryDirectory(dir=layout.APP_ROOT, prefix=".download_") as tmp:     # 下载的包用完就删
             app_zip = _download(info["app"], Path(tmp) / "app.zip", MAX_APP, sign_message(v, info["app"]["sha256"]))
             _extract_app(app_zip, v, rt, layout.VERSIONS)

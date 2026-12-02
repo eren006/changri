@@ -378,6 +378,8 @@ class Mapp(unittest.TestCase):
 
     def test_ext_needs_owner(self):
         self.assertTrue(self.do("ext", id="wishes", v="1")["ok"])
+        self.assertIsNone(self.page("settings/wishes")["dock"])            # 官方扩展马上生效，不用重启
+        set_config("ext_pending_restart", "1")                              # 用户扩展才要重启
         self.assertTrue(self.page("settings/wishes")["dock"])
         with get_conn() as c:
             c.execute("UPDATE web_users SET role='admin'")
@@ -393,6 +395,7 @@ class Mapp(unittest.TestCase):
         set_config("remote_admin_ips", "9.9.9.9")
         self.app.wsgi_app = AdminGate(self.app.wsgi_app)
         was = extensions.is_enabled("wishes")
+        set_config("ext_pending_restart", "1")                              # 有要重启的改动（用户扩展）：公网来的也看不到「重启并生效」
         for ip, ok in (("9.9.9.9", False), ("127.0.0.1", True)):
             self.c.environ_base["REMOTE_ADDR"] = ip
             with mock.patch.object(extensions, "restart_soon") as rs:
