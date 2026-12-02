@@ -64,6 +64,8 @@ class BotsyncUpdateJobs(unittest.TestCase):
         self.assertEqual(snap["bots_online"], 0)
         self.assertIn("update_check", snap["jobs"])
         self.assertNotIn("auto_update", snap["jobs"])          # 检查用的任务自己不算
+        self.assertNotIn("ext_boot_confirm", snap["jobs"])     # 只跑一次的不算（还没到点也不记）
+        self.assertNotIn("update_post_check", snap["jobs"])
 
     def test_auto_update_job_idle_without_new_version(self):
         with mock.patch.object(autoupdate, "maybe_update") as mu:

@@ -200,3 +200,14 @@ from changri.core import extensions as _ext  # noqa: E402
 # 之后一旦异常退出（断电、被强行结束），下次启动会把用户扩展全部当成嫌疑自动停用
 scheduler.add_job(_ext.confirm_boot, "date", run_date=datetime.datetime.now() + datetime.timedelta(seconds=90), id="ext_boot_confirm",
                   replace_existing=True, misfire_grace_time=None)
+
+
+# 发消息成功了就记一下：「IP 白名单没加对」的提醒，等每个机器人都又发成功过就马上撤（见 core/errlog.py 的 whitelist_issue）
+from nonebot.adapters import Bot as _Bot  # noqa: E402
+
+
+@_Bot.on_called_api
+async def _sent_ok(bot, exception, api, data, result):
+    if exception is None and "message" in api:
+        from changri.core import errlog
+        errlog.note_sent(bot.self_id)

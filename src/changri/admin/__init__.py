@@ -673,7 +673,7 @@ def create_app() -> Flask:
         mine = updater.installed_changes(cur, since)          # 后台每次检查更新时存的说明（启动 2 分钟后、之后每 6 小时）；打开页面不联网
         return render_template("update.html", current=cur, info=info, done=done, mine=mine, since=since if len(mine) > 1 else "",
                                skipped=get_config("update_skip", ""), failed=failed.read_text(encoding="utf-8") if failed.exists() else "",
-                               auto=auto)
+                               auto=auto, beta=updater.is_beta())
 
     @app.post("/update/auto")
     @owner_required

@@ -9,6 +9,9 @@
 </style>
 <h1>更新</h1>
 <p class="lede">从发布者的主页获取新版本。更新前会先备份当前代码和数据库，更新包要通过签名校验才会安装。你的数据、密钥和设置都不会被改动。</p>
+{% if beta %}
+<p class="note"><span class="dot ok"></span>这台服务器在作者的测试名单里：新版本会比其他人早几天送到这里，在空闲时段自动装上。用着发现不对劲，直接告诉作者就好。</p>
+{% endif %}
 
 {% if failed %}
 <section>
@@ -45,7 +48,7 @@
 {# 最上面只有版本和按钮，一打开就能点；已经装着的版本更新了什么收在最底下（以前排在「立即更新」前面，要翻很久） #}
 <section>
   {% if info and info.newer %}
-  <h2>有新版本 {{ info.version }}</h2>
+  <h2>有新版本 {{ info.version }}{% if info.beta %} <span class="chip">测试版</span>{% endif %}</h2>
   <p class="tabular">现在是 <b>{{ current }}</b>{% if info.size %}，更新包约 {{ (info.size / 1048576) | round(1) }} MB{% endif %}</p>
   <div class="chg-acts">
     <form method="post" action="{{ url_for('update_apply') }}" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='正在更新，请不要关闭页面……';">

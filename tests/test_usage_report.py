@@ -81,6 +81,18 @@ class UsagePending(unittest.TestCase):
         self.assertFalse(self.pending.exists())
         self.assertEqual(usage.last_online(), 1)
 
+    def test_reply_sets_beta(self):
+        """作者那边回复 beta：记成测试用户；回复里没有这一项（旧的作者后台）就不动。"""
+        from changri.core import updater
+        set_config("update_beta", "")
+        for body, want in ((b'{"ok": true, "beta": true}', True), (b'{"ok": true}', True), (b'not json', True),
+                           (b'{"ok": true, "beta": false}', False)):
+            r = _Resp()
+            r.read = lambda n=-1, b=body: b
+            with mock.patch.object(usage.urllib.request, "urlopen", return_value=r):
+                self.assertTrue(usage.report(1, 1))
+            self.assertEqual(updater.is_beta(), want, body)
+
     def test_failure_keeps_counts_on_disk(self):
         usage.count_command("ra")
         with mock.patch.object(usage.urllib.request, "urlopen", side_effect=OSError("down")):

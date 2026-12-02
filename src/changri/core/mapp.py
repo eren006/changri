@@ -251,7 +251,7 @@ def diagnose(ip=None) -> dict:
     addr = (ip or (lambda: ""))() if wl else ""
     steps.append({"state": "wait" if not on else "bad" if wl else "ok", "title": "能发消息" if not wl else "QQ 不让发消息", "text": "服务器的 IP 不在白名单里" if wl else "" if on else "等上一步好"})
     if wl:
-        fix.append({"text": "到 QQ 开放平台的「开发设置」，把" + (f" {addr} " if addr else "这台服务器的公网 IP ") + "加进 IP 白名单。加好以后半小时内恢复。", "copy": addr,
+        fix.append({"text": "到 QQ 开放平台的「开发设置」，把" + (f" {addr} " if addr else "这台服务器的公网 IP ") + "加进 IP 白名单。加好以后机器人一发出消息就恢复。", "copy": addr,
                     "url": "https://q.qq.com/", "label": "复制 IP，打开开放平台" if addr else "打开开放平台"})
     for _app, link in qqmanager._keys(me):
         why = qqmanager.down_reason(me, link)

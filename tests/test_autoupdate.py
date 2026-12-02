@@ -81,14 +81,28 @@ class DecideTests(Base):
         set_config("update_skip", "0.2.0")
         self.assertEqual(autoupdate.decide(i, data_dir=self.data), (True, "有重要更新，不等时段，半小时没人写戏就装"))
 
+    def test_beta_installs_without_waiting_behind(self):
+        """测试名单里的机器：测试版不等落后几个版本，空闲时段里就装；主人点了「这次先不更新」照样尊重。"""
+        i = dict(info(1), beta=True)
+        self.assertTrue(autoupdate.decide(i, data_dir=self.data)[0])
+        set_config("update_skip", "0.2.0")
+        self.assertFalse(autoupdate.decide(i, data_dir=self.data)[0])
+
     def test_skipped_version_not_auto(self):
         set_config("update_skip", "0.2.0")
         self.assertFalse(autoupdate.decide(info(5), data_dir=self.data)[0])
 
     def test_failed_version_not_retried(self):
-        (self.data / "update_failed.json").write_text(json.dumps({"to": "0.2.0"}))
+        (self.data / "update_failed.json").write_text(json.dumps({"to": "0.2.0", "ts": int(time.time())}))
         self.assertFalse(autoupdate.decide(info(5), data_dir=self.data)[0])
         self.assertTrue(autoupdate.decide(info(5, version="0.3.0"), data_dir=self.data)[0])   # 出了更新的版本再试
+
+    def test_failed_version_retried_once_next_day(self):
+        """回滚过的版本隔一天再自动试一次；第二次还不行就等下一版（2026-12-02）。"""
+        (self.data / "update_failed.json").write_text(json.dumps({"to": "0.2.0", "ts": int(time.time()) - 25 * 3600}))
+        self.assertTrue(autoupdate.decide(info(5), data_dir=self.data)[0])
+        (self.data / "update_failed.json").write_text(json.dumps({"to": "0.2.0", "tries": 2, "ts": int(time.time()) - 25 * 3600}))
+        self.assertFalse(autoupdate.decide(info(5), data_dir=self.data)[0])
 
 
 class WindowTests(unittest.TestCase):
@@ -207,6 +221,15 @@ class PostCheckTests(Base):
         rb.assert_called_once()
         ok.assert_not_called()
 
+    def test_bots_refused_by_qq_not_blamed_on_update(self):
+        """新版本起来后 QQ 明说 AppSecret 不对 / 白名单没加：机器人连不上不怪更新，不回滚，不然一直卡在旧版（2026-12-02）。"""
+        for src in (errlog.AUTH_SOURCE, errlog.WHITELIST_SOURCE):
+            rows = [{"ts": int(time.time()), "kind": "config", "source": src}]
+            with mock.patch.object(errlog, "read_all", return_value=rows):
+                res, ok, rb, _ = self.run_check({"bots_online": 2}, bots=1)
+            self.assertEqual(res, "通过")
+            rb.assert_not_called()
+
     def test_admin_down_rolls_back(self):
         res, _, rb, _ = self.run_check({}, http=False)
         self.assertIn("设置平台打不开", res)
@@ -216,6 +239,30 @@ class PostCheckTests(Base):
         res, _, rb, _ = self.run_check({"jobs": ["a", "lovemail_tick"]})
         self.assertIn("lovemail_tick", res)
         rb.assert_called_once()
+
+    def test_one_shot_job_from_old_snapshot_ignored(self):
+        # 旧版刚启动不到 90 秒就点了更新：清单里记着还没跑的 ext_boot_confirm，新版起来时它早跑完了，不能算「少了」
+        res, ok, rb, _ = self.run_check({"bots_online": 1, "jobs": ["a", "ext_boot_confirm", "usage_on_connect"]})
+        self.assertEqual(res, "通过")
+        ok.assert_called_once()
+        rb.assert_not_called()
+
+    def test_random_job_id_from_old_snapshot_ignored(self):
+        # 旧版记下的、扩展里没写 id 的定时任务（每次启动随机 32 位 id），新版里换了一个 id，不能算「少了」
+        res, ok, rb, _ = self.run_check({"bots_online": 1, "jobs": ["a", "4b03d2bd759f4cfdb0dd462a65f981b3"]})
+        self.assertEqual(res, "通过")
+        rb.assert_not_called()
+
+    def test_job_without_id_compared_by_function(self):
+        def job(jid, ref):
+            return mock.Mock(id=jid, func_ref=ref)
+        self.assertEqual(autoupdate._job_key(job("lovemail_tick", "x:y")), "lovemail_tick")
+        self.assertEqual(autoupdate._job_key(job("4b03d2bd759f4cfdb0dd462a65f981b3", "ext_x:nightly")), "fn:ext_x:nightly")
+        sched = mock.Mock(get_jobs=lambda: [job("9" * 32, "ext_x:nightly")])
+        with mock.patch.dict(sys.modules, {"nonebot_plugin_apscheduler": mock.Mock(scheduler=sched)}), \
+                mock.patch.object(autoupdate, "_http_ok", return_value=True):
+            self.assertEqual(autoupdate.check_once({"jobs": ["fn:ext_x:nightly"]}, time.time()), [])
+            self.assertIn("fn:ext_y:gone", "".join(autoupdate.check_once({"jobs": ["fn:ext_y:gone"]}, time.time())))
 
     def test_error_burst_rolls_back(self):
         rows = [{"ts": int(time.time()), "kind": "error"}] * autoupdate.ERROR_LIMIT

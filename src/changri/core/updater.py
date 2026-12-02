@@ -152,6 +152,47 @@ def fetch_manifest(url: str | None = None) -> dict:
             "changes": parse_changes(data.get("changes"))}
 
 
+# ---------- 测试通道 ----------
+# 作者在监控后台把几台机器标成「测试用户」（作者 2026-12-02 定）：这些机器除了 latest.json，还看一份 latest-beta.json，
+# 哪份的版本新就装哪份。作者先发到测试通道，测好了在发版日把同一个包原样推给所有人（tools/ship.py）。
+# 名单在作者那边，这台机器是不是测试用户由使用情况上报的回复告诉它（core/usage.report），存在全局设置 update_beta。
+
+BETA_KEY = "update_beta"
+
+
+def is_beta() -> bool:
+    try:
+        from .db import get_config
+        return get_config(BETA_KEY, "") == "1"
+    except Exception:  # noqa: BLE001  库还没建好（刚装、测试里）：当不是测试用户
+        return False
+
+
+def set_beta(on: bool) -> None:
+    from .db import get_config, set_config
+    if (get_config(BETA_KEY, "") == "1") != bool(on):
+        set_config(BETA_KEY, "1" if on else "")
+
+
+def beta_url(url: str | None = None) -> str:
+    """测试通道的清单：和正式清单同一个目录，叫 latest-beta.json。"""
+    url = url or manifest_url()
+    base, _, _name = url.rpartition("/")
+    return f"{base}/latest-beta.json"
+
+
+def fetch_best(url: str | None = None) -> dict:
+    """正式清单；测试用户再看一眼测试清单，比正式的新就用测试的（带 beta: True）。测试清单拿不到不算错，照用正式的。"""
+    m = fetch_manifest(url)
+    if not is_beta():
+        return m
+    try:
+        b = fetch_manifest(beta_url(url))
+    except UpdateError:
+        return m
+    return {**b, "beta": True} if is_newer(b["version"], m["version"]) else m
+
+
 def parse_changes(raw) -> list[dict]:
     """latest.json 里的「changes」：最近几个版本各自的「新功能 / 修 bug」，新的在前（0.21.7 起才有）。格式不对的条目丢掉。"""
     out = []
@@ -208,7 +249,7 @@ def update_badge() -> str:
 
 
 def check(url: str | None = None) -> dict:
-    m = fetch_manifest(url)
+    m = fetch_best(url)
     cur = current_version()
     rt_needed = layout.INSTALLED and not (layout.RUNTIMES / m["runtime"]).is_dir()
     size = m["app"]["size"] + (m["runtimes"].get(layout.platform_tag(), {}).get("size", 0) if rt_needed else 0)
@@ -217,7 +258,7 @@ def check(url: str | None = None) -> dict:
     feats = [x for c in pend for x in c["features"]]           # 跳过了几个版本的，合成一份列出来，不按版本分
     fixes = [x for c in pend for x in c["fixes"]]
     return {**m, "current": cur, "newer": is_newer(m["version"], cur), "size": size, "runtime_needed": rt_needed, "pending": pend,
-            "features": feats, "fixes": fixes}
+            "features": feats, "fixes": fixes, "beta": bool(m.get("beta"))}
 
 
 # ---------- 下载 / 解压 ----------
@@ -428,7 +469,14 @@ def _rollback(info: dict, msg: str, data_dir: Path) -> str:
     if old and (layout.VERSIONS / old).is_dir():
         layout.write_current(old)
     (data_dir / "update_failed.txt").write_text(msg, encoding="utf-8")
-    (data_dir / "update_failed.json").write_text(json.dumps({"from": old, "to": str(info.get("to", "")), "auto": bool(info.get("auto")),
+    to, tries = str(info.get("to", "")), 1
+    try:                                   # 同一个版本第几次没装上（自动更新隔一天会再试一次，见 autoupdate.decide）
+        prev = json.loads((data_dir / "update_failed.json").read_text(encoding="utf-8"))
+        if isinstance(prev, dict) and str(prev.get("to", "")) == to:
+            tries = int(prev.get("tries") or 1) + 1
+    except (OSError, ValueError, TypeError):
+        pass
+    (data_dir / "update_failed.json").write_text(json.dumps({"from": old, "to": to, "auto": bool(info.get("auto")), "tries": tries,
                                                               "ts": int(time.time()), "message": msg}, ensure_ascii=False), encoding="utf-8")
     _pending_path(data_dir).unlink(missing_ok=True)
     return msg

@@ -8,6 +8,8 @@
 启动 2 分钟后发一次，之后每小时一次；连着的机器人比上次报的多了（比如刚在后台加了机器人）也补报一次。
 发不出去就留到下次，不另外重试、不影响别的。还没报出去的指令次数每几分钟存到 data/usage_pending.json，
 重启不会丢。
+作者那边的回复里会说这台机器在不在「测试名单」里（作者把自己和几个测试用户的机器标上，它们先收到新版，见 updater.fetch_best）；
+上报关掉的机器收不到这个回复，也就不会进测试通道。
 """
 from __future__ import annotations
 
@@ -201,6 +203,18 @@ def phone_state() -> dict:
         return {}
 
 
+def _note_reply(resp) -> None:
+    """作者那边的回复里带着「这台机器是不是测试用户」（beta）：记下来，检查更新时测试用户多看一份测试版清单。
+    回复里没有这一项（作者那边还是旧的）、读不出来，就不动。"""
+    try:
+        d = json.loads(resp.read(4096).decode("utf-8"))
+    except Exception:  # noqa: BLE001
+        return
+    if isinstance(d, dict) and isinstance(d.get("beta"), bool):
+        from . import updater
+        updater.set_beta(d["beta"])
+
+
 def report(bots: int, online: int, url: str = DEFAULT_URL) -> bool:
     """发一次。关着、发不出去都返回 False；发不出去时这段时间的指令数并回去，下次一起报。"""
     global _last_online
@@ -216,6 +230,8 @@ def report(bots: int, online: int, url: str = DEFAULT_URL) -> bool:
         req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json", "User-Agent": "changri-bot"})
         with urllib.request.urlopen(req, timeout=8) as r:        # noqa: S310
             ok = 200 <= r.status < 300
+            if ok:
+                _note_reply(r)
     except urllib.error.HTTPError as e:
         if 400 <= e.code < 500 and e.code != 429:          # 主站不收（格式不对、太大）：这段的数就不要了，免得越攒越大
             return False

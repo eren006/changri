@@ -156,8 +156,27 @@ def whitelist_issue(now: float | None = None, within: int = WHITELIST_SHOW) -> d
     now = now or time.time()
     for r in reversed(read_all()):
         if r.get("kind") == "config" and r.get("source") == WHITELIST_SOURCE:
-            return r if now - r.get("ts", 0) <= within else None
+            return r if now - r.get("ts", 0) <= within and not _all_sent_since(r.get("ts", 0)) else None
     return None
+
+
+_sent_ok: dict[str, float] = {}          # 机器人 → 最近一次消息发成功的时间（只在内存里，重启后从头记）
+
+
+def note_sent(bot_id: str, now: float | None = None) -> None:
+    """机器人发出去一条消息（plugins/botsync.py 在每次调 QQ 接口成功后调）。白名单改好以后靠它马上撤提醒。"""
+    _sent_ok[str(bot_id)] = now or time.time()
+
+
+def _all_sent_since(ts: float) -> bool:
+    """记下「IP 白名单没加对」之后，每个启用的机器人都又成功发出过消息：白名单加好了，提醒马上撤，不用再等半小时。
+    有一个还没发成功过就照旧提醒（白名单是每个机器人各自加的）。"""
+    try:
+        from .botconf import configured_bot_ids
+        ids = configured_bot_ids()
+        return bool(ids) and all(_sent_ok.get(b, 0) > ts for b in ids)
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def note_whitelist() -> bool:
@@ -198,8 +217,20 @@ def auth_issue(now: float | None = None, within: int = AUTH_SHOW) -> dict | None
     now = now or time.time()
     for r in reversed(read_all()):
         if r.get("kind") == "config" and r.get("source") == AUTH_SOURCE:
-            return r if now - r.get("ts", 0) <= within else None
+            return r if now - r.get("ts", 0) <= within and not _all_back_since(r.get("ts", 0)) else None
     return None
+
+
+def _all_back_since(ts: float) -> bool:
+    """记下「密钥不对」之后，每个启用的机器人都又有了心跳（改好密钥、连上了）：这条提醒马上撤，不用再等半小时。
+    手机 App 每 2 分钟来问一次，以前改好以后还会接着说「连不上」半小时（2026-12 盖比那次）。"""
+    try:
+        from .botconf import configured_bot_ids
+        from .db import get_config
+        ids = configured_bot_ids()
+        return bool(ids) and all(float(get_config(f"heartbeat:{b}", "0") or 0) > ts for b in ids)
+    except Exception:  # noqa: BLE001  查不了就照旧等半小时
+        return False
 
 
 def note_auth(now: float | None = None) -> bool:

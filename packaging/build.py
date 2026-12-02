@@ -510,7 +510,7 @@ def load_changelog() -> list[dict]:
 
 def public_changes(changes: list[dict]) -> list[dict]:
     """发给用户的更新说明：去掉 internal（上报频率、重构这类维护改动，用的人感觉不到，作者 2026-11-20 定的不写给用户看）。"""
-    return [{k: v for k, v in c.items() if k != "internal"} for c in changes]
+    return [{k: v for k, v in c.items() if k not in ("internal", "beta")} for c in changes]     # beta：哪天发到测试端的，只给作者看
 
 
 def notes_from(entry: dict) -> str:

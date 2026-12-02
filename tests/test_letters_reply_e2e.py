@@ -75,8 +75,11 @@ class ReplyE2E(unittest.TestCase):
 
     def test_reply_button_and_anonymous_reply(self):
         self.assertIn("已寄给「乙」", self.say("发送信件\n【收件人】乙\n【内容】月色真好\n【署名】匿名")[0])
-        rid, text, btns = PUSHED[-1]
+        (rid0, letter, b0), (rid, text, btns) = PUSHED[-2:]
+        self.assertTrue(letter.startswith(P.IMG) and "月色真好" in letter and b0 is None)   # 信一律画成信纸图，按钮另发一条
+        self.assertNotIn("想回这封信", letter)
         self.assertEqual(rid, self.r["乙"]["id"])
+        self.assertEqual(rid0, rid)
         self.assertEqual([b.label for b in btns], ["回信"])
         self.assertFalse(btns[0].enter)                                     # 填进输入框，收信人接着写
         code = btns[0].cmd.split()[1]
@@ -86,7 +89,7 @@ class ReplyE2E(unittest.TestCase):
         reply = self.say(f"{btns[0].cmd}我也在看", member="M2", group="P2")[0]
         self.assertIn("回信已寄给「匿名」", reply)
         self.assertNotIn("甲", reply)
-        rid, text, btns2 = PUSHED[-1]
+        (_, text, _), (rid, _, btns2) = PUSHED[-2:]
         self.assertEqual(rid, self.r["甲"]["id"])
         self.assertIn("我也在看", text)
         self.assertIn("回你那封：「月色真好」", text)

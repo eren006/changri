@@ -100,6 +100,27 @@ class UpdaterTests(unittest.TestCase):
         self.assertFalse((self.data / "update_pending.json").exists())
         self.assertEqual([p.name for p in (self.root / "versions").iterdir()], ["0.1.0"])
 
+    def test_beta_channel(self):
+        """测试用户多看 latest-beta.json，比正式的新就用测试的；不是测试用户、测试清单拿不到、测试版比正式版旧，都照用正式的。"""
+        self.release("0.3.0")
+        (self.pub / "latest.json").rename(self.pub / "latest-beta.json")
+        self.release("0.2.0")
+        with mock.patch.object(updater, "is_beta", return_value=False):
+            self.assertEqual(updater.check()["version"], "0.2.0")
+        with mock.patch.object(updater, "is_beta", return_value=True):
+            info = updater.check()
+            self.assertEqual((info["version"], info["beta"]), ("0.3.0", True))
+            res = updater.update_now(self.data)
+            self.assertEqual(res["to"], "0.3.0")
+            self.assertEqual((self.root / "versions" / "0.3.0" / "changri" / "VERSION").read_text(), "0.3.0")
+            (self.pub / "latest-beta.json").unlink()
+            self.assertEqual(updater.check()["version"], "0.2.0")
+            self.release("0.4.0")                                  # 转正后正式版追上来了
+            self.assertFalse(updater.check()["beta"])
+
+    def test_beta_url(self):
+        self.assertEqual(updater.beta_url("https://system.changri.work/latest.json"), "https://system.changri.work/latest-beta.json")
+
     def test_version_compare(self):
         self.assertTrue(updater.is_newer("0.10.0", "0.9.9"))
         self.assertFalse(updater.is_newer("0.3.0", "0.3.0"))
@@ -208,6 +229,15 @@ class UpdaterTests(unittest.TestCase):
         failed = json.loads((self.data / "update_failed.json").read_text(encoding="utf-8"))
         self.assertEqual((failed["to"], failed["auto"]), ("0.2.0", True))
         self.assertIsNone(updater.rollback_now(self.data))                 # 没有待确认的更新：什么也不做
+
+    def test_rollback_counts_tries_per_version(self):
+        """同一个版本第二次回滚记 tries=2，自动更新就不再试它；换了版本从 1 数起。"""
+        miss = str(self.data / "no-backup")
+        updater._rollback({"to": "0.2.0", "backup": miss}, "x", self.data)
+        updater._rollback({"to": "0.2.0", "backup": miss}, "x", self.data)
+        self.assertEqual(json.loads((self.data / "update_failed.json").read_text(encoding="utf-8"))["tries"], 2)
+        updater._rollback({"to": "0.3.0", "backup": miss}, "x", self.data)
+        self.assertEqual(json.loads((self.data / "update_failed.json").read_text(encoding="utf-8"))["tries"], 1)
 
     def test_confirm_records_auto_update(self):
         self.release()

@@ -430,12 +430,12 @@ def _dashboard() -> dict:
         ip = _public_ip_cached()
         todo.append(("bad", "IP 白名单没加对，机器人现在回不了话", url_for("bots_page") + "#ip-whitelist",
                      f"{_fmt_ts(wl['ts'])} QQ 拒绝了机器人发消息。要到 QQ 开放平台把这台服务器的公网 IP"
-                     + (f"（{ip}）" if ip else "") + "加进机器人的白名单，点进来看一步步怎么加；加好以后这条提醒半小时内自己消失"))
+                     + (f"（{ip}）" if ip else "") + "加进机器人的白名单，点进来看一步步怎么加；加好以后机器人一发出消息，这条提醒就消失"))
     au = errlog.auth_issue()
     if au:                                              # 连不上 QQ：和白名单一样排在最前面
         todo.insert(0, ("bad", "AppID / AppSecret 不对，机器人连不上 QQ", url_for("bots_page"),
                         f"{_fmt_ts(au['ts'])} QQ 拒绝了机器人登录（invalid appid or secret）。多半是 AppSecret 填错了，或者在 QQ 开放平台重置过；"
-                        "到 QQ 开放平台核对后，在「机器人接入」页把 AppSecret 改成新的。改好以后这条提醒半小时内自己消失"))
+                        "到 QQ 开放平台核对后，在「机器人接入」页把 AppSecret 改成新的。改好以后机器人一连上，这条提醒就消失"))
     from changri.core import httpsproxy
     if httpsproxy.active() and not httpsproxy.cert_ok(httpsproxy.subject(), timeout=2):
         todo.append(("bad", "HTTPS 证书失效了", url_for("https_page"), "玩家的小手机网址是 https，现在打不开；多半是 80 端口被关了，证书续不上"))

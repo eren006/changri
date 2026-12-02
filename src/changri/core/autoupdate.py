@@ -17,6 +17,7 @@
 from __future__ import annotations
 
 import datetime
+import re
 import shutil
 import time
 import urllib.request
@@ -99,12 +100,21 @@ def window_text(win: tuple[int, int] | None = None) -> str:
 
 # ---------- 该不该自动更新 ----------
 
-def _failed_version(data_dir: Path) -> str:
+RETRY_AFTER = 24 * 3600       # 自动更新没通过检查回滚了：隔一天再自动试一次（多半是当时 QQ 那边连不上之类的偶然情况），再不行就等作者发下一版
+
+
+def _failed_version(data_dir: Path, now: float | None = None) -> str:
+    """不再自动试的版本：刚失败不到一天的，或者已经失败过两次的。"""
     import json
     p = data_dir / "update_failed.json"
     try:
-        return str(json.loads(p.read_text(encoding="utf-8")).get("to", "")) if p.exists() else ""
-    except (ValueError, OSError, AttributeError):
+        d = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+        if not isinstance(d, dict):
+            return ""
+        if int(d.get("tries") or 1) < 2 and (now or time.time()) - int(d.get("ts") or 0) >= RETRY_AFTER:
+            return ""
+        return str(d.get("to", ""))
+    except (ValueError, OSError, AttributeError, TypeError):
         return ""
 
 
@@ -118,13 +128,15 @@ def decide(info: dict, now: float | None = None, data_dir: Path | None = None) -
     pend = info.get("pending") or []
     if any(not c.get("auto", True) for c in pend):
         return False, "中间有作者要求手动更新的版本"
-    if _failed_version(data_dir) == info["version"]:
+    if _failed_version(data_dir, now) == info["version"]:
         return False, f"{info['version']} 自动更新失败过，不再自动试"
     if any(c.get("urgent") for c in pend):
         return True, "有重要更新，不等时段，半小时没人写戏就装"
     from .db import get_config
     if get_config("update_skip", "") == info["version"]:
         return False, "主人选了这个版本先不更新"
+    if info.get("beta"):
+        return True, "这台机器在测试名单里，测试版在空闲时段自动装"
     if len(pend) >= behind_limit():
         return True, f"落后 {len(pend)} 个版本"
     dates = [c.get("date", "") for c in pend if c.get("date")]
@@ -217,6 +229,31 @@ def pre_check(info: dict, now: float | None = None, data_dir: Path | None = None
 
 # ---------- 更新前的样子（拿来跟更新后对照） ----------
 
+# 更新前后对照定时任务时不算的：检查自己用的，和只跑一次、跑完就没了的。
+# 后者如果在旧版刚启动、还没到点时记进去，新版起来时早跑完了，会被误判成「定时任务少了」而回滚。
+# 名字写死一份是为了兼容旧版本记下的清单（旧版没按触发方式过滤）；新加只跑一次的任务，snapshot 会按触发方式自动排除。
+SKIP_JOBS = ("update_confirm", "update_post_check", "auto_update",
+             "usage_on_connect",     # 机器人连上后 1 分钟的一次性补报
+             "ext_boot_confirm")     # 启动 90 秒后撤掉扩展的崩溃保护标记
+
+
+def _job_key(job) -> str:
+    """对照用的名字。没写 id 的定时任务（多半是用户自己装的扩展）每次启动会随机起一个 32 位 id，
+    更新前后对不上，会被误判成「少了」；这种改用「模块:函数名」，重启前后不变。"""
+    jid = str(job.id)
+    if re.fullmatch(r"[0-9a-f]{32}", jid):
+        return "fn:" + str(getattr(job, "func_ref", "") or jid)
+    return jid
+
+
+def _one_shot(job) -> bool:
+    try:
+        from apscheduler.triggers.date import DateTrigger
+        return isinstance(job.trigger, DateTrigger)
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def snapshot() -> dict:
     """现在几个机器人在线、有哪些定时任务、小手机开没开。拿不到的就不记，更新后那一项也就不查。"""
     snap: dict = {}
@@ -227,8 +264,7 @@ def snapshot() -> dict:
         pass
     try:
         from nonebot_plugin_apscheduler import scheduler
-        snap["jobs"] = sorted(j.id for j in scheduler.get_jobs() if j.id not in ("update_confirm", "update_post_check", "auto_update",
-                                                                         "usage_on_connect"))   # 机器人连上后 1 分钟的一次性补报，跑完就没了
+        snap["jobs"] = sorted(_job_key(j) for j in scheduler.get_jobs() if j.id not in SKIP_JOBS and not _one_shot(j))
     except Exception:  # noqa: BLE001
         pass
     try:
@@ -272,8 +308,9 @@ def check_once(pending: dict, started: float) -> list[str]:
     if "jobs" in pending:
         try:
             from nonebot_plugin_apscheduler import scheduler
-            now_jobs = {j.id for j in scheduler.get_jobs()}
-            gone = [j for j in pending["jobs"] if j not in now_jobs]
+            now_jobs = {_job_key(j) for j in scheduler.get_jobs()}
+            gone = [j for j in pending["jobs"] if j not in now_jobs and j not in SKIP_JOBS
+                    and not re.fullmatch(r"[0-9a-f]{32}", str(j))]     # 旧版本记下的随机 id，没法对，跳过
             if gone:
                 bad.append("定时任务少了：" + "、".join(gone[:5]))
         except Exception:  # noqa: BLE001
@@ -283,6 +320,17 @@ def check_once(pending: dict, started: float) -> list[str]:
     if n >= ERROR_LIMIT:
         bad.append(f"启动后已经报错 {n} 条")
     return bad
+
+
+def _qq_refused(started: float) -> bool:
+    """新版本启动后，QQ 那边明说了不让连（AppSecret 不对 / IP 白名单没加）：机器人连不上不怪这次更新，回滚也连不上，
+    不能因为这个回滚，不然这台会一直卡在旧版本，连修这个问题的新版也装不上（作者 2026-12-02）。"""
+    try:
+        from . import errlog
+        return any(r.get("kind") == "config" and r.get("source") in (errlog.AUTH_SOURCE, errlog.WHITELIST_SOURCE)
+                   and int(r.get("ts", 0)) >= started for r in errlog.read_all())
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def bots_ok(pending: dict) -> bool:
@@ -306,7 +354,7 @@ async def post_check(started: float, sleep=None) -> str:
     while not bots_ok(pending) and waited < BOTS_WAIT:      # QQ 重连要一会儿，多等几次
         await sleep(BOTS_RETRY)
         waited += BOTS_RETRY
-    bad = [] if bots_ok(pending) else [f"机器人没全连上（更新前 {pending['bots_online']} 个在线）"]
+    bad = [] if bots_ok(pending) or _qq_refused(started) else [f"机器人没全连上（更新前 {pending['bots_online']} 个在线）"]
     loop = asyncio.get_running_loop()
     bad += await loop.run_in_executor(None, check_once, pending, started)
     if bad:

@@ -67,6 +67,42 @@ class Flaps(unittest.TestCase):
         self.assertIn("AppSecret", rows[0]["message"])
         self.assertIsNotNone(errlog.auth_issue())
 
+    def test_auth_clears_once_every_bot_is_back(self):
+        """改好密钥、连上了（每个机器人都又有心跳）：「连不上」马上撤，手机 App 不再接着报半小时（2026-12-02）。"""
+        import time
+        from changri.core import botconf
+        from changri.core.db import set_config
+        ok, _ = botconf.add_account("1020000001", "abcdefghijklmnop1234")
+        ok2, _ = botconf.add_account("1020000002", "abcdefghijklmnop5678")
+        self.assertTrue(ok and ok2)
+        try:
+            t = int(time.time())
+            set_config("heartbeat:1020000001", str(t - 5)); set_config("heartbeat:1020000002", str(t - 5))
+            errlog.record("config", errlog.AUTH_SOURCE, errlog.AUTH_TEXT, now=t - 3)
+            self.assertIsNotNone(errlog.auth_issue())
+            set_config("heartbeat:1020000001", str(t))
+            self.assertIsNotNone(errlog.auth_issue(), "还有一个没连上：照旧提醒")
+            set_config("heartbeat:1020000002", str(t))
+            self.assertIsNone(errlog.auth_issue())
+        finally:
+            botconf.delete_account("1020000001"); botconf.delete_account("1020000002")
+
+    def test_whitelist_clears_once_every_bot_sent(self):
+        """白名单加好、每个机器人都又发成功过消息：「白名单没加对」马上撤（2026-12-02）。"""
+        import time
+        from changri.core import botconf
+        botconf.add_account("1020000003", "abcdefghijklmnop1234"); botconf.add_account("1020000004", "abcdefghijklmnop5678")
+        try:
+            t = time.time()
+            errlog.record("config", errlog.WHITELIST_SOURCE, "白名单", now=t - 3)
+            self.assertIsNotNone(errlog.whitelist_issue())
+            errlog.note_sent("1020000003", now=t)
+            self.assertIsNotNone(errlog.whitelist_issue(), "另一个还没发成功：照旧提醒")
+            errlog.note_sent("1020000004", now=t)
+            self.assertIsNone(errlog.whitelist_issue())
+        finally:
+            botconf.delete_account("1020000003"); botconf.delete_account("1020000004")
+
     def test_old_qq_rows_with_wrong_secret_kept(self):
         errlog.record("error", "QQ 连接", "30 分钟内和 QQ 服务器的连接断开 / 重连了 540 次", "...invalid appid or secret...")
         self.assertEqual(len(errlog.read_all()), 1)
