@@ -68,6 +68,26 @@ class Mapp(unittest.TestCase):
                 c.execute("INSERT INTO room_lines(room_id,ts,qq,role_id,name,text,is_rp,chars) VALUES(?,?,'1',?,'小满','x',1,1)", (rid, int(time.time() - (hours - 1) * 3600), self.a))
         return rid
 
+    def test_page_script_parses(self):
+        # 0.23.10 首页脚本少了一个括号，整页白屏：有 node 就把每页的内联脚本拿去检查语法
+        import shutil
+        import subprocess
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("没装 node")
+        d = tempfile.mkdtemp()
+        n = 0
+        for p in ("/m", "/m/all", "/m/fix", "/m/switches", "/m/goods", "/m/data"):
+            html = self.c.get(p).get_data(as_text=True)
+            for js in re.findall(r"<script(?![^>]*src)[^>]*>(.*?)</script>", html, re.S):
+                f = os.path.join(d, f"s{n}.js")
+                n += 1
+                with open(f, "w", encoding="utf-8") as fh:
+                    fh.write(js)
+                r = subprocess.run([node, "--check", f], capture_output=True, text=True)
+                self.assertEqual(r.returncode, 0, f"{p} 的脚本有语法错误：{r.stderr[-400:]}")
+        self.assertGreater(n, 0)
+
     def test_every_page_needs_login(self):
         c = self.app.test_client()
         for p in ("/m", "/m/data", "/m/people", "/m/person/1", "/m/goods", "/m/fix", "/m/all", "/m/switches"):
