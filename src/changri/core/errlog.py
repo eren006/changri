@@ -279,6 +279,65 @@ def note_no_push(what: str = "", now: float | None = None) -> bool:
     return True
 
 
+# ---------- 配置问题：机器人已经不在这个群里 ----------
+# QQ 回「消息发送失败，机器人非群成员」（code 11293）或「请求的资源不存在(用户/群已注销)」（code 11255）：机器人被移出了群，或者群解散了。是装的人那边的事，不是程序出错：
+# 只在本机后台提醒（说清怎么办），不发给作者（作者 2026-12-02）。10 分钟内只记一条。
+
+NOT_MEMBER_SOURCE = "机器人不在群里"
+NOT_MEMBER_QUIET = 600
+
+
+_NOT_MEMBER_MARKS = ("非群成员", "code=11293", ascii("非群成员")[1:-1],                  # 机器人被移出了群
+                     "已注销", "code=11255", ascii("已注销")[1:-1])                      # 群解散了 / 玩家 QQ 注销了（日志里有时是 \uXXXX）
+
+
+def is_not_member_error(text: str) -> bool:
+    t = text or ""
+    return any(m in t for m in _NOT_MEMBER_MARKS)
+
+
+def not_member_text(what: str = "") -> str:
+    head = f"{what.strip()[:150]}——" if what.strip() else ""
+    return (f"{head}机器人已经不在这个群里了（被移出了群，或者群解散了），发到这个群的消息都送不到。"
+            "怎么办：这个群还要用的话（比如是某个角色的个人群、房间群、公告群），请群主把机器人重新拉进群；"
+            "不用了，就到后台把它换掉：个人群在「角色」页改，房间群在「备用群池」里移除，公告群 / 戏群在新群里重新发「设为公告群」「设为戏群」。")
+
+
+def note_not_member(what: str = "", now: float | None = None) -> bool:
+    """记一条「机器人不在群里」。10 分钟内记过就不再记。返回这次有没有记。"""
+    now = now or time.time()
+    for r in reversed(read_all()):
+        if r.get("kind") == "config" and r.get("source") == NOT_MEMBER_SOURCE:
+            if now - r.get("ts", 0) < NOT_MEMBER_QUIET:
+                return False
+            break
+    record("config", NOT_MEMBER_SOURCE, not_member_text(_TAG.sub("", what)), now=now)
+    return True
+
+
+# ---------- QQ 说「消息内容违规」：是这条消息里的字（多半是玩家写的），不是按钮、也不是程序出错 ----------
+CONTENT_SOURCE = "消息内容被 QQ 拦下"
+_CONTENT_MARKS = ("消息内容违规", ascii("消息内容违规")[1:-1])
+
+
+def is_content_error(text: str) -> bool:
+    return any(m in (text or "") for m in _CONTENT_MARKS)
+
+
+def note_content(what: str = "", now: float | None = None) -> bool:
+    """记一条「QQ 认为内容违规」（只在本机，10 分钟内一条）。"""
+    now = now or time.time()
+    for r in reversed(read_all()):
+        if r.get("kind") == "config" and r.get("source") == CONTENT_SOURCE:
+            if now - r.get("ts", 0) < NOT_MEMBER_QUIET:
+                return False
+            break
+    head = f"{what.strip()[:150]}——" if what.strip() else ""
+    record("config", CONTENT_SOURCE, f"{head}QQ 认为这条消息的内容违规，没让发（多半是玩家写的字里有 QQ 不让发的词）。"
+           "机器人已经改发了纯文字；纯文字也被拦的话，这一条就没送到。怎么办：请写的人换个说法再发一次。", now=now)
+    return True
+
+
 # ---------- 配置问题：同一个机器人可能在两处运行 ----------
 # 回复指令时带「消息 id + 序号」，序号由每个程序各自从 1 数起。两台服务器填了同一个 AppID 就会用同样的序号回同一条消息，
 # 后到的那条 QQ 拒收：「消息被去重，请检查请求msgseq」。以前记成一串「出错」，或者被当成按钮 / Markdown 没权限。
@@ -333,6 +392,10 @@ def note_button_rejected(where: str, err: str, now: float | None = None) -> bool
         return note_no_push(f"{where}带按钮的消息没发出去", now=now)
     if is_dup_error(err):                          # 消息被去重：不是按钮的问题，由 _loguru_sink 数
         return False
+    if is_not_member_error(err):                   # 群没了 / 机器人被移出了群（比如玩家退了个人群）：不是按钮的问题
+        return note_not_member(f"{where}的消息没发出去", now=now)
+    if is_content_error(err):                      # QQ 说内容违规：是这条消息里的字，不是按钮的问题
+        return note_content(f"{where}的消息", now=now)
     now = now or time.time()
     for r in reversed(read_all()):
         if r.get("kind") == "config" and r.get("source") == BUTTON_SOURCE:
@@ -515,6 +578,9 @@ def _loguru_sink(message) -> None:
         return
     if is_no_push_error(text) or is_no_push_error(trace):
         note_no_push(text.split("：<")[0])          # 配置问题：说清是群里没开主动发言，不记成「出错」
+        return
+    if is_not_member_error(text) or is_not_member_error(trace):
+        note_not_member(text.split("：<")[0])       # 配置问题：机器人被移出了群，只在本机后台提醒，不发给作者
         return
     if (is_dup_error(text) or is_dup_error(trace)) and note_dup():
         return                                     # 配置问题：同一个机器人可能在两处运行，不刷一串「出错」

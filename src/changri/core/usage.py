@@ -178,7 +178,10 @@ def payload(bots: int, online: int, cmds: int, by_name: dict[str, int] | None = 
             exts: list[str] | None = None, seasons: int = 0) -> dict:
     from . import updater
     top = sorted((by_name or {}).items(), key=lambda kv: -kv[1])[:CMD_KINDS_MAX]
-    return {"install": install_id(), "version": updater.current_version(),
+    from ..platform import layout
+    # 报正在跑的代码的版本（包里的 VERSION），不报 current 文件：装好新版还没重启时 current 已经是新版，
+    # 控制台就会显示新版本号，其实跑的还是旧代码（2026-12-02 内测机：显示 0.23.12，论坛播报还是旧版的 40 字）
+    return {"install": install_id(), "version": layout.package_version() or updater.current_version(),
             "plat": f"{sys.platform}-{platform.machine().lower()}"[:40],
             "bots": int(bots), "online": int(online), "cmds": int(cmds), "seasons": int(seasons),
             "by_cmd": dict(top), "exts": list(exts or []),

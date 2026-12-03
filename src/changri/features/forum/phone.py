@@ -12,7 +12,7 @@ def register(app, ctx):
     _ext_or_404, _fmt, _gate, need_login, page = ctx._ext_or_404, ctx._fmt, ctx._gate, ctx.need_login, ctx.page
 
     def _announce(n: int, sign: str, content: str) -> None:
-        """新帖跟群里一样往公告群播全文（带按钮）；发不出去不影响发帖。"""
+        """新帖跟群里一样往戏群播全文（带按钮）；发不出去不影响发帖。"""
         try:
             from changri.plugins import forum as forum_plugin
             loopbridge.run(forum_plugin._tell_announce(*forum_plugin.new_post_text(n, sign, content)), timeout=20)

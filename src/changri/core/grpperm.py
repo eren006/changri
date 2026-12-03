@@ -82,22 +82,28 @@ def forget() -> None:
 
 
 def groups() -> list[dict]:
-    """要开两个开关的群：公告群、后台群、每个角色的个人群（已经认过群的）。
+    """要开两个开关的群：公告群、戏群、后台群、每个角色的个人群（已经认过群的）。
+    戏群以前漏了（论坛、点歌、播报都发戏群，最该查），2026-12-02 补上。
     每行：{"gid", "label", "all", "push", "ok"}。ok = 两个都确定开着。"""
-    from .announce import get_announce, get_backstage
+    from .announce import get_announce, get_backstage, get_stage
     bot = current_bot()
     data = _load()
     out: list[dict] = []
     seen: set[str] = set()
 
     def add(gid: str, label: str) -> None:
-        if not gid or gid in seen:
+        if not gid:
+            return
+        if gid in seen:                       # 同一个群设了好几种（比如公告群和戏群是同一个）：名字并在一起，一眼看出来
+            row = next(r for r in out if r["gid"] == gid)
+            if label not in row["label"].split(" / "):
+                row["label"] += f" / {label}"
             return
         seen.add(gid)
         s = status(gid, data)
         out.append({"gid": gid, "label": label, **s, "ok": s["all"] is True and s["push"] is True})
 
-    for name, got in (("公告群", get_announce()), ("后台群", get_backstage())):
+    for name, got in (("公告群", get_announce()), ("戏群", get_stage()), ("后台群", get_backstage())):
         if got and (not got[0] or not bot or got[0] == bot):
             add(got[1], name)
     with get_conn() as c:

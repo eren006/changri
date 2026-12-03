@@ -76,3 +76,96 @@ class NoPushPermission(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+NOT_MEMBER = "<ActionFailed: 400, code=11293, message=消息发送失败，机器人非群成员, trace_id=abc>"
+
+
+class NotGroupMember(unittest.TestCase):
+    """机器人被移出了群（code 11293）：记成「配置」只在本机提醒，不发给作者；长图失败也不再改发文字（作者 2026-12-02）。"""
+    def setUp(self):
+        init_db()
+        errlog.clear()
+
+    def test_warning_becomes_local_config_once(self):
+        from nonebot import logger
+        sink = logger.add(errlog._loguru_sink, level="WARNING")
+        try:
+            logger.warning(f"[复盘] R58 自动复盘没发到角色 7：{NOT_MEMBER}")
+            logger.warning(f"[长图] 画图或发图失败，改发文字：{NOT_MEMBER}")
+        finally:
+            logger.remove(sink)
+        rows = errlog.read_all()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual((rows[0]["kind"], rows[0]["source"]), ("config", errlog.NOT_MEMBER_SOURCE))
+        self.assertIn("R58 自动复盘没发到角色 7", rows[0]["message"])
+        self.assertIn("重新拉进群", rows[0]["message"])
+        self.assertNotIn("11293", rows[0]["message"])
+        self.assertIn("config", errlog.LOCAL_ONLY)
+
+    def test_long_image_does_not_fall_back_to_text(self):
+        import asyncio
+        from changri.core import qqsend
+
+        class Bot:
+            calls = 0
+
+            async def send_to_group(self, group_openid, message):
+                Bot.calls += 1
+                raise RuntimeError(NOT_MEMBER)
+        with self.assertRaises(RuntimeError):
+            asyncio.run(qqsend.send_to_group(Bot(), "G", qqsend.IMG + "很长的复盘\n" * 200))
+        self.assertEqual(Bot.calls, 1)                    # 只试了一次图，没再改发文字
+
+
+class GroupGone(unittest.TestCase):
+    """群或玩家 QQ 已注销（code 11255，日志里是 \\uXXXX）：也算「机器人不在群里」，只在本机提醒。"""
+    def setUp(self):
+        init_db()
+        errlog.clear()
+
+    def test_escaped_11255_is_local_config(self):
+        from nonebot import logger
+        e = "<ActionFailed: 400, code=11255, message=请求的资源不存在(用户/群已注销), trace_id=x>"
+        sink = logger.add(errlog._loguru_sink, level="WARNING")
+        try:
+            logger.warning("[长文] 1023 字的 Markdown带按钮被 QQ 拒绝：" + ascii(e))
+        finally:
+            logger.remove(sink)
+        rows = errlog.read_all()
+        self.assertEqual((len(rows), rows[0]["kind"], rows[0]["source"]), (1, "config", errlog.NOT_MEMBER_SOURCE))
+
+
+class NotButtonFault(unittest.TestCase):
+    """玩家退了个人群、群解散、内容违规：跟按钮无关，不计入「连续被拒 3 次暂停按钮」，也不说成按钮权限问题（作者 2026-12-02）。"""
+    def setUp(self):
+        init_db()
+        errlog.clear()
+
+    def test_push_to_gone_group_does_not_count(self):
+        import asyncio
+        from nonebot.adapters.qq.exception import ActionFailed
+        from changri.core import qqsend
+        from changri.core.buttons import Btn
+
+        class Resp:
+            status_code = 400
+            content = b'{"code": 11293, "message": "\\u6d88\\u606f\\u53d1\\u9001\\u5931\\u8d25\\uff0c\\u673a\\u5668\\u4eba\\u975e\\u7fa4\\u6210\\u5458"}'
+            headers = {}
+
+        class Bot:
+            async def send_to_group(self, group_openid, message):
+                raise ActionFailed(Resp())
+        before = qqsend._btn_fails.now()
+        for _ in range(qqsend.BTN_FAIL_LIMIT + 1):
+            self.assertIsNone(asyncio.run(qqsend._send_with_buttons(Bot(), "G", "你收到一条短信", [Btn("回短信", "短信 甲 ")])))
+        self.assertEqual(qqsend._btn_fails.now(), before)
+        self.assertLess(qqsend._btn_off_until.now() or 0, __import__("time").time())
+        rows = errlog.read_all()
+        self.assertEqual([r["source"] for r in rows], [errlog.NOT_MEMBER_SOURCE])
+
+    def test_content_violation_not_called_button_problem(self):
+        self.assertTrue(errlog.note_button_rejected("主动推送通知时", "<ActionFailed: 400, code=304003, message=消息内容违规, trace_id=x>"))
+        rows = errlog.read_all()
+        self.assertEqual((rows[0]["kind"], rows[0]["source"]), ("config", errlog.CONTENT_SOURCE))
+        self.assertNotIn("Markdown", rows[0]["message"])

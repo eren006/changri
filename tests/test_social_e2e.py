@@ -208,6 +208,19 @@ class SocialE2E(unittest.TestCase):
         asyncio.new_event_loop().run_until_complete(handle_event(self.bot, ev))
         return [m for m in SENT[before:]]
 
+    def test_collect_command_answers(self):
+        """「收集」以前没加载，群里发了没反应（2026-12-02）。"""
+        from changri.core import collect
+        out = self.say("收集")
+        self.assertEqual(out, [collect.describe_open()])
+
+    def test_sms_face_code_becomes_text(self):
+        """短信里带 QQ 表情：收信人看到 [爱心]，不是一串 faceType 代码（2026-12-02）。"""
+        out = self.say('短信 乙 ><妈妈呀<faceType=1,faceId=&quot;66&quot;,ext=&quot;eyJ0ZXh0Ijoi54ix5b+DIn0=&quot;>')
+        got = next(o for o in out if "给你发来一条短信" in o)
+        self.assertIn("[爱心]", got)
+        self.assertNotIn("faceType", got)
+
     def test_sms_forms(self):
         out = self.say("短信 乙 你好呀")
         self.assertTrue(any("[GB]" in o and "甲 给你发来一条短信" in o and "你好呀" in o for o in out))

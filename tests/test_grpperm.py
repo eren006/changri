@@ -75,6 +75,16 @@ class Core(Base):
         self.assertTrue(rows[1]["ok"])
         self.assertFalse(rows[2]["ok"])
 
+    def test_groups_lists_stage(self):
+        """戏群以前不在表里（论坛、点歌、播报都发戏群，2026-12-02 补上）。"""
+        from changri.core.entrance import set_stage
+        set_announce("", "ann")
+        set_stage("", "stage")
+        rows = grpperm.groups()
+        self.assertEqual([r["label"] for r in rows], ["公告群", "戏群"])
+        set_stage("", "ann")                                  # 戏群和公告群设成了同一个群
+        self.assertEqual([r["label"] for r in grpperm.groups()], ["公告群 / 戏群"])
+
     def test_probe_records_results(self):
         add_role("小满", "g1")
         add_role("阿林", "g2")

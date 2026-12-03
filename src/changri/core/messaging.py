@@ -113,6 +113,8 @@ def mark_recalled(msg_id: int) -> None:
 
 
 def render(kind: str, from_name: str, title: str, content: str) -> str:
+    from .qqface import to_text
+    content = to_text(content)               # 发的时候已经换过；这里再兜一次（以前存进去的、别的入口进来的），不让玩家看到一串表情代码
     if kind == "sms":
         return f"📩 {from_name} 给你发来一条短信\n{content}"
     text = f"🎁 {from_name} 送了你「{title}」"

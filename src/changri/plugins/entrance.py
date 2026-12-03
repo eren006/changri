@@ -6,7 +6,7 @@ from nonebot.matcher import current_bot
 from nonebot.params import CommandArg
 
 from changri.core import admins, entrance, roles
-from changri.core.announce import PUSH_HINT
+from changri.core.announce import PUSH_HINT, roles_of
 from changri.core.qqsend import download_images, make_send, make_send_image, reply_long
 
 NO = "❌ 这条指令只有管理员能用。"
@@ -38,8 +38,14 @@ set_stage = _cmd("设为戏群")
 async def _(event: GroupMessageCreateEvent):
     if not _is_admin(event):
         await set_stage.finish(NO)
+    if "公告群" in roles_of(_bid(), event.group_openid):     # 戏群和公告群不能是同一个群（作者 2026-12-02 定）
+        await set_stage.finish("❌ 这个群已经是公告群了，戏群和公告群不能是同一个群。\n"
+                               "请到真正演戏的那个群里发「设为戏群」。如果就是想把这个群改成戏群，先在这里发「取消公告群」，再到别的群发「设为公告群」。")
     entrance.set_stage(_bid(), event.group_openid)
-    await set_stage.finish("✅ 已把这个群设为戏群：出场会发到这里。" + PUSH_HINT)
+    also = roles_of(_bid(), event.group_openid)
+    note = f"\n\n注意：这个群同时也是{'、'.join(also)}。" if also else ""
+    await set_stage.finish("✅ 已把这个群设为戏群：出场、论坛新帖、点歌，还有礼物、短信出岔子、心动信掉落的公开播报，都会发到这里。"
+                           + note + PUSH_HINT)
 
 
 unset_stage = _cmd("取消戏群")

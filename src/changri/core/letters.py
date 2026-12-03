@@ -47,7 +47,7 @@ def parse(text: str) -> dict:
     return {"to": tag("收件人", "发送对象"), "content": tag("内容"), "date": tag("日期"), "attachment": tag("附件"), "sign": tag("署名")}
 
 
-FILL = "发送信件\n【收件人】{name}\n【内容】\n【署名】"
+FILL = "发送信件\n【收件人】{name}\n【内容】\n【日期】\n【附件】\n【署名】"      # 【日期】不写就用寄出那天（作者 2026-12-02 要求填进格式）
 
 
 def pick_card(me_id: int) -> tuple[str, list[tuple[str, str, bool]], str]:
@@ -56,7 +56,7 @@ def pick_card(me_id: int) -> tuple[str, list[tuple[str, str, bool]], str]:
     from . import charprofile, datepick
     shown, more = datepick.people(me_id)
     btns = [(charprofile.btn_name(r["name"], r["short"]), FILL.format(name=r["name"]), False) for r in shown]
-    lines = ["写信 · 选一个人", "点名字会把格式填进输入框，收件人已经写好，写上内容再发。署名不写就是你自己的名字，想匿名就写「匿名」"]
+    lines = ["写信 · 选一个人", "点名字会把格式填进输入框，收件人已经写好，写上内容再发。日期、附件可以空着；署名不写就是你自己的名字，想匿名就写「匿名」"]
     if more:
         lines.append(f"还有 {more} 位没放下：点「自己写」，收件人那里填名字")
     btns += [("自己写", FILL.format(name=""), False), ("帮助", "写信综指南", True)]
@@ -81,13 +81,21 @@ def cooldown_left(role_id: int) -> int:
     return max(0, last + cd - int(time.time()))
 
 
+QUOTE_RULE = "────────────"
+
+
 def render(to_name: str, content: str, date_tag: str, attachment: str, sign: str, note: str = "", quote: str = "") -> str:
-    """信的样子。抬头「寄给 某人 的信」会让出图时画成信纸。quote：回信时写一句回的是哪封（只给收信人看，见 reply_ref）。"""
-    out = f"✉️ 寄给 {to_name} 的信{note}\n"
+    """信的样子。抬头「寄给 某人 的信」会让出图时画成信纸。
+    quote：回信时原信那一框（只给收信人看，见 reply_ref）；有它就是回信：抬头写「某某 寄给 某人 的回信」，原信框在正文上面（作者 2026-12-02 选的 A）。"""
     if quote:
-        out += f"{quote}\n"
-    if date_tag:
-        out += f"📅 {date_tag}\n"
+        out = f"✉️ {sign} 寄给 {to_name} 的回信{note}\n"
+        if date_tag:
+            out += f"📅 {date_tag}\n"
+        out += f"{QUOTE_RULE}\n{quote}\n{QUOTE_RULE}\n"
+    else:
+        out = f"✉️ 寄给 {to_name} 的信{note}\n"
+        if date_tag:
+            out += f"📅 {date_tag}\n"
     out += f"\n「{content}」\n\n—— {sign}"
     if attachment:
         out += f"\n\n附件：\n--------------------\n{attachment}"
@@ -113,7 +121,8 @@ def norm_code(code: str) -> str:
 
 
 def reply_cmd(code: str) -> str:
-    return f"回信 {code} "
+    """「回信」按钮填进输入框的：跟写信一样的格式（作者 2026-12-02：回信也是信，不是短信）。"""
+    return f"回信 {code}\n【内容】\n【日期】\n【附件】\n【署名】"
 
 
 def reply_hint(code: str) -> str:
@@ -138,10 +147,19 @@ def _letter_date(r) -> str:
     return f"{int(m.group(1))}月{int(m.group(2))}日" if m else ""
 
 
+QUOTE_CAP = 40
+
+
+def _excerpt(text: str, cap: int = QUOTE_CAP) -> str:
+    t = re.sub(r"\s+", " ", text or "").strip()
+    return t[:cap] + ("……" if len(t) > cap else "")
+
+
 def reply_ref(parent) -> str:
-    """回信里那一句「回的是哪封」：日期 + 那封信的第一句（作者 2026-12-02 定；不带表情符号，长信画成图时也不会出方块）。"""
+    """回信里原信那一框：「你 D3 寄来的信里写：」+ 原信开头约 40 字（作者 2026-12-02 定；不写原信署名，匿名信也不露名字；
+    不带表情符号，长信画成图时也不会出方块）。"""
     d = _letter_date(parent)
-    return f"回你{' ' + d + ' ' if d else ''}那封信：「{_first_sentence(parent['content'])}」"
+    return f"你{' ' + d + ' ' if d else ''}寄来的信里写：\n「{_excerpt(parent['content'])}」"
 
 
 def _shown_to(r) -> str:
@@ -189,8 +207,8 @@ def parse_reply(text: str) -> tuple[str, dict]:
         return "", parse("")
     rest = text[m.end():]
     p = parse(rest)
-    if not re.search(r"【(内容|署名|日期|附件)】", rest):
-        p["content"] = rest.strip()
+    if not re.search(r"【内容】", rest):
+        p["content"] = re.split(r"【(?:署名|日期|附件)】", rest, maxsplit=1)[0].strip()      # 老写法「回信 暗号 内容」后面也能接【附件】【署名】【日期】（作者 2026-12-02）
     return m.group(1), p
 
 

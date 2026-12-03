@@ -8,12 +8,13 @@ import base64
 import json
 import re
 
-_FACE = re.compile(r'<faceType=\d+,faceId="[^"<>]*",ext="([^"<>]*)">')
+_Q = r'(?:"|&quot;|&#34;)'                 # 引号有时是转义过的（&quot;），发成 Markdown 时 QQ 又显示回 "，玩家就看到一串代码（2026-12-02）
+_FACE = re.compile(rf'(?:<|&lt;)faceType=\d+,faceId={_Q}[^"<>&]*{_Q}(?:,ext={_Q}([^"<>&]*){_Q})?[^<>]{{0,200}}?(?:>|&gt;)')
 
 
 def _name(m: re.Match) -> str:
     try:
-        data = json.loads(base64.b64decode(m.group(1), validate=True))
+        data = json.loads(base64.b64decode(m.group(1) or "", validate=True))
         name = data.get("text") if isinstance(data, dict) else ""
         name = re.sub(r"[\[\]<>\s]", "", name).lstrip("/")[:20] if isinstance(name, str) else ""
     except (ValueError, RecursionError):

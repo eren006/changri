@@ -85,8 +85,8 @@ _ITEM = re.compile(r"^\d{1,3}[.、．]\s*\S")     # 「1. 林晚」这种编号�
 _PAIR = re.compile(r"^([^\s：:，。！？]{1,6})[：:]\s*(\S.{0,13})$")   # 短的「地点：家里」：两条并成一行，名目用浅色
 _FRAMED = re.compile(r"^[=＝━─\-—~]{2,}\s*(\S.{0,24}?)\s*[=＝━─\-—~]{2,}$")   # 「==== D100 的日程 ====」两边带线：当小标题
 _HEADING = re.compile(r"^【[^】]{1,20}】$|^[^，。！？\s]{1,16}[：:]$")
-_LETTER_HEAD = re.compile(r"寄给.{1,40}的(?:心动)?信|你收到一封信|包含\s*\d+\s*封信件")          # 信件：个人信、心动信、飘落的信笺
-_LETTER_META = re.compile(r"^来自「|你收到一封信[：:]?$|^回你.{0,14}那封信?[：:]|^📅|^D\d+$")                      # 信里的署名、「某某，你收到一封信：」这种引子
+_LETTER_HEAD = re.compile(r"寄给.{1,40}的(?:心动|回)?信|你收到一封信|包含\s*\d+\s*封信件")          # 信件：个人信、心动信、飘落的信笺
+_LETTER_META = re.compile(r"^来自「|你收到一封信[：:]?$|^回你.{0,14}那封信?[：:]|寄来的信里写[：:]$|^📅|^D\d+$")                      # 信里的署名、「某某，你收到一封信：」这种引子
 _ADMIN_HINT = re.compile(r"^手动修正[：:]")                                        # 场次总览里给管理员的操作提示，图里不画（文字版仍带着）
 _TIMELINE_HEAD = re.compile(r"共\s*\d+\s*条日程")                                  # 时间线（日程表）第一段「共 3 条日程，1 个群组」
 _DAY_HEAD = re.compile(r"^[=＝\s]*(\S.*?)\s*的日程\s*[=＝\s]*$")                  # 「==== D1 的日程 ====」
@@ -215,7 +215,7 @@ def _blocks(nodes):
             if not p:
                 if out and out[-1][0] not in ("gap", "rule", "split"):
                     out.append(("gap", ""))
-            elif letter and k == 0 and first_node and (len(p) <= 18 or re.match(r"寄给.{1,40}的(?:心动)?信", p)):
+            elif letter and k == 0 and first_node and (len(p) <= 18 or re.search(r"寄给.{1,40}的(?:心动|回)?信", p)):
                 out.append(("title", p))                      # 信件抬头：「寄给 某人 的信」
             elif letter and k == 0 and first_node:
                 out.append(("meta", p))                       # 太长的开场白（「亲爱的 X，你有一份…包裹待启封。」）用小字，不当标题
@@ -223,6 +223,8 @@ def _blocks(nodes):
                 continue                                      # 信里的装饰虚线不画，免得把正文和署名隔开
             elif letter and _LETTER_META.search(p):
                 out.append(("meta", p))
+            elif letter and k and re.search(r"寄来的信里写[：:]$", paras[k - 1].strip()):
+                out.append(("meta", p))                       # 回信里引的原信开头：小字，不当正文
             elif letter and _SIGN.match(p):
                 out.append(("sign", _SIGN.match(p).group(1)))  # 信末落款
             elif letter and not _RULE.match(p) and not _FRAMED.match(p):

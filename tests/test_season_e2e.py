@@ -82,6 +82,16 @@ class SeasonE2E(unittest.TestCase):
         for t in ("开始季度", "结束季度", "收尾", "季度状态", "设置天数 D1", "开始出场", "设为戏群"):
             self.assertIn("只有管理员能用", self.say(t, member="PLAYER")[0], t)
 
+    def test_stage_and_announce_must_differ(self):
+        """戏群和公告群不能是同一个群（作者 2026-12-02 定）：两边都拒绝。"""
+        from changri.core import announce
+        self.say("设为公告群", group="ANN")
+        self.assertIn("已经是公告群", self.say("设为戏群", group="ANN")[0])
+        self.assertIsNone(entrance.get_stage())
+        self.say("设为戏群", group="STAGE")
+        self.assertIn("已经是戏群", self.say("设为公告群", group="STAGE")[0])
+        self.assertEqual(announce.get_announce(), ("B1", "ANN"))
+
     def test_season_commands(self):
         self.assertIn("没有季度", self.say("季度状态")[0])
         self.assertIn("预订", self.say(f"预订季度 甲季 {rng()}")[0])

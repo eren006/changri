@@ -70,6 +70,9 @@ async def send_to_group(bot, group_openid: str, text: str) -> str:
                 sent += 1
             return first
         except Exception as e:  # noqa: BLE001
+            from .errlog import is_not_member_error
+            if is_not_member_error(str(e)):
+                raise                                    # 机器人不在这个群里：改发文字也一样发不进，交给调用方（它会记成「机器人不在群里」）
             logger.warning(f"[长图] 画图或发图失败，改发文字：{e}")
             if sent:
                 return first
@@ -143,6 +146,12 @@ def _btn_reject_note(paused: bool) -> str:
             else f"这一条改发纯文字（第 {_btn_fails.now()} 次连续被拒，到 {BTN_FAIL_LIMIT} 次暂停 {BTN_COOLDOWN // 60} 分钟）")
 
 
+def _not_button_fault(err: str) -> bool:
+    """被拒的原因跟按钮无关：消息被去重、机器人不在群里（玩家退了个人群、群解散）、QQ 说内容违规（作者 2026-12-02）。"""
+    from .errlog import is_content_error, is_not_member_error
+    return is_dup_error(err) or is_not_member_error(err) or is_content_error(err)
+
+
 def _note_btn_rejected(where: str, e: Exception) -> None:
     """按钮被拒的原因记进后台「报错日志」（没有窗口的开机自启也能看到）。记不下来不影响发消息。"""
     try:
@@ -178,7 +187,7 @@ async def reply_buttons(matcher, text: str, btns, per_row: int = 3, tail: str = 
     try:
         await matcher.send(Message([MessageSegment.markdown(md), MessageSegment.keyboard(MessageKeyboard.model_validate(kb))]))
     except ActionFailed as e:
-        paused = not is_dup_error(str(e)) and _btn_rejected()      # 消息被去重不是按钮的问题，不计入连续被拒
+        paused = not _not_button_fault(str(e)) and _btn_rejected()   # 不是按钮的问题（去重、群没了、内容违规）不计入连续被拒
         logger.warning("[按钮] 被 QQ 拒绝，" + _btn_reject_note(paused) + "：" + ascii(str(e))[:200])
         _note_btn_rejected("回复指令时", e)
         if fallback and not too_long:
@@ -253,6 +262,10 @@ async def _send_parts(passive, active, parts, btns) -> tuple[int, int, str]:
                     raise
                 except ActionFailed as e:
                     if "主动消息失败" in str(e) and "无权限" in str(e):
+                        raise
+                    from .errlog import is_not_member_error
+                    if is_not_member_error(str(e)):            # 群解散了 / 机器人被移出了群：拆短、去掉按钮也发不进，别再试
+                        logger.warning(f"[长文] 这个群发不进去了：{e}")      # 本机后台记成「机器人不在群里」，不发给作者
                         raise
                     used = max(0, used - 1)             # 被拒的没占回复次数
                     logger.warning(f"[长文] {len(md)} 字的 Markdown{'带按钮' if extra else ''}被 QQ 拒绝：" + ascii(str(e))[:200])
@@ -427,6 +440,9 @@ async def _send_with_buttons(bot, group_openid: str, text: str, btns, long_md: b
     except ActionFailed as e:
         if "主动消息失败" in str(e) and "无权限" in str(e):    # 只是这个群没开主动发言，不算按钮被拒，不暂停别的群的按钮
             logger.warning(f"[主动发言] 没发出去（群里没打开机器人主动在群聊内发言）：{e}")
+            return None
+        if _not_button_fault(str(e)):                    # 玩家退了个人群、群解散了、内容违规：跟按钮无关，不计入连续被拒、不暂停按钮
+            _note_btn_rejected("主动推送通知（短信、礼物、关系线等）时", e)
             return None
         paused = _btn_rejected()
         logger.warning("[按钮] 主动消息带按钮被 QQ 拒绝，" + _btn_reject_note(paused) + "：" + ascii(str(e))[:200])

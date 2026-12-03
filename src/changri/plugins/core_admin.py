@@ -124,6 +124,9 @@ set_announce = _cmd("设为公告群")
 async def _(event: GroupMessageCreateEvent):
     if not admins.is_admin(_bid(), _sender(event)):
         await set_announce.finish(_admin_only("设为公告群"))
+    if announce_core.get_stage() == (_bid(), event.group_openid):   # 戏群和公告群不能是同一个群（作者 2026-12-02 定）
+        await set_announce.finish("❌ 这个群已经是戏群了，戏群和公告群不能是同一个群。\n"
+                                  "请到全员大群里发「设为公告群」。如果就是想把这个群改成公告群，先在这里发「取消戏群」，再到别的群发「设为戏群」。")
     announce_core.set_announce(_bid(), event.group_openid)
     await set_announce.finish("✅ 已把这个群设为公告群：心动信的提醒、曝光、派送播报都会发到这里。" + announce_core.PUSH_HINT)
 

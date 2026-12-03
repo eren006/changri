@@ -84,15 +84,16 @@ class ReplyE2E(unittest.TestCase):
         self.assertIn(f"回信 {code}", text)
         self.assertNotIn("甲", text)
 
-        reply = self.say(f"{btns[0].cmd}我也在看", member="M2", group="P2")[0]
+        self.assertEqual(btns[0].cmd, f"回信 {code}\n【内容】\n【日期】\n【附件】\n【署名】")    # 跟写信一样的格式（作者 2026-12-02）
+        reply = self.say(btns[0].cmd.replace("【内容】", "【内容】我也在看"), member="M2", group="P2")[0]
         self.assertIn("回信已寄给「匿名」", reply)
         self.assertNotIn("甲", reply)
         rid, text, btns2 = PUSHED[-1]
         self.assertEqual(rid, self.r["甲"]["id"])
         self.assertIn("我也在看", text)
-        self.assertIn("✉️ 寄给 匿名 的信\n", text)                             # 回信跟普通的信一个样子（作者 2026-12-02）
+        self.assertIn("✉️ 乙 寄给 匿名 的回信\n", text)                       # 回信抬头（作者 2026-12-02 选的 A）
         self.assertNotIn("（回信）", text)
-        self.assertRegex(text, r"回你 (D\d+|\d+月\d+日) 那封信：「月色真好」")       # 回的是哪封：日期 + 第一句（作者 2026-12-02）
+        self.assertRegex(text, r"你 (D\d+|\d+月\d+日) 寄来的信里写：\n「月色真好」")   # 回的是哪封：日期 + 原信开头（作者 2026-12-02）
         self.assertNotEqual(btns2[0].cmd, btns[0].cmd)
 
     def test_bare_command_gives_pick_card(self):

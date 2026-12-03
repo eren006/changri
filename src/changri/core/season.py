@@ -587,6 +587,9 @@ def stage_warnings() -> list[str]:
         out.append("没设后台群：系统提醒、复盘网页链接收不到。在管理员内部群发「设为后台群」。")
     if not entrance.get_stage():
         out.append("没设戏群：「开始出场」用不了。在出场用的群发「设为戏群」。")
+    elif entrance.get_stage() == announce.get_announce():
+        out.append("戏群和公告群是同一个群（不允许，作者 2026-12-02 定）：论坛、点歌、各种公开播报会混进公告群。"
+                   "在真正演戏的那个群里重新发「设为戏群」。")
     free = pool.counts()["free"]
     if free == 0:
         out.append(f"备用群池没有空群：{tr('约会')}、{tr('电话')}开不了（不会排队）。在空群里发「设为备用群 群号」。")

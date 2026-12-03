@@ -156,6 +156,13 @@ class ExtensionCoreTests(_PatchedDir):
         self.assertNotIn("season", [e["id"] for e in E.OFFICIAL])
         self.assertNotIn("decks", [e["id"] for e in E.OFFICIAL])               # 牌堆 0.22.6 起是核心，一直开着
         self.assertIn("changri.plugins.decks", E.CORE_MODULES)
+        self.assertIn("changri.plugins.collect", E.CORE_MODULES)               # 收集以前漏了没加载（2026-12-02）
+        import os
+        loaded = set(E.CORE_MODULES) | {e.get("module") for e in E.OFFICIAL + E.CORE_CARDS}
+        here = Path(E.__file__).resolve().parent.parent / "plugins"
+        mods = {f"changri.plugins.{(f[:-3] if f.endswith('.py') else f)}" for f in os.listdir(here)
+                if not f.startswith(("_", ".")) and (f.endswith(".py") or (here / f / "__init__.py").exists())}
+        self.assertEqual(mods - loaded, set())                                 # plugins/ 里每个文件都要有地方加载，不然指令没反应
 
     # ---------- 规范检查 / 崩溃保护 / 模板 ----------
     def test_check_code(self):

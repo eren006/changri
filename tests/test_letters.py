@@ -113,8 +113,9 @@ class Letters(unittest.TestCase):
         self.assertNotIn("甲", reply)                                          # 回执里没有真名
         rid, text, code2 = out["deliver"]
         self.assertEqual(rid, self.r["甲"]["id"])                              # 真的送到写信的人手里
-        self.assertIn("寄给 匿名 的信\n", text)                                  # 回信跟普通的信一个样子
-        self.assertIn("那封信：「今天的月色很好，你呢？」", text)
+        self.assertIn("✉️ 乙 寄给 匿名 的回信\n", text)                          # 回信抬头（作者 2026-12-02 选的 A）
+        self.assertIn("寄来的信里写：\n「今天的月色很好，你呢？」\n" + L.QUOTE_RULE, text)   # 原信开头框在正文上面
+        self.assertLess(text.index("今天的月色"), text.index("我也在看月亮"))
         self.assertIn("我也在看月亮", text)
         self.assertIn("—— 乙", text)
         self.assertNotEqual(code, code2)
@@ -196,11 +197,19 @@ class Letters(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn(f"回信 {code} 你想说的话", reply)
 
+    def test_parse_reply_shorthand_with_attachment(self):
+        """老写法「回信 暗号 内容」后面也能接【附件】【署名】（作者 2026-12-02）。"""
+        code, p = L.parse_reply("AB3C 我也在看月亮\n【附件】一张照片\n【署名】绫")
+        self.assertEqual((code, p["content"], p["attachment"], p["sign"]), ("AB3C", "我也在看月亮", "一张照片", "绫"))
+        self.assertEqual(L.parse_reply("AB3C 我【笑】了")[1]["content"], "我【笑】了")
+        code, p = L.parse_reply("AB3C\n【内容】好\n【日期】\n【附件】银杏叶\n【署名】")
+        self.assertEqual((p["content"], p["attachment"], p["sign"]), ("好", "银杏叶", ""))
+
     def test_pick_card(self):
         text, btns, plain = L.pick_card(self.r["甲"]["id"])
         self.assertIn("选一个人", text)
         cmds = {label: cmd for label, cmd, _ in btns}
-        self.assertEqual(cmds["乙"], "发送信件\n【收件人】乙\n【内容】\n【署名】")
+        self.assertEqual(cmds["乙"], "发送信件\n【收件人】乙\n【内容】\n【日期】\n【附件】\n【署名】")
         self.assertNotIn("甲", cmds)                                            # 不含自己
         self.assertTrue(all(not send for label, _, send in btns if label != "帮助"))   # 点名字只填进输入框
         self.assertIn("可以写给：", plain)
