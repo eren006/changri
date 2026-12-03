@@ -35,8 +35,8 @@ def checks() -> list[tuple[bool | None, str, str]]:
         import time as _t
         used = config.apply_timezone()
         out.append((None, "时间", f"{_t.strftime('%Y-%m-%d %H:%M')}（{used}；每天 23:59 换天、心动信派送都按这个钟点）"))
-    except Exception as e:  # noqa: BLE001
-        out.append((None, "时间", f"查不了（{type(e).__name__}）"))
+    except Exception:  # noqa: BLE001
+        out.append((None, "时间", "查不出来（不影响运行）"))
     writable = os.access(DATA_DIR if DATA_DIR.exists() else DATA_DIR.parent, os.W_OK)
     out.append((writable, "数据目录可写", str(DATA_DIR) if writable else f"{DATA_DIR} 写不进去：看看是不是用别的用户装的"))
     ap = config.admin_port()
@@ -56,8 +56,8 @@ def checks() -> list[tuple[bool | None, str, str]]:
             out.append((ok, f"小手机（{pp} 端口）", "在运行" if ok else "开着小手机但没在监听：去设置平台「小手机」页看看提示"))
         else:
             out.append((None, "小手机", "没有机器人开着小手机"))
-    except Exception as e:  # noqa: BLE001
-        out.append((None, "小手机", f"查不了（{type(e).__name__}）"))
+    except Exception:  # noqa: BLE001
+        out.append((None, "小手机", "查不出来：去设置平台「小手机」页看看"))
     for host, port in QQ_HOSTS:
         ok = _reach(host, port)
         out.append((ok, f"能连上 QQ（{host}）", "能" if ok else "连不上：检查这台服务器能不能上外网"))
@@ -71,8 +71,8 @@ def checks() -> list[tuple[bool | None, str, str]]:
         from . import service
         try:
             out.append((None, "开机自启", service.status()))
-        except Exception as e:  # noqa: BLE001
-            out.append((None, "开机自启", f"查不了（{type(e).__name__}）"))
+        except Exception:  # noqa: BLE001
+            out.append((None, "开机自启", "查不出来（不影响机器人运行）"))
         hint = service.firewall_hint()
         out.append((False if hint else None, "本机防火墙", hint or "没有拦着长日bot 的端口（云服务商的安全组要另外放行）"))
     return out

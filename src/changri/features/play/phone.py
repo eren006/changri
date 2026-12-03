@@ -94,8 +94,10 @@ def register(app, ctx):
             return redirect(url_for("appoint_page"))
         try:
             ok, text, rid = _hook("start")(kind, role, targets, f.get("time", "").strip(), place if kind in ("约会", "踩点") else "")
-        except Exception as e:  # noqa: BLE001
-            ok, text, rid = False, f"发起失败：{str(e)[:60]}", 0
+        except Exception:  # noqa: BLE001
+            import logging
+            logging.getLogger(__name__).exception("[小手机] 发起失败")
+            ok, text, rid = False, "没发起成功，机器人这边出了点问题，已经自动记下来了。稍后再试一次；一直不行的话，告诉管理员。", 0
         flash(text if ok else f"❌ {text}")
         return redirect(url_for("room_page", rid=rid) if ok and rid else url_for("appoint_page"))
 
@@ -209,8 +211,10 @@ def register(app, ctx):
         if r["status"] == "open":
             try:
                 _hook("end")(rid)
-            except Exception as e:  # noqa: BLE001
-                flash(f"结束失败：{str(e)[:60]}")
+            except Exception:  # noqa: BLE001
+                import logging
+                logging.getLogger(__name__).exception("[小手机] 结束房间失败")
+                flash("没结束成功，机器人这边出了点问题，已经自动记下来了。稍后再点一次；一直不行的话，告诉管理员。")
                 return redirect(url_for("room_page", rid=rid))
             flash("已结束")
         return redirect(url_for("appoint_page"))

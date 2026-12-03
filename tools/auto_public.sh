@@ -28,7 +28,8 @@ if ! git pull -q --no-rebase --no-edit origin main; then note "拉最新代码�
 [ -f "$BOT/.env" ] && mv "$BOT/.env" "$STASH/.env"
 [ -f "$BOT/.impeccable/hook.cache.json" ] && mv "$BOT/.impeccable/hook.cache.json" "$STASH/"
 cd "$BOT"
-out="$(.venv/bin/python -u tools/ship.py --public --yes 2>&1)"; rc=$?
+# caffeinate：跑的时候不让 Mac 睡（2026-12-02 第一次自动发版，测试跑到一半 Mac 睡着，拖了一个半小时还连不上临时数据库）
+out="$(caffeinate -i .venv/bin/python -u tools/ship.py --public --yes 2>&1)"; rc=$?
 echo "$out"
 if [ $rc -eq 0 ]; then
   ver="$(echo "$out" | grep -o '^[0-9.]* 发完了' | head -1 | cut -d' ' -f1)"

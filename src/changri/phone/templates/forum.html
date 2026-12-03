@@ -10,8 +10,8 @@
       <summary>发新帖</summary>
       <form method="post" action="{{ url_for('forum_new') }}">
         <input type="hidden" name="_csrf" value="{{ csrf() }}">
-        <label for="fmSign">署名（可不写，不写就用你的角色名；写别的名字别人看不出是你）</label>
-        <input id="fmSign" name="sign" maxlength="12" autocomplete="off" placeholder="{{ role.name }}">
+        <label for="fmSign">署名（不写就用你的角色名{% if last_sign %}；已填上你上次用的{% endif %}。写别的名字别人看不出是你）</label>
+        <input id="fmSign" name="sign" maxlength="12" autocomplete="off" placeholder="{{ role.name }}" value="{{ last_sign }}">
         <label for="fmText">内容</label>
         <textarea id="fmText" name="content" rows="4" maxlength="{{ max_len }}" required></textarea>
         <button class="send" type="submit">发帖</button>

@@ -1,6 +1,7 @@
 """机器人账号（AppID / AppSecret）。以数据库为准，由主账号在设置平台里管理。
 旧部署 .env 里的 QQ_BOTS 只在数据库还没有任何机器人时导入一次。bot 进程和设置平台共用。"""
 import json
+import logging
 import os
 import re
 import time
@@ -160,14 +161,16 @@ def test_credentials(app_id: str, secret: str) -> dict:
     try:
         status, text = _http(TOKEN_URL, data={"appId": app_id, "clientSecret": secret})
     except Exception as e:  # noqa: BLE001
-        return {"ok": False, "step": "network", "ip": "", "message": f"连不上 QQ 的服务器（{type(e).__name__}）。请检查这台服务器能不能访问外网。"}
+        logging.getLogger(__name__).info("检查密钥时连不上 QQ：%s：%s", type(e).__name__, e)
+        return {"ok": False, "step": "network", "ip": "", "message": "连不上 QQ 的服务器。请检查这台服务器能不能上外网，过一会儿再点一次。"}
     token = _json(text).get("access_token")
     if not token:
         return {"ok": False, "step": "secret", "ip": "", "message": "AppID 或 AppSecret 不对。请回 QQ 开放平台重新复制（注意没有多余的空格）。"}
     try:
         status, text = _http(GATEWAY_URL, headers={"Authorization": f"QQBot {token}", "X-Union-Appid": app_id})
     except Exception as e:  # noqa: BLE001
-        return {"ok": False, "step": "network", "ip": "", "message": f"连不上 QQ 的服务器（{type(e).__name__}）。"}
+        logging.getLogger(__name__).info("检查白名单时连不上 QQ：%s：%s", type(e).__name__, e)
+        return {"ok": False, "step": "network", "ip": "", "message": "密钥是对的，但接着检查时连不上 QQ 的服务器。过一会儿再点一次。"}
     data = _json(text)
     if status == 200 and data.get("url"):
         return {"ok": True, "step": "ok", "ip": "", "message": "密钥正确，白名单也通过了，机器人可以连接。"}

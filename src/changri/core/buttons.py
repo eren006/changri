@@ -156,10 +156,11 @@ def markdown(text: str) -> str:
     return "  \n".join(out)
 
 
-def build(text: str, btns: list[Btn], per_row: int = 3) -> tuple[str, dict]:
-    """返回 (Markdown 正文, 键盘)。按钮太多放不下的，在正文末尾说一句还有几个、怎么手打。"""
+def build(text: str, btns: list[Btn], per_row: int = 3, md: str = "") -> tuple[str, dict]:
+    """返回 (Markdown 正文, 键盘)。按钮太多放不下的，在正文末尾说一句还有几个、怎么手打。
+    md：调用方自己排好的 Markdown（玩家写的字要先 md_escape），不给就把 text 转一下。"""
     rows, more = fitted(btns, per_row)
-    md = markdown(text)
+    md = md or markdown(text)
     if more:
         md += f"  \n*还有 {more} 个没放下，照上面的写法手动发送*"
     return md, keyboard(rows)

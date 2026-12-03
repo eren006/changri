@@ -18,8 +18,10 @@ def _ending_note() -> None:
     _ending.pop(current_bot(), None)
     try:
         flash(fut.result()[1])
-    except Exception as e:  # noqa: BLE001
-        flash(f"季度已经结束，但季末报告没发完：{str(e)[:60]}")
+    except Exception:  # noqa: BLE001
+        import logging
+        logging.getLogger(__name__).exception("[季度] 季末报告没发完")
+        flash("季度已经结束，但季末报告没发完（多半是机器人刚好不在线，或者群里没开主动发言）。季度数据不受影响，可以到公告群看看缺了哪些。")
 
 
 def register(app, login_required):

@@ -55,7 +55,22 @@ class PhoneForum(unittest.TestCase):
         self.assertEqual(forum.tally(f"p{pid}"), (1, 0))
         self.post(f"/p/me/forum/{pid}/vote", floor="3", val="-1")
         self.assertEqual(forum.tally(f"r{forum.reply_id(pid, 3)}"), (0, 1))
-        self.assertIn("3 条回复", self.c.get("/p/me/forum").get_data(as_text=True))
+        lst = self.c.get("/p/me/forum").get_data(as_text=True)
+        self.assertIn("3 条回复", lst); self.assertIn("最后回复 · 刚刚", lst)
+        self.assertIn('href="#reply">去回复', self.c.get(f"/p/me/forum/{pid}").get_data(as_text=True))
+
+    def test_sign_and_long_reply(self):
+        """署名不能用别的角色的名字；回复太长照发前 1000 字并提示（作者 2026-12-03）。"""
+        roles.create_role("乙", "B1", "P1", "M1")
+        self.assertIn("别的角色的名字", self.post("/p/me/forum/new", sign="乙", content="冒充"))
+        self.assertEqual(forum.list_posts(), [])
+        self.post("/p/me/forum/new", sign="甲", content="自己的名字可以")
+        pid = forum.list_posts(1)[0]["id"]
+        self.assertIn("别的角色的名字", self.post(f"/p/me/forum/{pid}/reply", sign="乙", content="嗯"))
+        self.assertIn('value="甲"', self.c.get(f"/p/me/forum/{pid}").get_data(as_text=True))   # 自动填上上次的署名
+        html = self.post(f"/p/me/forum/{pid}/reply", content="长" * 1005)
+        self.assertIn("只发出了前 1000 个字", html)
+        self.assertEqual(len(forum.thread(pid)[1][0]["content"]), 1000)
 
     def test_gate_and_disabled(self):
         words = phonegate.DB_PATH.parent / "blocklist.txt"

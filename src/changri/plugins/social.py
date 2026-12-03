@@ -358,11 +358,11 @@ async def _(event: GroupMessageCreateEvent, args=CommandArg()):
     from changri.core.qqsend import RecallTooLate
     try:
         await sendmsg.recall(m)
-    except RecallTooLate as e:
-        await recall.finish(f"❌ 撤回失败：{e}")
+    except RecallTooLate:
+        await recall.finish("❌ 撤回失败：已经超过 2 分钟，QQ 不让撤了。")
     except Exception as e:  # noqa: BLE001
         logger.warning(f"[撤回] 失败：{e}")
-        await recall.finish(f"❌ 撤回失败（可能已超过 2 分钟，机器人不在线，或那条消息已经不在了）：{str(e)[:80]}")
+        await recall.finish("❌ 撤回失败：可能已经超过 2 分钟、机器人刚好不在线，或者那条消息已经不在了。过一会儿再试一次；还不行就请对方忽略那条。")
     more = len(rows) - 1
     await recall.finish(f"✅ 已撤回发给「{m['to_name']}」的{KIND_NAME[m['kind']]}，今天的次数已返还。"
                         + (f"\n2 分钟内还有 {more} 条能撤，发「撤回 对方名」或「撤回 序号」撤指定的那条。" if more else ""))

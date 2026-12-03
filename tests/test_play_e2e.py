@@ -1539,12 +1539,14 @@ class PlayE2E(unittest.TestCase):
 
     def test_forum_delete(self):
         from changri.core import forum
-        self.say("发帖 路人甲 一楼内容")
+        self.say("发帖 署名：路人甲 一楼内容")
         self.say("回复帖子 001 二楼内容", member="M1", group="P1")
+        self.say("回复帖子 001 引用2 三楼", member="M2", group="P2")
         self.assertIn("只有管理员能用", self.say("删楼层 001 2")[0])
         self.assertIn("已删除", self.say("删楼层 001 2", member="ADMIN", group="ADM")[0])
         view = self.say("查看帖子 001")[0]
-        self.assertIn("该楼层已被删除", view); self.assertNotIn("二楼内容", view)
+        self.assertIn("该楼层已被删除", view); self.assertNotIn("二楼内容", view)     # 3 楼引用的原话也一起抹掉（2026-12-03）
+        self.assertIn("2 楼（该楼层已被删除）", view)
         self.assertIn("用法", self.say("删楼层 001 1", member="ADMIN", group="ADM")[0])
         self.assertIn("已删除帖子", self.say("删帖 001", member="ADMIN", group="ADM")[0])
         self.assertIn("没有这个帖子", self.say("查看帖子 001")[0])
@@ -1648,15 +1650,23 @@ class PlayE2E(unittest.TestCase):
 
     # ---------- 论坛 ----------
     def test_forum(self):
-        self.assertIn("贴号 001", self.say("发帖 路人甲 今天天气真好！")[0])
-        self.assertIn("贴号 002", self.say("发帖 没署名的帖子")[0])
-        self.assertIn("甲：没署名", self.say("查看帖子")[0])
+        from changri.core import forum
+        self.assertIn("贴号 001", self.say("发帖 署名：路人甲 今天天气真好！")[0])
+        self.assertIn("贴号 002", self.say("发帖 今天 天气好")[0])                     # 第一个词不再当署名（2026-12-03）
+        self.assertIn("甲：今天 天气好", self.say("查看帖子")[0])
+        self.assertIn("别的角色的名字", self.say("发帖 署名：乙 冒充一下")[0])          # 不能冒充别人
+        self.assertIn("贴号 003", self.say("发帖 署名：甲 用自己的名字可以")[0])
         self.assertIn("你在 2 楼", self.say("回复帖子 001 你说得对！", member="M1", group="P1")[0])
         self.assertIn("你在 3 楼", self.say("回复帖子 001 引用2 同意", member="M2", group="P2")[0])
         self.assertIn("没有第 9 楼", self.say("回复帖子 001 引用9 嗯", member="M2", group="P2")[0])
-        self.assertIn("你在 4 楼", self.say("回复帖子 001 路人乙 我也觉得", member="M1", group="P1")[0])
+        self.assertIn("你在 4 楼", self.say("回复帖子 001 署名：路人乙 我也觉得", member="M1", group="P1")[0])
         view = self.say("查看帖子 001")[0]
         self.assertIn("路人乙", view); self.assertIn("引用 乙：你说得对", view)
+        self.assertIn("别的角色的名字", self.say("回复帖子 001 引用2 署名：甲 嗯", member="M1", group="P1")[0])
+        out = self.say("回复帖子 001 引用4 署名：神秘人 " + "长" * 1005, member="M2", group="P2")[0]   # 引用时也能写署名
+        self.assertIn("你在 5 楼", out); self.assertIn("只发出了前 1000 个字", out)    # 太长照发前 1000 字，但要说
+        r5 = forum.thread(1)[1][3]                                                     # 帖子太长会画成图，直接查库
+        self.assertEqual((r5["sign"], r5["quote"], len(r5["content"])), ("神秘人", "路人乙：我也觉得", 1000))
         self.assertIn("👍1", self.say("点赞 001", member="M1", group="P1")[0])
         self.assertIn("已经投过", self.say("点赞 001", member="M1", group="P1")[0])
         self.assertIn("👎1", self.say("点踩 001", member="M1", group="P1")[0])      # 改票：赞变踩
@@ -1664,8 +1674,8 @@ class PlayE2E(unittest.TestCase):
         self.assertIn("直接用", self.say("点赞楼层 001 1")[0])
         self.assertIn("没有这个帖子", self.say("查看帖子 099")[0])
         self.assertIn("没有这个帖子", self.say("回复帖子 099 嗯")[0])
-        self.assertIn("你在 5 楼", self.say("回复帖子 001 引用1 顶", member="M2", group="P2")[0])   # 1 楼是主帖，也能引用
-        self.assertIn("引用 路人甲：今天天气真好", self.say("查看帖子 001")[0])
+        self.assertIn("你在 6 楼", self.say("回复帖子 001 引用1 顶", member="M2", group="P2")[0])   # 1 楼是主帖，也能引用
+        self.assertIn("路人甲：今天天气真好", forum.thread(1)[1][4]["quote"])
         set_config("phone_paused", "1")                                                 # 暂停通讯：群里发帖、回帖也停（以前只管小手机）
         self.assertIn("通讯暂时关闭", self.say("回复帖子 001 嗯")[0])
         self.assertIn("通讯暂时关闭", self.say("发帖 嗯")[0])
@@ -1674,6 +1684,33 @@ class PlayE2E(unittest.TestCase):
         out = self.say("回复帖子 001 嗯")[0]
         self.assertNotIn("你在", out)
         set_config("window_forum", "")
+
+    def test_forum_short_names_and_pages(self):
+        """短叫法（回帖 / 看帖 / 论坛）、「点赞 001 3」赞楼层、列表和帖子分页、每楼带时间、长帖不画图（作者 2026-12-03）。"""
+        from changri.core import forum
+        self.assertIn("还没有帖子", self.say("论坛")[0])
+        self.assertEqual(self.say("论坛好热闹啊"), [])                                  # 聊天里带「论坛」不算指令
+        for i in range(12):
+            self.say(f"发帖 第{i + 1}帖")
+        out = self.say("看帖")[0]
+        self.assertIn("第 1/2 页", out); self.assertIn("第12帖", out); self.assertNotIn("第2帖", out)
+        self.assertIn("发于 刚刚", out)
+        out = self.say("论坛 第2页")[0]
+        self.assertIn("第 2/2 页", out); self.assertIn("第1帖", out)
+        self.assertIn("你在 2 楼", self.say("回帖 001 沙发", member="M1", group="P1")[0])
+        self.assertIn("最后回复 刚刚", self.say("看帖 第2页")[0])
+        self.assertIn("2 楼：👍1", self.say("点赞 001 2")[0])                            # 「点赞 001 2」= 赞 2 楼
+        self.assertIn("001：👍1", self.say("点赞 001 1")[0])                             # 写 1 楼就是主帖
+        for i in range(12):
+            self.say(f"回帖 001 {'长' * 300}{i}", member="M1", group="P1")
+        set_config("qq_buttons", "1")                                                    # 有按钮权限时整页发 Markdown，不画图
+        self.addCleanup(set_config, "qq_buttons", "0")
+        out = self.say("看帖 001")[0]
+        self.assertNotEqual(out, "<图>"); self.assertIn("共 14 楼", out); self.assertIn("第 1/", out)
+        self.assertIn("刚刚", out)
+        self.assertIn("**1楼 · 甲**", out); self.assertIn("\n***\n", out)                # Markdown 排版：楼号加粗、楼和楼之间有分隔线
+        last = self.say("看帖 001 第99页")[0]                                            # 页数超了就给最后一页
+        self.assertNotEqual(last, "<图>"); self.assertIn("长11", last)
 
     def test_relation_withdraw_by_number_or_text(self):
         """撤回关系：按编号（只数自己写的，查看关系线里标着 #几）或整段原文都行；编号超了说一共几段；纯数字的段拉线时就不收。"""

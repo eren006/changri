@@ -5,7 +5,7 @@ import re
 from changri.core import forum, godmode, loopbridge, windows
 from flask import abort, flash, redirect, request, url_for
 
-MAX_LEN = 1000
+MAX_LEN = forum.MAX_LEN
 
 
 def register(app, ctx):
@@ -38,8 +38,10 @@ def register(app, ctx):
         for p in forum.list_posts(50):
             up, down = forum.tally(f"p{p['id']}")
             posts.append({"id": p["id"], "no": forum.pid(p["id"]), "sign": p["sign"], "text": p["content"], "n": p["n"],
-                          "up": up, "down": down, "time": _fmt(p["created_ts"])})
-        return page("forum.html", role=role, mode="discover", posts=posts, closed=_closed(role), max_len=MAX_LEN)
+                          "up": up, "down": down,
+                          "time": f"最后回复 · {forum.when(p['last_ts'])}" if p["n"] else forum.when(p["created_ts"])})   # 作者 2026-12-03 要
+        return page("forum.html", role=role, mode="discover", posts=posts, closed=_closed(role), max_len=MAX_LEN,
+                    last_sign=forum.last_sign(role["id"]))
 
     @app.post("/p/me/forum/new")
     def forum_new():
@@ -56,7 +58,7 @@ def register(app, ctx):
         if len(content) > MAX_LEN:
             flash(f"帖子太长了（最多 {MAX_LEN} 字）")
             return back
-        why = _closed(role) or _gate(role, "论坛", sign, content)
+        why = _closed(role) or forum.sign_problem(sign, role["id"]) or _gate(role, "论坛", sign, content)
         if why:
             flash(why)
             return back
@@ -83,7 +85,7 @@ def register(app, ctx):
                            "time": _fmt(r["created_ts"])})
         return page("forum_thread.html", role=role, mode="forum", post={"id": p["id"], "no": forum.pid(p["id"]), "sign": p["sign"],
                     "text": p["content"], "up": up, "down": down, "time": _fmt(p["created_ts"])}, floors=floors,
-                    closed=_closed(role), max_len=MAX_LEN, quote=request.args.get("quote", type=int) or 0)
+                    closed=_closed(role), max_len=MAX_LEN, last_sign=forum.last_sign(role["id"]), quote=request.args.get("quote", type=int) or 0)
 
     @app.post("/p/me/forum/<int:post_id>/reply")
     def forum_reply(post_id: int):
@@ -92,13 +94,15 @@ def register(app, ctx):
         if bad:
             return bad
         back = redirect(url_for("forum_thread", post_id=post_id) + "#reply")
-        content = request.form.get("content", "").strip()[:MAX_LEN]
+        content = request.form.get("content", "").strip()
+        cut = len(content) > MAX_LEN                       # 太长照发前 1000 字，但要说一声（作者 2026-12-03 定）
+        content = content[:MAX_LEN]
         sign = _sign(request.form.get("sign", ""), role)
         quote = request.form.get("quote", type=int) or 0
         if not content:
             flash("回复内容不能为空")
             return back
-        why = windows.check("forum") or _gate(role, "论坛", sign, content)
+        why = windows.check("forum") or forum.sign_problem(sign, role["id"]) or _gate(role, "论坛", sign, content)
         if why:
             flash(why)
             return back
@@ -106,7 +110,7 @@ def register(app, ctx):
         if not ok:
             flash(why)
             return back
-        flash(f"已回复，你在 {floor} 楼")
+        flash(f"已回复，你在 {floor} 楼" + (forum.CUT_NOTE.replace("\n", "。") if cut else ""))
         return redirect(url_for("forum_thread", post_id=post_id) + f"#f{floor}")
 
     @app.post("/p/me/forum/<int:post_id>/vote")

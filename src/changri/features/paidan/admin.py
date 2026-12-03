@@ -25,7 +25,9 @@ def _send_all(text_for) -> str:
         from changri.core.qqsend import make_send
         ok, bad = loopbridge.run(pd.broadcast(make_send(), current_bot(), text_for), timeout=60)
     except Exception as e:  # noqa: BLE001 机器人不在线也不能让页面报错
-        return f"通知没发出去（{str(e)[:60]}）"
+        import logging
+        logging.getLogger(__name__).info("[派单] 群发通知没发出去：%s", e)
+        return "通知没发出去（多半是机器人刚好不在线），稍后再点一次"
     return f"已通知 {ok} 个群" + (f"，{bad} 个群没发出去" if bad else "")
 
 
@@ -38,7 +40,9 @@ def _send_one(gid: str, text: str) -> str:
         from changri.core.qqsend import make_send
         loopbridge.run(make_send()(current_bot(), gid, text), timeout=20)
     except Exception as e:  # noqa: BLE001
-        return f"（通知没发出去：{str(e)[:60]}）"
+        import logging
+        logging.getLogger(__name__).info("[派单] 通知客户没发出去：%s", e)
+        return "（通知没发出去，多半是机器人刚好不在线，请自己跟客户说一声）"
     return "，已通知客户"
 
 

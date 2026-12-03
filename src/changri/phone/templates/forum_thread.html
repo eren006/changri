@@ -2,7 +2,7 @@
 {% block title %}#{{ post.no }} · 论坛 · {{ brand }}{% endblock %}
 {% block body %}
   {% include '_form_css.html' %}
-  <header class="bar"><a class="back" href="{{ url_for('forum_page') }}">论坛</a><div class="title">#{{ post.no }}</div></header>
+  <header class="bar"><a class="back" href="{{ url_for('forum_page') }}">论坛</a><div class="title">#{{ post.no }}</div>{% if not closed %}<div class="right"><a href="#reply">去回复</a></div>{% endif %}</header>
   <div class="scroll list">
     {% include '_flash.html' %}
     {% macro votes(floor, up, down) -%}
@@ -31,8 +31,8 @@
       <input type="hidden" name="_csrf" value="{{ csrf() }}">
       <label for="fmQuote">引用</label>
       <select id="fmQuote" name="quote"><option value="0">不引用</option><option value="1"{% if quote == 1 %} selected{% endif %}>1 楼 · {{ post.sign }}</option>{% for f in floors %}<option value="{{ f.floor }}"{% if f.floor == quote %} selected{% endif %}>{{ f.floor }} 楼 · {{ f.sign }}</option>{% endfor %}</select>
-      <label for="fmSign">署名（可不写，不写就用你的角色名）</label>
-      <input id="fmSign" name="sign" maxlength="12" autocomplete="off" placeholder="{{ role.name }}">
+      <label for="fmSign">署名（不写就用你的角色名{% if last_sign %}；已填上你上次用的{% endif %}）</label>
+      <input id="fmSign" name="sign" maxlength="12" autocomplete="off" placeholder="{{ role.name }}" value="{{ last_sign }}">
       <label for="fmText">回复</label>
       <textarea id="fmText" name="content" rows="3" maxlength="{{ max_len }}" required></textarea>
       <button class="send" type="submit">回复</button>

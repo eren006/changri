@@ -143,7 +143,9 @@ async def advance(send, announce_current: bool = False, send_image=None) -> None
                 try:
                     await send_image(*stage, data)
                 except Exception as e:  # noqa: BLE001
-                    await send(*stage, f"（{c['name']} 的一张图片没发出去：{str(e)[:60]}）")
+                    import logging
+                    logging.getLogger(__name__).info("[出场] %s 的图片没发出去：%s", c["name"], e)   # 原话只进日志，戏群里所有人都看得到
+                    await send(*stage, f"（{c['name']} 的一张图片没发出去，可能是图太大或者 QQ 暂时不收。管理员可以在后台出场页重新发一次。）")
         with get_conn() as conn:
             conn.execute("UPDATE entrance SET done=1 WHERE role_id=?", (c["role_id"],))
             conn.execute("DELETE FROM entrance_images WHERE role_id=?", (c["role_id"],))

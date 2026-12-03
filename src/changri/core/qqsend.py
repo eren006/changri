@@ -162,13 +162,14 @@ def _note_btn_rejected(where: str, e: Exception) -> None:
 
 
 async def reply_buttons(matcher, text: str, btns, per_row: int = 3, tail: str = "👇 点下面的按钮", fallback: bool = True,
-                        plain: str = "") -> bool:
+                        plain: str = "", md: str = "") -> bool:
     """回复一段文字并在下面挂按钮（见 core/buttons.py）。
     · 关了按钮、没有按钮、连续被拒正在暂停（见 BTN_FAIL_LIMIT）：原样走 reply_long，玩家照文字提示手打指令；
     · QQ 明确拒绝：消息一定没发出去，退回纯文字；其他异常（超时、回包出错）可能已经发出去了，不补发，免得重复；
     · 正文太长：先照原来的方式发正文，再另发一条短的「tail」挂按钮（这条失败了就算了，正文里有手打的提示）。
     返回按钮是否（可能）发出去了。fallback=False：发不了按钮时什么都不发，由调用方换别的办法（比如公知改发长图）。
-    plain：发不了按钮时改发的纯文字（选人卡片的正文写着「点名字」，退回纯文字时要换成列名字 + 照抄的格式）；不给就发 text。"""
+    plain：发不了按钮时改发的纯文字（选人卡片的正文写着「点名字」，退回纯文字时要换成列名字 + 照抄的格式）；不给就发 text。
+    md：自己排好版的 Markdown（标题加粗、引用块、分隔线，论坛用），发按钮时用它代替 text；text 照旧是发不了按钮时的文字 / 长图。"""
     from nonebot.adapters.qq import Message
     from nonebot.adapters.qq.exception import ActionFailed
     from nonebot.adapters.qq.models import MessageKeyboard
@@ -183,7 +184,7 @@ async def reply_buttons(matcher, text: str, btns, per_row: int = 3, tail: str = 
     too_long = len(_strip_img(text)) > BTN_MD_MAX or text.startswith(IMG)
     if too_long:
         await reply_long(matcher, text)
-    md, kb = buttons.build(tail if too_long else _strip_img(text), btns, per_row)
+    md, kb = buttons.build(tail if too_long else _strip_img(text), btns, per_row, md="" if too_long else md)
     try:
         await matcher.send(Message([MessageSegment.markdown(md), MessageSegment.keyboard(MessageKeyboard.model_validate(kb))]))
     except ActionFailed as e:
@@ -417,7 +418,7 @@ async def send_at_many(bot, group_openid: str, at: list[tuple[str, str]], text: 
     return getattr(r, "id", "") or ""
 
 
-async def _send_with_buttons(bot, group_openid: str, text: str, btns, long_md: bool = False) -> str | None:
+async def _send_with_buttons(bot, group_openid: str, text: str, btns, long_md: bool = False, md: str = "") -> str | None:
     """主动发到群、下面挂按钮（短信、礼物、关系线通知的「回复」）。文本开头的 {{AT:…}} 变成 Markdown 里的真 @。
     发不了（没开按钮、QQ 拒绝过、内容太长）返回 None，调用方照原来的方式发；QQ 连续拒绝时暂停一会儿（和 reply_buttons 共用计数）。
     long_md：几百字的也发成一条 Markdown（不到 BTN_MD_MAX 字，QQ 一条装得下），不画图（论坛新帖播全文用）。"""
@@ -431,7 +432,7 @@ async def _send_with_buttons(bot, group_openid: str, text: str, btns, long_md: b
     body = text[m.end():] if m else text
     if not btns or not buttons.enabled() or time.time() < _btn_off_until.now() or (_image_wanted(body) and not long_md) or len(body) > BTN_MD_MAX:
         return None
-    md, kb = buttons.build(body, btns, per_row=3)
+    md, kb = buttons.build(body, btns, per_row=3, md=md)          # md：调用方排好版的 Markdown（论坛新帖用）
     if m:
         md = f'<qqbot-at-user id="{m.group(1)}" />  \n' + md
     try:

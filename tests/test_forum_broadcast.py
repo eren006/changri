@@ -38,13 +38,14 @@ class ForumBroadcast(unittest.TestCase):
         set_config("announce_group", "B1|ANN"); set_config("stage_group", "B1|STAGE")
         sent = []
 
-        async def fake(bot, gid, text, btns, long_md=False):
-            sent.append((gid, text, [b.label for b in btns], long_md)); return "mid"
+        async def fake(bot, gid, text, btns, long_md=False, md=""):
+            sent.append((gid, text, [b.label for b in btns], long_md, md)); return "mid"
         long = "长" * 600
         with mock.patch.object(nonebot, "get_bots", return_value={"B1": object()}), mock.patch.object(F, "_send_with_buttons", fake):
             asyncio.run(F._tell_announce(*F.new_post_text(1, "卡密", long)))
         self.assertEqual(len(sent), 1)
-        gid, text, labels, long_md = sent[0]
+        gid, text, labels, long_md, md = sent[0]
+        self.assertTrue(md.startswith("**📰 论坛新帖 #001**") and "\n***\n" in md and md.endswith(long))   # 排好版：标题加粗、分隔线
         self.assertEqual(gid, "STAGE")
         self.assertTrue(text.endswith(long) and "新帖 #001" in text and long_md)
         self.assertEqual(labels, ["点赞", "回复", "看评论"])

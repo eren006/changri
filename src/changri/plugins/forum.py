@@ -5,10 +5,12 @@ import re
 import nonebot
 from nonebot import on_command
 from nonebot.adapters.qq import Bot, GroupMessageCreateEvent
+from nonebot.matcher import Matcher
 from nonebot.params import CommandArg
 
 from changri.core import admins, announce, forum, godmode, roles, windows
 from changri.core.buttons import Btn
+from changri.core.dicecard import md_escape
 from changri.core.qqsend import _send_with_buttons, finish_usage, reply_buttons, send_to_group
 from changri.core.textutil import parse_id
 
@@ -36,43 +38,47 @@ def _blocked(me, *texts: str) -> str:
     return "内容里有不能发送的词，请改一改再发。" if phonegate.blocked_hit(me["name"], "论坛", *texts) else ""
 
 
-async def _tell_announce(text: str, btns=None) -> None:
+async def _tell_announce(text: str, btns=None, md: str = "") -> None:
     """播新帖：只发戏群（作者 2026-12-02 定；没设戏群就不播）。
-    btns：下面挂的按钮，有就整条发成 Markdown（几百字也一条发完）；发不了 Markdown 才退回图 / 文字。"""
+    btns：下面挂的按钮，有就整条发成 Markdown（几百字也一条发完）；发不了 Markdown 才退回图 / 文字。md：排好版的 Markdown。"""
     for bot_id, gid in announce.broadcast_targets("forum"):
         bot = nonebot.get_bots().get(bot_id)
         if bot is None:
             continue
         try:
-            if btns and await _send_with_buttons(bot, gid, text, btns, long_md=True) is not None:
+            if btns and await _send_with_buttons(bot, gid, text, btns, long_md=True, md=md) is not None:
                 continue                                 # 一条 Markdown 装下全文 + 按钮
             await send_to_group(bot, gid, text)          # 没有按钮权限：长的画成图，短的发文字
         except Exception:  # noqa: BLE001 播报发不出去不影响发帖
             pass
 
 
-def new_post_text(pid: int, sign: str, content: str) -> tuple[str, list]:
+SEP = "\n\n***\n\n"          # Markdown 分隔线
+
+
+def _md(text: str) -> str:
+    """玩家写的字放进 Markdown：去掉格式效果、保留换行。"""
+    return "  \n".join(md_escape(x) for x in str(text).split("\n"))
+
+
+def new_post_text(pid: int, sign: str, content: str) -> tuple[str, list, str]:
     """新帖播报：全文都放出来（以前只放前 40 个字，玩家得再发「查看帖子」才看得全，作者 2026-12-02 改），发成一条 Markdown，发不了 Markdown 才画成图。
-    下面挂「点赞」「回复」「看评论」。群里发帖和小手机发帖共用。"""
+    下面挂「点赞」「回复」「看评论」。群里发帖和小手机发帖共用。返回 (纯文字, 按钮, 排好版的 Markdown)。"""
     n3 = forum.pid(pid)
-    return (f"📰 新帖 #{n3}  {sign}\n\n{content}",
-            [Btn("点赞", f"点赞 {n3}"), Btn("回复", f"回复帖子 {n3} ", enter=False, style="secondary"),
-             Btn("看评论", f"查看帖子 {n3}", style="secondary")])
-
-
-def _split_sign(text: str, role_name: str) -> tuple[str, str]:
-    """「署名 内容」或只有「内容」。"""
-    p = text.split(None, 1)
-    return (p[0], p[1]) if len(p) == 2 else (role_name, text)
+    return (f"📰 论坛新帖 #{n3}\n✍️ {sign}\n\n{content}",
+            [Btn("点赞", f"点赞 {n3}"), Btn("回复", f"回帖 {n3} ", enter=False, style="secondary"),
+             Btn("看评论", f"看帖 {n3}", style="secondary")],
+            f"**📰 论坛新帖 #{n3}**  \n✍️ {_md(sign)}{SEP}{_md(content)}")
 
 
 post_cmd = _cmd("发帖")
-reply_cmd = _cmd("回复帖子")
+reply_cmd = _cmd("回复帖子", {"回帖"})                 # 短叫法（作者 2026-12-03 要）
 up_cmd = _cmd("点赞")
 down_cmd = _cmd("点踩")
 up_floor = _cmd("点赞楼层")
 down_floor = _cmd("点踩楼层")
-view_cmd = _cmd("查看帖子")
+view_cmd = _cmd("查看帖子", {"看帖"})
+forum_cmd = on_command("论坛", priority=10, block=True, force_whitespace=True)   # 「论坛」「论坛 001」；「论坛好热闹」这种聊天不算指令
 
 
 @post_cmd.handle()
@@ -82,11 +88,13 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
         await post_cmd.finish(NEED_ROLE)
     t = args.extract_plain_text().strip()
     if not t:
-        await finish_usage(post_cmd, "用法：发帖 署名 内容（只写内容就用角色名署名）\n例：发帖 路人甲 今天天气真好！", "发帖 ")
-    sign, content = _split_sign(t, me["name"])
+        await finish_usage(post_cmd, "用法：发帖 内容（用角色名署名）\n想换个署名：发帖 署名：路人甲 内容\n例：发帖 今天天气真好！\n　　发帖 署名：路人甲 今天天气真好！", "发帖 ")
+    sign, content = forum.split_sign(t, me["name"])
+    if not content:
+        await post_cmd.finish("帖子内容不能为空。")
     if len(content) > 1000:
         await post_cmd.finish("帖子太长了（最多 1000 字）。")
-    closed = windows.check("forum") or godmode.check(me["id"], "forum") or _blocked(me, sign, content)
+    closed = windows.check("forum") or godmode.check(me["id"], "forum") or forum.sign_problem(sign, me["id"]) or _blocked(me, sign, content)
     if closed:
         await post_cmd.finish(closed)
     pid = forum.new_post(me["id"], sign, content)
@@ -102,29 +110,35 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     p = args.extract_plain_text().split(None, 1)
     n = forum.parse_post_ref(p[0]) if p else None
     if not n or len(p) < 2:
-        await reply_cmd.finish("用法：回复帖子 贴号 [引用N|署名] 内容\n例：回复帖子 001 你说得对！\n　　回复帖子 001 引用2 同意（引用1 = 引用主帖）\n　　回复帖子 001 路人乙 我也觉得")
+        await reply_cmd.finish("用法：回复帖子 贴号 内容\n例：回复帖子 001 你说得对！\n　　回复帖子 001 引用2 同意（引用1 = 引用主帖）\n　　回复帖子 001 署名：路人乙 我也觉得\n　　回复帖子 001 引用2 署名：路人乙 同意")
     rest = p[1].strip()
     quote = 0
     m = re.match(r"^引用(\d+)\s*(.*)$", rest, re.S)
     if m:
         quote, rest = int(m[1]), m[2].strip()
-    sign, content = (me["name"], rest) if m else _split_sign(rest, me["name"])
+    sign, content = forum.split_sign(rest, me["name"])       # 引用时也能写署名（以前引用就只能用角色名，等于露了真名）
     if not content:
         await reply_cmd.finish("回复内容不能为空。")
-    closed = windows.check("forum") or _blocked(me, sign, content)      # 开放时段以前只管发帖、不管回帖（小手机两样都管）
+    closed = windows.check("forum") or forum.sign_problem(sign, me["id"]) or _blocked(me, sign, content)      # 开放时段以前只管发帖、不管回帖（小手机两样都管）
     if closed:
         await reply_cmd.finish(closed)
-    ok, why, floor = forum.new_reply(n, me["id"], sign, content[:1000], quote)
-    await reply_cmd.finish(f"✅ 已回复 {forum.pid(n)}，你在 {floor} 楼。" if ok else f"❌ {why}")
+    cut = len(content) > forum.MAX_LEN                    # 太长照发前 1000 字，但要说一声（作者 2026-12-03 定，以前悄悄剪掉）
+    ok, why, floor = forum.new_reply(n, me["id"], sign, content[:forum.MAX_LEN], quote)
+    if not ok:
+        await reply_cmd.finish(f"❌ {why}")
+    await reply_cmd.finish(f"✅ 已回复 {forum.pid(n)}，你在 {floor} 楼。" + (forum.CUT_NOTE if cut else ""))
 
 
 async def _vote_post(matcher, bot, event, args, val: int):
+    p = args.extract_plain_text().split()
+    if len(p) >= 2 and parse_id(p[1]) and parse_id(p[1]) != 1:
+        return await _vote_floor(matcher, bot, event, args, val)      # 「点赞 001 3」= 赞 3 楼（作者 2026-12-03，「点赞楼层」照样能用）
     me = _me(bot, event)
     if not me:
         await matcher.finish(NEED_ROLE)
-    n = forum.parse_post_ref(args.extract_plain_text())
+    n = forum.parse_post_ref(p[0]) if p else None
     if not n or not forum.get_post(n):
-        await matcher.finish("用法：点赞 贴号（点踩同理）。")
+        await matcher.finish("用法：点赞 贴号；赞某一楼：点赞 贴号 楼层，例：点赞 001 3（点踩同理）。")
     ok, why = forum.vote(f"p{n}", me["id"], val)
     up, down = forum.tally(f"p{n}")
     await matcher.finish(f"{'👍' if val > 0 else '👎'} 已记下。{forum.pid(n)}：👍{up} 👎{down}" if ok else why)
@@ -138,7 +152,7 @@ async def _vote_floor(matcher, bot, event, args, val: int):
     n = forum.parse_post_ref(p[0]) if p else None
     floor = parse_id(p[1]) if len(p) >= 2 else None
     if not n or not floor:
-        await matcher.finish("用法：点赞楼层 贴号 楼层，例：点赞楼层 001 3（点踩楼层同理）。")
+        await matcher.finish("用法：点赞 贴号 楼层，例：点赞 001 3（点踩同理）。")
     if floor == 1:
         await matcher.finish("1 楼就是主帖，直接用「点赞 贴号」。")
     rid = forum.reply_id(n, floor)
@@ -192,28 +206,89 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     await del_floor.finish(f"✅ 已删除 {forum.pid(n)} 的 {p[1]} 楼（楼号保留，内容改成「该楼层已被删除」）。")
 
 
+PAGE_CHARS = 1000         # 看帖一页最多这么多字：装得进一条 Markdown（qqsend.BTN_MD_MAX），不用画成图（作者 2026-12-03 要）
+PAGE_FLOORS = 10
+PAGE_RE = re.compile(r"第?\s*(\d+)\s*页")
+
+
+def _floor(no: int, sign: str, ts: int, ref: str, quote: str, content: str) -> dict:
+    up, down = forum.tally(ref)
+    return {"no": no, "sign": sign, "when": forum.when(ts), "up": up, "down": down, "quote": quote, "content": content}
+
+
+def _floor_text(f: dict) -> str:
+    return (f"{f['no']}楼  {f['sign']}  {f['when']}  👍{f['up']} 👎{f['down']}"
+            + (f"\n　　↳ 引用 {f['quote']}" if f["quote"] else "") + f"\n{f['content']}")
+
+
+def _floor_md(f: dict) -> str:
+    """一楼：楼号和署名加粗，时间和赞踩跟在后面；引用用引用块，跟正文分开。"""
+    return (f"**{f['no']}楼 · {_md(f['sign'])}**　{f['when']}　👍{f['up']} 👎{f['down']}"
+            + (f"\n\n> {md_escape(f['quote'])}\n\n" if f["quote"] else "  \n") + _md(f["content"]))
+
+
+def thread_pages(p, rs) -> list[list[dict]]:
+    """把一个帖子切成几页：第 1 页是主帖 + 后面的楼，每页不超过 PAGE_CHARS 字、PAGE_FLOORS 楼；一楼再长也至少放一楼。"""
+    cur = [_floor(1, p["sign"], p["created_ts"], f"p{p['id']}", "", p["content"])]
+    pages, size = [], len(_floor_text(cur[0]))
+    for r in rs:
+        f = _floor(r["floor"], r["sign"], r["created_ts"], f"r{r['id']}", r["quote"], r["content"])
+        n = len(_floor_text(f))
+        if cur and (size + n > PAGE_CHARS or len(cur) >= PAGE_FLOORS):
+            pages.append(cur); cur, size = [], 0
+        cur.append(f); size += n + 2
+    pages.append(cur)
+    return pages
+
+
 @view_cmd.handle()
-async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
+@forum_cmd.handle()
+async def _(matcher: Matcher, args=CommandArg()):
     t = args.extract_plain_text().strip()
+    m = PAGE_RE.search(t)
+    page = int(m[1]) if m else 1
+    t = (t[:m.start()] + t[m.end():]).strip() if m else t
     if not t:
-        ps = forum.list_posts()
+        ps, pages = forum.list_page(page)
         if not ps:
-            await view_cmd.finish("论坛还没有帖子。")
-        lines = [f"{forum.pid(p['id'])}  {p['sign']}：{p['content'][:30]}{'…' if len(p['content']) > 30 else ''}（{p['n']} 回复 👍{forum.tally('p%d' % p['id'])[0]}）" for p in ps]
-        await reply_buttons(view_cmd, "📰 最近的帖子\n" + "\n".join(lines) + "\n看某个帖子发「查看帖子 贴号」",
-                            [Btn(f"帖子 {forum.pid(p['id'])}", f"查看帖子 {forum.pid(p['id'])}") for p in ps], per_row=5)
-        await view_cmd.finish()
+            await matcher.finish("论坛还没有帖子。发「发帖 内容」来发第一帖吧。")
+        page = min(max(1, page), pages)
+        rows = []
+        for p in ps:
+            snip = p["content"].replace("\n", " ")
+            snip = snip[:30] + ("…" if len(snip) > 30 else "")
+            last = f"最后回复 {forum.when(p['last_ts'])}" if p["n"] else f"发于 {forum.when(p['created_ts'])}"
+            rows.append((forum.pid(p["id"]), p["sign"], snip, f"💬{p['n']}　👍{forum.tally('p%d' % p['id'])[0]}　{last}"))
+        pg = f"（第 {page}/{pages} 页）" if pages > 1 else ""
+        foot = "看某个帖子发「看帖 贴号」" + (f"，翻页发「看帖 第{page + 1}页」" if page < pages else "")
+        text = f"📰 论坛{pg}\n" + "\n".join(f"#{a}  {b}：{c}\n　　{d}" for a, b, c, d in rows) + "\n" + foot
+        md = (f"**📰 论坛**{pg}" + SEP + "\n\n".join(f"**#{a}　{_md(b)}**  \n{_md(c)}  \n{d}" for a, b, c, d in rows)
+              + SEP + "点下面的贴号看全文")
+        btns = [Btn(f"#{a}", f"看帖 {a}") for a, *_ in rows]
+        if page > 1:
+            btns.append(Btn("上一页", f"看帖 第{page - 1}页", style="secondary"))
+        if page < pages:
+            btns.append(Btn("下一页", f"看帖 第{page + 1}页", style="secondary"))
+        await reply_buttons(matcher, text, btns, per_row=5, md=md)
+        await matcher.finish()
     n = forum.parse_post_ref(t)
     th = forum.thread(n) if n else None
     if not th:
-        await view_cmd.finish("没有这个帖子。")
+        await matcher.finish("没有这个帖子。发「看帖」看看现在有哪些帖子。")
     p, rs = th
-    up, down = forum.tally(f"p{p['id']}")
-    out = [f"📰 {forum.pid(p['id'])}  {p['sign']}  👍{up} 👎{down}", f"1楼  {p['content']}"]
-    for r in rs:
-        u, d = forum.tally(f"r{r['id']}")
-        out.append(f"{r['floor']}楼  {r['sign']}  👍{u} 👎{d}" + (f"\n　　↳ 引用 {r['quote']}" if r["quote"] else "") + f"\n　　{r['content']}")
+    pages = thread_pages(p, rs)
+    page = min(max(1, page), len(pages))
     n3 = forum.pid(p["id"])
-    await reply_buttons(view_cmd, "\n".join(out), [Btn("点赞", f"点赞 {n3}"), Btn("点踩", f"点踩 {n3}", style="secondary"),
-                                                    Btn("回复", f"回复帖子 {n3} ", enter=False, style="secondary")], per_row=3)
-    await view_cmd.finish()
+    pg = f"（第 {page}/{len(pages)} 页）" if len(pages) > 1 else ""
+    more = f"后面还有，发「看帖 {n3} 第{page + 1}页」" if page < len(pages) else ""
+    text = (f"📰 #{n3}  {p['sign']}  共 {len(rs) + 1} 楼{pg}\n" + "\n\n".join(_floor_text(f) for f in pages[page - 1])
+            + (f"\n\n{more}" if more else ""))
+    md = (f"**📰 #{n3}　{_md(p['sign'])}**  \n共 {len(rs) + 1} 楼{pg}" + SEP + SEP.join(_floor_md(f) for f in pages[page - 1])
+          + (SEP + "还有下一页，点「下一页」" if more else ""))
+    btns = [Btn("点赞", f"点赞 {n3}"), Btn("点踩", f"点踩 {n3}", style="secondary"), Btn("回复", f"回帖 {n3} ", enter=False, style="secondary")]
+    if page > 1:
+        btns.append(Btn("上一页", f"看帖 {n3} 第{page - 1}页", style="secondary"))
+    if page < len(pages):
+        btns.append(Btn("下一页", f"看帖 {n3} 第{page + 1}页", style="secondary"))
+    await reply_buttons(matcher, text, btns, per_row=3, md=md)
+    await matcher.finish()
