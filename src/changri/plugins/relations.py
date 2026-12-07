@@ -390,19 +390,32 @@ async def _show_text(matcher, bot, event, sh: dict | list, kind: str, page: int,
         await matcher.send(f"图没发出来，发「{again} 图片」再试。")
 
 
-async def _tell_group(which: str, text: str) -> None:
+async def _tell_group(which: str, text: str, images: list[str] | None = None, more: str = "") -> None:
     """往公告群（announce）或后台群（backstage，带内容给管理员备份）发一条普通消息。
-    没设那个群就不发——后台群不能退回公告群，二表内容不能让大家看到。"""
+    没设那个群就不发——后台群不能退回公告群，二表内容不能让大家看到。
+    一律发文字、不画成图：先发 Markdown（一条能放很多字），发不了 Markdown 退回纯文字；
+    玩家交的图（images 是 sheets 里的文件名）跟在后面一张张单独发（作者 2026-12-07 定）。
+    more：太长没发完 / 图没发出去时告诉管理员去哪看全的。"""
     from changri.core import announce
-    from changri.core.qqsend import send_to_group
+    from changri.core.qqsend import send_images_to_group, send_md_to_group
     a = announce.get_announce() if which == "announce" else announce.get_backstage()
     bot = nonebot.get_bots().get(a[0]) if a else None
     if bot is None:
         return
     try:
-        await send_to_group(bot, a[1], text)
+        await send_md_to_group(bot, a[1], text, cut_note=more)
     except Exception as e:  # noqa: BLE001
         logger.warning(f"[公知/二表] {which} 群发不出去：{e}")
+        return
+    pics = [b[0] for b in (sheets.image_bytes(n) for n in images or []) if b]
+    if not pics:
+        return
+    got = await send_images_to_group(bot, a[1], pics)
+    if got < len(pics):
+        try:
+            await bot.send_to_group(group_openid=a[1], message=f"有 {len(pics) - got} 张图没发出来" + (f"，{more}" if more else "") + "。")
+        except Exception as e:  # noqa: BLE001
+            logger.warning(f"[公知/二表] {which} 群补一句没发出去：{e}")
 
 
 def _make_submit(kind: str):
@@ -430,9 +443,10 @@ def _make_submit(kind: str):
         if first or kind == "gongzhi":            # 第一次交「已经上交」，公知再交「修改了公知」；二表重交不发
             head = f"📮 {me['name']} 已经上交{label}" if first else f"✏️ {me['name']} 修改了{label}"
             await _tell_group("announce", head)                       # 公告群：只发这一句
-            n_img = len(images or [])
+            saved = (sheets.get(me["id"], kind) or {}).get("images") or []
             await _tell_group("backstage", head + (f"\n\n{text}" if text else "") +
-                                  (f"\n\n（附 {n_img} 张图，发「查看{label} {me['name']}」看）" if n_img else ""))
+                                  (f"\n\n（附 {len(saved)} 张图，在下面）" if saved else ""),
+                              images=saved, more=f"发「查看{label} {me['name']}」看全的")
         extra = ""
         if kind == "gongzhi" and not sheets.public():
             from changri.core import deadlines

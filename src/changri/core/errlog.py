@@ -303,12 +303,12 @@ def not_member_text(what: str = "") -> str:
             "不用了，就到后台把它换掉：个人群在「角色」页改，房间群在「备用群池」里移除，公告群 / 戏群在新群里重新发「设为公告群」「设为戏群」。")
 
 
-def note_not_member(what: str = "", now: float | None = None) -> bool:
-    """记一条「机器人不在群里」。10 分钟内记过就不再记。返回这次有没有记。"""
+def note_not_member(what: str = "", now: float | None = None, quiet: int = NOT_MEMBER_QUIET) -> bool:
+    """记一条「机器人不在群里」。quiet 秒内记过就不再记（调用方自己按群去重的传 0，换个群也能记）。返回这次有没有记。"""
     now = now or time.time()
-    for r in reversed(read_all()):
+    for r in reversed(read_all()) if quiet else ():
         if r.get("kind") == "config" and r.get("source") == NOT_MEMBER_SOURCE:
-            if now - r.get("ts", 0) < NOT_MEMBER_QUIET:
+            if now - r.get("ts", 0) < quiet:
                 return False
             break
     record("config", NOT_MEMBER_SOURCE, not_member_text(_TAG.sub("", what)), now=now)

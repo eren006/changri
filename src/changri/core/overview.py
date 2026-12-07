@@ -160,7 +160,7 @@ async def lingering(role, now: float | None = None) -> list[tuple[str, str]]:
 
 
 def day_totals() -> dict[str, int]:
-    """全服今天（游戏天数，没有季度按自然日）的总数：约会/电话/踩点（取消的不算）、短信/礼物（撤回的不算）、挂出的心愿。给「我的数量」最后一行用。"""
+    """全服今天（游戏天数，没有季度按自然日）的总数：约会/电话/踩点（取消的不算）、短信/礼物（撤回的不算）、挂出的心愿、写信综寄出的信（含回信）。给「我的数量」最后一行用。"""
     from . import season
     dk = season.day_key()
     out: dict[str, int] = {}
@@ -170,6 +170,7 @@ def day_totals() -> dict[str, int]:
         for kind, n in c.execute("SELECT kind, COUNT(*) FROM messages WHERE day=? AND error!='已撤回' GROUP BY kind", (dk,)):
             out[{"sms": "短信", "gift": "礼物"}.get(kind, kind)] = n
         out["心愿"] = c.execute("SELECT COUNT(*) FROM wishes WHERE dkey=?", (dk,)).fetchone()[0]
+        out["写信综"] = c.execute("SELECT COUNT(*) FROM letters WHERE day=? AND status!='failed'", (dk,)).fetchone()[0]   # 写信综，回信也算
     return out
 
 
@@ -187,13 +188,18 @@ def my_counts(role_id: int) -> tuple[list[tuple[str, int, int]], list[tuple[str,
     if wish_on:
         mine.append((f"挂{tr('心愿')}", wishes.day_count(role_id, "post"), get_int("limit_挂心愿", 0)))
         mine.append((f"摘{tr('心愿')}", wishes.day_count(role_id, "take"), get_int("limit_摘心愿", 0)))
+    letters_on = extensions.is_enabled("letters")
+    if letters_on:                                   # 写信综：回信也占当天的封数
+        from . import letters
+        mine.append(("寄信", letters.day_count(role_id), letters.settings()["limit"]))
     t = day_totals()
-    kinds = ["约会", "电话"] + (["踩点"] if rooms.stakeout_enabled() else []) + ["短信", "礼物"] + (["心愿"] if wish_on else [])
+    kinds = (["约会", "电话"] + (["踩点"] if rooms.stakeout_enabled() else []) + ["短信", "礼物"] + (["心愿"] if wish_on else [])
+             + (["写信综"] if letters_on else []))
     return mine, [(tr(k), t.get(k, 0)) for k in kinds]
 
 
 def interactions(role_id: int) -> dict:
-    """小手机「时间线 · 互动」：本季跟每个人的短信、礼物往来和寄出的心动信（照老系统 _phone_interactions）。
+    """小手机「时间线 · 互动」：本季跟每个人的短信、礼物、写信综信件往来和寄出的心动信（照老系统 _phone_interactions）。
     只算我手机里看得见的：收到的带别的署名（匿名）、化名对话里的不算到真名上；撤回、没送到的不算。心动信收到的只记总数（来信匿名）。"""
     with get_conn() as c:
         names = {r["id"]: r["name"] for r in c.execute("SELECT id, name FROM roles WHERE id!=?", (role_id,))}
@@ -201,7 +207,7 @@ def interactions(role_id: int) -> dict:
 
         def row(other: int) -> dict:
             return rows.setdefault(other, {"id": other, "name": names.get(other, "?"), "sms_sent": 0, "sms_recv": 0,
-                                           "gift_sent": 0, "gift_recv": 0, "lm_sent": 0})
+                                           "gift_sent": 0, "gift_recv": 0, "lm_sent": 0, "lt_sent": 0, "lt_recv": 0})
         for other, kind, n in c.execute(
                 "SELECT COALESCE(NULLIF(orig_to, 0), to_role_id), kind, COUNT(*) FROM messages WHERE from_role_id=? AND status='sent' "
                 "AND alias_id IS NULL AND COALESCE(orig_alias, 0)=0 GROUP BY 1, 2", (role_id,)):
@@ -216,6 +222,15 @@ def interactions(role_id: int) -> dict:
             if other in names:
                 row(other)["lm_sent"] += n
         lm_recv = c.execute("SELECT COUNT(*) FROM lovemails WHERE to_role_id=? AND status='sent'", (role_id,)).fetchone()[0]
-    people = sorted(rows.values(), key=lambda r: -(r["sms_sent"] + r["sms_recv"] + r["gift_sent"] + r["gift_recv"] + r["lm_sent"]))
+        # 写信综的信（回信也算）：只记看得见是谁的——回匿名信时收件人写的是署名，不算到真名上；收到的署了别的名也不算
+        for other, n in c.execute("SELECT l.to_id, COUNT(*) FROM letters l JOIN roles r ON r.id=l.to_id WHERE l.from_id=? AND l.status!='failed' "
+                                  "AND (l.to_label='' OR l.to_label=r.name) GROUP BY 1", (role_id,)):
+            if other in names:
+                row(other)["lt_sent"] += n
+        for other, n in c.execute("SELECT l.from_id, COUNT(*) FROM letters l JOIN roles r ON r.id=l.from_id WHERE l.to_id=? AND l.status='sent' "
+                                  "AND (l.signature='' OR l.signature=r.name) GROUP BY 1", (role_id,)):
+            if other in names:
+                row(other)["lt_recv"] += n
+    people = sorted(rows.values(), key=lambda r: -(r["sms_sent"] + r["sms_recv"] + r["gift_sent"] + r["gift_recv"] + r["lm_sent"] + r["lt_sent"] + r["lt_recv"]))
     return {"people": people, "lm_recv": lm_recv,
             "sms": sum(r["sms_sent"] + r["sms_recv"] for r in people), "gift": sum(r["gift_sent"] + r["gift_recv"] for r in people)}

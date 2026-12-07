@@ -210,8 +210,9 @@ async def _maybe_broadcast(m, send: Send, shown_to: int = 0) -> None:
             await send(bot_id, gid, line)
         from . import publicfeed
         publicfeed.record("gift", line)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as e:  # noqa: BLE001  发不到群里（比如戏群没开「主动在群聊内发言」）不影响送达，但要留个记录方便查
+        import logging
+        logging.getLogger(__name__).warning("[礼物公开] 发不到群里：%s", e)
 
 
 async def deliver(msg_id: int, send: Send, shown_to: int = 0) -> bool:

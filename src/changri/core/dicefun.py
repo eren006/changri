@@ -1,4 +1,4 @@
-"""跑团小工具：随机人名、随机排序、牌堆抽取、今日人品。不依赖 QQ，可单独测试。
+"""跑团小工具：随机人名、随机排序、帮忙选（选择…还是…）、牌堆抽取、今日人品。不依赖 QQ，可单独测试。
 名字表、遭遇表、塔罗关键词都是自己写的。"""
 from __future__ import annotations
 
@@ -84,6 +84,47 @@ def who(raw: str) -> str:
         return f"最多 {MAX_WHO} 个。"
     random.shuffle(items)
     return "随机顺序：" + " → ".join(f"{i}.{x}" for i, x in enumerate(items, 1))
+
+
+# ======================== 帮忙选 ========================
+
+MAX_CHOOSE = 20
+_CHOOSE_TAIL = "？?。.！!～~ 呢吗呀啊吧"
+
+
+def choose_options(raw: str) -> list[str]:
+    """「选择reid还是Arthur」：按「还是」拆出选项，可以连着写好几个（A还是B还是C）。拆不出两个就是空列表。
+    只认「选择…还是…」这一种写法（作者 2026-12-07 定），空格、逗号不拆，选项里可以带空格（英文名）。"""
+    text = raw.strip().strip(_CHOOSE_TAIL)
+    items = [p.strip(" ,，、。？?！!") for p in text.split("还是")]
+    items = [p for p in items if p]
+    return items if len(items) >= 2 else []
+
+
+CHOOSE_LOOSE_MAX = 40          # 不带 / 的写法：整句超过这么长多半是戏文
+
+
+def choose_looks_like_ask(raw: str, loose: bool = True) -> bool:
+    """这句话是不是在请机器人帮忙选。带了 /（loose=False）只要拆得出两个选项就算；
+    不带的还要短，而且没有句号、叹号、省略号、引号（「选择留下还是离开。她想了很久……」这种戏文不算）。"""
+    items = choose_options(raw)
+    if not items:
+        return False
+    if not loose:
+        return True
+    return len(raw.strip()) <= CHOOSE_LOOSE_MAX and not re.search(r"[。！!…「」“”『』]", raw)
+
+
+def choose(raw: str) -> str:
+    """帮忙选一个；什么都没写或者拆不出两个，就教怎么写。"""
+    items = choose_options(raw)
+    if not items:
+        return "这样写我就帮你挑一个：选择A还是B（好几个就接着写：选择A还是B还是C）"
+    if len(items) > MAX_CHOOSE:
+        return f"选项太多了，最多 {MAX_CHOOSE} 个。"
+    if len(set(items)) == 1:
+        return f"都是「{items[0]}」，那就{items[0]}吧。"
+    return f"帮你选：{random.choice(items)}"
 
 
 # ======================== 牌堆 ========================

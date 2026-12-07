@@ -42,6 +42,12 @@ class PosterRenderTest(unittest.TestCase):
             self.assertEqual(im.width, 1080, sid)
             self.assertGreaterEqual(im.height, 900, sid)
 
+    def test_letters_box_separate_from_lovemail(self):
+        """写信综单独一格，跟心动信分开（作者 2026-12-07）；没寄过信的不多一格。"""
+        base = P.render_image(P.SAMPLE, "rose").height
+        more = P.render_image(dict(P.SAMPLE, letter_sent=4, letter_recv=2), "rose").height
+        self.assertGreater(more, base)
+
     def test_unknown_skin_falls_back_to_antique(self):
         self.assertEqual(P.get_skin("nope")[0], "antique")
         self.assertEqual(P.get_skin("")[0], "antique")

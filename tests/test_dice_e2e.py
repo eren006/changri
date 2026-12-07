@@ -229,6 +229,18 @@ class DiceE2E(unittest.TestCase):
         set_config("dice_enabled", "0")
         self.assertEqual(self.say("/rd d20"), [])
 
+    def test_choose_any_mode_even_dice_off(self):
+        from changri.core import trpg
+        set_config("dice_enabled", "0")                     # 帮忙选不看骰子开关
+        for mode in ("romance", "trpg"):
+            trpg.set_mode("G1", mode)
+            out = self.say("选择reid还是Arthur")
+            self.assertEqual(len(out), 1, mode)
+            self.assertIn(out[0], ("帮你选：reid", "帮你选：Arthur"))
+        self.assertEqual(self.say("帮我选 火锅 烧烤"), [])               # 只认「选择…还是…」
+        self.assertIn("选择A还是B", self.say("选择")[0])
+        self.assertEqual(self.say("选择困难症又犯了"), [])          # 闲聊不接
+
     def test_fits_one_message_goes_as_text(self):
         out = self.say("/骰子帮助")                                                     # 目录几百字，一条发得完：发文字，不画图
         self.assertTrue(out and all(x != "<图>" for x in out))

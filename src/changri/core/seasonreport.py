@@ -2,7 +2,7 @@
 
 先发一句文字，再单独发一张结算海报（core/render/season_poster.py，皮肤在「基础」里选）；
 图片必须单独一条发：夹在文字或 Markdown 里，官方机器人发不出去。出图或发图失败就改发文字小结。
-内容：约会场次、短信/礼物/心动信的发出和收到、互动最多的人、最常互动的时段、本季字数最多那场戏的开头几句。
+内容：约会场次、短信/礼物/心动信/写信综信件（含回信）的发出和收到、互动最多的人、最常互动的时段、本季字数最多那场戏的开头几句。
 心动信是匿名的，所以只报数量，不说是谁写的；对方用了自定义署名的短信，按署名算。
 """
 import asyncio
@@ -31,6 +31,9 @@ TIME_TITLES = [
     (20, 22, "夜间剧情家", "晚间黄金档，你的互动最密集"),
     (22, 24, "深夜电台长", "深夜还不睡，把私人群当电台在开"),
 ]
+
+
+STAT_KEYS = ("sessions", "sms_sent", "sms_recv", "gift_sent", "gift_recv", "lovemail_sent", "lovemail_recv", "letter_sent", "letter_recv")
 
 
 def enabled() -> bool:
@@ -65,9 +68,11 @@ def stats(role_id: int) -> dict:
             "gift_recv": q("SELECT COUNT(*) FROM messages WHERE kind='gift' AND to_role_id=? AND status='sent'", role_id),
             "lovemail_sent": q("SELECT COUNT(*) FROM lovemails WHERE from_role_id=?", role_id),
             "lovemail_recv": q("SELECT COUNT(*) FROM lovemails WHERE to_role_id=? AND status='sent'", role_id),
-            "letter_sent": 0, "letter_recv": 0,          # 寄信不留记录，算不出来
+            # 写信综的信（回信也算一封）；以前这里写死 0，海报「信件」只算了心动信
+            "letter_sent": q("SELECT COUNT(*) FROM letters WHERE from_id=? AND status!='failed'", role_id),
+            "letter_recv": q("SELECT COUNT(*) FROM letters WHERE to_id=? AND status='sent'", role_id),
         }
-        if not any(d[k] for k in ("sessions", "sms_sent", "sms_recv", "gift_sent", "gift_recv", "lovemail_sent", "lovemail_recv")):
+        if not any(d[k] for k in STAT_KEYS):
             return {}
         for kind in ("sms", "gift"):
             sent = c.execute(f"SELECT r.name AS who, COUNT(*) AS n FROM messages m JOIN roles r ON r.id=m.to_role_id "
@@ -83,6 +88,7 @@ def stats(role_id: int) -> dict:
             "SELECT h, SUM(n) AS n FROM ("
             " SELECT CAST(strftime('%H', created_ts, 'unixepoch', 'localtime') AS INTEGER) AS h, COUNT(*) AS n FROM messages WHERE from_role_id=?1 AND status!='failed' GROUP BY h"
             " UNION ALL SELECT CAST(strftime('%H', created_ts, 'unixepoch', 'localtime') AS INTEGER), COUNT(*) FROM lovemails WHERE from_role_id=?1 GROUP BY 1"
+            " UNION ALL SELECT CAST(strftime('%H', ts, 'unixepoch', 'localtime') AS INTEGER), COUNT(*) FROM letters WHERE from_id=?1 AND status!='failed' GROUP BY 1"
             " UNION ALL SELECT CAST(strftime('%H', ts, 'unixepoch', 'localtime') AS INTEGER), COUNT(*) FROM room_lines WHERE role_id=?1 GROUP BY 1"
             ") GROUP BY h ORDER BY n DESC, h LIMIT 1", (role_id,)).fetchone()
         if hours and hours["h"] is not None:
@@ -116,6 +122,8 @@ def build(role_id: int, d: dict | None = None) -> str:
             ") x JOIN roles r ON r.id=x.other GROUP BY x.other ORDER BY n DESC, r.id LIMIT 3", (role_id,)).fetchall()
     lines = [f"📖 {d['role_name']} 的本季小结", f"{tr('约会')}：{d['sessions']} 场", f"短信：发出 {d['sms_sent']} 条，收到 {d['sms_recv']} 条",
              f"礼物：送出 {d['gift_sent']} 份，收到 {d['gift_recv']} 份", f"心动信：写了 {d['lovemail_sent']} 封，收到 {d['lovemail_recv']} 封"]
+    if d.get("letter_sent") or d.get("letter_recv"):
+        lines.append(f"写信综：寄出 {d.get('letter_sent', 0)} 封，收到 {d.get('letter_recv', 0)} 封（回信也算）")
     if top:
         lines.append("互动最多的人：" + "、".join(f"{t['name']}（{t['n']}）" for t in top))
     if d.get("time_title"):

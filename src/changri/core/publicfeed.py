@@ -4,7 +4,7 @@ import time
 
 from .db import get_conn
 
-KINDS = {"gift": "礼物", "wish": "心愿", "lovemail": "心动信", "other": "其他"}
+KINDS = {"gift": "礼物", "letter": "短信", "wish": "心愿", "lovemail": "心动信", "other": "其他"}
 KEEP = 500          # 最多留多少条，旧的自动清掉
 
 

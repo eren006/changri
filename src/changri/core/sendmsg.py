@@ -174,28 +174,58 @@ async def after_delivered(mid: int, send_fn) -> None:
     if not (m["alias_id"] or m["orig_alias"]):
         from . import specials
         specials.on_sms(m["from_role_id"], m["to_role_id"], shown_from, m["to_name"], m["content"] or "")
-    await _chaos_after(mid, shown_from, send_fn)
+    c = await _chaos_after(mid, send_fn)
+    await _public_drop(m, shown_from, c, send_fn)
 
 
-async def _chaos_after(mid: int, shown_from: str, send_fn) -> None:
-    """撕成两半的后半截送到第三个人；按设置公开播报出了什么岔子。都是锦上添花，失败不影响短信本身。只做一次。"""
-    import random
-
-    from . import announce, chaosletter
+async def _chaos_after(mid: int, send_fn) -> dict | None:
+    """撕成两半的后半截送到第三个人。锦上添花，失败不影响短信本身。只做一次。返回这条短信出的岔子（没出岔子 None），公开掉落要用里面的收件人写法。"""
+    from . import chaosletter
     c = chaosletter.take_after(mid)
     if not c:
-        return
+        return None
     try:
         if c["torn"]:
             third, tail = c["torn"]
             chaosletter.log_torn(c["log_id"], third, tail, c["sign"])
             await messaging.push_to_role(third, f"📩 一条撕坏的短信飘到了你这里\n……{tail}\n落款：{c['sign']}", send_fn)
-        if get_config("letter_public_send", "1") == "1" and random.random() * 100 < get_int("letter_public_chance", 50):
-            for bot_id, gid in announce.broadcast_targets("letter"):
-                await send_fn(bot_id, gid, f"📰 信号出了岔子：{shown_from} 发给 {c['to_name']} 的短信，{'、'.join(c['effects'])}。")
     except Exception as e:  # noqa: BLE001
         import logging
         logging.getLogger(__name__).warning("[混乱短信] 后续处理失败：%s", e)
+    return c
+
+
+def _shown_to(m) -> str:
+    """公开掉落里写的收件人：回给化名的短信写化名，不写化名背后是谁。"""
+    if m["alias_id"]:
+        from . import aliases
+        a = aliases.get(m["alias_id"])
+        if a and m["to_role_id"] == a["owner_id"]:
+            return a["alias"]
+    return m["to_name"]
+
+
+async def _public_drop(m, shown_from: str, chaos: dict | None, send_fn) -> None:
+    """短信公开掉落：每条送到的短信都按「公开掉落的概率」掉到戏群 / 公告群，跟出没出岔子无关（作者 2026-12-07 定：出岔子管出岔子，掉落管掉落）。
+    掉出去的是收件人看到的样子：出了岔子就掉改过的那版，不掉原文（作者定）。发不出去不影响短信本身。"""
+    import random
+
+    from . import announce, msgimages, publicfeed
+    if get_config("letter_public_send", "0") != "1" or random.random() * 100 >= get_int("letter_public_chance", 50):
+        return
+    targets = announce.broadcast_targets("letter")
+    if not targets:
+        return
+    to = chaos["to_name"] if chaos else _shown_to(m)
+    body = (m["content"] or "").strip() or ("（一张图片）" if msgimages.blobs(m["id"]) else "")
+    line = f"📩 有一条短信掉了出来……\n{shown_from} 发给 {to}：\n「{body}」"
+    for bot_id, gid in targets:
+        try:
+            await send_fn(bot_id, gid, line)
+        except Exception as e:  # noqa: BLE001
+            import logging
+            logging.getLogger(__name__).warning("[短信掉落] 发不到群里：%s", e)
+    publicfeed.record("letter", line)
 
 
 async def recall(m) -> None:

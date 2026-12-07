@@ -22,6 +22,26 @@ class DiceFun(unittest.TestCase):
             self.assertIn(x, out)
         self.assertIn("格式", dicefun.who("甲"))
 
+    def test_choose(self):
+        self.assertEqual(dicefun.choose_options("reid还是Arthur"), ["reid", "Arthur"])
+        self.assertEqual(dicefun.choose_options(" Mary Jane 还是 Peter Parker？"), ["Mary Jane", "Peter Parker"])   # 空格不拆
+        self.assertEqual(dicefun.choose_options("去还是不去还是再想想呢"), ["去", "不去", "再想想"])
+        self.assertEqual(dicefun.choose_options("火锅 烧烤 日料"), [])                 # 只认「还是」
+        self.assertEqual(dicefun.choose_options("困难症"), [])
+        for _ in range(20):
+            self.assertIn(dicefun.choose("reid还是Arthur"), ("帮你选：reid", "帮你选：Arthur"))
+        self.assertIn("选择A还是B", dicefun.choose(""))
+        self.assertIn("那就", dicefun.choose("甲还是甲"))
+        self.assertIn("最多", dicefun.choose("还是".join(str(i) for i in range(30))))
+
+    def test_choose_skips_story_lines(self):
+        self.assertTrue(dicefun.choose_looks_like_ask("reid还是Arthur"))
+        self.assertFalse(dicefun.choose_looks_like_ask("火锅，烧烤，日料"))
+        self.assertFalse(dicefun.choose_looks_like_ask("困难症犯了"))
+        self.assertFalse(dicefun.choose_looks_like_ask("留下还是离开。她想了很久"))
+        self.assertFalse(dicefun.choose_looks_like_ask("了沉默，" + "很长的一段戏文" * 6 + "还是没开口"))
+        self.assertTrue(dicefun.choose_looks_like_ask("留下还是离开。她想了很久", loose=False))   # 带了 / 就照办
+
     def test_draw_no_repeat(self):
         out = dicefun.draw("塔罗 10")
         self.assertEqual(len({line.split("（")[0] for line in out.splitlines()[1:]}), 10)

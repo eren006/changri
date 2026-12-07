@@ -1424,6 +1424,7 @@ HELP_FUN = (
     "【小工具】\n"
     "/name 日 3 女　随机人名（中/英/日、男/女、数量）\n"
     "/who 甲 乙 丙　随机排顺序\n"
+    "选择reid还是Arthur　帮你挑一个（好几个就接着写：选择A还是B还是C）\n"
     "/draw 塔罗 3　抽牌（塔罗、扑克、遭遇），不带参数看牌堆\n"
     "/jrrp　今日人品"
 )
@@ -1433,7 +1434,7 @@ HELP_SWITCH = "【切换规则】/切换规则 COC、/切换规则 DND、/切换
 HELP_SECTIONS = [
     ("掷骰", ("rd", "r", "暗骰"), "/rd 通用掷骰、暗骰", HELP_RD, ""),
     ("黑暗世界和FATE", ("ww", "rf", "wod", "fate", "黑暗世界"), "/ww 骰池、/rf FATE 骰", HELP_MORE, ""),
-    ("小工具", ("工具", "name", "draw", "jrrp"), "/name /who /draw /jrrp", HELP_FUN, ""),
+    ("小工具", ("工具", "name", "draw", "jrrp", "选择"), "/name /who /draw /jrrp、帮忙选", HELP_FUN, ""),
     ("COC检定", ("coc", "coc7", "检定"), "COC7 的 /ra、奖励惩罚骰、对抗", HELP_COC, "coc"),
     ("COC理智", ("理智", "成长", "sc", "en", "制卡", "coc2"), "COC7 的 /sc、疯狂、/en、/coc 制卡", HELP_COC2, "coc"),
     ("DND", ("dnd", "dnd5e", "5e"), "DND5e 的检定、攻击、先攻", HELP_DND, "dnd"),
@@ -1468,6 +1469,7 @@ HELP_ROMANCE = (
     "/属性　看自己记了哪些属性\n"
     "/rt 12 7　难度骰：掷 D12，7 以下算成功\n"
     "/jrrp 今日人品；/draw 塔罗 抽牌\n"
+    "选择A还是B　帮你挑一个\n"
     "\n"
     "想看更多：\n"
     "/骰子帮助 跑团　跑团的全部骰子（COC、DND、角色卡、跑团记录）\n"
@@ -1478,6 +1480,7 @@ HELP_LONGTERM = (
     "🎲 骰子帮助\n"
     "{head}掷骰读你在长期群注册的属性面板：\n"
     "/ra 侦查　/rt 100 侦查　/sc 1/1d6　/rd 2d6\n"
+    "选择A还是B　帮你挑一个\n"
     "长期群的全部指令：/长期群帮助\n"
     "跑团的全部骰子：/骰子帮助 跑团"
 )

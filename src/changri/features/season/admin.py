@@ -111,6 +111,7 @@ def register(app, login_required):
         poster_idx = {p["name"]: i for i, p in enumerate([p for p in (arc["summary"].get("players", []) if arc else []) if p.get("report")])}
         from changri.core import seasonview
         return render_template("season_view.html", s=s, arc=arc, players=players, poster_idx=poster_idx, counts=arc["summary"].get("counts", {}) if arc else {},
+                               has_letters=any(p.get("letter_sent") or p.get("letter_recv") for p in players),
                                rooms=arc["rooms"] if arc else [], sv_on=seasonview.is_published(season_id), sv_url=seasonview.url(season_id),
                                sv_why=seasonview.why_no_url())
 

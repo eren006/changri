@@ -80,6 +80,68 @@ async def send_to_group(bot, group_openid: str, text: str) -> str:
     return getattr(r, "id", "") or ""
 
 
+async def send_text_to_group(bot, group_openid: str, text: str, max_parts: int = 10, cut_note: str = "") -> int:
+    """主动发到某个群，一律发文字、不画成图（后台群收的公知 / 二表要能直接看、能复制，作者 2026-12-07 定）。
+    一条发不下就按段拆成几条，中间歇一下免得限频；超过 max_parts 条只发前面的，最后一条后面接 cut_note。
+    返回发出去几条；第一条就发不出去照样抛错，后面的发不出去就停下。"""
+    parts = chunk_text(text)
+    if len(parts) > max_parts:
+        parts = parts[:max_parts]
+        parts[-1] += "\n……（太长了，后面的没发" + (f"，{cut_note}" if cut_note else "") + "）"
+    sent = 0
+    for i, part in enumerate(parts):
+        if i:
+            await asyncio.sleep(PART_PAUSE)
+        try:
+            await bot.send_to_group(group_openid=group_openid, message=part)
+        except Exception:
+            if not sent:
+                raise
+            logger.warning(f"[发文字] 第 {i + 1} 条发不出去，后面的不发了")
+            break
+        sent += 1
+    return sent
+
+
+async def send_md_to_group(bot, group_openid: str, text: str, cut_note: str = "") -> None:
+    """主动发一段长文字到群：先发成 Markdown（一条能放几千字，条数少，作者 2026-12-07 定）；
+    这个机器人发不了 Markdown（QQ 不收）就把没发出去的部分退回纯文字（send_text_to_group）。
+    按空行分段，一段不拆开（见 recapmd.pack）。群没开主动发言、限频：一条都没发出去就抛错，发了一部分就停下记日志。"""
+    from . import recapmd
+    paras = [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
+    segs = [("", recapmd.body_md(p)) for p in paras]
+    plain = {id(sg): p for sg, p in zip(segs, paras)}
+    parts = recapmd.pack(segs)
+
+    async def active(message):
+        await bot.send_to_group(group_openid=group_openid, message=message)
+
+    sent, i, why = await _send_parts(None, active, parts, None)
+    if not why:
+        return
+    if why == "reject":                                   # 发不了 Markdown：剩下的改发纯文字
+        rest = "\n\n".join(plain.get(id(sg), sg[1]) for part in parts[i:] for sg in part)
+        await send_text_to_group(bot, group_openid, rest, cut_note=cut_note)
+        return
+    if not sent:
+        raise RuntimeError("群里没打开机器人主动在群聊内发言" if why == "noauth" else "限频或超时")
+    logger.warning(f"[长文] 发到第 {i + 1} 条停下了（{why}），后面的没发")
+
+
+async def send_images_to_group(bot, group_openid: str, images: list[bytes]) -> int:
+    """一张一张发图到群（玩家交的图，跟在文字后面单独发）。返回发出去几张；一张发不出去不影响下一张。"""
+    sent = 0
+    for i, data in enumerate(images):
+        if i:
+            await asyncio.sleep(PART_PAUSE)
+        try:
+            await bot.send_to_group(group_openid=group_openid, message=MessageSegment.file_image(data))
+            sent += 1
+        except Exception as e:  # noqa: BLE001
+            logger.warning(f"[发图] 第 {i + 1} 张发不出去：{e}")
+    return sent
+
+
 async def reply_long(matcher, text: str, as_image: bool = True) -> None:
     """回复触发指令的人：够长就发图，否则按 5 条以内的文字发。as_image=False 时不管多长都发文字（制卡这类要能复制的）。"""
     try:
@@ -207,6 +269,8 @@ async def reply_buttons(matcher, text: str, btns, per_row: int = 3, tail: str = 
     return True
 
 
+BTN_TAIL = "👇 点下面的按钮"
+AT_TAG = re.compile(r'<qqbot-at-user id="[^"]*" />\s*')
 PASSIVE_MAX = 4            # 一条指令最多被动回 5 次：第 5 次留着说「没发完怎么办」，再往后的主动发
 PART_PAUSE = 1.0           # 主动发好几条，中间歇一下，免得限频
 RATE_WAITS = (5, 15)       # 限频了等几秒再试
@@ -216,7 +280,8 @@ _md_max = 0                # 试出来的长度：这么长的 QQ 收，再长�
 async def _send_parts(passive, active, parts, btns) -> tuple[int, int, str]:
     """一条一条发到完，按钮挂在最后一条。passive 用完 PASSIVE_MAX 次后改用 active（主动发）；passive 可以是 None。
     某一条 QQ 不收就拆短（recapmd.split：先按段）再发。返回 (发出去几条, 停在原来第几条（发完了就是总数）, 停下的原因)。
-    原因："" 发完了 / "reject" 不收 / "noauth" 没开主动发言 / "busy" 限频、超时。"""
+    原因："" 发完了 / "reject" 不收 / "noauth" 没开主动发言 / "gone" 机器人不在这个群里（群解散了、被移出了群） / "busy" 限频、超时。
+    最后一条正文超过 BTN_MD_MAX 字，或者带按钮被拒：正文先发，按钮另发一条短的。"""
     global _md_max
     from nonebot.adapters.qq import Message
     from nonebot.adapters.qq.exception import ActionFailed, RateLimitException
@@ -243,33 +308,57 @@ async def _send_parts(passive, active, parts, btns) -> tuple[int, int, str]:
                     raise
                 await asyncio.sleep(wait)
 
-    async def put(part, last: bool) -> bool:
-        """发一条；不收就拆。True = 全发出去了。"""
+    async def btns_alone(kb) -> None:
+        """正文已经发出去了，按钮另发一条短的。这条没发出去就算了（正文末尾有手打的指令）。"""
+        nonlocal used
+        try:
+            await one(Message([MessageSegment.markdown(BTN_TAIL), *kb]))
+            _btn_sent()
+        except ActionFailed as e:
+            used = max(0, used - 1)
+            if not _not_button_fault(str(e)):
+                _btn_rejected()
+            _note_btn_rejected("长文下面的按钮", e)
+        except Exception as e:  # noqa: BLE001 限频、超时：按钮不重要，不再试
+            logger.info(f"[长文] 按钮那条没发出去：{type(e).__name__}")
+
+    async def put(part, last: bool, no_at: bool = False) -> bool:
+        """发一条；不收就拆。True = 全发出去了。no_at：去掉开头的 @ 再发（QQ 说「资源不存在」时试一次）。"""
         nonlocal sent, used
         global _md_max
         md = recapmd.render(part)
+        if no_at:
+            md = AT_TAG.sub("", md).lstrip()
         pieces = recapmd.split(part) if _md_max and len(md) > _md_max else []
         if not pieces:
             kb = [MessageSegment.keyboard(MessageKeyboard.model_validate(buttons.keyboard(buttons.fitted(btns, 5)[0])))] \
                 if last and btns and buttons.enabled() and time.time() >= _btn_off_until.now() else []
-            for extra in ([kb, []] if kb else [[]]):
+            apart = bool(kb) and len(md) > BTN_MD_MAX           # 正文太长：正文和按钮分开发（作者 2026-12-03）
+            for extra in ([kb, []] if kb and not apart else [[]]):
                 try:
                     await one(Message([MessageSegment.markdown(md), *extra]))
                     sent += 1
                     if extra:
                         _btn_sent()
+                    elif kb:                            # 带按钮的被拒了、或者本来就太长：按钮另发一条
+                        await btns_alone(kb)
                     return True
                 except RateLimitException:
                     raise
                 except ActionFailed as e:
                     if "主动消息失败" in str(e) and "无权限" in str(e):
                         raise
-                    from .errlog import is_not_member_error
-                    if is_not_member_error(str(e)):            # 群解散了 / 机器人被移出了群：拆短、去掉按钮也发不进，别再试
-                        logger.warning(f"[长文] 这个群发不进去了：{e}")      # 本机后台记成「机器人不在群里」，不发给作者
-                        raise
                     used = max(0, used - 1)             # 被拒的没占回复次数
-                    logger.warning(f"[长文] {len(md)} 字的 Markdown{'带按钮' if extra else ''}被 QQ 拒绝：" + ascii(str(e))[:200])
+                    from .errlog import is_not_member_error
+                    if is_not_member_error(str(e)):
+                        if not no_at and AT_TAG.search(md):
+                            # 「请求的资源不存在(用户/群已注销)」也可能是 @ 的那个人 QQ 注销了 / 换了号：去掉 @ 再试一次，
+                            # 还不行才是群没了。
+                            logger.info("[长文] QQ 说资源不存在，去掉开头的 @ 再试一次")
+                            return await put(part, last, no_at=True)
+                        logger.info("[长文] 这个群发不进去了（机器人不在群里或群解散了）")    # 调用方记成「机器人不在群里」，不发给作者
+                        raise
+                    _note_long_rejected(len(md), bool(extra), str(e))
             pieces = recapmd.split(part)
             if not pieces:
                 return False
@@ -277,7 +366,7 @@ async def _send_parts(passive, active, parts, btns) -> tuple[int, int, str]:
         else:
             learn = False
         for k, p in enumerate(pieces):
-            if not await put(p, last and k == len(pieces) - 1):
+            if not await put(p, last and k == len(pieces) - 1, no_at and k == 0):
                 return False
         if learn:                                       # 拆短以后每一条都收 = 确实是太长，后面的直接拆好再发
             _md_max = max(recapmd.PART_SMALL, *(len(recapmd.render(p)) for p in pieces))
@@ -289,8 +378,9 @@ async def _send_parts(passive, active, parts, btns) -> tuple[int, int, str]:
                 return sent, i, "reject"
         except RateLimitException:
             return sent, i, "busy"
-        except ActionFailed:
-            return sent, i, "noauth"
+        except ActionFailed as e:
+            from .errlog import is_not_member_error
+            return sent, i, "gone" if is_not_member_error(str(e)) else "noauth"
         except Exception as e:  # noqa: BLE001 超时、断线
             logger.warning(f"[长文] 发到第 {i + 1} 条出错：{type(e).__name__} " + ascii(str(e))[:200])
             return sent, i, "busy"
@@ -309,6 +399,10 @@ async def reply_parts(matcher, bot, group_openid: str, parts, btns, plain: str, 
         await bot.send_to_group(group_openid=group_openid, message=message)
 
     sent, i, why = await _send_parts(matcher.send, active, parts, btns)
+    if why == "gone":                                  # 这个群发不进去了：回什么都送不到
+        from .errlog import note_not_member
+        note_not_member("长文回复")
+        return False
     if not sent and why == "reject":
         await (on_reject() if on_reject else reply_long(matcher, IMG + plain))
     elif why:
@@ -317,17 +411,43 @@ async def reply_parts(matcher, bot, group_openid: str, parts, btns, plain: str, 
     return not why
 
 
+def _note_long_rejected(n: int, with_btns: bool, err: str) -> None:
+    """一条长文 QQ 没收、程序接着去掉按钮 / 拆短再发：后台记一条大白话的「提醒」，QQ 的原话收进「给作者看的原文」。"""
+    raw = re.sub(r"\\u([0-9a-fA-F]{4})", lambda m: chr(int(m.group(1), 16)), err)[:300]
+    logger.info(f"[长文] {n} 字的 Markdown{'带按钮' if with_btns else ''}被 QQ 拒绝：{raw}")
+    try:
+        from changri.core import errlog
+        errlog.note_notice("长文", f"一条 {n} 字的长消息{'（带按钮）' if with_btns else ''}QQ 没收，"
+                           f"已经自动{'把按钮拿掉单独发' if with_btns else '拆成几条短的'}再试，不用你处理。", f"QQ 的原话：{raw}")
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"[长文] 记报错日志失败：{e}")
+
+
+class GroupGone(Exception):
+    """这个群发不进去了：群解散了，或者机器人被移出了群。first=True 是第一次发现，调用方记一条「机器人不在群里」（说清是哪个群）；
+    之前就记过的（core/gonegroups.py）不再发、不再提醒。"""
+    def __init__(self, first: bool = True):
+        super().__init__("机器人已经不在这个群里了")
+        self.first = first
+
+
 async def push_parts(bot_id: str, group_openid: str, parts, btns, plain: str, img_cmd: str, more_cmd=None) -> None:
-    """同 reply_parts，主动发到群里（自动复盘）。一条都没发出去、又不是被拒，抛错给调用方记日志。"""
+    """同 reply_parts，主动发到群里（自动复盘）。一条都没发出去、又不是被拒，抛错给调用方记日志；群没了抛 GroupGone。"""
     import nonebot
     bot = nonebot.get_bots().get(bot_id)
     if bot is None:
         raise RuntimeError(f"机器人 {bot_id} 当前不在线")
 
+    from . import gonegroups
+    if gonegroups.is_gone(bot_id, group_openid):        # 之前就发不进去了：不再试，也不再提醒
+        raise GroupGone(False)
+
     async def active(message):
         await bot.send_to_group(group_openid=group_openid, message=message)
 
     sent, i, why = await _send_parts(None, active, parts, btns)
+    if why == "gone":
+        raise GroupGone(gonegroups.mark(bot_id, group_openid))
     if not sent and why == "reject":
         await send_to_group(bot, group_openid, IMG + plain)
     elif not sent and why:

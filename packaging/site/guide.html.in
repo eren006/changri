@@ -1333,7 +1333,7 @@ article h2 .n::after{top:-9px;width:6px;height:7px}
       <div class="callout"><p><b>网页链接：</b>链接挂在小手机的网站上，所以要先在后台「小手机」页开启小手机、填好玩家访问网址。网页最上面是「本场战报」：每个人骰了几次、大成功和大失败各几次、成功率，还有大成功最多、骰运最好最差、理智掉得最多。发链接前机器人会先看一眼玩家能不能打开，打不开会在群里说一声，并提醒后台群的管理员去「小手机」页处理。</p></div>
 
       <h2 id="d-fun"><span class="n">10</span>小工具</h2>
-      <div class="tblwrap"><table class="tbl dt"><tr><th>写法</th><th>说明</th></tr><tr><td><code data-copy="/name 日 3 女">/name 日 3 女</code></td><td>随机人名：中 / 英 / 日、男 / 女、数量</td></tr><tr><td><code data-copy="/who 甲 乙 丙">/who 甲 乙 丙</code></td><td>随机排顺序</td></tr><tr><td><code data-copy="/draw 塔罗 3">/draw 塔罗 3</code></td><td>抽牌：塔罗、扑克、遭遇；不带参数看牌堆</td></tr><tr><td><code data-copy="/jrrp">/jrrp</code></td><td>今日人品</td></tr><tr><td><code data-copy="/录属性 力量60">/录属性 力量60</code></td><td>恋综模式的群里也能给角色记属性，检定时直接写属性名</td></tr></table></div>
+      <div class="tblwrap"><table class="tbl dt"><tr><th>写法</th><th>说明</th></tr><tr><td><code data-copy="/name 日 3 女">/name 日 3 女</code></td><td>随机人名：中 / 英 / 日、男 / 女、数量</td></tr><tr><td><code data-copy="/who 甲 乙 丙">/who 甲 乙 丙</code></td><td>随机排顺序</td></tr><tr><td><code data-copy="选择reid还是Arthur">选择reid还是Arthur</code></td><td>帮你挑一个；好几个就接着写：选择A还是B还是C</td></tr><tr><td><code data-copy="/draw 塔罗 3">/draw 塔罗 3</code></td><td>抽牌：塔罗、扑克、遭遇；不带参数看牌堆</td></tr><tr><td><code data-copy="/jrrp">/jrrp</code></td><td>今日人品</td></tr><tr><td><code data-copy="/录属性 力量60">/录属性 力量60</code></td><td>恋综模式的群里也能给角色记属性，检定时直接写属性名</td></tr></table></div>
     </article>
   </div>
 </section>
@@ -1787,6 +1787,7 @@ var C = [
  ["log","","log new|on|off|end|get","跑团记录；end 时附本场战报和网页链接。","p","dice"],
  ["说 / ob","s、演、旁观","说 内容","以角色身份说话 / 旁观。","p","dice"],
  ["jrrp / draw / name / who","今日人品、抽牌、随机名字、随机顺序","jrrp","小工具。","p","dice"],
+ ["选择","","选择reid还是Arthur","帮你随机挑一个；好几个就接着写「选择A还是B还是C」。哪个模式的群都能用，私聊也行。","p","dice"],
  ["模式","切换模式","模式 跑团","在恋综 / 跑团 / 长期群模式间切换（需要机器人管理员；长期群要先在后台打开）。","a","dice"],
  ["切换规则","规则、setrule","切换规则 dnd","","a","dice"],
  ["setcoc","房规","setcoc 1","COC 房规。","a","dice"],

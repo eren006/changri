@@ -402,19 +402,20 @@ def _body(p: _Painter, d: dict, x0: int, cw: int, y0: int) -> float:
     y += 320
 
     g = lambda k: num(d.get(k))  # noqa: E731
-    letters_out, letters_in = g("lovemail_sent") + g("letter_sent"), g("lovemail_recv") + g("letter_recv")
     stats = [("参与场次", g("sessions"), "场戏"),
              ("短信", g("sms_sent") + g("sms_recv"), f"发 {g('sms_sent')} / 收 {g('sms_recv')}"),
              ("礼物", g("gift_sent") + g("gift_recv"), f"送 {g('gift_sent')} / 收 {g('gift_recv')}"),
-             ("信件", letters_out + letters_in, f"发 {letters_out} / 收 {letters_in}")]
+             ("心动信", g("lovemail_sent") + g("lovemail_recv"), f"写 {g('lovemail_sent')} / 收 {g('lovemail_recv')}")]
+    if g("letter_sent") or g("letter_recv"):          # 写信综的信跟心动信分开算（作者 2026-12-07），没寄过信的不占格子
+        stats.append(("写信综", g("letter_sent") + g("letter_recv"), f"寄 {g('letter_sent')} / 收 {g('letter_recv')}（含回信）"))
     bw, bh = (cw - 24) / 2, 168
     for i, (label, n, sub) in enumerate(stats):
         x, yy = x0 + (i % 2) * (bw + 24), y + (i // 2) * (bh + 24)
-        p.box(x, yy, bw, bh)
+        p.box(x, yy, cw if i == len(stats) - 1 and i % 2 == 0 else bw, bh)        # 单出来的最后一格占满一行
         p.put(label, x + 24, yy + 44, 24, t["sub"], bold=True)
         p.put(str(n), x + 24, yy + 112, 68, t["accent"], face="serif", width=bw - 48)
         p.put(sub, x + 24, yy + 150, 22, t["ink"], width=bw - 40)
-    y += 2 * (bh + 24) + 20
+    y += math.ceil(len(stats) / 2) * (bh + 24) + 20
 
     boards = [(name, d.get(k)) for name, k in (("你发短信最多的", "top_sms_sent_to"), ("给你发短信最多的", "top_sms_recv_from"),
                                                ("你送礼最多的", "top_gift_sent_to"), ("给你送礼最多的", "top_gift_recv_from")) if _list(d.get(k))]

@@ -56,9 +56,9 @@
       {% if inter.people %}<ul class="tl-list">{% for r in inter.people %}
         <li class="tl-person"><span class="avatar" data-name="{{ r.name }}" aria-hidden="true">{{ r.name[:1] }}</span>
           <div><div class="nm">{{ r.name }}</div>
-            <div class="dt"><span>短信 发 <b>{{ r.sms_sent }}</b> 收 <b>{{ r.sms_recv }}</b></span><span>礼物 送 <b>{{ r.gift_sent }}</b> 收 <b>{{ r.gift_recv }}</b></span>{% if not share_viewing %}<span>心动信 寄 <b>{{ r.lm_sent }}</b></span>{% endif %}</div></div></li>{% endfor %}
+            <div class="dt"><span>短信 发 <b>{{ r.sms_sent }}</b> 收 <b>{{ r.sms_recv }}</b></span><span>礼物 送 <b>{{ r.gift_sent }}</b> 收 <b>{{ r.gift_recv }}</b></span>{% if not share_viewing %}<span>心动信 寄 <b>{{ r.lm_sent }}</b></span>{% if r.lt_sent or r.lt_recv %}<span>写信综 寄 <b>{{ r.lt_sent }}</b> 收 <b>{{ r.lt_recv }}</b></span>{% endif %}{% endif %}</div></div></li>{% endfor %}
       </ul>{% else %}<div class="empty">还没有往来。</div>{% endif %}
-      <p class="tl-note">只算你手机里看得见的往来：匿名署名、化名对话、撤回的不算。心动信是匿名的，收到的只记总数。</p>
+      <p class="tl-note">只算你手机里看得见的往来：匿名署名、化名对话、撤回的不算。心动信是匿名的，收到的只记总数。写信综的回信也算一封。</p>
     </section>
     {% elif view in ('stats', 'arc') %}
     <div style="padding:14px 20px;white-space:pre-wrap;line-height:1.7;font-size:15px">{{ report or ('还没有弧长记录：进了房间、有人说话以后才有。' if view == 'arc' else '') }}</div>

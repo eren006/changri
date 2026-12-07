@@ -7,6 +7,7 @@ import gzip
 import json
 import time
 
+from . import seasonreport
 from .db import get_conn
 from .textutil import hm_text
 from changri.core.terms import custom, tr
@@ -52,6 +53,7 @@ def snapshot(season_id: int) -> dict:
             "sms": q("SELECT COUNT(*) FROM messages WHERE kind='sms' AND status!='failed'"),
             "gift": q("SELECT COUNT(*) FROM messages WHERE kind='gift' AND status!='failed'"),
             "lovemail": q("SELECT COUNT(*) FROM lovemails"),
+            "letters": q("SELECT COUNT(*) FROM letters WHERE status!='failed'"),
             "relations": q("SELECT COUNT(*) FROM relations"),
             "posts": q("SELECT COUNT(*) FROM posts"),
         }
@@ -73,7 +75,7 @@ def snapshot(season_id: int) -> dict:
     for r in roles:
         st = _stats_for(r["id"])
         players.append({"name": r["name"], "npc": bool(r["is_npc"]), "chars": chars.get(r["id"], 0),
-                        **{k: st.get(k, 0) for k in ("sessions", "sms_sent", "sms_recv", "gift_sent", "gift_recv", "lovemail_sent", "lovemail_recv")},
+                        **{k: st.get(k, 0) for k in seasonreport.STAT_KEYS},
                         "time_title": st.get("time_title", ""), "report": st})          # report：季末海报要的完整数据，以后还能重画、下载
     summary = {"counts": counts, "players": players, "events": events, "terms": custom()}      # events：复盘网页（core/seasonview.py）的短信、礼物、心动信
     blob = gzip.compress(json.dumps(rooms, ensure_ascii=False).encode("utf-8"))

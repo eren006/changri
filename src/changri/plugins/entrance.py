@@ -44,7 +44,7 @@ async def _(event: GroupMessageCreateEvent):
     entrance.set_stage(_bid(), event.group_openid)
     also = roles_of(_bid(), event.group_openid)
     note = f"\n\n注意：这个群同时也是{'、'.join(also)}。" if also else ""
-    await set_stage.finish("✅ 已把这个群设为戏群：出场、论坛新帖、点歌，还有礼物、短信出岔子、心动信掉落的公开播报，都会发到这里。"
+    await set_stage.finish("✅ 已把这个群设为戏群：出场、论坛新帖、点歌，还有礼物、短信、心动信的公开掉落，都会发到这里。"
                            + note + PUSH_HINT)
 
 

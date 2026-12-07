@@ -95,7 +95,7 @@ _AUTO = [
     ("lovemail_notice5", "心动信邮差提醒", "派送前 5 分钟在公告群提醒；季度进行中才发", "不发"),
     ("lovemail_notice10", "心动信截止预告", "派送前 10 分钟提醒各个人群；季度进行中才发", "不发"),
     ("lovemail_expose", "心动信曝光", lambda: f"派送时按 {get_int('lovemail_expose_chance', 10)}% 概率把信的内容公开到公告群", "不曝光"),
-    ("letter_public_send", "短信出岔子公开播报", lambda: f"短信出了岔子时按 {get_int('letter_public_chance', 50)}% 概率发到公告群", "不发"),
+    ("letter_public_send", "短信公开掉落", lambda: f"每条送到的短信按 {get_int('letter_public_chance', 50)}% 概率连内容公开到群里（发到哪个群在「短信」设置里选）", "不掉落"),
     ("room_auto_review", "房间结束自动发复盘", "房间结束时把本场戏文发给每个参与者", "不发，要的人自己发「复盘」"),
     ("season_report", "季末报告", "结束季度时给每位玩家的个人群发结算海报", "不发"),
     ("season_save_reminder", "收尾前存档提醒", "结束季度时提醒每位玩家趁收尾前存戏", "不提醒"),

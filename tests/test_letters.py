@@ -105,6 +105,31 @@ class Letters(unittest.TestCase):
         self.assertTrue(ok)
         return out["deliver"][2]
 
+    def test_stats_count_letters_and_replies(self):
+        """季末报告、往季存档、我的数量、小手机互动都要算上写信综的信，回信也算一封（以前季末报告写死 0）。"""
+        from changri.core import extensions, overview, seasonreport
+        code = self.anon()                                                     # 甲 匿名寄给 乙
+        self.send("甲", "【收件人】丙【内容】给丙的信")                          # 甲 署本名寄给 丙
+        L.reply(self.r["乙"], code, L.parse_reply(code + " 回你")[1])           # 乙 回信给 匿名（其实是甲）
+        a, b = self.r["甲"]["id"], self.r["乙"]["id"]
+        d = seasonreport.stats(a)                                              # 甲只有信，没有别的互动，也要出报告
+        self.assertEqual((d["letter_sent"], d["letter_recv"]), (2, 1))
+        self.assertEqual((seasonreport.stats(b)["letter_sent"], seasonreport.stats(b)["letter_recv"]), (1, 1))
+        self.assertIn("写信综：寄出 2 封，收到 1 封", seasonreport.build(a))
+        extensions.set_enabled("letters", True)
+        try:
+            mine, totals = overview.my_counts(b)
+            self.assertIn(("寄信", 1, 5), mine)                                 # 回信占当天的封数
+            self.assertIn(("写信综", 3), totals)
+        finally:
+            extensions.set_enabled("letters", False)
+        self.assertNotIn("寄信", [m[0] for m in overview.my_counts(b)[0]])     # 写信综关着不显示
+        people = {p["name"]: p for p in overview.interactions(b)["people"]}
+        self.assertNotIn("甲", people)                                          # 匿名信、回匿名信都不算到甲的真名上
+        people = {p["name"]: p for p in overview.interactions(a)["people"]}
+        self.assertEqual((people["丙"]["lt_sent"], people["丙"]["lt_recv"]), (1, 0))
+        self.assertEqual((people["乙"]["lt_sent"], people["乙"]["lt_recv"]), (1, 1))   # 甲知道自己寄给了乙；乙回信署的本名
+
     def test_reply_to_anonymous_letter(self):
         code = self.anon()
         ok, reply, out = L.reply(self.r["乙"], code, L.parse_reply(code + " 我也在看月亮")[1])

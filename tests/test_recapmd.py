@@ -184,6 +184,60 @@ class Layout(unittest.TestCase):
         self.assertIn("主动在群聊内发言", out[-1][0])
         self.assertIn("复盘 R1 第5页", out[-1][0])
 
+    @staticmethod
+    def gone():
+        e = ActionFailed(Response(400, content=b"{}"))
+        msg = "<ActionFailed: 400, code=11255, message=" + ascii("请求的资源不存在(用户/群已注销)")[1:-1] + ">"
+        e.__class__ = type("Gone", (ActionFailed,), {"__str__": lambda s: msg, "__repr__": lambda s: "x"})
+        return e
+
+    def test_long_last_part_sends_buttons_apart(self):
+        """最后一条正文太长：正文一条（不带按钮），按钮另发一条短的（作者 2026-12-03）。"""
+        long = "长" * (qqsend.BTN_MD_MAX + 10)
+        out, drawn = self.run_send(parts=[[("甲", "一")], [("乙", long)]])
+        self.assertEqual([(long in o[0], o[1]) for o in out], [(False, False), (True, False), (False, True)])
+        self.assertEqual(out[-1][0], qqsend.BTN_TAIL)
+        self.assertEqual(drawn, [])
+
+    def test_buttons_rejected_with_text_sent_apart(self):
+        """带按钮的那条被拒、单发正文收了：按钮另发一条，不丢。"""
+        out, _ = self.run_send(lambda md, kb, a: self.BAD() if kb and md != qqsend.BTN_TAIL else None)
+        self.assertEqual([o[1] for o in out], [False, False, True])
+        self.assertEqual(out[-1][0], qqsend.BTN_TAIL)
+
+    def test_at_user_gone_retries_without_at(self):
+        """「资源不存在」是 @ 的人没了：去掉 @ 再发一次就收了。"""
+        at = '<qqbot-at-user id="M1" />'
+        out, drawn = self.run_send(lambda md, kb, a: self.gone() if at in md else None,
+                                   [[("", at), ("甲", "一")], [("乙", "二")]], push=True)
+        self.assertEqual(len(out), 2)
+        self.assertNotIn(at, out[0][0])
+        self.assertIn("一", out[0][0])
+        self.assertTrue(out[-1][1])
+
+    def test_group_gone_stops_quietly(self):
+        """群解散了：不再拆、不去掉按钮重试，不说「没打开主动发言」；自动复盘抛 GroupGone。"""
+        tries = []
+
+        def gone(md, kb, a):
+            tries.append(md)
+            return self.gone()
+        out, drawn = self.run_send(gone)
+        self.assertEqual((out, drawn), ([], []))
+        self.assertEqual(len(tries), 1)
+        from changri.core import gonegroups
+        gonegroups.clear("B1", "G")
+        with self.assertRaises(qqsend.GroupGone) as c:
+            self.run_send(gone, push=True)
+        self.assertTrue(c.exception.first)
+        n = len(tries)
+        with self.assertRaises(qqsend.GroupGone) as c:            # 记下来了：下次直接跳过，不再试、不再提醒
+            self.run_send(gone, push=True)
+        self.assertEqual((c.exception.first, len(tries)), (False, n))
+        self.assertTrue(gonegroups.clear("B1", "G"))               # 群里又有动静了：恢复照常发
+        out, _ = self.run_send(push=True)
+        self.assertEqual(len(out), 2)
+
     def test_rate_limit_waits_and_retries(self):
         n = [0]
 

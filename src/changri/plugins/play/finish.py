@@ -9,7 +9,7 @@ from changri.core import announce, pool, qqmanager, qqpool, roles, rooms, season
 from changri.core.buttons import Btn
 from changri.core.db import get_config, get_conn, get_int
 from changri.core.overview import slot_text as _slot
-from changri.core.qqsend import push_parts, reply_buttons, reply_long, reply_parts
+from changri.core.qqsend import GroupGone, push_parts, reply_buttons, reply_long, reply_parts
 from changri.core.textutil import hm_text, parse_id
 
 from .common import NEED_ROLE, NOT_ADMIN, _cmd, _is_admin, _me, _push, _to_group
@@ -73,6 +73,10 @@ async def _push_review(role_id: int, room_id: int) -> None:
             await push_parts(g["bot_id"], g["group_openid"], mine, _review_btns(room_id), roomlog.review_text(room_id),
                              f"复盘 R{room_id} 图片", lambda i: f"复盘 R{room_id} 第{i + 1}页")
             return
+        except GroupGone as e:             # 个人群解散了 / 机器人被移出了：只在本机后台提醒一次，说清是谁的群；以后直接跳过
+            if e.first:
+                from changri.core import errlog
+                errlog.note_not_member(f"自动复盘没发到「{role['name'] if role else role_id}」的个人群", quiet=0)
         except Exception as e:  # noqa: BLE001 一个人的发不出去不能影响别人、不能拦住结束房间
             logger.warning(f"[复盘] R{room_id} 自动复盘没发到角色 {role_id}：{e}")
 

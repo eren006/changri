@@ -43,6 +43,14 @@ def rng(back=1, fwd=5):
     return time.strftime("%m%d", time.localtime(t - back * 86400)) + "-" + time.strftime("%m%d", time.localtime(t + fwd * 86400))
 
 
+def _tiny_png() -> bytes:
+    import io
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("RGB", (8, 8), (200, 100, 50)).save(buf, "PNG")
+    return buf.getvalue()
+
+
 class FakeBot(QBot):
     async def send(self, event, message, **kw):
         SENT.append(message)
@@ -989,6 +997,48 @@ class PlayE2E(unittest.TestCase):
         anns = [o for o in SENT if o.startswith("[ANN]")]                     # 公告群只有那一句，不带内容
         self.assertEqual(len(anns), 3, anns)
         self.assertTrue(all("我的二表" not in o and "公知一" not in o for o in anns))
+
+    def _submit_long_with_pics(self, reject_md=False):
+        from unittest import mock
+        from nonebot.adapters.qq.exception import ActionFailed
+        from nonebot.drivers import Response
+        from changri.core import announce, qqsend
+        from changri.plugins import relations as rel
+        announce.set_backstage("B1", "BACK")
+        png = _tiny_png()
+        img = {"attachments": [{"content_type": "image/png", "url": "https://example.invalid/a.png", "filename": "a.png"}]}
+        long = "\n".join(f"第{i}段，二表内容写得很长很长。" * 4 for i in range(40))
+        real = FakeBot.send_to_group
+
+        async def no_md(bot, group_openid, message, **kw):
+            if "markdown" in str(message):
+                raise ActionFailed(Response(400, content=b"{}"))
+            return await real(bot, group_openid, message, **kw)
+        with mock.patch.object(rel, "download_images", mock.AsyncMock(return_value=[png, png])), \
+             mock.patch.object(qqsend, "PART_PAUSE", 0), \
+             mock.patch.object(FakeBot, "send_to_group", no_md if reject_md else real):
+            out = self.say("提交二表 " + long, **img)
+        back = [o for o in out if o.startswith("[BACK]")]
+        is_pic = ["file_image" in o for o in back]
+        self.assertEqual(is_pic, [False] * (len(back) - 2) + [True, True], back)   # 先文字、再两张图单独发
+        return back[:-2]
+
+    def test_sheet_backstage_markdown_then_images(self):
+        """后台群收的二表发成 Markdown 文字（一条放得下很多字，不画成长图）；玩家交的图跟在后面一张张单独发（作者 2026-12-07 定）。"""
+        texts = self._submit_long_with_pics()
+        self.assertEqual(len(texts), 1, texts)                                  # 两千多字一条 Markdown 就装下了
+        self.assertIn("markdown", texts[0])
+        self.assertIn("甲 已经上交二表", texts[0])
+        self.assertIn("第39段", texts[0])
+        self.assertIn("附 2 张图，在下面", texts[0])
+
+    def test_sheet_backstage_plain_when_no_markdown(self):
+        """机器人发不了 Markdown（QQ 不收）：退回纯文字，一条装不下拆成几条；图照样单独发。"""
+        texts = self._submit_long_with_pics(reject_md=True)
+        self.assertGreater(len(texts), 1, texts)
+        self.assertTrue(all("markdown" not in t for t in texts), texts)
+        self.assertIn("甲 已经上交二表", texts[0])
+        self.assertIn("第39段", "".join(texts))
 
     def test_message_monitor(self):
         """消息监听：官方机器人收到的（认出是谁的个人群、谁说的）+ QQ 小号在群号组听到的（按绑定的 QQ 认人）；关掉就不记。"""
