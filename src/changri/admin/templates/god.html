@@ -177,6 +177,19 @@
     <div class="row"><div class="nm"><b>└ 额外账号</b><div class="muted">QQ <span class="tabular">{{ e.qq }}</span> · 这个号发的指令都算 {{ role.name }}</div></div>
       <form method="post" action="{{ url_for('god_extra_remove', role_id=role.id, extra_id=e.id) }}" onsubmit="return confirm('把 QQ {{ e.qq }} 从 {{ role.name }} 名下拿掉？拿掉以后这个号发指令就不算 {{ role.name }} 了。')">{{ csrf() }}<input type="hidden" name="tab" value="info"><button class="linkbtn">拿掉</button></form></div>
     {% endfor %}
+    {% if extra_accts %}
+    <div class="row"><div class="nm"><b>提醒 @ 哪个号</b><div class="muted">个人群里的通知、约会群里「人到齐了」「快到时间」这些，开头 @ 谁。默认 @ 建角色的那个号，玩家来找你时可以改成新号。不管选哪个，几个号发的指令都算 {{ role.name }}。</div></div>
+      <form method="post" action="{{ url_for('god_extra_at', role_id=role.id) }}">{{ csrf() }}<input type="hidden" name="tab" value="info">
+        <select name="extra_id" aria-label="提醒 @ 哪个号" onchange="this.form.submit()">
+          <option value="0"{{ ' selected' if not extra_at }}>建角色的那个号（默认）</option>
+          {% for e in extra_accts %}<option value="{{ e.id }}"{{ ' selected' if extra_at and extra_at.id == e.id }}>额外账号 QQ {{ e.qq }}</option>{% endfor %}
+        </select><noscript><button class="linkbtn">保存</button></noscript></form></div>
+    {% endif %}
+    <div class="row"><div class="nm"><b>帮玩家挂新号</b><div class="muted">{% if extra_code %}码 <b class="tabular">{{ extra_code.code }}</b>，{{ extra_code.exp|datetimefmt }} 前有效，用一次就作废。把这段话转给玩家：<br>用新的 QQ 号到有这个机器人的群里发「额外账号 {{ extra_code.code }} 新号的QQ号」，挂上以后新号发的指令、短信都算 {{ role.name }}。{% else %}玩家原来的号用不了了（丢了、被封了），自己拿不到码时，在这里替 TA 生成一个。码 24 小时有效，新号拿去就能挂到 {{ role.name }} 名下。{% endif %}</div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <form method="post" action="{{ url_for('god_extra_code', role_id=role.id) }}"{% if extra_code %} onsubmit="return confirm('重新生成一个？上面这个码会立刻作废。')"{% endif %}>{{ csrf() }}<input type="hidden" name="tab" value="info"><button class="linkbtn">{{ '重新生成' if extra_code else '生成码' }}</button></form>
+      {% if extra_code %}<form method="post" action="{{ url_for('god_extra_code', role_id=role.id) }}">{{ csrf() }}<input type="hidden" name="tab" value="info"><input type="hidden" name="cancel" value="1"><button class="linkbtn">作废</button></form>{% endif %}
+      </div></div>
     {% if phone_on %}
     <div class="row"><div class="nm"><b>小手机激活码</b><div class="muted">{% if phone_code %}<span class="tabular">{{ phone_code }}</span>{% else %}还没有。玩家在个人群里发「手机码」就会生成。{% endif %}</div></div>
       {% if phone_code %}<form method="post" action="{{ url_for('phone_reset', role_id=role.id) }}" onsubmit="return confirm('重置 {{ role.name }} 的激活码？旧码立刻失效，玩家要重新登录。')">{{ csrf() }}<input type="hidden" name="next" value="{{ url_for('god_page', role=role.id) }}"><button class="linkbtn">重置</button></form>{% endif %}</div>

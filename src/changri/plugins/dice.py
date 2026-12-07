@@ -697,7 +697,8 @@ async def _(event: MessageEvent, args=CommandArg()):
 
 @help_cmd.handle()
 async def _(event: MessageEvent, args=CommandArg()):
-    await reply_long(help_cmd, dice.help_text(args.extract_plain_text(), _rule(event)))
+    mode = trpg.get_mode(event.group_openid) if isinstance(event, GroupMessageCreateEvent) else ""
+    await reply_long(help_cmd, dice.help_text(args.extract_plain_text(), _rule(event), mode))
 
 
 # ---------- 队伍 ----------

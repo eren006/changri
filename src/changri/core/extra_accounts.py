@@ -7,6 +7,9 @@
 记两样：小号在官方机器人这边的编号（member_openid，认人靠它），和小号的真实 QQ 号（玩家自己报的，作者 2026-12-01 定要记）。
 真实 QQ 号同时认到主号名下（person_qq），这样用 QQ 小号管的群里，小号说话也算到场、提醒也 @ 得到。
 小号不会跟着主号变成机器人管理员；已经有自己角色的号不能当小号挂。
+
+主号用不了了（号丢了、被封了）走不了第 1 步时，管理员在后台「角色」页替玩家生成码（make_admin_code），
+码 24 小时有效（管理员要转告玩家，10 分钟太紧），同一个角色只留最新一个，新号照第 2 步挂上。作者 2026-12-07 定。
 """
 import json
 import re
@@ -16,14 +19,50 @@ import time
 from .db import get_config, get_conn, set_config
 
 CODE_TTL = 600
+ADMIN_CODE_TTL = 24 * 3600
 _CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"        # 去掉容易看错的 0O1I
 _QQ_RE = re.compile(r"\d{5,12}")
 
 
-def make_code(role_id: int) -> str:
+def make_code(role_id: int, ttl: int = CODE_TTL) -> str:
     code = "".join(secrets.choice(_CODE_CHARS) for _ in range(6))
-    set_config(f"extra_code:{code}", json.dumps({"rid": int(role_id), "exp": int(time.time()) + CODE_TTL}))
+    set_config(f"extra_code:{code}", json.dumps({"rid": int(role_id), "exp": int(time.time()) + ttl}))
     return code
+
+
+def _read(code: str) -> dict | None:
+    raw = get_config(f"extra_code:{code}", "") if code else ""
+    try:
+        d = json.loads(raw) if raw else None
+    except ValueError:
+        return None
+    return d if d and d.get("exp", 0) >= time.time() else None
+
+
+def make_admin_code(role_id: int) -> dict:
+    """后台替玩家生成码（主号用不了的时候）：24 小时有效，同一个角色上一个后台码作废。返回 {code, exp}。"""
+    old = get_config(f"extra_admin_code:{int(role_id)}", "")
+    if old:
+        set_config(f"extra_code:{old}", "")
+    code = make_code(role_id, ADMIN_CODE_TTL)
+    set_config(f"extra_admin_code:{int(role_id)}", code)
+    return {"code": code, "exp": _read(code)["exp"]}
+
+
+def admin_code(role_id: int) -> dict | None:
+    """后台生成的码还能用就返回 {code, exp}；用掉了、过期了返回 None。"""
+    code = get_config(f"extra_admin_code:{int(role_id)}", "")
+    d = _read(code)
+    return {"code": code, "exp": d["exp"]} if d and int(d.get("rid", 0)) == int(role_id) else None
+
+
+def cancel_admin_code(role_id: int) -> bool:
+    code = get_config(f"extra_admin_code:{int(role_id)}", "")
+    set_config(f"extra_admin_code:{int(role_id)}", "")
+    if code and _read(code):
+        set_config(f"extra_code:{code}", "")
+        return True
+    return False
 
 
 def looks_like_code(text: str) -> bool:
@@ -54,13 +93,10 @@ def use_code(code: str, qq: str, bot_id: str, member_openid: str) -> tuple[bool,
     code, qq = code.strip().upper(), qq.strip()
     if not _QQ_RE.fullmatch(qq):
         return False, "QQ 号要是 5 到 12 位数字。格式：额外账号 码 小号的QQ号"
-    raw = get_config(f"extra_code:{code}", "")
-    try:
-        d = json.loads(raw) if raw else None
-    except ValueError:
-        d = None
-    if not d or d.get("exp", 0) < time.time():
-        return False, "这个码不对或者过期了（10 分钟内有效，用一次就作废）。请用主号回自己的个人群再发「额外账号」拿一个新的。"
+    d = _read(code)
+    if not d:
+        return False, ("这个码不对、过期了，或者已经用过了（用一次就作废）。请用主号回自己的个人群再发「额外账号」拿一个新的；"
+                       "主号已经用不了的，请找管理员在后台「角色」页帮你生成一个。")
     role = roles.get_role(int(d["rid"]))
     if not role:
         return False, "这个码的角色已经不在了。"
@@ -110,3 +146,44 @@ def remove_by_id(extra_id: int) -> dict | None:
     with get_conn() as c:
         c.execute("DELETE FROM role_extra_accounts WHERE id=?", (extra_id,))
     return dict(row)
+
+
+# ---------- 提醒 @ 哪个号 ----------
+# 个人群里的通知、QQ 小号管的约会群里「人齐了」「快到时间」这些，开头 @ 谁：默认 @ 建角色的那个号（主号），
+# 管理员可以在后台「角色」页改成某个额外账号（比如主号不怎么用了、人在新号上）。作者 2026-12-07 定。
+# 只管 @ 谁，不管「认不认」：主号、额外账号发的指令照样都算这个角色。
+
+def at_choice(role_id: int) -> dict | None:
+    """管理员选了 @ 哪个额外账号：返回那一行；没选、或者选的那个号已经拿掉了，返回 None（= @ 主号）。"""
+    raw = get_config(f"extra_at:{int(role_id)}", "")
+    if not raw.isdigit():
+        return None
+    with get_conn() as c:
+        row = c.execute("SELECT * FROM role_extra_accounts WHERE id=? AND role_id=?", (int(raw), int(role_id))).fetchone()
+    return dict(row) if row else None
+
+
+def set_at_choice(role_id: int, extra_id: int) -> bool:
+    """extra_id 为 0 = 改回主号。选的号不在这个角色名下返回 False。"""
+    if extra_id and not any(e["id"] == extra_id for e in list_for(role_id)):
+        return False
+    set_config(f"extra_at:{int(role_id)}", str(extra_id) if extra_id else "")
+    return True
+
+
+def at_openid(role_id: int, bot_id: str, default: str) -> str:
+    """个人群里 @ 本人时用哪个号：选了同一个机器人下的额外账号就 @ 它，不然用原来的（主号）。"""
+    e = at_choice(role_id)
+    return e["member_openid"] if e and e["bot_id"] == bot_id and e["member_openid"] else default
+
+
+def at_qqs(role_id: int) -> list[str]:
+    """QQ 小号管的群里 @ 本人用的 QQ 号：选了额外账号就只 @ 它；默认 @ 主号绑的 QQ（不 @ 额外账号）。
+    主号一个 QQ 都没绑、只有额外账号的，照旧 @ 额外账号，免得谁都 @ 不到。"""
+    from . import roles
+    e = at_choice(role_id)
+    if e and e["qq"]:
+        return [e["qq"]]
+    allq = roles.qqs_of_role(role_id)
+    extra = {x["qq"] for x in list_for(role_id)}
+    return [q for q in allq if q not in extra] or allq

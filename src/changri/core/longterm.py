@@ -2,7 +2,8 @@
 
 - 后台先建长期群（名字）；QQ 群里「/模式 长期群」切模式，再「/切换长期群 名字」接到哪一个（可以有好几个长期群）。
 - 每个长期群自己一套：注册的玩家、字数和货币、属性面板（ra / rt 读它）、背包；没有季度、时间线。
-- 字数：玩家回复一条合并转发发「/字数统计」，按转发里的发送者名字把字数记到对应玩家名下，
+- 字数：玩家回复一条合并转发发「/字数统计」。每段开头写了「时间地点」「角色名」短行的，按段里的角色名记
+  （只写了名 / 姓、只对得上一个人的也认），没写或对不上再看转发里的发送者名字；开头那几行不算字数。
   对不上的名字先挂在「未认领」，后台认领或者那人以后用这个名字注册时转过去。同一条发言重复交不重复算。
 - 货币：后台设「每 N 字换 M 货币」，字数入账时自动换，零头留着下次凑。管理员也能直接加减、改余额。
 表在 storage/migrations/0033_longterm.sql。
@@ -247,6 +248,59 @@ def member_by_name(gid: int, name: str) -> dict | None:
     return None
 
 
+_NAME_SEP = re.compile(r"[·•・.．\s　_\-—]+")
+
+
+def match_member(gid: int, name: str) -> dict | None:
+    """认名字：先按注册名 / 别名完全对上；对不上再模糊对——只写了名或只写了姓（「瓦勒里安」对「瓦勒里安·诺特」），
+    或者写的是名字的前几个字（至少两个字）。模糊对上好几个人就不猜，返回 None。"""
+    name = _clean_name(name)
+    m = member_by_name(gid, name)
+    if m or len(name) < 2:
+        return m
+    key = _NAME_SEP.sub("", name)
+    hit = {}
+    for r in list_members(gid):
+        for full in [r["name"], *[a for a in (r.get("aliases") or "").split(",") if a]]:
+            parts = [x for x in _NAME_SEP.split(full) if len(x) >= 2]
+            whole = _NAME_SEP.sub("", full)
+            if name in parts or (len(key) >= 2 and whole.startswith(key)):
+                hit[r["id"]] = r
+    return next(iter(hit.values())) if len(hit) == 1 else None
+
+
+_HEAD_MAX = 16                                   # 标题行最长几个字
+_HEAD_NAME_MAX = 10                              # 当角色名的那一行最长几个字
+_HEAD_PUNCT = re.compile(r"[。！？!?，,；;…“”\"「」『』（）()]")
+_HEAD_DATE = re.compile(r"[0-9０-９一二三四五六七八九十]+\s*[./月日号:：点时]|[0-9０-９]")
+
+
+def split_heading(text: str) -> tuple[str, str, bool]:
+    """一段戏开头的标题行：最多 3 行连着的短行（不长、没有句号问号引号），后面还得有正文。
+    带数字 / 日期的算时间地点；紧挨着正文、不带数字的那行当角色名。
+    返回 (角色名, 去掉标题行的正文, 有没有时间地点行)；没有标题行就 ("", 原文, False)。
+    没有时间地点行时，短行也可能只是正文里的一句，调用方要看角色名对不对得上再决定去不去掉。"""
+    lines = (text or "").strip().split("\n")
+    head = []
+    for ln in lines[:3]:
+        t = ln.strip()
+        if not t or len(t) > _HEAD_MAX or _HEAD_PUNCT.search(t):
+            break
+        head.append(t)
+    while head and not "".join(lines[len(head):]).strip():   # 后面没正文了：最后一行就是正文
+        head.pop()
+    if not head:
+        return "", (text or "").strip(), False
+    dated = any(_HEAD_DATE.search(x) for x in head)
+    if not dated:                                 # 没有时间地点行：只看第一行是不是角色名
+        head = head[:1]
+    body = "\n".join(lines[len(head):]).strip()
+    name = head[-1].rstrip("：:")
+    if _HEAD_DATE.search(name) or len(name) > _HEAD_NAME_MAX:
+        name = ""
+    return name, body, dated
+
+
 def list_members(gid: int) -> list[dict]:
     with get_conn() as c:
         return [_member(r) for r in c.execute("SELECT * FROM lt_members WHERE group_id=? ORDER BY id", (gid,))]
@@ -345,6 +399,45 @@ def rename(mid: int, name: str, by: str = "") -> tuple[bool, str]:
     event(m["group_id"], mid, "注册", f"{m['name']} 改名为 {name}" + (f"（{by}）" if by else ""))
     claim(m["group_id"], name, mid)
     return True, ""
+
+
+MAX_ALIASES = 10
+
+
+def add_alias(mid: int, name: str) -> tuple[bool, str]:
+    """玩家自己报一个别名（比如自己在合并转发里显示的 QQ 名字）：以后转发里、段落开头写这个名字的都算 TA 的。
+    「未认领」里挂在这个名字下的字数一起转过来。返回 (成功, 给玩家看的话)。"""
+    m = get_member(mid)
+    if not m:
+        return False, "没有这个玩家。"
+    name = _clean_name(name)
+    if not name or len(name) > MAX_NAME:
+        return False, f"别名要 1~{MAX_NAME} 个字。"
+    if name == m["name"] or name in m["alias_list"]:
+        return False, f"「{name}」本来就算你的。"
+    other = member_by_name(m["group_id"], name)
+    if other:
+        return False, f"「{name}」已经是「{other['name']}」的名字或别名了。要是写错了，请管理员在后台改。"
+    if len(m["alias_list"]) >= MAX_ALIASES:
+        return False, f"别名最多 {MAX_ALIASES} 个。先发「/别名 删 不用的名字」删掉一个。"
+    with get_conn() as c:
+        c.execute("UPDATE lt_members SET aliases=? WHERE id=?", (",".join([*m["alias_list"], name]), mid))
+    event(m["group_id"], mid, "注册", f"{m['name']} 加了别名「{name}」")
+    got = claim(m["group_id"], name, mid)
+    return True, f"好，以后写「{name}」的段落都算「{m['name']}」的。" + (f"之前挂在这个名字下面的 {got} 字也转给你了。" if got else "")
+
+
+def remove_alias(mid: int, name: str) -> tuple[bool, str]:
+    m = get_member(mid)
+    if not m:
+        return False, "没有这个玩家。"
+    name = _clean_name(name)
+    if name not in m["alias_list"]:
+        return False, f"你没有叫「{name}」的别名。"
+    with get_conn() as c:
+        c.execute("UPDATE lt_members SET aliases=? WHERE id=?", (",".join(a for a in m["alias_list"] if a != name), mid))
+    event(m["group_id"], mid, "注册", f"{m['name']} 删了别名「{name}」")
+    return True, f"删掉了别名「{name}」。以前已经记给你的字数不变。"
 
 
 def add_member(gid: int, name: str) -> tuple[dict | None, str]:
@@ -481,12 +574,21 @@ def tally(gid: int, items: list[dict], submitter: dict | None = None, qq_group: 
         sid = c.execute("INSERT INTO lt_submissions(group_id, submitter_id, submitter_name, qq_group, ts) VALUES (?,?,?,?,?)",
                         (gid, submitter["id"] if submitter else None, submitter["name"] if submitter else "", qq_group, now)).lastrowid
     for it in items:
-        who = _clean_name(it.get("nickname", "")) or "（没有名字）"
-        if who not in who_of:
-            who_of[who] = member_by_name(gid, who)
+        sender = _clean_name(it.get("nickname", ""))
         text = (it.get("text") or "").strip()
-        n = count_chars(text)
-        h = hashlib.sha1((who + "\n" + _WS.sub("", text)).encode()).hexdigest()
+        head, body, dated = split_heading(text)
+        for x in (head, sender):
+            if x and x not in who_of:
+                who_of[x] = match_member(gid, x)
+        if head and (dated or who_of[head]):
+            who = head        # 段里写了角色名（有时间地点行，或者名字对得上）：按它记；对不上就挂在这个名字下面等认领
+        else:
+            who = sender or "（没有名字）"
+            if not dated:     # 开头那行不是认得的名字，也没有时间地点：当正文算
+                body = text
+        who_of.setdefault(who, None)
+        n = count_chars(body)
+        h = hashlib.sha1(((sender or "（没有名字）") + "\n" + _WS.sub("", text)).encode()).hexdigest()   # 跟以前一样按发送者 + 全文去重
         with get_conn() as c:
             dup = bool(n) and c.execute("SELECT 1 FROM lt_counted WHERE group_id=? AND hash=?", (gid, h)).fetchone() is not None
             if n and not dup:
@@ -505,11 +607,22 @@ def tally(gid: int, items: list[dict], submitter: dict | None = None, qq_group: 
     if pending and total:
         event(gid, submitter["id"] if submitter else None, "字数", f"{who_sub} 交了字数统计 #{sid}：{total} 字，等批准", sid)
         return {"id": sid, "pending": True, "per": [((who_of[w] or {}).get("name") or w, n, bool(who_of[w]), pp[w]) for w, n in per.items()],
-                "credited": [], "unclaimed": [], "skipped": skipped, "total": total}
+                "credited": [], "unclaimed": [], "skipped": skipped, "total": total, "guessed": _guessed(per, who_of)}
     credited, unclaimed = _book(gid, sid, per, who_of, pp)
     if total:
         event(gid, submitter["id"] if submitter else None, "字数", f"{who_sub} 交了字数统计 #{sid}，直接入账：" + _book_text(gid, credited, unclaimed), sid)
-    return {"id": sid, "pending": False, "credited": credited, "unclaimed": unclaimed, "skipped": skipped, "total": total}
+    return {"id": sid, "pending": False, "credited": credited, "unclaimed": unclaimed, "skipped": skipped, "total": total,
+            "guessed": _guessed(per, who_of)}
+
+
+def _guessed(per: dict, who_of: dict) -> list[tuple[str, str]]:
+    """段里写的名字和注册名、别名都不一样、是模糊对上的：[(写的, 记给谁)]，回复里写出来方便看有没有记错。"""
+    out = []
+    for w in per:
+        m = who_of.get(w)
+        if m and w != m["name"] and w not in (m.get("aliases") or "").split(","):
+            out.append((w, m["name"]))
+    return out
 
 
 def _book(gid: int, sid: int, per: dict, who_of: dict, pp: dict | None = None) -> tuple[list, list]:
@@ -553,7 +666,7 @@ def approve(sid: int) -> tuple[bool, str]:
         if ln["counted"]:
             per[ln["sender"]] = per.get(ln["sender"], 0) + ln["chars"]
             pp[ln["sender"]] = pp.get(ln["sender"], 0) + 1
-    who_of = {w: member_by_name(gid, w) for w in per}
+    who_of = {w: match_member(gid, w) for w in per}
     with get_conn() as c:
         for w, m in who_of.items():
             if m:
@@ -1461,6 +1574,7 @@ def help_text(group: dict | None, is_admin: bool = False) -> str:
     lines = [head, "",
              "【我自己】",
              "/改名 新名字　名字写错了就改，旧名字留着当别名",
+             "/别名 小鱼　报一个别的叫法（比如你在合并转发里显示的名字），以后写这个名字的段落都算你的；/别名 删 小鱼 删掉",
              *(["/认人　这个长期群接了好几个 QQ 群、换个群认不出你时：在注册过的群发「认人」拿码，到新群发「认人 码」"]
                if group and group_count(group["id"]) > 1 else []),
              "/注册 名字　注册（再发一次 = 改资料）" + ("，换行写 " + "、".join(f"{k}：…" for k in reg_fields(group)) if group and reg_fields(group) else ""),
@@ -1589,11 +1703,17 @@ def attrs_text(mid: int) -> str:
     return f"📊 {m['name']} 的属性\n" + "\n".join(f"{n}：{v}" for n, v in at)
 
 
+def _guessed_lines(res: dict) -> list[str]:
+    g = res.get("guessed") or []
+    return [f"（段里写的「{w}」记给了 {name}，不对的话告诉管理员）" for w, name in g]
+
+
 def tally_text(group: dict, res: dict) -> str:
     cur = group["currency"]
     if res.get("pending"):
         lines = [f"📝 收到了（#{res['id']}），这次新记 {res['total']} 字，等管理员在后台批准后入账："]
-        lines += [f"· {name} {n} 字 {p} 段" + ("" if ok else "（没对上注册玩家）") for name, n, ok, p in sorted(res["per"], key=lambda r: -r[1])]
+        lines += [f"· {name} {n} 字 {p} 段" + ("" if ok else "（没认出是谁）") for name, n, ok, p in sorted(res["per"], key=lambda r: -r[1])]
+        lines += _guessed_lines(res)
         if res["skipped"]:
             lines.append(f"有 {res['skipped']} 条以前统计过，跳过了。")
         lines.append(f"（{rate_text(group)}）")
@@ -1601,9 +1721,11 @@ def tally_text(group: dict, res: dict) -> str:
     lines = [f"📝 统计好了：这次新记 {res['total']} 字。"]
     for name, n, coins in sorted(res["credited"], key=lambda r: -r[1]):
         lines.append(f"· {name} +{n} 字" + (f"，换到 {coins} {cur}" if coins else ""))
+    lines += _guessed_lines(res)
     if res["unclaimed"]:
-        lines.append("没对上注册玩家（字数先记在名字下面，用这个名字注册或者管理员在后台认领后转过去）：")
+        lines.append("这几个名字没认出是谁，字数先记在名字下面：")
         lines += [f"· {name} {n} 字" for name, n in res["unclaimed"]]
+        lines.append("是谁的名字，本人发「/别名 这个名字」就转过去，以后也自动算 TA 的；或者请管理员在后台「未认领」里认领。")
     if res["skipped"]:
         lines.append(f"有 {res['skipped']} 条以前统计过，跳过了。")
     lines.append(f"（{rate_text(group)}）")

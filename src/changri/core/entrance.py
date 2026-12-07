@@ -11,6 +11,7 @@ import time
 from . import season
 from .botconf import configured_bot_ids
 from .db import get_config, get_conn, set_config
+from . import extra_accounts
 from .roles import list_groups
 
 TEXT_MAX = 1500
@@ -158,7 +159,8 @@ async def notify_at(role_id: int, name: str, text: str, send) -> tuple[bool, str
     for g in sorted(list_groups(role_id), key=lambda r: r["kind"] != "main"):
         if not g["group_openid"]:
             continue
-        body = ("{{AT:%s:%s}}" % (g["member_openid"], name.replace("}", "")) + text) if g["member_openid"] else text
+        who = extra_accounts.at_openid(role_id, g["bot_id"], g["member_openid"])        # 默认 @ 主号，后台可改成 @ 额外账号
+        body = ("{{AT:%s:%s}}" % (who, name.replace("}", "")) + text) if who else text
         try:
             await send(g["bot_id"], g["group_openid"], body)
             return True, "个人群"

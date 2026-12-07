@@ -2,7 +2,7 @@
 QQ 号管着的房间群要靠监听的 QQ 号发话（还能 @ 绑定了 QQ 的参与者），没连上就发不了；官方机器人认过的群直接发。"""
 import time
 
-from . import pool, rooms, roles
+from . import extra_accounts, pool, rooms, roles
 from .db import get_conn
 
 
@@ -32,7 +32,7 @@ async def notify(items: list[dict], text: str, bot_id: str, send, say_qq) -> tup
         who = "、".join(m["name"] for m in it["members"])
         try:
             if pool.is_qq_only(g):
-                qqs = [q for m in it["members"] for q in roles.qqs_of_role(m["role_id"])]
+                qqs = [q for m in it["members"] for q in extra_accounts.at_qqs(m["role_id"])]
                 err = await say_qq(g["bot_id"] or bot_id, str(g["group_openid"])[len(pool.QQ_PREFIX):], text, qqs)
                 if err:
                     bad.append(f"R{r['id']}（{who}）：{err}")

@@ -7,6 +7,7 @@ from typing import Awaitable, Callable
 
 from . import season
 from .db import get_conn, get_int
+from . import extra_accounts
 from .roles import list_groups
 
 Send = Callable[[str, str, str], Awaitable[object]]   # send(bot_id, group_openid, text)，可以返回发出去的那条消息的 id（撤回要用）
@@ -155,7 +156,8 @@ async def push_to_role_ex(role_id: int, text: str, send: Send, at: bool = True, 
         if not g["group_openid"]:   # 后台登记了群号但还没认群
             continue
         # 发给本人的通知（短信、礼物、邀请……）开头 @ 本人；认过群成员才能 @，文本已经带了 @ 的不重复加
-        body = "{{AT:%s:%s}}%s" % (g["member_openid"], name, text) if at and g["member_openid"] and name and not text.startswith("{{AT:") else text
+        who = extra_accounts.at_openid(role_id, g["bot_id"], g["member_openid"]) if at else ""     # 默认 @ 主号，后台可改成 @ 额外账号
+        body = "{{AT:%s:%s}}%s" % (who, name, text) if at and who and name and not text.startswith("{{AT:") else text
         try:
             if buttons and getattr(send, "buttons_ok", False):
                 mid = await send(g["bot_id"], g["group_openid"], body, buttons=buttons)

@@ -374,32 +374,37 @@ button.ck-box:hover{border-color:var(--dusk);color:color-mix(in srgb,var(--dusk)
 .ck-row.is-done .ck-tx b{color:var(--mute)}
 .ck-row.is-done .ck-tx>span,.ck-row.is-done .ck-acts,.ck-row.is-done .ck-groups{display:none}
 .ck-reset{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:16px 0 0;padding-top:14px;border-top:1px solid var(--line);color:var(--mute);font-size:13px}
-/* 浮窗：每页右下角，点开是清单；总览页上不显示（那里有整张卡片） */
-.ckf{position:fixed;right:16px;bottom:16px;z-index:25;max-width:calc(100vw - 32px)}
-.ckf>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;margin-left:auto;width:max-content;min-height:44px;padding:0 16px;border-radius:999px;
-  background:var(--dusk);color:var(--dusk-ink);font:600 14px var(--sans);box-shadow:0 8px 24px -8px rgb(0 0 0 / .35)}
-.ckf>summary::-webkit-details-marker{display:none}
-.ckf>summary svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
-.ckf>summary b{font-variant-numeric:tabular-nums;font-weight:700}
-.ckf>summary:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
-.ckf-p{position:absolute;right:0;bottom:56px;width:min(400px,calc(100vw - 32px));max-height:min(70vh,640px);max-height:min(70dvh,640px);overflow-y:auto;overscroll-behavior:contain;
+/* 清单入口不再浮在内容上（会盖住开关和按钮）：电脑上放在左边侧栏顶上，手机上放在顶栏「菜单」左边。
+   点开的面板还是 .ckf：电脑上贴着侧栏右边、从上往下弹出，手机上从底部弹出。总览页上不显示（那里有整张卡片），长期群页面也不显示 */
+.ckr{display:flex;align-items:center;gap:8px;width:calc(100% - 16px);margin:-8px 8px 22px;min-height:42px;padding:0 14px;border:0;border-radius:10px;cursor:pointer;
+  background:var(--dusk);color:var(--dusk-ink);font:600 14px var(--sans);text-align:left}
+.ckr b,.ckm b{margin-left:auto;font-variant-numeric:tabular-nums;font-weight:700}
+.ckr:hover{filter:brightness(1.08)}
+.ckr svg,.ckm svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.ckm{display:none}
+.ckf{position:fixed;left:248px;top:16px;z-index:25;max-width:calc(100vw - 264px)}
+.ckf>summary{display:none}
+.ckf-p{position:absolute;left:0;top:0;width:min(400px,calc(100vw - 32px));max-height:min(70vh,640px);max-height:min(70dvh,640px);overflow-y:auto;overscroll-behavior:contain;
   background:var(--surface);color:var(--ink);border:1px solid var(--card-line);border-radius:var(--r-card);padding:16px 18px;box-shadow:0 18px 48px -16px rgb(0 0 0 / .4)}
 .ckf-h{display:flex;align-items:center;gap:12px;margin:0 0 4px}
 .ckf-h b{flex:1;font:700 16px var(--sans)}
 .ckf-h a{font-size:13px;color:var(--mute);white-space:nowrap}
 .ckf-x{flex:none;width:36px;height:36px;margin:-8px -8px 0 0;border:0;border-radius:50%;background:transparent;color:var(--mute);font-size:22px;line-height:1;cursor:pointer}
 .ckf-x:hover,.ckf-x:focus-visible{background:var(--soft);color:var(--ink)}
-.ckf-pad{height:76px}                                  /* 页面最下面留空，小按钮不挡住保存按钮 */
 /* 手机（跟「菜单」同一个宽度）：点开是从底部弹出的弹窗，后面变暗，点暗处或 × 关 */
 @media (max-width:860px){
+  .ckr{display:none}
+  .ckm{display:inline-flex;align-items:center;gap:5px;flex:none;min-height:44px;padding:0 12px;border:0;border-radius:999px;background:var(--dusk);color:var(--dusk-ink);font:600 13.5px var(--sans);cursor:pointer}
+  .ckm svg{width:15px;height:15px}
+  .ckf{left:auto;right:16px;top:auto;bottom:16px;max-width:calc(100vw - 32px)}
   .ckf[open]::before{content:"";position:fixed;inset:0;background:rgba(0,0,0,.45)}
-  .ckf-p{position:fixed;left:0;right:0;bottom:0;width:auto;max-height:84vh;max-height:84dvh;border-radius:22px 22px 0 0;border-bottom:0;
+  .ckf-p{position:fixed;left:0;right:0;top:auto;bottom:0;width:auto;max-height:84vh;max-height:84dvh;border-radius:22px 22px 0 0;border-bottom:0;
     padding:22px 18px calc(20px + env(safe-area-inset-bottom));box-shadow:0 -12px 40px rgba(0,0,0,.35);animation:ckf-up .28s cubic-bezier(.32,.72,0,1)}
   .ckf-h{position:sticky;top:-22px;margin:-22px -18px 4px;padding:22px 18px 8px;background:var(--surface);z-index:1}
 }
 @keyframes ckf-up{from{transform:translateY(100%)}to{transform:none}}
 @media (prefers-reduced-motion: reduce){.ckf-p{animation:none}}
-@media print{.ckf,.ckf-pad{display:none}}
+@media print{.ckf,.ckr,.ckm{display:none}}
 </style>
 {% block head %}{% endblock %}
 </head>
@@ -410,6 +415,7 @@ button.ck-box:hover{border-color:var(--dusk);color:color-mix(in srgb,var(--dusk)
       <a class="brand" href="{{ url_for('dashboard') }}{{ '?pick=1' if not in_bot }}"><b>长日</b><span>控制台</span></a>
       {% if in_bot and bots|length > 1 and bot_label %}<button class="mtitle mt2" type="button" data-openmenu aria-label="{{ self.title() }}，当前机器人：{{ bot_label }}，点这里切换"><span class="mt-p">{{ self.title() }}</span><span class="mt-b">{{ bot_label }} ▾</span></button>
       {%- else %}<span class="mtitle">{{ self.title() }}</span>{% endif %}
+      {% if checklist_float %}<button class="ckm" type="button" data-ckf aria-expanded="false" aria-controls="ckf" aria-label="开季前清单，做完 {{ checklist_float.done }} / {{ checklist_float.total }} 项，点开看"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>清单 <b>{{ checklist_float.done }}/{{ checklist_float.total }}</b></button>{% endif %}
       <button class="menubtn" id="menubtn" type="button" aria-expanded="false" aria-controls="msheet"><i aria-hidden="true"></i>菜单{% if update_dot %}<span class="reddot" aria-label="有新版本"></span>{% endif %}</button>
     </div>
     <div class="scrim" id="scrim" aria-hidden="true"></div>
@@ -419,6 +425,7 @@ button.ck-box:hover{border-color:var(--dusk);color:color-mix(in srgb,var(--dusk)
       {% for bid, lbl in bots %}<option value="/b/{{ bid }}/" {{ 'selected' if bid == bot_id }}>{{ lbl }}</option>{% endfor %}
     </select></form>
     {% elif in_bot %}<div class="botswitch"><span class="tag" style="color:var(--night-mute)">{{ bot_label }}</span></div>{% endif %}
+    {% if checklist_float %}<button class="ckr" type="button" data-ckf aria-expanded="false" aria-controls="ckf" aria-label="开季前清单，做完 {{ checklist_float.done }} / {{ checklist_float.total }} 项，点开看"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>开季前清单 <b>{{ checklist_float.done }}/{{ checklist_float.total }}</b></button>{% endif %}
     <nav aria-label="主导航">
       {% set groups = [
         ('', [('dashboard','总览'),('manual_page','使用手册')]),
@@ -652,9 +659,8 @@ setInterval(tick,4000);document.addEventListener('visibilitychange',tick);})();
 {% endif %}
 {{ th.theme_js(admin_theme) }}
 {% if checklist_float %}{% import "_checklist.html" as ckl with context %}
-<div class="ckf-pad" aria-hidden="true"></div>
 <details class="ckf" id="ckf">
-  <summary aria-label="开季前清单，做完 {{ checklist_float.done }} / {{ checklist_float.total }} 项，点开看"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>开季前清单 <b>{{ checklist_float.done }}/{{ checklist_float.total }}</b></summary>
+  <summary tabindex="-1" aria-hidden="true"></summary>
   <div class="ckf-p" role="region" aria-label="开季前清单">
     <div class="ckf-h"><b>开季前清单</b><a href="{{ url_for('dashboard') }}#setup">在总览打开</a><button type="button" class="ckf-x" aria-label="关闭开季前清单">×</button></div>
     {{ ckl.rows(checklist_float, request.script_root ~ request.path) }}
@@ -662,12 +668,16 @@ setInterval(tick,4000);document.addEventListener('visibilitychange',tick);})();
 </details>
 <script>
 (function(){var d=document.getElementById('ckf');if(!d)return;
-  if(location.hash==='#ckf')d.open=true;                                   // 勾完回到这一页：浮窗接着开着
-  document.addEventListener('keydown',function(e){if(e.key==='Escape'&&d.open){d.open=false;d.querySelector('summary').focus()}});
-  function shut(){d.open=false;d.querySelector('summary').focus()}
+  var btns=[].slice.call(document.querySelectorAll('[data-ckf]')),last=null;
+  function vis(){return btns.filter(function(b){return b.offsetParent!==null})[0]||btns[0]}   // 电脑上是侧栏那个，手机上是顶栏那个
+  if(location.hash==='#ckf')d.open=true;                                   // 勾完回到这一页：面板接着开着
+  function shut(){if(!d.open)return;d.open=false;var b=last||vis();if(b)b.focus()}
+  btns.forEach(function(b){b.addEventListener('click',function(e){e.stopPropagation();last=b;d.open=!d.open;if(d.open){var x=d.querySelector('.ckf-x');if(x)x.focus()}})});
+  document.addEventListener('keydown',function(e){if(e.key==='Escape'&&d.open)shut()});
   d.querySelector('.ckf-x').addEventListener('click',shut);
   document.addEventListener('click',function(e){if(d.open&&(!d.contains(e.target)||e.target===d))d.open=false});   // 点外面、手机上点变暗的地方（就是 details 自己）都关
-  d.addEventListener('toggle',function(){document.documentElement.style.overflow=(d.open&&matchMedia('(max-width:860px)').matches)?'hidden':''});})();
+  d.addEventListener('toggle',function(){btns.forEach(function(b){b.setAttribute('aria-expanded',d.open?'true':'false')});
+    document.documentElement.style.overflow=(d.open&&matchMedia('(max-width:860px)').matches)?'hidden':''});})();
 </script>
 {% endif %}
 </body>

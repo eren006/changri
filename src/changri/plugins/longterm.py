@@ -518,3 +518,26 @@ async def _(event: GroupMessageCreateEvent, args=CommandArg()):
         await rename_cmd.finish(f"用法：/改名 新名字（你现在叫「{me['name']}」）。旧名字会留着当别名，转发里写旧名字的发言照样算你的。")
     ok, err = lt.rename(me["id"], name)
     await rename_cmd.finish(f"好，「{me['name']}」改名为「{name}」。旧名字留着当别名。" if ok else err)
+
+
+# ---------- 别名 ----------
+
+alias_cmd = _cmd("别名", {"加别名", "我的别名"})
+
+
+@alias_cmd.handle()
+async def _(event: GroupMessageCreateEvent, args=CommandArg()):
+    g, me = await _need_me(alias_cmd, event)
+    text = args.extract_plain_text().strip()
+    if not text:
+        have = "、".join(me["alias_list"]) or "还没有"
+        await alias_cmd.finish(f"你现在的别名：{have}。\n"
+                               "用法：/别名 小鱼　以后合并转发里、段落开头写「小鱼」的都算你的字数（比如你的 QQ 名字和注册名不一样时）。\n"
+                               "删掉：/别名 删 小鱼")
+    first, rest = _split_first(text)
+    if first in ("删", "删除", "去掉") and rest:
+        ok, msg = lt.remove_alias(me["id"], rest)
+    else:
+        ok, msg = lt.add_alias(me["id"], text)
+    await alias_cmd.finish(msg)
+

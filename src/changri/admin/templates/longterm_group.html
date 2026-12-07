@@ -115,7 +115,7 @@ details.lt-add>summary{cursor:pointer;display:inline-block}
 {{ pending_block('words') }}
 <section id="unclaimed">
   <div class="sec-head"><h2>没对上的名字<span class="n">{{ unclaimed|length }}</span></h2></div>
-  <p class="note" style="margin:0 0 12px">合并转发里的发送者是 QQ 昵称，跟注册名对不上时字数先挂在这里。认领后字数转给那位玩家，这个名字以后自动算 TA 的。</p>
+  <p class="note" style="margin:0 0 12px">段落开头写的角色名、或者合并转发里的发送人名字，跟注册名、别名都对不上时，字数先挂在这里。认领后字数转给那位玩家，这个名字以后自动算 TA 的。</p>
   {% if unclaimed %}
   <div class="rowlist">{% for u in unclaimed %}
     <div class="row"><div><b>{{ u.name }}</b><div class="muted">{{ u.chars }} 字 · 最近 {{ u.last_ts|ts }}</div></div>

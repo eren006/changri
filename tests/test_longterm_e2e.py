@@ -106,6 +106,11 @@ class LongtermE2E(unittest.TestCase):
         out = self.say("/字数统计", message_type=103, msg_elements=[{"content": FWD}])[0]
         self.assertIn("3 条以前统计过", out)
         self.assertIn("1. 阿青　14 字", self.say("/字数榜")[0])
+        self.assertIn("还没有", self.say("/别名", member="M2")[0])                          # 自己报别名：未认领的字数转过来
+        self.assertIn("2 字也转给你了", self.say("/别名 小白QQ", member="M2")[0])
+        self.assertIn("小白QQ", self.say("/别名", member="M2")[0])
+        self.assertIn("已经是「小白」的", self.say("/别名 小白QQ")[0])
+        self.assertIn("删掉了", self.say("/别名 删 小白QQ", member="M2")[0])
         # 管理员调整 + 赠送
         self.assertIn("机器人管理员", self.say("/调整 阿青 金币+10")[0])
         out = self.say("/调整 阿青 金币+10 苹果+3 侦查-5", member="ADM")[0]
@@ -268,7 +273,8 @@ class LongtermReviewE2E(LongtermE2E):
         # 帮助：管理员多一节
         self.assertIn("/签到", self.say("/长期群帮助")[0])
         self.assertNotIn("【管理员】", self.say("/帮助")[0])
-        self.assertIn("【管理员】", self.say("/帮助", member="ADM")[0])
+        self.say("/帮助", member="ADM")                                                    # 管理员那份更长，够长就发成图
+        self.assertIn("【管理员】", lt.help_text(lt.get_group(self.gid), True))
         # 改名
         self.assertIn("用法", self.say("/改名")[0])
         self.assertIn("改名为「阿青青」", self.say("/改名 阿青青")[0])

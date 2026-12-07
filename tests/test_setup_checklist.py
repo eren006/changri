@@ -110,6 +110,13 @@ class SetupChecklist(unittest.TestCase):
         self.assertIn('id="ckf"', html)
         self.assertIn("开季前清单 <b>0/7</b>", html)
         self.assertNotIn('id="ckf"', self.c.get("/").get_data(as_text=True))   # 总览上有整张卡片，不再浮
+        self.assertIn('class="ckr"', html)                                    # 电脑：侧栏顶上的按钮；手机：顶栏「菜单」旁边的按钮，都不浮在内容上
+        self.assertIn('class="ckm"', html)
+        from changri.core import extensions
+        extensions.set_enabled("longterm", True)
+        lt = self.c.get("/longterm")
+        self.assertEqual(lt.status_code, 200)
+        self.assertNotIn('id="ckf"', lt.get_data(as_text=True))                 # 长期群没有季度，用不上开季清单
         r = self.c.post("/checklist/settings", data={"_csrf": token(self.c), "on": "1", "next": "/no-at"})
         self.assertEqual(r.headers["Location"].split("://")[-1].split("/", 1)[-1], "no-at#ckf")    # 回原来那页，浮窗开着
         r = self.c.post("/checklist/settings", data={"_csrf": token(self.c), "on": "1", "next": "//evil.example/x"})

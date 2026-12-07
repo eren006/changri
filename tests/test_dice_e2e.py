@@ -235,11 +235,12 @@ class DiceE2E(unittest.TestCase):
 
     def test_help_is_a_menu_then_sections(self):
         set_config("long_as_image", "0")
-        menu = self.say("/骰子帮助")[0]
+        self.assertIn("恋综模式", self.say("/骰子帮助")[0])                              # 恋综群：只讲用得上的几条
+        menu = self.say("/骰子帮助 跑团")[0]
         self.assertIn("1. 掷骰", menu)
         self.assertIn("← 当前规则", menu)
         self.assertLess(len(menu), 600)                                                  # 目录本身不长
-        self.assertIn("【绿色三角洲】", self.say("/骰子帮助 5")[0])
+        self.assertIn("【绿色三角洲】", self.say("/骰子帮助 7")[0])
         self.assertIn("【队伍】", self.say("/骰子帮助 team")[0])
         self.assertIn("没有「火星」", self.say("/骰子帮助 火星")[0])
         from changri.core import dice as core_dice

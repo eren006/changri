@@ -66,7 +66,7 @@ def register(app, login_required):
             ctx = dict(my_attrs=my_attrs, bag=rpg_core.inventory(rid), all_items=rpg_core.items(), attr_defs=rpg_core.attr_defs(), perms=perms, counts=counts,
                        locks=[l for l in god_core.locks() if l["role_id"] == rid], timeline=god_core.timeline_all(rid), rels=relations_core.list_for(rid),
                        others=[p for p in people if p["id"] != rid],
-                       profile=charprofile.get(rid), my_groups=roles_core.list_groups(rid), qqs=roles_core.qqs_of_role(rid), extra_accts=extra_core.list_for(rid),
+                       profile=charprofile.get(rid), my_groups=roles_core.list_groups(rid), qqs=roles_core.qqs_of_role(rid), extra_accts=extra_core.list_for(rid), extra_code=extra_core.admin_code(rid), extra_at=extra_core.at_choice(rid),
                        phone_on=extensions.is_enabled("phone"), phone_code=_phone_code(rid),
                        bind_code=request.args.get("code", ""), pending=roles_core.pending_code(rid))
         return render_template("god.html", people=people, role=role, everyone=False, tab=tab, god=god_core, any_global=any_global, **ctx)
@@ -85,6 +85,32 @@ def register(app, login_required):
         """把一个额外账号（小号）从角色名下拿掉。"""
         row = extra_core.remove_by_id(extra_id) if any(e["id"] == extra_id for e in extra_core.list_for(role_id)) else None
         flash(f"已拿掉额外账号 QQ {row['qq']}" if row else "没找到这个额外账号，可能已经拿掉了", "message" if row else "error")
+        return _god_back(role_id)
+
+    @app.post("/god/<int:role_id>/extra/at")
+    @login_required
+    def god_extra_at(role_id):
+        """提醒 @ 哪个号：默认主号，玩家来找管理员时可以改成某个额外账号（只有管理员能改）。"""
+        eid = request.form.get("extra_id", type=int) or 0
+        if extra_core.set_at_choice(role_id, eid):
+            e = extra_core.at_choice(role_id)
+            flash(f"以后提醒 @ QQ {e['qq']}" if e else "以后提醒 @ 建角色的那个号")
+        else:
+            flash("没找到这个额外账号，可能已经拿掉了", "error")
+        return _god_back(role_id)
+
+    @app.post("/god/<int:role_id>/extra/code")
+    @login_required
+    def god_extra_code(role_id):
+        """玩家的主号用不了了：替 TA 生成一个额外账号码，新号拿码挂到角色名下。"""
+        if not roles_core.get_role(role_id):
+            flash("没找到这个角色，可能已经删掉了", "error")
+            return redirect(url_for("god_page"))
+        if request.form.get("cancel"):
+            flash("码已作废" if extra_core.cancel_admin_code(role_id) else "这个码已经用掉或过期了")
+        else:
+            d = extra_core.make_admin_code(role_id)
+            flash(f"码生成好了：{d['code']}，24 小时内有效。把下面那段话转给玩家就行")
         return _god_back(role_id)
 
     @app.post("/god/<int:role_id>/profile")

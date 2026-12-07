@@ -205,6 +205,27 @@ class DiceTests(unittest.TestCase):
         self.assertIn("DND5e", dice.help_text("dnd", "coc"))
         self.assertIn("录属性", dice.help_text("属性", "coc"))
 
+    def test_help_by_mode(self):
+        """恋综 / 长期群的群里只讲用得上的几条，跑团的全套要自己点（2026-12-03）。"""
+        romance = dice.help_text("", "coc", "romance")
+        self.assertIn("恋综模式", romance)
+        self.assertIn("/骰子帮助 跑团", romance)
+        self.assertNotIn("绿色三角洲", romance)
+        lt = dice.help_text("", "coc", "longterm")
+        self.assertIn("长期群模式", lt)
+        self.assertIn("/长期群帮助", lt)
+        menu = dice.help_text("", "coc", "trpg")
+        self.assertIn("跑团模式", menu)
+        self.assertIn("【跑团】", menu)
+        self.assertIn("【哪个模式都能用】", menu)
+        self.assertIn("← 当前规则", menu)
+        full = dice.help_text("跑团", "coc", "romance")                 # 恋综群里点进跑团的全套
+        self.assertIn("/模式 跑团", full)
+        self.assertIn("绿色三角洲", full)
+        self.assertIn("恋综模式的群里", dice.help_text("恋综", "coc", "trpg"))
+        for i in range(1, len(dice.HELP_SECTIONS) + 1):                  # 目录里每一块都还在、编号对得上
+            self.assertIn(f"{i}. {dice.HELP_SECTIONS[i - 1][0]}", menu)
+
 
 def lookup_60(name):
     return "阿明", 60

@@ -6,6 +6,7 @@ import nonebot
 from nonebot import logger
 from nonebot.adapters.qq import Bot, GroupMessageCreateEvent
 
+from changri.core import extra_accounts
 from changri.core import announce, messaging, pool, qqmanager, roles, rooms, storycal
 from changri.core.db import per_bot
 from changri.core.overview import slot_text as _slot
@@ -115,7 +116,7 @@ async def _receipt_all_here(room) -> None:
     gi = rooms.group_info(room)
     mem = rooms.members(room["id"])
     if gi and gi[1].startswith(pool.QQ_PREFIX):
-        qqs = [q for m in mem for q in roles.qqs_of_role(m["role_id"])]       # 主号和额外账号的 QQ 都 @
+        qqs = [q for m in mem for q in extra_accounts.at_qqs(m["role_id"])]      # 默认 @ 主号；后台角色页可改成 @ 某个额外账号
         names = "、".join(m["name"] for m in mem)
         text = (f"✅ 人都到齐了：R{room['id']} {tr(room['kind'])}\n时间地点：{_slot(room)}\n参与者：{names}\n"
                 f"聊完了，直接在这个群里发「结束{tr(room['kind'])}」就行。")

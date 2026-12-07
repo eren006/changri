@@ -11,7 +11,7 @@
 
 <section>
   <div class="tablewrap"><table class="rt">
-    <tr><th>#</th><th>转发里的名字</th><th>记给</th><th>内容</th><th>字数</th></tr>
+    <tr><th>#</th><th>段里 / 转发里的名字</th><th>记给</th><th>内容</th><th>字数</th></tr>
     {% for l in lines %}
     <tr><td class="tabular">{{ l.seq }}</td><td>{{ l.sender }}</td>
       <td>{% if l.member_id %}<a href="{{ url_for('longterm_member', mid=l.member_id) }}">{{ l.member_name }}</a>{% else %}<span class="muted">没对上</span>{% endif %}</td>

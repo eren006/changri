@@ -5,6 +5,7 @@
 <style>
 /* 小手机管理页：iOS 风（公共件在 base.html 的 .ios 里），这里只放这一页独有的 */
 .ios .tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin:0 0 36px}
+.ios .tiles.t2{grid-template-columns:repeat(2,minmax(0,1fr));max-width:560px}
 .ios .tile{display:block;padding:18px 18px 16px;color:inherit}
 .ios .tile .v{display:block;font:700 26px/1.15 var(--sans);letter-spacing:-.02em;font-variant-numeric:tabular-nums;margin:14px 0 4px;overflow-wrap:anywhere}
 .ios .tile .n{display:block;color:var(--mute);font-size:13px;line-height:1.4}
@@ -48,11 +49,10 @@
 {% else %}
 
 <p class="label">概况</p>
-<div class="tiles">
+{#- 端口、外观不放在这里：装的人用不上「端口」这个数，外观在下面「设置」里就能看到和改（作者 2026-12-04 定） -#}
+<div class="tiles t2">
   <div class="card tile"><span class="ico {{ 'c-orange' if paused else 'c-green' }}" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg></span><span class="v">{{ '已暂停' if paused else '开放中' }}</span><span class="n">小手机状态</span></div>
-  <div class="card tile"><span class="ico c-blue" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 12h16M4 7h16M4 17h16"/></svg></span><span class="v">{{ port }}</span><span class="n">端口</span></div>
   <div class="card tile"><span class="ico c-purple" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 6l3 3"/></svg></span><span class="v">{{ codes|selectattr('code')|list|length }} / {{ codes|length }}</span><span class="n">已有激活码 / 角色</span></div>
-  <div class="card tile"><span class="ico c-pink" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="8.5" cy="10" r="1.2"/><circle cx="14" cy="8.5" r="1.2"/><circle cx="15.5" cy="13.5" r="1.2"/></svg></span><span class="v">{{ themes[theme.get('visual','modern')].name if theme.get('visual','modern') in themes else '默认' }}</span><span class="n">外观</span></div>
 </div>
 
 <div class="sec">

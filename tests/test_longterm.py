@@ -88,6 +88,69 @@ class LongtermCore(unittest.TestCase):
         lt.tally(self.gid, [{"nickname": "小白QQ", "text": "新的一句话"}])     # 以后别名自动认
         self.assertEqual(lt.get_member(b["id"])["chars"], 7)
 
+    def test_split_heading(self):
+        sp = lt.split_heading
+        self.assertEqual(sp("纽约港 1.18\n瓦勒里安\n你在对他使用大脑封闭术么？"), ("瓦勒里安", "你在对他使用大脑封闭术么？", True))
+        self.assertEqual(sp("1月18日\n纽约港\n瓦尔\n正文。"), ("瓦尔", "正文。", True))
+        self.assertEqual(sp("纽约港 1.18\n正文。"), ("", "正文。", True))                 # 只有时间地点
+        self.assertEqual(sp("瓦勒里安\n正文。"), ("瓦勒里安", "正文。", False))
+        self.assertEqual(sp("他沉默了，\n正文。"), ("", "他沉默了，\n正文。", False))      # 带标点不算标题
+        self.assertEqual(sp("今天天气真好啊"), ("", "今天天气真好啊", False))              # 只有一行就是正文
+
+    def test_match_member_fuzzy(self):
+        v, _ = lt.register(self.gid, "OV", "瓦勒里安·诺特")
+        self.assertEqual(lt.match_member(self.gid, "瓦勒里安")["id"], v["id"])
+        self.assertEqual(lt.match_member(self.gid, "诺特")["id"], v["id"])
+        self.assertEqual(lt.match_member(self.gid, "瓦勒")["id"], v["id"])
+        self.assertIsNone(lt.match_member(self.gid, "瓦"))                                 # 一个字不猜
+        lt.register(self.gid, "OT", "西奥·诺特")
+        self.assertIsNone(lt.match_member(self.gid, "诺特"))                               # 两个诺特：不猜
+        self.assertEqual(lt.match_member(self.gid, "瓦勒里安")["id"], v["id"])
+
+    def test_tally_reads_heading_name(self):
+        v, _ = lt.register(self.gid, "OV", "瓦勒里安·诺特")
+        a, _ = lt.register(self.gid, "OA", "阿青")
+        items = [{"nickname": "阿青", "text": "纽约港 1.18\n瓦勒里安\n一二三四五。"},          # 阿青转发瓦勒里安的戏
+                 {"nickname": "阿青", "text": "纽约港 1.18\n阿青\n六七八。"},
+                 {"nickname": "阿青", "text": "纽约港 1.19\n瓦尔\n九十。"},                 # 外号认不出：挂在「瓦尔」下面
+                 {"nickname": "阿青", "text": "他沉默了\n然后走了。"}]                      # 没有标题：照旧记给发送者，全文算字
+        res = lt.tally(self.gid, items, submitter=a)
+        self.assertEqual(sorted(res["credited"]), [("瓦勒里安·诺特", 6, 0), ("阿青", 4 + 9, 0)])
+        self.assertEqual(res["unclaimed"], [("瓦尔", 3)])
+        self.assertEqual(res["guessed"], [("瓦勒里安", "瓦勒里安·诺特")])
+        out = lt.tally_text(lt.get_group(self.gid), res)
+        self.assertIn("段里写的「瓦勒里安」记给了 瓦勒里安·诺特", out)
+        self.assertIn("未认领", out)
+        self.assertEqual(lt.tally(self.gid, items)["skipped"], 4)                          # 再交一次照样跳过
+        lt.claim(self.gid, "瓦尔", v["id"])                                                  # 认领一次，以后自动认
+        r2 = lt.tally(self.gid, [{"nickname": "阿青", "text": "纽约港 1.20\n瓦尔\n新的一段。"}])
+        self.assertEqual(r2["credited"], [("瓦勒里安·诺特", 5, 0)])
+        self.assertEqual(r2["guessed"], [])
+
+    def test_player_alias(self):
+        v, _ = lt.register(self.gid, "OV", "瓦勒里安·诺特")
+        a, _ = lt.register(self.gid, "OA", "阿青")
+        lt.tally(self.gid, [{"nickname": "小鱼", "text": "一二三四五"}])
+        ok, msg = lt.add_alias(v["id"], "小鱼")
+        self.assertTrue(ok, msg)
+        self.assertIn("5 字", msg)
+        self.assertEqual(lt.get_member(v["id"])["chars"], 5)
+        self.assertEqual(lt.list_unclaimed(self.gid), [])
+        self.assertFalse(lt.add_alias(a["id"], "小鱼")[0])                                 # 别人的别名不能抢
+        self.assertFalse(lt.add_alias(a["id"], "瓦勒里安·诺特")[0])
+        self.assertFalse(lt.add_alias(v["id"], "小鱼")[0])                                 # 已经有了
+        r = lt.tally(self.gid, [{"nickname": "小鱼", "text": "六七八"}])
+        self.assertEqual(r["credited"], [("瓦勒里安·诺特", 3, 0)])
+        self.assertTrue(lt.remove_alias(v["id"], "小鱼")[0])
+        self.assertFalse(lt.remove_alias(v["id"], "小鱼")[0])
+
+    def test_tally_heading_pending_then_approve(self):
+        v, _ = lt.register(self.gid, "OV", "瓦勒里安·诺特")
+        res = lt.tally(self.gid, [{"nickname": "某QQ", "text": "纽约港 1.18\n瓦勒里安\n一二三四五。"}], pending=True)
+        self.assertEqual(res["per"], [("瓦勒里安·诺特", 6, True, 1)])
+        self.assertTrue(lt.approve(res["id"])[0])
+        self.assertEqual(lt.get_member(v["id"])["chars"], 6)
+
     def test_register_with_unclaimed_name_takes_chars(self):
         lt.tally(self.gid, [{"nickname": "路人", "text": "一二三四五"}])
         m, _ = lt.register(self.gid, "OC", "路人")

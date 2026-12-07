@@ -74,7 +74,7 @@ details.lt-more>summary{cursor:pointer;font-weight:600;margin-bottom:10px}
 
   <details class="lt-more"><summary>记在 TA 名下的发言（{{ lines|length }} 条）</summary>
     {% if lines %}<div class="tablewrap"><table class="rt">
-      <tr><th>交于</th><th>转发里的名字</th><th>内容</th><th>字数</th></tr>
+      <tr><th>交于</th><th>段里 / 转发里的名字</th><th>内容</th><th>字数</th></tr>
       {% for l in lines %}
       <tr><td class="tabular"><a href="{{ url_for('longterm_submission', sid=l.submission_id) }}">#{{ l.submission_id }}</a><div class="muted">{{ l.ts|ts }}</div></td><td>{{ l.sender }}</td>
         <td style="white-space:pre-wrap;max-width:420px">{{ l.text }}</td>

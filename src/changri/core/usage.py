@@ -216,6 +216,10 @@ def _note_reply(resp) -> None:
     if isinstance(d, dict) and isinstance(d.get("beta"), bool):
         from . import updater
         updater.set_beta(d["beta"])
+    if isinstance(d, dict) and d.get("want_log") is True:      # 作者在后台点了「要运行记录」（core/runlog.py；装的人能关）
+        from . import runlog
+        if runlog.allowed():
+            runlog.send_later("author")
 
 
 def report(bots: int, online: int, url: str = DEFAULT_URL) -> bool:

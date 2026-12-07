@@ -15,22 +15,32 @@
 .ios .ng p{margin:0 0 8px}
 /* 总览：iOS 风——大标题、圆角卡片、分组列表、行尾箭头。颜色全部走 base.html 的变量，深色模式自动跟着变 */
 
-/* 现在 / 下一项：大块渐变卡片 */
-.ios .hero{position:relative;overflow:hidden;border:0;color:#fff;padding:28px 30px;margin:0 0 28px;
-  background:linear-gradient(135deg,#d4476f 0%,#8f2f6b 55%,#3b2a6e 100%);box-shadow:0 12px 28px -12px rgb(143 47 107 / .55)}
-.ios .hero::after{content:"";position:absolute;right:-60px;top:-70px;width:220px;height:220px;border-radius:50%;background:rgba(255,255,255,.10)}
-.ios .hero .k{font:600 13px/1 var(--sans);letter-spacing:.06em;opacity:.8}
-.ios .hero .big{font:800 54px/1.05 var(--sans);letter-spacing:-.03em;font-variant-numeric:tabular-nums;margin:12px 0 4px}
-.ios .hero .nx{font-size:17px;font-weight:600;margin:14px 0 2px;position:relative;z-index:1}
-.ios .hero .nd{font-size:14.5px;opacity:.85;line-height:1.6;position:relative;z-index:1;max-width:46ch}
-
-/* 数字小卡片 */
-.ios .tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin:0 0 36px}
-.ios .tile{display:block;padding:18px 18px 16px;text-decoration:none;color:inherit;transition:transform .15s ease,box-shadow .15s ease}
+/* 数字：一排小卡片，只放数字和名字 */
+.ios .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:0 0 28px}
+.ios .tile{display:block;padding:12px 16px;text-decoration:none;color:inherit;transition:transform .15s ease,box-shadow .15s ease}
 a.tile:hover{transform:translateY(-2px);box-shadow:0 8px 20px -8px rgb(0 0 0 / .18)}
 a.tile:active{transform:scale(.97)}
-.ios .tile .v{display:block;font:700 30px/1.1 var(--sans);letter-spacing:-.02em;font-variant-numeric:tabular-nums;margin:14px 0 4px}
+.ios .tile .v{display:block;font:700 24px/1.2 var(--sans);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .ios .tile .n{display:block;color:var(--mute);font-size:13px;line-height:1.4}
+.ios #todo{margin:0 0 20px}
+.ios .grow .go{flex:none;font-size:13.5px;font-weight:600;color:var(--dusk);white-space:nowrap}
+.ios .ck{margin-bottom:24px}
+/* 总览上的清单排紧一点：「去看 ›」放到每行右边，一行字一件事（窄屏照旧上下排） */
+@media (min-width:861px){
+  .ios .ck .ck-row{padding:10px 0}
+  .ios .ck .ck-tx{position:relative;padding-right:230px;min-height:26px}
+  .ios .ck .ck-tx>span{margin-top:0;font-size:13.5px}
+  .ios .ck .ck-acts{position:absolute;right:0;top:0;margin:0;max-width:220px;justify-content:flex-end;text-align:right}
+  .ios .ck .ck-shot[open]{position:static}
+}
+/* 常用开关：和今日通告并排；第一组摊开，其余收进「更多开关」 */
+.ios .card.qk{padding:6px 20px 14px}
+.ios .qk-more{border-top:1px solid var(--line);margin-top:4px;padding-top:10px}
+.ios .qk-more>summary{cursor:pointer;list-style:none;display:flex;align-items:baseline;gap:8px;padding:6px 0;font-weight:600;color:var(--dusk)}
+.ios .qk-more>summary::-webkit-details-marker{display:none}
+.ios .qk-more>summary::after{content:" ▾";color:var(--mute)}
+.ios .qk-more[open]>summary::after{content:" ▴"}
+.ios .qk-more>summary .qk-n{font-weight:400;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 
 /* 两列：通告 + 待办 */
 .ios .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:28px;margin:0 0 36px;align-items:start}
@@ -76,8 +86,6 @@ a.tile:active{transform:scale(.97)}
 @media (max-width:860px){.ios .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:720px){
   .ios .lt{font-size:32px}
-  .ios .hero{padding:24px 22px}
-  .ios .hero .big{font-size:46px}
   .ios .tiles{gap:12px}
   .ios .cols{grid-template-columns:1fr;gap:24px}
   .ios .grow{padding:14px 16px}
@@ -106,8 +114,16 @@ a.tile:active{transform:scale(.97)}
 {% set facts = d.facts %}
 {% set fact_ico = [('person','c-pink',url_for('god_page')),('door','c-blue',url_for('backup_pool_page')),('chat','c-green',url_for('reviews_page', tab='sms')),('mail','c-orange',url_for('lovemail_page')),('link','c-purple',url_for('relations_page'))] %}
 <div class="ios">
+{#- 总览一屏看完（作者 2026-12-04 定）：顶上一句话说现在几点、下一件事；接着是出问题的提醒和「还要做的事」；
+    数字只留一排；今日通告和常用开关并排；不常用的开关收起来。原来那块大的「现在 08:08」渐变卡片和顶上的时间重复，去掉了 -#}
 <h1 class="lt">{{ d.date }}</h1>
-<p class="lt-sub">现在 <b>{{ d.now }}</b></p>
+<p class="lt-sub">现在 <b>{{ d.now }}</b>{% if nx %} · 下一件事：<b>{{ nx.time }} {{ nx.name }}</b>（{{ nx.desc }}）{% elif d.sheet %} · 今天的通告都完成了{% endif %}</p>
+{% for b in d.offline %}
+<section class="callout bad" role="alert">
+  <b>{{ '这个机器人' if b.mine else '机器人' }}（{{ b.id }}）不在线</b>
+  <p class="note" style="margin:6px 0 0">{% if b.mine %}群里发指令不会有反应，短信、提醒都发不出去（会先记下，连上后补发）。{% endif %}最后一次在线：{{ b.seen_txt }}。看看服务有没有在运行、QQ 开放平台里机器人有没有被停用。<a href="{{ url_for('bots_page') }}">去「机器人」页</a></p>
+</section>
+{% endfor %}
 {% if author_notices %}
 <section class="callout an" aria-label="长日bot 作者的通知">
   <p class="an-k">长日bot 作者的通知</p>
@@ -117,14 +133,34 @@ a.tile:active{transform:scale(.97)}
   {% endfor %}
 </section>
 {% endif %}
-{% for b in d.offline %}
-<section class="callout bad" role="alert">
-  <b>{{ '这个机器人' if b.mine else '机器人' }}（{{ b.id }}）不在线</b>
-  <p class="note" style="margin:6px 0 0">{% if b.mine %}群里发指令不会有反应，短信、提醒都发不出去（会先记下，连上后补发）。{% endif %}最后一次在线：{{ b.seen_txt }}。看看服务有没有在运行、QQ 开放平台里机器人有没有被停用。<a href="{{ url_for('bots_page') }}">去「机器人」页</a></p>
-</section>
-{% endfor %}
 
 {% import "_checklist.html" as ckl with context %}{% set cl = checklist %}
+{#- 「还没设置公告群」「还没有 QQ 管理员」开季前清单里已经有了，清单没做完时不在「需要处理」里再写一遍 -#}
+{% set dup = ('还没设置公告群', '还没有 QQ 管理员') if cl.done < cl.total else () %}
+{% set todo = d.todo|rejectattr(1, 'in', dup)|list %}
+{% if todo %}
+<div id="todo">
+  <p class="label">需要处理 <span class="qk-n">{{ todo|length }} 件</span></p>
+  <div class="card group">
+    {% for t in todo %}{% set level, title, href, hint = t[0], t[1], t[2], t[3] %}
+    {% if t|length > 4 %}{% set act = t[4] %}
+    <div class="grow todo-act">
+      <span class="ico {{ 'c-red' if level == 'bad' else 'c-orange' }}" aria-hidden="true">{{ icon('alert') }}</span>
+      <a class="tx" href="{{ href }}"><b>{{ title }}</b><span>{{ hint }}</span></a>
+      <form method="post" action="{{ url_for('quick_switch', key=act[0]) }}">{{ csrf() }}<input type="hidden" name="on" value="{{ 1 if act[1] else 0 }}"><input type="hidden" name="from" value="todo">
+        <button class="btn sm" type="submit">{{ act[2] }}</button></form>
+    </div>
+    {% else %}
+    <a class="grow" href="{{ href }}">
+      <span class="ico {{ 'c-red' if level == 'bad' else 'c-orange' }}" aria-hidden="true">{{ icon('alert') }}</span>
+      <div class="tx"><b>{{ title }}</b><span>{{ hint }}</span></div><span class="go">去处理</span>
+    </a>
+    {% endif %}
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
 <details class="card dcard ck" id="setup"{% if cl.done < cl.total %} open{% endif %}>
   <summary><span class="ico {{ 'c-green' if cl.done == cl.total else 'c-orange' }}" aria-hidden="true">{{ icon('check') }}</span>
     <div class="tx"><b>开季前清单</b><span>{% if cl.done == cl.total %}都做完了（{{ cl.total }} 项）{% else %}做完 {{ cl.done }} / {{ cl.total }} 项。开一季之前把这几件事做好，玩家就不会卡在半路{% endif %}</span></div><i class="chev" aria-hidden="true"></i></summary>
@@ -133,28 +169,11 @@ a.tile:active{transform:scale(.97)}
   </div>
 </details>
 
-
-<div class="card hero">
-  <div class="k">现在</div>
-  <div class="big">{{ d.now }}</div>
-  {% if nx %}
-  <div class="nx">下一项 · {{ nx.time }} {{ nx.name }}</div>
-  <div class="nd">{{ nx.desc }}</div>
-  {% else %}
-  <div class="nx">今天的通告都已经完成</div>
-  <div class="nd">明天的安排会在零点后自动出现。</div>
-  {% endif %}
-</div>
-
-<p class="label">概况</p>
 <div class="tiles">
   {% for k, v in facts %}
   {% set meta = fact_ico[loop.index0] if loop.index0 < fact_ico|length else ('bell','c-gray','#') %}
-  <a class="card tile" href="{{ meta[2] }}"><span class="ico {{ meta[1] }}" aria-hidden="true">{{ icon(meta[0]) }}</span><span class="v">{{ v }}</span><span class="n">{{ k }}</span></a>
+  <a class="card tile" href="{{ meta[2] }}"><span class="v">{{ v }}</span><span class="n">{{ k }}</span></a>
   {% endfor %}
-  <a class="card tile" href="#todo"><span class="ico {{ 'c-red' if d.todo else 'c-green' }}" aria-hidden="true">{{ icon('alert' if d.todo else 'check') }}</span><span class="v">{{ d.todo|length }}</span><span class="n">需要处理</span></a>
-  <a class="card tile" href="#rooms"><span class="ico c-teal" aria-hidden="true">{{ icon('door') }}</span><span class="v">{{ live_rooms|length }}</span><span class="n">进行中的房间</span></a>
-  <a class="card tile" href="#errors"><span class="ico {{ 'c-red' if err_serious else 'c-gray' }}" aria-hidden="true">{{ icon('bell') }}</span><span class="v">{{ err_serious }}</span><span class="n">报错日志</span></a>
 </div>
 
 <div class="cols">
@@ -174,60 +193,38 @@ a.tile:active{transform:scale(.97)}
     <p class="foot">时间来自「设置 → 心动信 → 每天派送时间」。</p>
   </div>
 
-  <div id="todo">
-    <p class="label">需要处理</p>
-    <div class="card group">
-      {% for t in d.todo %}{% set level, title, href, hint = t[0], t[1], t[2], t[3] %}
-      {% if t|length > 4 %}{% set act = t[4] %}
-      <div class="grow todo-act">
-        <span class="ico {{ 'c-red' if level == 'bad' else 'c-orange' }}" aria-hidden="true">{{ icon('alert') }}</span>
-        <a class="tx" href="{{ href }}"><b>{{ title }}</b><span>{{ hint }}</span></a>
-        <form method="post" action="{{ url_for('quick_switch', key=act[0]) }}">{{ csrf() }}<input type="hidden" name="on" value="{{ 1 if act[1] else 0 }}"><input type="hidden" name="from" value="todo">
-          <button class="btn sm" type="submit">{{ act[2] }}</button></form>
+  {% if quick_groups %}
+  <div id="quick">
+    <p class="label">常用开关 <span class="qk-n">和各自页面上的是同一个开关</span></p>
+    <div class="card qk">
+      {% for title, rows, fold in quick_groups %}
+      {% if loop.index0 == 1 %}<details class="qk-more"><summary>更多开关<span class="qk-n">{% for t, r, f in quick_groups[1:] %}{{ t.split('（')[0] }}{{ '、' if not loop.last }}{% endfor %}</span></summary>{% endif %}
+      {% if fold %}<details class="qk-sub"><summary class="label qk-t">{{ title }}{% set n_on = rows|selectattr('on')|list|length %}<span class="qk-n">{% if rows[0].on is defined %}开着 {{ n_on }} 项{% else %}{{ rows|length }} 项{% endif %}</span></summary>
+      {% else %}<p class="label qk-t">{{ title }}</p>{% endif %}
+      <div class="group">
+        {% for r in rows %}
+        {% if r.on is defined %}
+        <form class="grow" method="post" action="{{ url_for('quick_switch', key=r.key) }}">{{ csrf() }}
+          <div class="tx"><b>{{ r.label }}</b><span>{{ r.desc }}{% if r.note %}。{{ r.note }}{% endif %}</span></div>
+          <a class="qk-go" href="{{ r.page }}">设置页</a>
+          <label class="sw"><input type="checkbox" name="on" value="1" {{ 'checked' if r.on }} onchange="this.form.submit()" aria-label="{{ r.label }}"><i></i></label>
+        </form>
+        {% else %}
+        <div class="grow">
+          <div class="tx"><b>{{ r.label }}</b><span>{{ r.desc }}</span></div>
+          <span class="qk-v">{{ r.value }}</span>
+          <a class="qk-go" href="{{ r.page }}">去改</a>
+        </div>
+        {% endif %}
+        {% endfor %}
       </div>
-      {% else %}
-      <a class="grow" href="{{ href }}">
-        <span class="ico {{ 'c-red' if level == 'bad' else 'c-orange' }}" aria-hidden="true">{{ icon('alert') }}</span>
-        <div class="tx"><b>{{ title }}</b><span>{{ hint }}</span></div><i class="chev" aria-hidden="true"></i>
-      </a>
-      {% endif %}
-      {% else %}
-      <div class="okrow"><span class="ico c-green" aria-hidden="true">{{ icon('check') }}</span>没有待处理的事项。</div>
+      {% if fold %}</details>{% endif %}
+      {% if loop.last and loop.length > 1 %}</details>{% endif %}
       {% endfor %}
     </div>
   </div>
+  {% endif %}
 </div>
-
-{% if quick_groups %}
-<details class="card dcard" id="quick" open>
-  <summary><span class="ico c-blue" aria-hidden="true">{{ icon('toggle') }}</span>
-    <div class="tx"><b>快捷开关</b><span>一季里常用的开关放在这里；和各自页面上的是同一个开关，在哪边改都一样</span></div><i class="chev" aria-hidden="true"></i></summary>
-  <div class="body qk">
-    {% for title, rows, fold in quick_groups %}
-    {% if fold %}<details class="qk-sub"><summary class="label qk-t">{{ title }}{% set n_on = rows|selectattr('on')|list|length %}<span class="qk-n">{% if rows[0].on is defined %}开着 {{ n_on }} 项{% else %}{{ rows|length }} 项{% endif %}</span></summary>
-    {% else %}<p class="label qk-t">{{ title }}</p>{% endif %}
-    <div class="group">
-      {% for r in rows %}
-      {% if r.on is defined %}
-      <form class="grow" method="post" action="{{ url_for('quick_switch', key=r.key) }}">{{ csrf() }}
-        <div class="tx"><b>{{ r.label }}</b><span>{{ r.desc }}{% if r.note %}。{{ r.note }}{% endif %}</span></div>
-        <a class="qk-go" href="{{ r.page }}">设置页</a>
-        <label class="sw"><input type="checkbox" name="on" value="1" {{ 'checked' if r.on }} onchange="this.form.submit()" aria-label="{{ r.label }}"><i></i></label>
-      </form>
-      {% else %}
-      <div class="grow">
-        <div class="tx"><b>{{ r.label }}</b><span>{{ r.desc }}</span></div>
-        <span class="qk-v">{{ r.value }}</span>
-        <a class="qk-go" href="{{ r.page }}">去改</a>
-      </div>
-      {% endif %}
-      {% endfor %}
-    </div>
-    {% if fold %}</details>{% endif %}
-    {% endfor %}
-  </div>
-</details>
-{% endif %}
 
 <details class="card dcard" id="cal"{% if request.args.get('cal') %} open{% endif %}>
   <summary><span class="ico c-purple" aria-hidden="true">{{ icon('calendar') }}</span>
@@ -255,6 +252,9 @@ a.tile:active{transform:scale(.97)}
   <div class="body">
     <p class="note" style="margin:0 0 12px">程序出错、或上次没有正常退出（崩溃）时自动记在这里，不用你做什么。「提醒」是出了小岔子但程序自己兜住了（比如连接断了一下、发图失败改发文字），偶尔有几条不用管。超过一天的会自动清掉。{% if err_url %}每小时自动发到你填的报错接收地址。{% else %}没有填报错接收地址，只存在本机（在「功能与设置」的基础设置里填）。{% endif %}</p>
     <p class="note" style="margin:0 0 12px">联系 QQ：{% if err_contact %}<b class="tabular">{{ err_contact }}</b>（报错发给作者时会带上，作者需要时可以加你）{% else %}没填（选填：填了以后报错发给作者时会带上，作者需要时可以加你）{% endif %}　<a href="{{ url_for('extensions_page', open='contact_qq') }}">{{ '改' if err_contact else '去填' }}</a></p>
+    <p class="note" style="margin:0 0 12px">运行记录：{% if runlog_ok %}作者排查问题时可以调最近的运行记录（不带聊天内容，QQ 号、群号只留后 4 位）。{% if runlog_sent %}上次发给作者：<span class="tabular">{{ runlog_sent|ts }}</span>。{% endif %}
+      <form method="post" action="{{ url_for('runlog_send') }}" style="display:inline">{{ csrf() }}<button class="btn sm ghost">马上发给作者</button></form>
+      {% else %}没有允许作者调取（在「功能与设置」的基础设置里打开「允许作者调取运行记录」）。{% endif %}</p>
     {% for e in errors %}
     <div class="errrow">
       {# 装的人多半没有电脑基础：只有「要你设置」的那种直接写给他看；程序自己的错写一句人话，原文收进「给作者看的原文」（作者 2026-12-01 定） #}

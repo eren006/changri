@@ -1432,17 +1432,17 @@ HELP_SWITCH = "【切换规则】/切换规则 COC、/切换规则 DND、/切换
 # (编号用的名字, 别名, 目录里的一句话, 正文, 只在哪种规则下标「当前」)
 HELP_SECTIONS = [
     ("掷骰", ("rd", "r", "暗骰"), "/rd 通用掷骰、暗骰", HELP_RD, ""),
+    ("黑暗世界和FATE", ("ww", "rf", "wod", "fate", "黑暗世界"), "/ww 骰池、/rf FATE 骰", HELP_MORE, ""),
+    ("小工具", ("工具", "name", "draw", "jrrp"), "/name /who /draw /jrrp", HELP_FUN, ""),
     ("COC检定", ("coc", "coc7", "检定"), "COC7 的 /ra、奖励惩罚骰、对抗", HELP_COC, "coc"),
     ("COC理智", ("理智", "成长", "sc", "en", "制卡", "coc2"), "COC7 的 /sc、疯狂、/en、/coc 制卡", HELP_COC2, "coc"),
     ("DND", ("dnd", "dnd5e", "5e"), "DND5e 的检定、攻击、先攻", HELP_DND, "dnd"),
     ("绿色三角洲", ("dg", "三角洲", "deltagreen"), "绿色三角洲的检定、理智、成长", HELP_DG, "dg"),
-    ("黑暗世界和FATE", ("ww", "rf", "wod", "fate", "黑暗世界"), "/ww 骰池、/rf FATE 骰", HELP_MORE, ""),
     ("角色卡", ("卡", "st", "pc", "nn"), "跑团模式的 /st、/pc、/nn、成长标记", HELP_CARD, ""),
     ("队伍", ("team",), "/team 全队查数值、一起掷", HELP_TEAM, ""),
     ("log", ("记录", "跑团log"), "/log 记录一场跑团", HELP_LOG, ""),
-    ("小工具", ("工具", "name", "draw", "jrrp"), "/name /who /draw /jrrp", HELP_FUN, ""),
-    ("恋综属性", ("属性", "录属性"), "恋综模式的 /录属性", HELP_ATTR, ""),
     ("切换规则", ("规则",), "COC / DND / 绿色三角洲 怎么换", HELP_SWITCH, ""),
+    ("恋综属性", ("属性", "录属性"), "恋综模式的 /录属性", HELP_ATTR, ""),
 ]
 
 RULE_TITLE = {"coc": "COC7", "dnd": "DND5e", "dg": "绿色三角洲"}
@@ -1450,21 +1450,78 @@ RULE_NAMES = {"coc": "coc", "coc7": "coc", "克苏鲁": "coc", "dnd": "dnd", "dn
               "dg": "dg", "deltagreen": "dg", "delta": "dg", "绿色三角洲": "dg", "三角洲": "dg", "绿三角": "dg"}
 
 
-def help_menu(rule: str) -> str:
-    lines = [f"骰子帮助（这个群现在是 {RULE_TITLE.get(rule, rule)} 规则）", "发「/骰子帮助 编号」或「/骰子帮助 名字」看那一部分："]
-    for i, (name, _, desc, _, only) in enumerate(HELP_SECTIONS, 1):
-        lines.append(f"{i}. {name}　{desc}" + ("　← 当前规则" if only and only == rule else ""))
+# 目录里分组：哪个模式都能掷的、只有跑团用得上的，恋综属性单独放最后。
+# 编号按 HELP_SECTIONS 的顺序，所以那边也按这三组排好，目录里的编号才是连着的。
+HELP_GROUPS = [
+    ("哪个模式都能用", ("掷骰", "黑暗世界和FATE", "小工具")),
+    ("跑团", ("COC检定", "COC理智", "DND", "绿色三角洲", "角色卡", "队伍", "log", "切换规则")),
+    ("恋综模式的群", ("恋综属性",)),
+]
+
+# 恋综 / 长期群的群里发「骰子帮助」：只讲这个模式用得上的几条，跑团的全套要自己点进去（作者 2026-12-03 定：
+# 恋综玩家一发就收到整份跑团目录，看不懂）。
+HELP_ROMANCE = (
+    "🎲 骰子帮助\n"
+    "这个群是「恋综模式」。骰子主要是给跑团用的，恋综里用得上的就这些：\n"
+    "/rd　掷一个 D100；/rd 2d6 掷两颗六面骰\n"
+    "/ra 魅力　按你角色的属性检定（先发 /录属性 魅力60 记下来）\n"
+    "/属性　看自己记了哪些属性\n"
+    "/rt 12 7　难度骰：掷 D12，7 以下算成功\n"
+    "/jrrp 今日人品；/draw 塔罗 抽牌\n"
+    "\n"
+    "想看更多：\n"
+    "/骰子帮助 跑团　跑团的全部骰子（COC、DND、角色卡、跑团记录）\n"
+    "/骰子帮助 长期群　长期群里怎么掷骰\n"
+    "这个群要正式跑团：管理员发「/模式 跑团」，恋综的指令先收起来，切回来都还在。"
+)
+HELP_LONGTERM = (
+    "🎲 骰子帮助\n"
+    "{head}掷骰读你在长期群注册的属性面板：\n"
+    "/ra 侦查　/rt 100 侦查　/sc 1/1d6　/rd 2d6\n"
+    "长期群的全部指令：/长期群帮助\n"
+    "跑团的全部骰子：/骰子帮助 跑团"
+)
+MODE_TOPICS = {"跑团": "trpg", "trpg": "trpg", "全部": "trpg", "目录": "trpg",
+               "恋综": "romance", "romance": "romance", "长期群": "longterm", "长期": "longterm", "longterm": "longterm"}
+
+
+def help_menu(rule: str, mode: str = "trpg") -> str:
+    """跑团的编号目录。mode 是这个群现在的模式，私聊是空的。"""
+    title = RULE_TITLE.get(rule, rule)
+    if mode == "trpg":
+        head = f"这个群是「跑团模式」，规则是 {title}（换规则看第 11 条）。"
+    elif mode:
+        head = f"这是跑团用的全部骰子，现在的规则是 {title}。这个群要跑团，管理员先发「/模式 跑团」。"
+    else:
+        head = f"现在的规则是 {title}。"
+    lines = ["🎲 骰子帮助", head, "发「/骰子帮助 编号」或「/骰子帮助 名字」看那一部分："]
+    index = {s[0]: (i, s) for i, s in enumerate(HELP_SECTIONS, 1)}
+    for group, names in HELP_GROUPS:
+        lines.append(f"\n【{group}】")
+        for n in names:
+            i, (name, _, desc, _, only) = index[n]
+            lines.append(f"{i}. {name}　{desc}" + ("　← 当前规则" if only and only == rule else ""))
     return "\n".join(lines)
 
 
-def help_text(topic: str, rule: str) -> str:
-    """不带参数：目录。带编号或名字：对应的一块。认不出来：目录。"""
+def help_text(topic: str, rule: str, mode: str = "trpg") -> str:
+    """不带参数：按这个群的模式给一份（跑团给目录，恋综、长期群只讲用得上的几条）。
+    带「跑团」「恋综」「长期群」：看那个模式的。带编号或名字：对应的一块。认不出来：目录。"""
     t = topic.strip().lower()
     if not t:
-        return help_menu(rule)
+        t = {"romance": "恋综", "longterm": "长期群"}.get(mode, "")
+        if not t:
+            return help_menu(rule, mode)
+    if t in MODE_TOPICS:
+        want = MODE_TOPICS[t]
+        if want == "romance":
+            return HELP_ROMANCE if mode == "romance" else HELP_ROMANCE.replace("这个群是「恋综模式」。", "恋综模式的群里：", 1)
+        if want == "longterm":
+            return HELP_LONGTERM.format(head="这个群是「长期群模式」，" if mode == "longterm" else "长期群模式的群里，")
+        return help_menu(rule, mode)
     if t.isdigit() and 1 <= int(t) <= len(HELP_SECTIONS):
         return HELP_SECTIONS[int(t) - 1][3]
     for name, aliases, _, text, _ in HELP_SECTIONS:
         if t == name.lower() or t in aliases:
             return text
-    return f"没有「{topic.strip()}」这一部分。\n\n" + help_menu(rule)
+    return f"没有「{topic.strip()}」这一部分。\n\n" + help_menu(rule, mode)

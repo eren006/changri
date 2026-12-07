@@ -103,7 +103,7 @@ class ExtraAccountE2E(unittest.TestCase):
         self.assertIn("挂好了", self.say(f"额外账号 {code} 123456789", member="MX", group="GX"))
         self.assertEqual(roles.find_role_for_sender("B1", "GX", "MX")["name"], "甲")      # 小号认成甲
         self.assertEqual([r["name"] for r in roles.roles_by_qq("123456789")], ["甲"])     # 真实 QQ 号也认到甲名下
-        self.assertIn("不对或者过期", self.say(f"额外账号 {code} 123456789", member="MY", group="GX"))   # 码用一次就作废
+        self.assertIn("不对、过期了", self.say(f"额外账号 {code} 123456789", member="MY", group="GX"))   # 码用一次就作废
         self.assertIn("是「甲」的额外账号", self.say("额外账号", member="MX", group="GX"))
         self.assertIn("QQ 123456789", self.say("额外账号"))                                # 主号查看
         self.assertIn("不能再建角色", roles.create_role("丙", "B1", "GX", "MX")[1])
@@ -160,6 +160,77 @@ class ExtraAccountE2E(unittest.TestCase):
         html = cl.post(f"/god/{rid}/extra/{eid}/remove", data={"tab": "info", "_csrf": tok(f"/god?role={rid}")}, follow_redirects=True).get_data(as_text=True)
         self.assertIn("已拿掉额外账号 QQ 123456789", html)
         self.assertEqual(extra.list_for(roles.get_role_by_name("甲")["id"]), [])
+    def test_admin_code(self):
+        """主号用不了：管理员在角色页替玩家生成码（24 小时），新号拿码挂上；重新生成旧码作废；可以作废。"""
+        import re
+        from changri.admin import create_app
+        from changri.core import webusers
+        from changri.core import extra_accounts as extra
+        self.say("额外账号")                                                   # 先让甲有角色（同 _code 的前置）
+        rid = roles.get_role_by_name("甲")["id"]
+        with get_conn() as c:
+            c.execute("DELETE FROM web_users")
+        cl = create_app().test_client()
+        webusers.create_user("boss", "longenough1", "owner")
+        tok = lambda path: re.search(r'name="_csrf" value="([^"]+)"', cl.get(path).get_data(as_text=True)).group(1)
+        cl.post("/login", data={"username": "boss", "password": "longenough1", "_csrf": tok("/login")})
+        html = cl.get(f"/god?role={rid}").get_data(as_text=True)
+        self.assertIn("帮玩家挂新号", html)
+        html = cl.post(f"/god/{rid}/extra/code", data={"tab": "info", "_csrf": tok(f"/god?role={rid}")}, follow_redirects=True).get_data(as_text=True)
+        first = extra.admin_code(rid)["code"]
+        self.assertIn(f"额外账号 {first} 新号的QQ号", html)
+        self.assertGreater(extra.admin_code(rid)["exp"], time.time() + 23 * 3600)
+        cl.post(f"/god/{rid}/extra/code", data={"tab": "info", "_csrf": tok(f"/god?role={rid}")})
+        second = extra.admin_code(rid)["code"]
+        self.assertNotEqual(first, second)
+        self.assertIn("找管理员在后台", self.say(f"额外账号 {first} 123456789", member="MX", group="GX"))   # 旧码作废了
+        self.assertIn("挂好了", self.say(f"额外账号 {second} 123456789", member="MX", group="GX"))
+        self.assertIsNone(extra.admin_code(rid))                               # 用掉了，页面上不再显示
+        html = cl.get(f"/god?role={rid}").get_data(as_text=True)              # 前面 POST 的提示这次一起显示了，只看那一行
+        self.assertIn("替 TA 生成一个", html)
+        self.assertNotIn(f"额外账号 {second} 新号的QQ号", html)
+        cl.post(f"/god/{rid}/extra/code", data={"tab": "info", "_csrf": tok(f"/god?role={rid}")})
+        third = extra.admin_code(rid)["code"]
+        html = cl.post(f"/god/{rid}/extra/code", data={"tab": "info", "cancel": "1", "_csrf": tok(f"/god?role={rid}")}, follow_redirects=True).get_data(as_text=True)
+        self.assertIn("码已作废", html)
+        self.assertIn("不对、过期了", self.say(f"额外账号 {third} 66666", member="MY", group="GY"))
+
+    def test_at_choice(self):
+        """提醒 @ 哪个号：默认主号（QQ 小号群只 @ 主号的 QQ）；管理员改成额外账号后个人群 @ 它、QQ 群 @ 它的 QQ；拿掉后回到主号。"""
+        import re
+        from changri.admin import create_app
+        from changri.core import webusers, messaging
+        from changri.core import extra_accounts as extra
+        code = self._code()
+        rid = roles.get_role_by_name("甲")["id"]
+        roles.bind_qq(rid, "11111")
+        self.say(f"额外账号 {code} 123456789", member="MX", group="GX")
+        self.assertEqual(extra.at_qqs(rid), ["11111"])
+        got = []
+
+        async def send(bot_id, gid, body, **kw):
+            got.append(body)
+            return "m1"
+        asyncio.new_event_loop().run_until_complete(messaging.push_to_role_ex(rid, "你好", send))
+        self.assertTrue(got[-1].startswith("{{AT:MA:"))
+        with get_conn() as c:
+            c.execute("DELETE FROM web_users")
+        cl = create_app().test_client()
+        webusers.create_user("boss", "longenough1", "owner")
+        tok = lambda path: re.search(r'name="_csrf" value="([^"]+)"', cl.get(path).get_data(as_text=True)).group(1)
+        cl.post("/login", data={"username": "boss", "password": "longenough1", "_csrf": tok("/login")})
+        self.assertIn("提醒 @ 哪个号", cl.get(f"/god?role={rid}").get_data(as_text=True))
+        eid = extra.list_for(rid)[0]["id"]
+        html = cl.post(f"/god/{rid}/extra/at", data={"tab": "info", "extra_id": str(eid), "_csrf": tok(f"/god?role={rid}")}, follow_redirects=True).get_data(as_text=True)
+        self.assertIn("以后提醒 @ QQ 123456789", html)
+        self.assertEqual(extra.at_qqs(rid), ["123456789"])
+        asyncio.new_event_loop().run_until_complete(messaging.push_to_role_ex(rid, "你好", send))
+        self.assertTrue(got[-1].startswith("{{AT:MX:"))
+        self.assertIn("找到", cl.post(f"/god/{rid}/extra/at", data={"tab": "info", "extra_id": "99999", "_csrf": tok(f"/god?role={rid}")}, follow_redirects=True).get_data(as_text=True))
+        extra.remove(rid, "123456789")                                       # 选的号拿掉了：回到主号
+        self.assertIsNone(extra.at_choice(rid))
+        self.assertEqual(extra.at_qqs(rid), ["11111"])
+
 
 if __name__ == "__main__":
     unittest.main()

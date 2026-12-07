@@ -83,6 +83,8 @@ async def _start_qq_links() -> None:
 def _start_errlog() -> None:
     from changri.core import errlog
     errlog.install()                                     # 记报错、查上次是不是崩溃退出；有接收地址就发出去
+    from changri.core import runlog
+    runlog.install()                                     # 内存里留最近的运行记录，作者要时传过去（core/runlog.py）
 
 
 driver.on_startup(_start_errlog)

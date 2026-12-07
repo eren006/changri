@@ -149,7 +149,8 @@ def create_app() -> Flask:
             ctx["bot_label"] = next((_bot_label(a) for a in accs if a["app_id"] == ctx["bot_id"]), "")
             ctx["author_notices"] = author_notices.current()   # 作者的通知：base.html 里弹窗，总览页上列着
             ctx["checklist_float"] = None
-            if (in_bot or LEGACY_SINGLE) and request.endpoint not in ("dashboard", None) and request.method == "GET":
+            ep = request.endpoint or ""
+            if (in_bot or LEGACY_SINGLE) and ep and ep != "dashboard" and not ep.startswith("longterm") and request.method == "GET":   # 长期群没有季度，用不上开季清单
                 try:                                  # 开季前清单的浮窗：全做完就不显示（总览上的卡片还在）
                     cl = checklist.summary(url_for)
                     ctx["checklist_float"] = cl if cl["done"] < cl["total"] else None
@@ -307,6 +308,7 @@ def create_app() -> Flask:
                 return render_template("picker.html", cards=cards)
         from changri.admin import quick
         from changri.core import errlog
+        from changri.core import runlog as runlog_core
         with get_conn() as conn:
             live = conn.execute("SELECT * FROM rooms WHERE status='open' ORDER BY id").fetchall()
         live_rooms = [{**dict(r), "slot": ("不占时间线" if r["kind"] == "微信" else f"D{r['day']} {hm_text(r['start_hm'], r['end_hm'])}"),
@@ -320,7 +322,8 @@ def create_app() -> Flask:
                                err_notices=len(err_rows) - len(serious), err_url=errlog.report_url(), err_contact=errlog.contact_qq(),
                                cal=season_core.month_grid(request.args.get("cal", "")), cal_line=season_core.upcoming_line(),
                                live_rooms=live_rooms, quick_groups=quick.groups(url_for), waiting_rooms=sum(1 for r in live_rooms if not r["grp"]),
-                               ask_contact=_should_ask_contact(), checklist=checklist.summary(url_for))
+                               ask_contact=_should_ask_contact(), checklist=checklist.summary(url_for),
+                               runlog_ok=runlog_core.allowed(), runlog_sent=runlog_core.sent_at())
 
     NOAT_TIP_DONE = "noat_tip_done"         # 总览上「不用 @ 也能回」卡片叉掉了（每个机器人各记各的）
 
@@ -431,6 +434,14 @@ def create_app() -> Flask:
         ok, bad = loopbridge.run(roomnotify_core.notify(items, text, current_bot(), make_send(), qqmanager_core.room_say), timeout=120)
         flash(f"已通知 {ok} 个房间" + (f"；{len(bad)} 个没发出去：" + "；".join(bad[:3]) if bad else ""))
         return redirect(url_for("dashboard") + "#rooms")
+
+    @app.post("/runlog/send")
+    @login_required
+    def runlog_send():
+        """总览「报错日志」里的「马上发给作者」：把最近的运行记录传给作者（core/runlog.py，号码、密钥在本机先抹掉）。"""
+        from changri.core import runlog
+        flash(runlog.send("installer")[1])
+        return redirect(url_for("dashboard") + "#errors")
 
     @app.post("/errors/clear")
     @login_required
