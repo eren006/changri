@@ -700,3 +700,54 @@ def bulk_summary(created: list[str], skipped: list[str], errors: list[str]) -> s
     if errors:
         parts.append(f"没能录入 {len(errors)} 行：{'；'.join(errors[:4])}{'…' if len(errors) > 4 else ''}")
     return "　".join(parts) or "没有识别到内容，一行写一个。"
+
+
+# ---------- 管理员在群里「/调整」「/发放」（恋综模式；长期群那套在 core/longterm.py） ----------
+
+def held(role_id: int, code: str) -> int:
+    """背包里这件东西现在有几件（过期的不算）。"""
+    with get_conn() as c:
+        return c.execute("SELECT COALESCE(SUM(count),0) FROM rpg_inventory WHERE role_id=? AND item_code=? "
+                         "AND (expires_ts IS NULL OR expires_ts>?)", (role_id, code, int(time.time()))).fetchone()[0]
+
+
+def _is_attr(role_id: int, name: str) -> bool:
+    from . import attrs
+    with get_conn() as c:
+        if c.execute("SELECT 1 FROM rpg_attr_defs WHERE name=?", (attrs.norm(name),)).fetchone():
+            return True
+    return attrs.get_attr(role_id, name) is not None
+
+
+def admin_adjust(role_id: int, ops: list[tuple[str, str, int]], detail: str = "管理员在群里调整") -> tuple[list[str], list[str]]:
+    """「金币+50 苹果+2 HP-10 糖=3」：物品库里有的（货币也是物品）改背包；后台定义过的属性、或这人已有的属性改属性；
+    都不是的当新道具：物品库里自动建一个（不带属性效果、可以赠送、不消耗），再放进背包，省得先去后台注册（作者 2026-12-10 要）。
+    「=」对物品是改成这么多件，对属性是改成这个数。返回 (每一项的结果, 这次新建的道具名)。"""
+    from . import attrs
+    out, created = [], []
+    for name, op, n in ops:
+        item = find_item(name)
+        if not item and _is_attr(role_id, name):
+            cur = attrs.get_attr(role_id, name) or 0
+            target = n if op == "=" else cur + (n if op == "+" else -n)
+            ok, err = attrs.set_attrs(role_id, [(attrs.norm(name), target)])
+            out.append(f"{name}：{cur} → {attrs.get_attr(role_id, name)}" if ok else f"{name}：{err}")
+            continue
+        if not item:
+            if op == "-" or (op == "=" and n == 0):
+                out.append(f"{name}：物品库里没有这个东西，没什么可扣的。")
+                continue
+            ok, why = save_item("", name)
+            if not ok:
+                out.append(f"{name}：没能新建这个道具（{why}）")
+                continue
+            created.append(name)
+            item = find_item(name)
+        have = held(role_id, item["code"])
+        delta = (n - have) if op == "=" else (n if op == "+" else -n)
+        if not delta:
+            out.append(f"{item['name']}：{have} → {have}（没变）")
+            continue
+        ok, err = adjust(role_id, item["code"], delta, detail)
+        out.append(f"{item['name']}：{have} → {have + delta}" if ok else f"{item['name']}：{err}")
+    return out, created

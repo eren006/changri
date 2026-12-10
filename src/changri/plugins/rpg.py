@@ -8,6 +8,7 @@ from changri.core import blocks, messaging, roles, rpg, rpgcard
 from changri.core.buttons import Btn
 from changri.core.qqsend import make_send, reply_buttons, reply_long
 from changri.core.textutil import parse_id
+from changri.core.namehint import finish_unknown
 
 NEED_ROLE = "你还没有角色。在你的个人群里发「创建新角色 名字」就能创建。"
 
@@ -168,3 +169,110 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     times = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 1
     ok, text = rpg.craft(me["id"], parts[0], times)
     await craft_cmd.finish(("✅ " if ok else "❌ ") + text)
+
+
+# ---------- 管理员在群里加减（作者 2026-12-10 要：恋综模式也跟长期群一样能 /调整 /发放；没注册过的道具直接建） ----------
+
+import re  # noqa: E402
+
+adj_cmd = _cmd("调整", {"加减", "管理调整"})
+grant_cmd = _cmd("发放", {"批量发放"})
+NOT_ADMIN = "❌ 这条指令只有管理员能用。"
+EVERYONE = ("全员", "全体", "全部", "所有人", "大家")
+
+
+def _is_admin(bot: Bot, event: GroupMessageCreateEvent) -> bool:
+    from changri.core import admins
+    return admins.is_admin(bot.self_id, event.author.member_openid)
+
+
+def _currency() -> str:
+    cur = [i["name"] for i in rpg.items() if i["kind"] == "currency"]
+    return cur[0] if cur else "金币"
+
+
+def _mentioned_roles(bot: Bot, event: GroupMessageCreateEvent) -> list:
+    out = []
+    for m in getattr(event, "mentions", None) or []:
+        openid = getattr(m, "member_openid", "")
+        if getattr(m, "bot", False) or getattr(m, "is_you", False) or not openid:
+            continue
+        r = roles.find_role_for_sender(bot.self_id, event.group_openid, openid)
+        if r and r["id"] not in {x["id"] for x in out}:
+            out.append(r)
+    return out
+
+
+def _created_note(created: list[str]) -> str:
+    return (f"\n🆕 物品库里原来没有「{'」「'.join(created)}」，已经新建好了（没有属性效果，可以赠送）。"
+            "想加说明或属性效果，去后台「物品与商城」改。") if created else ""
+
+
+async def _tell(role_id: int, ops, out: list[str]) -> None:
+    """告诉玩家本人（发到个人群）：管理员给了 / 扣了什么。"""
+    gain = [f"{n}{'+' if o == '+' else ('-' if o == '-' else '=')}{v}" for n, o, v in ops]
+    await messaging.push_to_role(role_id, "🎁 管理员调整了你的：" + "、".join(gain) + "\n现在：" + "；".join(out), make_send())
+
+
+@adj_cmd.handle()
+async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
+    from changri.core import longterm
+    if not _is_admin(bot, event):
+        await adj_cmd.finish(NOT_ADMIN)
+    cur = _currency()
+    text = args.extract_plain_text().strip()
+    usage = (f"用法：/调整 角色名 {cur}+50 苹果+2 HP-10（也可以 @ 玩家）\n"
+             f"写「=」是直接改成这个数：/调整 名字 {cur}=100\n"
+             "物品库里的东西（货币也算）改背包，后台建过的属性改属性；"
+             "都不是的当新道具，自动建好再发，不用先去后台注册（不带属性效果）。")
+    picked = _mentioned_roles(bot, event)
+    if picked:
+        r, rest = picked[0], text
+    else:
+        name, _, rest = text.partition(" ")
+        r = roles.get_role_by_name(name) if name else None
+        if name and not r and longterm.parse_adjust(rest):
+            await finish_unknown(adj_cmd, event, [name], f"❌ 找不到角色「{name}」。")
+    ops = longterm.parse_adjust(rest)
+    if not r or not ops:
+        await adj_cmd.finish(usage)
+    out, created = rpg.admin_adjust(r["id"], ops)
+    await _tell(r["id"], ops, out)
+    await reply_long(adj_cmd, f"✏️ 已调整「{r['name']}」：\n" + "\n".join(out) + _created_note(created))
+
+
+@grant_cmd.handle()
+async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
+    from changri.core import longterm, npc
+    if not _is_admin(bot, event):
+        await grant_cmd.finish(NOT_ADMIN)
+    cur = _currency()
+    text = args.extract_plain_text().strip()
+    usage = (f"用法：/发放 全员 {cur}+50\n　　　/发放 阿青、小白 苹果+1 HP+5\n"
+             "（也可以 @ 好几个人再写内容；跟 /调整 一样认货币、属性、物品，没注册过的道具自动新建）")
+    ops = longterm.parse_adjust(text)
+    targets = _mentioned_roles(bot, event)
+    if not targets:
+        first = longterm._ADJ.search(text.translate(longterm._FULL))
+        who = (text[:first.start()] if first else text).strip()
+        if who in EVERYONE:
+            targets = [x for x in roles.list_all() if not npc.is_npc(x["id"])]
+        else:
+            names = [x for x in re.split(r"[、,，/\s]+", who) if x]
+            found = [(n, roles.get_role_by_name(n)) for n in names]
+            missing = [n for n, x in found if not x]
+            if missing and ops:
+                await finish_unknown(grant_cmd, event, missing, f"❌ 找不到角色：{'、'.join(missing)}。")
+            targets = list({x["id"]: x for _, x in found if x}.values())
+    if not targets or not ops:
+        await grant_cmd.finish(usage)
+    created_all, bad = [], []
+    for t in targets:
+        out, created = rpg.admin_adjust(t["id"], ops, "管理员在群里发放")
+        created_all += created
+        if not all("→" in x for x in out):
+            bad.append(f"· {t['name']}：" + "；".join(out))
+        await _tell(t["id"], ops, out)
+    head = f"🎁 发放给 {len(targets)} 人：" + " ".join(f"{n}{o}{v}" for n, o, v in ops)
+    await reply_long(grant_cmd, head + (f"\n有 {len(bad)} 人没全成：\n" + "\n".join(bad) if bad else "（全部成功）")
+                     + _created_note(list(dict.fromkeys(created_all))))

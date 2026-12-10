@@ -325,10 +325,21 @@ class PhoneExtras(Phone):
             self.assertEqual(r.status_code, 200, tab)
         self.c.post(f"/p/me/rel/detail/{d['id']}/edit", data={"text": "改过了", "_csrf": tok})
         self.assertEqual(relations.details(rel["id"])[0]["text"], "改过了")
-        self.c.post(f"/p/me/rel/detail/{d['id']}/delete", data={"_csrf": tok})
+        from unittest import mock
+        pushed = []
+        async def fake(bot, grp, text, **kw):
+            pushed.append(text)
+            return "mid"
+        with mock.patch("changri.core.qqsend.make_send", return_value=fake):
+            self.c.post(f"/p/me/rel/detail/{d['id']}/delete", data={"_csrf": tok})
         self.assertEqual(relations.details(rel["id"]), [])
-        self.c.post("/p/me/rel/乙/confirm", data={"_csrf": tok})
+        self.assertTrue(any("撤回了一段关系细节" in t for t in pushed), pushed)       # 对方知道撤了一段
+        self.assertFalse(any("改过了" in t for t in pushed), pushed)                  # 但看不到原文
+        pushed.clear()
+        with mock.patch("changri.core.qqsend.make_send", return_value=fake):
+            self.c.post("/p/me/rel/乙/confirm", data={"_csrf": tok})
         self.assertTrue(relations.get_rel(self.a["id"], self.b["id"])["confirmed"])
+        self.assertTrue(any("「甲」把你们的关系线标成完成了" in t for t in pushed), pushed)   # 对方收到通知
 
     def test_relation_chat_pushes_to_group(self):
         """关系线留言（新建时的第一句、之后的留言）也发到对方个人群。"""

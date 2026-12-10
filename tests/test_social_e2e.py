@@ -29,7 +29,8 @@ except ValueError:
     from changri.core import extensions
     extensions.load_all()
 
-(nonebot.get_plugin_by_module_name("changri.plugins.giftshop") or nonebot.load_plugin("changri.plugins.giftshop"))      # 礼品店是可选扩展，这里要它的指令加载进来（别的测试先初始化过也一样）
+(nonebot.get_plugin_by_module_name("changri.plugins.giftshop") or nonebot.load_plugin("changri.plugins.giftshop"))
+(nonebot.get_plugin_by_module_name("changri.plugins.rpg") or nonebot.load_plugin("changri.plugins.rpg"))      # 礼品店是可选扩展，这里要它的指令加载进来（别的测试先初始化过也一样）
 
 from nonebot.message import handle_event  # noqa: E402
 
@@ -172,6 +173,38 @@ class SocialE2E(unittest.TestCase):
         out = self.say("送礼 李常安 一束花")[0]
         self.assertIn("送礼 李长安 一束花", out)
         self.assertEqual(self.say("短信 路人 你好")[0], "没有叫「路人」的角色，也没有叫这个的匿名给你发过消息。")
+
+    def test_admin_adjust_and_grant_in_romance(self):
+        """恋综模式也能 /调整 /发放；没注册过的道具直接新建再发（2026-12-10）。"""
+        from changri.core import extensions, rpg
+        extensions.set_enabled("rpg", True)
+        with get_conn() as c:
+            for t in ("rpg_inventory", "rpg_item_log", "rpg_items", "rpg_attr_defs", "role_attrs"):
+                c.execute(f"DELETE FROM {t}")
+            c.execute("INSERT INTO admins(bot_id,member_openid,created_ts) VALUES('B1','ADMIN',1)")
+        rpg.seed_defaults(force=True)
+        roles.create_role("丙", "B1", "GC", "MC")
+        self.assertIn("只有管理员", self.say("调整 乙 金币+5")[0])
+        out = self.say("调整 乙 金币+50 苹果+2 HP-10", member="ADMIN", group="ADM")
+        reply = out[-1]
+        self.assertIn("金币：0 → 50", reply)
+        self.assertIn("苹果：0 → 2", reply)
+        self.assertIn("新建好了", reply)
+        self.assertTrue(any("[GB]" in o and "管理员调整了你的" in o for o in out), out)
+        apple = rpg.find_item("苹果")
+        self.assertEqual(apple["attr_effects"], "{}")
+        self.assertEqual(rpg.held(roles.get_role_by_name("乙")["id"], apple["code"]), 2)
+        self.assertIn("苹果：2 → 5", self.say("调整 乙 苹果=5", member="ADMIN", group="ADM")[-1])
+        self.assertNotIn("新建", self.say("调整 乙 苹果+1", member="ADMIN", group="ADM")[-1])     # 已经有了，不再新建
+        self.assertIn("没什么可扣", self.say("调整 乙 香蕉-1", member="ADMIN", group="ADM")[-1])
+        self.assertIsNone(rpg.find_item("香蕉"))
+        out = self.say("发放 全员 糖+1", member="ADMIN", group="ADM")[-1]
+        self.assertIn("发放给 3 人", out)
+        self.assertIn("全部成功", out)
+        out = self.say("发放 乙、丙 糖+2", member="ADMIN", group="ADM")[-1]
+        self.assertIn("发放给 2 人", out)
+        self.assertEqual(rpg.held(roles.get_role_by_name("丙")["id"], rpg.find_item("糖")["code"]), 3)
+        self.assertIn("找不到角色", self.say("调整 丁丁 糖+1", member="ADMIN", group="ADM")[-1])
 
     def test_qq_face_in_sms(self):
         """适配器没认出来的 QQ 表情标签（ext 里有 +）：存的、送到的都是 [勾引]"""

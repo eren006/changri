@@ -1772,12 +1772,25 @@ class PlayE2E(unittest.TestCase):
         self.assertIn("**甲 #2**  \n第二段", view)
         self.assertNotIn("**乙 #", view)                                              # 别人写的不标编号
         self.assertIn("撤回关系 乙 编号", view)
-        out = self.say("撤回关系 乙 ２", member="M0", group="P0")[0]                   # 全角数字也算编号
-        self.assertIn("第二段", out)
+        outs = self.say("撤回关系 乙 ２", member="M0", group="P0")                     # 全角数字也算编号
+        self.assertIn("第二段", outs[-1])                                             # 自己看得到撤了哪段
+        told = [o for o in outs if "撤回了关系线上的一段" in o]
+        self.assertTrue(told, outs)                                                   # 对方知道撤了一段……
+        self.assertFalse(any("第二段" in o for o in told), told)                      # ……但看不到原文（撤回多半是写错了）
         self.assertIn("写了 2 段，没有第 5 段", self.say("撤回关系 乙 5", member="M0", group="P0")[0])
-        self.assertIn("第三段", self.say("撤回关系 乙 第三段", member="M0", group="P0")[0])   # 原文照旧能撤
+        self.assertIn("第三段", self.say("撤回关系 乙 第三段", member="M0", group="P0")[-1])   # 原文照旧能撤
         self.assertIn("只有数字", self.say("拉线 乙 123", member="M0", group="P0")[0])
         self.assertIn("#1**  \n第一段", "\n".join(self.say("查看关系线 乙", member="M0", group="P0")))
+
+    def test_relation_confirm_tells_other(self):
+        """确认关系线：对方个人群收到「标成完成了」；再确认一次不重复打扰。"""
+        self.say("拉线 乙 第一段", member="M0", group="P0")
+        outs = self.say("确认关系线 乙", member="M0", group="P0")
+        self.assertTrue(any(o.startswith("[P1]") and "「甲」把你们的关系线标成完成了" in o for o in outs), outs)
+        self.assertIn("已经告诉「乙」", outs[-1])
+        again = self.say("确认关系线 乙", member="M0", group="P0")
+        self.assertFalse(any("[P1]" in o for o in again), again)
+        self.assertIn("已经是完成的了", again[-1])
 
     def test_pending_providers(self):
         self.say("拉线 乙 小时候是邻居", member="M0", group="P0")

@@ -87,15 +87,20 @@ confirm_rel = _cmd("确认关系线")
 
 
 @confirm_rel.handle()
-async def _(event: GroupMessageCreateEvent, args=CommandArg()):
+async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     me = _me(event)
     if why := relations.closed_note():
         await confirm_rel.finish("🔒 " + why)
     parts = _name_args(args)
     target = roles.get_role_by_name(parts[0]) if parts else None
-    if not me or not target or not relations.confirm(me["id"], target["id"]):
+    rel = relations.get_rel(me["id"], target["id"]) if me and target else None
+    if not rel or not relations.confirm(me["id"], target["id"]):
         await confirm_rel.finish(f"你和「{parts[0]}」之间还没有关系线。" if parts else "用法：确认关系线 对方名")
-    await confirm_rel.finish(f"✅ 你和「{target['name']}」的关系线标成完成了。")
+    if not rel["confirmed"]:                       # 第一次标完成才告诉对方，重复确认不再打扰
+        await _notify(bot, target["id"], f"✅ 「{me['name']}」把你们的关系线标成完成了。\n（发「查看关系线 {me['name']}」看全部）",
+                      buttons=[Btn("看全部", f"查看关系线 {me['name']}", style="secondary")])
+    await confirm_rel.finish(f"✅ 你和「{target['name']}」的关系线标成完成了，已经告诉「{target['name']}」。" if not rel["confirmed"]
+                             else f"✅ 你和「{target['name']}」的关系线已经是完成的了。")
 
 
 withdraw_rel = _cmd("撤回关系")
@@ -124,7 +129,7 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
         await withdraw_rel.finish(f"你还没给「{target['name']}」写过关系线，没有能撤回的。")
     if res is None:
         await withdraw_rel.finish(f"没找到你写过的这段：「{parts[1].strip()}」\n也可以按编号撤回：撤回关系 {target['name']} 2（编号在「查看关系线 {target['name']}」里）。")
-    await _notify(bot, target["id"], f"🗑️ 「{me['name']}」撤回了关系线上的一段：\n\"{res}\"")
+    await _notify(bot, target["id"], f"🗑️ 「{me['name']}」撤回了关系线上的一段。")   # 不带原文：撤回多半是写错了，不该再给对方看一遍
     await withdraw_rel.finish(f"✅ 撤回了这段：\n\"{res}\"")
 
 

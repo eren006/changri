@@ -159,7 +159,14 @@ def register(app, ctx):
 
     @app.post("/p/me/rel/<other>/confirm")
     def rel_confirm(other):
-        return _rel_post(other, "detail", lambda r, t: "✅ 已确认这条关系线为完成状态。" if relations.confirm(r["id"], t["id"]) else "没有这条关系线。")
+        def go(r, t):
+            rel = relations.get_rel(r["id"], t["id"])
+            if not rel or not relations.confirm(r["id"], t["id"]):
+                return "没有这条关系线。"
+            if not rel["confirmed"]:               # 第一次标完成才告诉对方
+                _push(t["id"], f"✅ 「{r['name']}」把你们的关系线标成完成了。\n（小手机或群里「查看关系线 {r['name']}」都能看）")
+            return "✅ 已确认这条关系线为完成状态。"
+        return _rel_post(other, "detail", go)
 
     def _rel_item_op(item_id: int, kind: str, tab: str, op: str):
         """改/删自己写的一段细节或一个时间点；写完回到对方那条线。"""
@@ -182,7 +189,7 @@ def register(app, ctx):
                 else:
                     ok, why, gone, _ = relations.delete_detail(item_id, role["id"])
                     if ok:
-                        _push(other_id, f"🗑️ 「{role['name']}」撤回了一段关系细节：\n\"{gone}\"")
+                        _push(other_id, f"🗑️ 「{role['name']}」撤回了一段关系细节。")   # 不带原文：撤回多半是写错了
             else:
                 if op == "edit":
                     ok, why, other_id = relations.edit_item(item_id, role["id"], text, request.form.get("label", ""))
