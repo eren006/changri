@@ -75,7 +75,7 @@ async def _(event: GroupMessageCreateEvent, args=CommandArg()):
     rest = parts[2:]
     supp = ""
     if rest and (rest[0].startswith("补戏") or (len(rest[0]) == 4 and rest[0].isdigit())):
-        supp = season.parse_mmdd(rest[0]) or ""
+        supp = season.parse_mmdd(rest[0], after=rng[0]) or ""
         if not supp:
             await book_cmd.finish("❌ 补戏日期格式不对，写成 补戏1123。")
         rest = rest[1:]
@@ -184,7 +184,7 @@ async def _(event: GroupMessageCreateEvent, args=CommandArg()):
     rng = season.parse_range(parts[0]) if parts else None
     if not rng:
         await sched_cmd.finish("用法：修改档期 MMDD-MMDD [补戏MMDD]")
-    supp = season.parse_mmdd(parts[1]) if len(parts) > 1 else ""
+    supp = season.parse_mmdd(parts[1], after=rng[0]) if len(parts) > 1 else ""
     if len(parts) > 1 and not supp:
         await sched_cmd.finish("❌ 补戏日期格式不对，写成 补戏1123。")
     ok, msg = season.update_schedule(rng[0], rng[1], supp or "")

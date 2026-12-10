@@ -20,8 +20,8 @@ def photo_gift(gift: str) -> tuple[str, str]:
     return gift or PHOTO_GIFT, ""
 
 
-def precheck(me, target, kind: str, gift: str, content: str, has_image: bool = False, photo: bool = False) -> str:
-    """能发返回空串，否则返回原因（不会入队）。"""
+def precheck(me, target, kind: str, gift: str, content: str, has_image: bool = False, photo: bool = False, skip_cooldown: bool = False) -> str:
+    """能发返回空串，否则返回原因（不会入队）。skip_cooldown：一次送给好几个人时，第二份起不看冷却（次数照扣）。"""
     closed = windows.check("sms") or godmode.check(me["id"], kind)
     if closed:
         return closed
@@ -40,13 +40,14 @@ def precheck(me, target, kind: str, gift: str, content: str, has_image: bool = F
     used = messaging.day_count(me["id"], kind)
     if lim > 0 and used >= lim:
         return f"今天的{KIND_NAME[kind]}次数用完了（{used}/{lim}），天数更新后再发。"
-    left = messaging.cooldown_left(me["id"], kind)
+    left = 0 if skip_cooldown else messaging.cooldown_left(me["id"], kind)
     if left:
         return f"发得太快了，{left} 秒后再试。"
     return ""
 
 
-async def send(me, target, kind: str, gift: str, content: str, sign: str, send_fn, images: list[bytes] | None = None, gift_by_name_ok: bool = False) -> tuple[bool, str]:
+async def send(me, target, kind: str, gift: str, content: str, sign: str, send_fn, images: list[bytes] | None = None, gift_by_name_ok: bool = False,
+               skip_cooldown: bool = False) -> tuple[bool, str]:
     from . import phonegate, qqface
     content = qqface.to_text(content)                        # 要赶在查字数、违禁词、混乱短信撕字之前
     # 暂停通讯 → 没有进行中的季度 → 违禁词（连礼物名、自定义落款一起查）。QQ 和小手机同一道闸；以前只有小手机查（作者 2026-11-28 要统一）
@@ -67,7 +68,7 @@ async def send(me, target, kind: str, gift: str, content: str, sign: str, send_f
         why = msgimages.check(data)
         if why:
             return False, why
-    bad = precheck(me, target, kind, gift, content, has_image=bool(images), photo=photo)
+    bad = precheck(me, target, kind, gift, content, has_image=bool(images), photo=photo, skip_cooldown=skip_cooldown)
     if bad:
         return False, bad
     sign = sign.strip() if sign and sign.strip() != me["name"] else ""

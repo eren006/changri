@@ -162,6 +162,17 @@ class SocialE2E(unittest.TestCase):
         out = self.say("短信 阿甲 新名字找得到", member="MB", group="GB")
         self.assertTrue(any("[GA]" in o for o in out), out)
 
+    def test_wrong_name_guessed(self):
+        """名字打错：猜是谁，给一句照着发的（这里关了按钮）；带图的不给重发的写法（重发会丢图）。2026-12-10"""
+        roles.create_role("李长安", "B1", "GC", "MC")
+        out = self.say("短信 李常安 你好")[0]
+        self.assertIn("没有叫「李常安」", out)
+        self.assertIn("是不是想找「李长安」", out)
+        self.assertIn("短信 李长安 你好", out)
+        out = self.say("送礼 李常安 一束花")[0]
+        self.assertIn("送礼 李长安 一束花", out)
+        self.assertEqual(self.say("短信 路人 你好")[0], "没有叫「路人」的角色，也没有叫这个的匿名给你发过消息。")
+
     def test_qq_face_in_sms(self):
         """适配器没认出来的 QQ 表情标签（ext 里有 +）：存的、送到的都是 [勾引]"""
         out = self.say('短信 乙 同学<faceType=1,faceId="119",ext="eyJ0ZXh0Ijoi5Yu+5byVIn0=">')
@@ -276,6 +287,28 @@ class SocialE2E(unittest.TestCase):
         set_config("allow_custom_sign", "0")                                      # 关了：已经在用的还能接着回，新的不行
         self.assertTrue(any("[GB]" in o and "黑猫" in o for o in self.say("黑猫短信 乙 再猜")))
         self.assertEqual(self.say("灰狼短信 乙 嗷"), [])
+
+    def test_gift_to_many(self):
+        """「送礼 乙、丙 巧克力」：每人一份，送几个人扣几次；次数不够一份都不送；冷却只看第一份。2026-12-10"""
+        roles.create_role("丙", "B1", "GC", "MC")
+        set_config("gift_cooldown_sec", "60"); set_config("gift_daily_limit", "3")
+        out = self.say("送礼 乙、丙 巧克力 节日快乐")
+        self.assertTrue(any("[GB]" in o and "巧克力" in o for o in out), out)
+        self.assertTrue(any("[GC]" in o and "巧克力" in o for o in out), out)
+        reply = out[-1]
+        self.assertIn("一共送出 2 份", reply)
+        self.assertIn("还能送 1 次", reply)
+        with get_conn() as c:
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM messages WHERE kind='gift'").fetchone()[0], 2)
+        set_config("gift_cooldown_sec", "0")
+        out = self.say("送礼 乙、丙 巧克力")[0]
+        self.assertIn("今天只剩 1 次", out)
+        self.assertIn("一份都没送", out)
+        with get_conn() as c:
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM messages WHERE kind='gift'").fetchone()[0], 2)
+        self.assertIn("不能送给自己", self.say("送礼 乙、甲 花")[0])
+        self.assertIn("没有叫「丁」", self.say("送礼 乙、丁 花")[0])
+        self.assertIn("送几个人就算几次", self.say("送礼 乙")[0])          # 用法里写清楚
 
     def test_gift_forms_and_album(self):
         self.say("送礼 乙 一束玫瑰 生日快乐")

@@ -224,6 +224,18 @@ _FORBID_CALLS = {"os._exit": "会让整个机器人直接退出", "sys.exit": "�
                  "quit": "会让整个机器人直接退出", "os.kill": "不许结束进程", "os.killpg": "不许结束进程"}
 _WARN_CALLS = {"subprocess": "会运行系统命令", "os.system": "会运行系统命令", "os.popen": "会运行系统命令", "eval": "动态执行代码", "exec": "动态执行代码",
                "time.sleep": "time.sleep 会卡住整个机器人，请用 await asyncio.sleep", "shutil.rmtree": "会删除文件夹"}
+# NoneBot 里 matcher.got / receive / handle 是装饰器（写在函数上面一行），不能 await：写成 await x.got(...) 一跑到就报错，
+# 玩家那条指令就卡在半路（2026-12-09 有人装的工单扩展就是这样）。装的时候拦下；已经装好的只标黄，不停掉。
+_DECORATOR_ONLY = {"got", "receive", "handle", "got_path"}
+
+
+def _await_decorator_issue(path: str, line: int, name: str) -> str:
+    obj = name.rsplit(".", 1)[0] if "." in name else "指令"
+    return (f"{path} 第 {line} 行：{name} 不能写成 await {name}(...)，一跑到这里就会出错。"
+            f"要等玩家回下一句，把它写成装饰器：在函数上面一行写 @{obj}.got(\"键\", prompt=\"提示\")，"
+            "函数参数里写 内容: str = ArgPlainText(\"键\") 拿玩家回的话（from nonebot.params import ArgPlainText）")
+
+
 _WARN_IMPORTS = {"requests": "requests 是同步的，会卡住机器人，请用 httpx 的异步写法", "socket": "直接操作网络连接", "ctypes": "调用底层代码"}
 
 
@@ -338,6 +350,9 @@ def check_code(files: dict[str, bytes], api: int | None = None, strict: bool = T
             continue
         (errors if strict else warns).extend(_data_rule_issues(path, tree, api))
         for n in ast.walk(tree):
+            if isinstance(n, ast.Await) and isinstance(n.value, ast.Call) and isinstance(n.value.func, ast.Attribute) \
+                    and n.value.func.attr in _DECORATOR_ONLY:
+                (errors if strict else warns).append(_await_decorator_issue(path, n.lineno, _dotted(n.value.func) or n.value.func.attr))
             if isinstance(n, ast.Call):
                 name = _dotted(n.func)
                 if name in _FORBID_CALLS:
@@ -670,6 +685,9 @@ def ai_prompt() -> str:
         "用了 player_data_* 的插件，manifest 的 description 和找不到记录时的回复里都要提醒玩家这一步。\n"
         "10. 一台服务器可能接了好几个机器人（好几个恋综），数据各存各的。不要用全局变量、自己写文件来记玩家的东西，一律用上面的存数据接口。"
         "定时任务一律在 @scheduler.scheduled_job(...) 下面一行加 @each_team（manifest 写 \"api\": 3），这样每个恋综各跑一遍；不加、或者两行顺序反了，装的时候会被拒绝。\n"
+        "11. 要等玩家回下一句（填表、多轮问答）时，got 是装饰器：在处理函数上面一行写 @指令.got(\"键\", prompt=\"提示\")，"
+        "函数参数里写 内容: str = ArgPlainText(\"键\") 拿玩家回的话（from nonebot.params import ArgPlainText）。"
+        "不要写 await 指令.got(...)，那样一跑到就出错，装的时候会被拒绝。\n"
     )
 
 

@@ -51,22 +51,30 @@ class DupTest(unittest.TestCase):
     def kinds(self):
         return [(r["kind"], r["source"]) for r in errlog.read_all()]
 
-    def test_first_two_kept_then_merged(self):
+    def test_never_error_then_merged(self):
         for _ in range(8):
             self.fail()
         ks = self.kinds()
-        self.assertEqual([k for k, _ in ks].count("error"), errlog.DUP_MIN - 1)
-        self.assertEqual(ks.count(("config", errlog.DUP_SOURCE)), 1)
+        self.assertEqual([k for k, _ in ks].count("error"), 0)                    # 不算程序出错，不发给作者
+        self.assertEqual(ks, [("config", errlog.DUP_SOURCE)])
+
+    def test_single_one_quiet(self):
+        self.fail()
+        self.assertEqual(self.kinds(), [])                                         # 一条：什么都不记
 
     def test_spread_out_not_merged(self):
         for i in range(4):
-            self.assertFalse(errlog.note_dup(now=1e6 + i * (errlog.DUP_WINDOW / 2 + 1)))
+            self.assertFalse(errlog.note_dup(now=1e6 + i * (errlog.DUP_WINDOW + 1)))
+
+    def test_same_day_merged(self):
+        t = 1e6
+        self.assertEqual([errlog.note_dup(now=t), errlog.note_dup(now=t + 3 * 3600)], [False, True])   # 一晚两条也提醒
 
     def test_noted_again_after_quiet(self):
         t = 1e6
-        self.assertEqual([errlog.note_dup(now=t + i) for i in range(4)], [False, False, True, True])
+        self.assertEqual([errlog.note_dup(now=t + i) for i in range(4)], [False, True, True, True])
         t += errlog.DUP_WINDOW + 10
-        self.assertEqual([errlog.note_dup(now=t + i) for i in range(3)], [False, False, True])
+        self.assertEqual([errlog.note_dup(now=t + i) for i in range(2)], [False, True])
 
     def test_recognised(self):
         self.assertTrue(errlog.is_dup_error(str(dup())))

@@ -39,6 +39,9 @@ class SeasonTests(unittest.TestCase):
         self.assertEqual(season.parse_range("1228-0102", "2026-11-01"), ("2026-12-28", "2027-01-02"))
         self.assertIsNone(season.parse_range("1315-1120"))
         self.assertEqual(season.parse_mmdd("补戏1123", "2026-11-01"), "2026-11-23")
+        # 跨年的补戏期：档期 12-30 开始，补戏 0105 是下一年；同一年里早于档期的照旧（让 book 报「不能早于」）
+        self.assertEqual(season.parse_mmdd("0105", after="2026-12-30"), "2027-01-05")
+        self.assertEqual(season.parse_mmdd("1110", after="2026-11-15"), "2026-11-10")
 
     def test_book_validation(self):
         self.assertTrue(season.book("甲季", "2026-11-15", "2026-11-20")[0])

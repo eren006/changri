@@ -10,6 +10,7 @@ from changri.core.buttons import Btn
 from changri.core import admins, charprofile, messaging, relations, roles, season
 from changri.core.db import get_config, get_int
 from changri.core.textutil import parse_id
+from changri.core.namehint import finish_unknown
 
 NEED_ROLE = "你还没有角色。在你的个人群里发「创建新角色 名字」就能创建。"
 
@@ -68,7 +69,7 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
         await finish_usage(add_rel, "格式：拉线 对方名 内容\n例：拉线 张三 那天在花园里，你递给我一把伞……", f"拉线 {parts[0]} " if parts else "拉线 ")
     target = roles.get_role_by_name(parts[0])
     if not target:
-        await add_rel.finish(f"❌ 找不到叫「{parts[0]}」的角色。")
+        await finish_unknown(add_rel, event, [parts[0]], f"❌ 找不到叫「{parts[0]}」的角色。")
     ok, hint = relations.add_detail(me["id"], target["id"], target["name"], parts[1].strip())
     if not ok:
         await add_rel.finish(hint)
@@ -110,7 +111,7 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
         await withdraw_rel.finish("格式：撤回关系 对方名 编号\n例：撤回关系 张三 2（编号在「查看关系线 张三」里，你写的每段前面有）\n也可以把要撤回的那段原文整段贴上。")
     target = roles.get_role_by_name(parts[0])
     if not target:
-        await withdraw_rel.finish(f"❌ 找不到叫「{parts[0]}」的角色。")
+        await finish_unknown(withdraw_rel, event, [parts[0]], f"❌ 找不到叫「{parts[0]}」的角色。")
     n = parse_id(parts[1])                     # 后面只有数字（全角也算）= 编号；按原文撤回的内容不会只是数字（拉线时就不收纯数字）
     if n is not None:
         res, total = relations.withdraw_nth(me["id"], target["id"], n)
@@ -508,7 +509,7 @@ def _make_view(kind: str):
             await cmd.finish("🔒 公知暂未开放展示，只能看自己的（发「查看公知」）。")
         target = roles.get_role_by_name(name) if name else me
         if name and not target:
-            await cmd.finish(f"❌ 找不到角色「{name}」。")
+            await finish_unknown(cmd, event, [name], f"❌ 找不到角色「{name}」。")
         if not target:
             await cmd.finish(NEED_ROLE)
         mine = bool(me) and target["id"] == me["id"]

@@ -13,6 +13,7 @@ from .common import NEED_ROLE, _cmd, _me
 from .finish import _room_arg
 from .launch import notify_join_answer, notify_join_request
 from changri.core.terms import tr
+from changri.core.namehint import finish_unknown
 
 
 # ================= 申请加入 =================
@@ -38,7 +39,7 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
         await finish_usage(join_cmd, "用法：申请加入 对方名 [开始时间]\n例：申请加入 张三 14:00", "申请加入 ")
     target = roles.get_role_by_name(p[0])
     if not target:
-        await join_cmd.finish(f"❌ 找不到角色：{p[0]}。")
+        await finish_unknown(join_cmd, event, [p[0]], f"❌ 找不到角色：{p[0]}。")
     cands = rooms.find_joinable(target["id"], p[1] if len(p) > 1 else "")
     if not cands:
         await join_cmd.finish(f"「{target['name']}」现在没有可以加入的{tr('约会')}（能加入的：{'、'.join(map(tr, rooms.joinable_kinds())) or '无'}）。")

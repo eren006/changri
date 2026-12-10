@@ -3,6 +3,8 @@
 规则和数据都在 core/ 里，这里只负责解析指令、回话、调用发送。
 官方机器人读不到真实群号，群靠「认群码」绑定（见 core/roles.py）。
 """
+import re
+
 import nonebot
 from nonebot import logger, on_command, on_message
 from nonebot.adapters.qq import Bot, GroupMessageCreateEvent
@@ -15,6 +17,7 @@ from changri.core import admins, blocks, charprofile, datepick, formats, forms, 
 from changri.core.buttons import Btn
 from changri.core.qqsend import finish_usage, send_card
 from changri.core.db import get_config, get_conn, get_int, per_bot
+from changri.core.namehint import finish_unknown
 
 nonebot.require("nonebot_plugin_apscheduler")
 from nonebot_plugin_apscheduler import scheduler  # noqa: E402
@@ -104,7 +107,7 @@ async def _(event: GroupMessageCreateEvent, args=CommandArg()):
         await roster_cmd.finish("你还没有角色。在你的个人群里发「创建新角色 名字」就能创建。")
     target = roles.get_role_by_name(name)
     if not target:
-        await roster_cmd.finish(f"找不到叫「{name}」的角色。发「好友列表」看名单。")
+        await finish_unknown(roster_cmd, event, [name], f"找不到叫「{name}」的角色。发「好友列表」看名单。")
     if target["id"] == me["id"]:
         await roster_cmd.finish("这是你自己。看自己的发「角色卡」。")
     await send_card(roster_cmd, *contacts.person_card(me, target))
@@ -289,15 +292,50 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, state: T_State):
     me = roles.find_role_for_sender(bot.self_id, event.group_openid, event.author.member_openid)
     if not me:
         await social_msg.finish("你还没有角色。在你的个人群里发「创建新角色 名字」就能创建。")
+    if kind == "gift" and MANY_SEP.search(p["to"]):           # 「送礼 张三、李四 巧克力」：一人一份，送几个人扣几次
+        await _gift_many(event, me, p, images, lost_note)
     target = roles.get_role_by_name(p["to"])
     if not target:
         await _reply_alias(me, p, images, lost_note)          # 收信人写的是匿名：回给背后那个人；不是匿名就往下走
-        await social_msg.finish(f"没有叫「{p['to']}」的角色，也没有叫这个的匿名给你发过消息。")
+        await finish_unknown(social_msg, event, [p["to"]], f"没有叫「{p['to']}」的角色，也没有叫这个的匿名给你发过消息。")
     if target["id"] == me["id"]:
         await social_msg.finish("不能发给自己。")
     ok, text = await sendmsg.send(me, target, kind, p["gift"], p["content"], p["sign"], _make_send(), images)
     await social_msg.finish(text + ("\n🖼 图片已一起发送。" if images and ok else "") + lost_note
                             + ("\n（管理员没有开放自定义署名，这条用你的角色名发出。）" if ok and p.get("sign_dropped") else ""))
+
+
+MANY_SEP = re.compile(r"[、，,/]")
+MANY_MAX = 10
+
+
+async def _gift_many(event, me, p: dict, images: list, lost_note: str) -> None:
+    """一次送给好几个人（作者 2026-12-10 要）：每人一份，送几个人扣几次礼物次数。
+    今天剩的次数不够送给所有人：一份都不送，告诉玩家还能送几次。第二份起不看冷却（同一次送的），其他规则每份照查。"""
+    names = list(dict.fromkeys(x.strip() for x in MANY_SEP.split(p["to"]) if x.strip()))
+    if len(names) > MANY_MAX:
+        await social_msg.finish(f"一次最多送给 {MANY_MAX} 个人，分几次送吧。")
+    found = [(n, roles.get_role_by_name(n)) for n in names]
+    missing = [n for n, r in found if not r]
+    if missing:
+        await finish_unknown(social_msg, event, missing, f"没有叫「{'、'.join(missing)}」的角色。")
+    targets = list({r["id"]: r for _, r in found}.values())
+    if any(t["id"] == me["id"] for t in targets):
+        await social_msg.finish("不能送给自己，把自己的名字去掉再发。")
+    lim, used = messaging.daily_limit("gift"), messaging.day_count(me["id"], "gift")
+    if lim > 0 and used + len(targets) > lim:
+        await social_msg.finish(f"送几个人就算几次礼物：这次要送 {len(targets)} 个人，今天只剩 {max(0, lim - used)} 次（已经送了 {used}/{lim}）。"
+                                "少写几个人再发，这次一份都没送出去。")
+    lines, sent = [], 0
+    for i, t in enumerate(targets):
+        ok, text = await sendmsg.send(me, t, "gift", p["gift"], p["content"], p["sign"], _make_send(), images, skip_cooldown=i > 0)
+        if not ok and i == 0 and not sent:
+            await social_msg.finish(text + lost_note)              # 第一份就不行（冷却、礼品店、违禁词……）：多半后面也一样，直接说
+        sent += ok
+        lines.append(f"· {t['name']}：" + (text.split("。")[0] + "。" if ok else text))
+    left = f"今天还能送 {max(0, lim - messaging.day_count(me['id'], 'gift'))} 次。" if lim > 0 else ""
+    await social_msg.finish(f"🎁 一共送出 {sent} 份，送几个人算几次。{left}\n" + "\n".join(lines)
+                            + "\n发错了 2 分钟内发「撤回 对方名」撤回某一份。" + lost_note)
 
 
 async def _reply_alias(me, p: dict, images: list, lost_note: str) -> None:

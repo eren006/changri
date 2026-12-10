@@ -187,6 +187,7 @@ def _with_status(card: str, event: MessageEvent, proxy: bool) -> str:
 async def _reply(matcher, text, event: MessageEvent | None = None, proxy: bool = False) -> None:
     """骰子结果。带 .card 的（core/dice.py 的 Rolled）先发 Markdown 小卡片：
     · QQ 明确拒绝（没开 Markdown 权限、内容不合法……）：消息一定没发出去，退回纯文字，一小时内不再试；
+    · QQ 说「消息被去重」：这条消息已经回过了，什么都不补；
     · 其他异常（超时、回包出错）：消息可能已经发出去了，不补发，免得一条卡片 + 一条文字；
     后台「跑团骰子」里的 dice_card 设成 0 可以整个关掉卡片。
     传了 event 的才会加状态栏（一个人的骰子才传；对抗、队伍、成长批量掷涉及多人或多项，不传）；
@@ -198,8 +199,9 @@ async def _reply(matcher, text, event: MessageEvent | None = None, proxy: bool =
         try:
             await matcher.send(MessageSegment.markdown(card))
         except ActionFailed as e:
-            if is_dup_error(str(e)):            # 消息被去重（可能两处在跑）：不是 Markdown 的问题，不停用卡片
-                logger.warning("[骰子] 卡片被 QQ 去重，这一条改发纯文字：" + ascii(str(e))[:200])
+            if is_dup_error(str(e)):            # 消息被去重：这条已经有人回过了（多半是另一处在跑），不再补发文字，也不停用卡片
+                logger.warning("[骰子] 这条消息已经回过了（QQ 说消息被去重），不再补发：" + ascii(str(e))[:200])
+                return
             else:
                 _md_off_until.put(time.time() + 3600)
                 logger.warning("[骰子] Markdown 被 QQ 拒绝，一小时内改发纯文字：" + ascii(str(e))[:200])

@@ -37,6 +37,14 @@ async def _boom():
     raise KeyError("role_id")
 
 
+dupe = on_command("被去重测试")
+
+
+@dupe.handle()
+async def _dupe():
+    raise RuntimeError("<ActionFailed: 400, code=40054005, message=消息被去重，请检查请求msgseq>")
+
+
 @fine.handle()
 async def _fine():
     await fine.finish("好了")
@@ -71,6 +79,10 @@ class CrashReply(unittest.TestCase):
         self.assertEqual(SENT, [crash.TEXT])
         self.assertNotIn("KeyError", SENT[0])
         self.assertNotIn("role_id", SENT[0])
+
+    def test_dup_not_told(self):
+        say("被去重测试")                                     # 这条已经回过了，不再说「没办成」
+        self.assertEqual(SENT, [])
 
     def test_once_a_minute_per_group(self):
         say("崩一下测试"); say("崩一下测试")

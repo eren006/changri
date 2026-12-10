@@ -344,15 +344,14 @@ class CardE2E(unittest.TestCase):
         self.assertTrue(self.say("/ra 侦查 70")[0].startswith("[MD]### "))         # 冷却过了又会试
 
     def test_dedup_does_not_disable_cards(self):
-        """消息被去重（可能两处在跑）不是没权限：退回纯文字，但不停用卡片。"""
+        """消息被去重：这条已经回过了（多半是另一处在跑），不补发纯文字，也不停用卡片。"""
         import changri.plugins.dice as pd
         from unittest import mock
         body = '{"code": 40054005, "message": "消息被去重，请检查请求msgseq"}'.encode()
         self.bot.reject = True
         with mock.patch(__name__ + ".Response", lambda *a, **k: _Response(400, content=body)):
             out = self.say("/ra 侦查 70")
-        self.assertEqual(len(out), 1)
-        self.assertTrue(out[0].startswith("侦查 检定："), out)
+        self.assertEqual(out, [])
         self.assertEqual(pd._md_off_until.now(), 0)
         self.bot.reject = False
         self.assertTrue(self.say("/ra 侦查 70")[0].startswith("[MD]### "))

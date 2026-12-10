@@ -42,6 +42,9 @@ def should_reply(key: tuple[str, str], now: float | None = None) -> bool:
 async def _tell_user(matcher: Matcher, exception: Exception | None, bot: Bot, event: Event):
     if exception is None:
         return
+    from changri.core.errlog import is_dup_error
+    if is_dup_error(str(exception)):            # QQ 说消息被去重：这条已经回过了（多半是另一处在跑），再说「没办成」反而不对
+        return
     key = _where(bot, event)
     if key is None or not should_reply(key):
         return

@@ -361,7 +361,91 @@ async def post_check(started: float, sleep=None) -> str:
         updater.request_rollback("；".join(bad))
         return "没通过：" + "；".join(bad)
     updater.confirm_healthy()
+    try:                                              # 告诉后台群一声：发不出去不影响这次更新算成功
+        await tell_backstage(done_text(pending))
+    except Exception as e:  # noqa: BLE001
+        import logging
+        logging.getLogger(__name__).warning(f"[更新] 后台群没通知到：{e}")
     return "通过"
+
+
+# ---------- 更新完在后台群说一声（作者 2026-12-10 要：以前只在网页后台顶上提示，管理员常常不知道已经更新了、改了什么） ----------
+
+LIST_MAX = 8          # 新功能、修好的各最多列这么多条，多的让人去「更新」页看
+
+
+def done_text(pending: dict) -> str:
+    """更新成功后发到后台群的话：更新到哪一版、怎么更新的，再列这次新加了什么、修好了什么（从 latest.json 存下的说明里取）。"""
+    to, frm = str(pending.get("to", "")), str(pending.get("from", ""))
+    how = "在空闲时自动更新" if pending.get("auto") else "更新"
+    lines = [f"🔄 长日bot 已{how}到 {to}" + (f"（原来是 {frm}）" if frm else "") + "，更新后检查都正常，照常用就好。"]
+    rows = updater.installed_changes(to, frm) if to else []
+    more = 0
+    for key, title in (("features", "这次新加的："), ("fixes", "这次修好的：")):
+        items = [x for r in rows for x in r.get(key, [])]
+        if items:
+            lines.append("")
+            lines.append(title)
+            lines += [f"· {x}" for x in items[:LIST_MAX]]
+            more += max(0, len(items) - LIST_MAX)
+    if more:
+        lines += ["", f"还有 {more} 条没列出来，去后台「更新」页能看到全部。"]
+    elif not rows:
+        lines += ["", "这次改了什么，可以去后台「更新」页看。"]
+    return "\n".join(lines)
+
+
+def failed_text(info: dict) -> str:
+    """更新没装好、已经自动退回旧版本后，发到后台群的话。原因里可能有程序的字，不往群里发，只让人去「更新」页看。"""
+    to, frm = str(info.get("to", "")), str(info.get("from", ""))
+    again = ("过一天会自动再试一次" if info.get("auto") and int(info.get("tries") or 1) < 2
+             else "可以等作者发下一版，或者过会儿去后台「更新」页再点一次")
+    return (f"⚠️ 长日bot 刚才更新到 {to} 没成功，已经自动退回到 {frm}，现在照常能用，数据也恢复到了更新前。\n"
+            f"更新后那几分钟里新写的内容可能没有保留，玩家要是发现少了，请他们再发一次。{again}。")
+
+
+async def tell_backstage(text: str) -> int:
+    """发到每个机器人设的后台群（没设后台群就不发，不退回公告群：作者定的，工作人员看的提醒只进后台群）。返回发到了几个群。"""
+    import nonebot
+    from . import announce, qqsend
+    from .db import use_bot
+    try:
+        bots = nonebot.get_bots()
+    except Exception:  # noqa: BLE001
+        return 0
+    done, sent = set(), 0
+    for app_id in _bot_ids():
+        with use_bot(app_id):
+            staff = announce.get_backstage()
+        if not staff or staff in done or staff[0] not in bots:
+            continue
+        done.add(staff)
+        try:
+            await qqsend.send_text_to_group(bots[staff[0]], staff[1], text)
+            sent += 1
+        except Exception as e:  # noqa: BLE001  群没开主动发言之类：记一笔就算了
+            import logging
+            logging.getLogger(__name__).warning(f"[更新] 后台群没通知到：{e}")
+    return sent
+
+
+FAILED_TELL_WITHIN = 24 * 3600     # 退回旧版本超过这么久才启动的，不再补说（早过时了）
+
+
+async def tell_failed(data_dir: Path | None = None) -> bool:
+    """更新没装好、看门进程退回了旧版本：旧版本起来后在后台群说一声（只说一次）。返回这次有没有去说。"""
+    import json
+    p = (data_dir or DATA_DIR) / "update_failed.json"
+    try:
+        d = json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
+    except (ValueError, OSError):
+        return False
+    if not isinstance(d, dict) or d.get("told") or time.time() - int(d.get("ts") or 0) > FAILED_TELL_WITHIN:
+        return False
+    d["told"] = True                     # 先记下来：发不出去也不在下次启动时再发一遍
+    p.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+    await tell_backstage(failed_text(d))
+    return True
 
 
 # ---------- 自动更新 ----------

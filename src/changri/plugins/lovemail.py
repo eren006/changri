@@ -16,6 +16,7 @@ from changri.core.schedule import run_lovemail_tick
 nonebot.require("nonebot_plugin_apscheduler")
 from nonebot_plugin_apscheduler import scheduler  # noqa: E402
 from changri.core.textutil import parse_id
+from changri.core.namehint import finish_unknown
 
 NEED_ROLE = "你还没有角色。在你的个人群里发「创建新角色 名字」就能创建。"
 
@@ -80,7 +81,7 @@ async def _(event: GroupMessageCreateEvent, args=CommandArg()):
                            "发送心动信\n【发送对象】\n【内容】\n【署名】")
     target = roles.get_role_by_name(receiver)
     if not target:
-        await post_mail.finish(f"⚠️ 找不到叫「{receiver}」的角色，核对一下名字。")
+        await finish_unknown(post_mail, event, [receiver], f"⚠️ 找不到叫「{receiver}」的角色，核对一下名字。")
     signature = signature or "匿名"                 # 不写署名就是匿名（一行写的和【】格式、选人卡片都一样）
     ok, msg, left = lovemail.add_mail(me["id"], target["id"], signature, content, images)
     if not ok:

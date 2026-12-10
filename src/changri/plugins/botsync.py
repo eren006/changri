@@ -93,6 +93,11 @@ async def _post_update_check():
         return
     if res != "没有待确认的更新":
         logger.info(f"[更新] 升级后检查：{res}")
+        return
+    try:                                                  # 刚从没装好的新版本退回来：在后台群说一声
+        await autoupdate.tell_failed()
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"[更新] 后台群没通知到：{e}")
 
 
 scheduler.add_job(_post_update_check, "date", run_date=datetime.datetime.now() + datetime.timedelta(seconds=updater.HEALTHY_AFTER),

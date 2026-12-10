@@ -97,7 +97,7 @@ class SeasonE2E(unittest.TestCase):
         self.assertIn("预订", self.say(f"预订季度 甲季 {rng()}")[0])
         self.assertIn("没有叫", self.say("开始季度 乙季")[0])
         self.assertIn("档期格式不对", self.say("预订季度 乙季 abc")[0])
-        self.assertIn("补戏到", self.say(f"预订季度 丙季 {rng(-20, 22)} 1230 阿林")[0])
+        self.assertIn("补戏到", self.say(f"预订季度 丙季 {rng(-20, 22)} {time.strftime('%m%d', time.localtime(time.time() + 25 * 86400))} 阿林")[0])
         out = self.say("开始季度")[0]
         self.assertIn("开始了", out)
         self.assertEqual(season.running()["name"], "甲季")

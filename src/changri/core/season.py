@@ -42,11 +42,21 @@ def parse_range(text: str, base: str | None = None) -> tuple[str, str] | None:
     return None
 
 
-def parse_mmdd(text: str, base: str | None = None) -> str | None:
+def parse_mmdd(text: str, base: str | None = None, after: str = "") -> str | None:
+    """「1123」→ 'YYYY-11-23'。给了 after（档期开始日）时，月日比它早半年以上的算下一年
+    （档期 1230-0103、补戏 0105 那种跨年的补戏期）。"""
     text = text.strip().lstrip("补戏")
     m = re.fullmatch(r"(\d{2})(\d{2})", text)
     if m:
-        d = "%s-%s-%s" % ((base or today())[:4], m[1], m[2])
+        y = int((after or base or today())[:4])
+        d = "%04d-%s-%s" % (y, m[1], m[2])
+        if after:
+            import datetime
+            try:
+                if (datetime.date.fromisoformat(after) - datetime.date.fromisoformat(d)).days > 180:
+                    d = "%04d-%s-%s" % (y + 1, m[1], m[2])
+            except ValueError:
+                return None
     elif re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
         d = text
     else:
@@ -420,8 +430,12 @@ def end() -> tuple[bool, str]:
     set_config("season_wiped", "0")
     _archive(s["id"])
     try:
-        from . import usage
-        usage.count_season()                    # 匿名上报里只多一个数：又跑完了一季
+        from . import seasonshare, usage
+        try:
+            info = seasonshare.build(s) if usage.enabled() else None      # 这一季的概况随上报交给作者
+        except Exception:  # noqa: BLE001  算不出概况也照样记一季
+            info = None
+        usage.count_season(info)
     except Exception:  # noqa: BLE001
         pass
     return True, f"⏹️ 「{s['name']}」已结束。核对完存档后发「收尾」清空本季的角色和互动记录（先预览，再「收尾 确认」）。"

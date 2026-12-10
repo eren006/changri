@@ -16,6 +16,7 @@ from changri.core.textutil import hm_text, join_time_range
 from .common import NEED_ROLE, NOT_ADMIN, _announce_in_room, _cmd, _invite, _is_admin, _me, _missed_line, _names, _push, _push_group, _qq_hint, _resolve, WECHAT_TIP, finish_with_gid
 from .finish import NO_GROUP_TEXT, _ensure_clean
 from changri.core.terms import chat_name, tr
+from changri.core.namehint import finish_unknown
 
 
 # ================= 发起房间 =================
@@ -75,7 +76,7 @@ async def _start_room(matcher, bot: Bot, event: GroupMessageCreateEvent, kind: s
                              f"想约到别的天：先约当天，再在房间里发「修改时间线 R房间号 {time_text.upper()} 新时间」，所有人同意后生效。")
     targets, missing = _resolve(names)
     if missing:
-        await matcher.finish(f"❌ 找不到角色：{missing}。")
+        await finish_unknown(matcher, event, missing, f"❌ 找不到角色：{missing}。")
     ok, text, rid = await start_room(kind, me, targets, time_text, place, split=True)
     if not ok:
         await matcher.finish(f"❌ {text}")
@@ -269,7 +270,7 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     day, t, place, names = parsed
     targets, missing = _resolve(names)
     if missing:
-        await official.finish(f"❌ 找不到角色：{missing}。")
+        await finish_unknown(official, event, missing, f"❌ 找不到角色：{missing}。")
     ok, text, _rid = await launch_official(targets, t, place, day)
     await official.finish(text if ok else f"❌ {text}")
 
@@ -287,7 +288,7 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     day, t, _place, names = parsed
     targets, missing = _resolve(names)
     if missing:
-        await official_phone.finish(f"❌ 找不到角色：{missing}。")
+        await finish_unknown(official_phone, event, missing, f"❌ 找不到角色：{missing}。")
     ok, text, _rid = await launch_official(targets, t, "", day, call=True)
     await official_phone.finish(text if ok else f"❌ {text}")
 
@@ -323,7 +324,9 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
         await plan_cmd.finish(f"用法：计划{tr('官约')} [D几] 时间 [地点] 名字/名字\n例：计划{tr('官约')} D2 {storycal.example_time()} 后山 张三/李四\n（先攒着，发「执行{tr('官约')}」一起发起；「计划{tr('官约')} 清空」清掉）")
     day, tm, place, names = parsed
     targets, missing = _resolve(names)
-    if missing or len(targets) < 2:
+    if missing:
+        await finish_unknown(plan_cmd, event, missing, f"❌ 找不到角色：{missing}。")
+    if len(targets) < 2:
         await plan_cmd.finish(f"❌ {'找不到角色：' + missing if missing else tr('官约至少要两位角色。')}")
     set_config("official_plans", json.dumps(_plans() + [{"day": day, "time": tm, "place": place, "names": "/".join(names)}], ensure_ascii=False))
     await plan_cmd.finish(f"✅ 已记下，现在共 {len(_plans())} 条计划。")

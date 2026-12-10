@@ -341,11 +341,13 @@ def note_content(what: str = "", now: float | None = None) -> bool:
 # ---------- 配置问题：同一个机器人可能在两处运行 ----------
 # 回复指令时带「消息 id + 序号」，序号由每个程序各自从 1 数起。两台服务器填了同一个 AppID 就会用同样的序号回同一条消息，
 # 后到的那条 QQ 拒收：「消息被去重，请检查请求msgseq」。以前记成一串「出错」，或者被当成按钮 / Markdown 没权限。
-# 偶尔一两条可能是扩展自己发重了，照常记；10 分钟里满 DUP_MIN 条才合成这一条，之后 10 分钟内的不再记。
+# QQ 把同一条消息推两次的，0.23.17 起在收消息时就丢掉了（core/qq_compat._dedupe_messages），回复序号本身也核过没有重的。
+# 所以再碰到「被去重」，说明这条消息已经有人回过了（多半是另一处的同一个机器人）：不算程序出错、不发给作者，
+# 一天里满 DUP_MIN 条就在本机后台提醒一次「可能开了两份」，之后一天内不再记。两份各收一部分消息时报得很稀（一晚一两条），所以按天数。
 
 DUP_SOURCE = "同一个机器人在两处运行"
-DUP_MIN = 3
-DUP_WINDOW = 600
+DUP_MIN = 2
+DUP_WINDOW = 86400
 _DUP_MARKS = ("消息被去重", ascii("消息被去重")[1:-1], "40054005")     # 有的日志用 ascii() 写，中文成了 \uXXXX
 DUP_TEXT = ("这个机器人好像同时开了两份：比如换了服务器以后旧的没关，或者同一台电脑上开了两次。"
             "两份会各回一次，数据也各记各的，玩家会收到互相对不上的回复，QQ 也会把后到的那条拦下。"
@@ -360,7 +362,7 @@ def is_dup_error(text: str) -> bool:
 
 
 def note_dup(now: float | None = None) -> bool:
-    """数一条「消息被去重」。返回 True = 已经（或刚刚）合成提示，这条不用再单独记；False = 还不够多，照常记。"""
+    """数一条「消息被去重」。返回 True = 已经（或刚刚）在本机提醒过；False = 还不够多。"""
     global _dup_noted
     now = now or time.time()
     with _lock:
@@ -486,6 +488,66 @@ def note_notice(source: str, message: str, trace: str = "", now: float | None = 
     return True
 
 
+# ---------- 装的人自己装的扩展写错了：只在本机提醒，不发给作者 ----------
+# 作者 2026-12-09：用户扩展（data/extensions/ 里的，多半是装的人自己或让 AI 写的）指令里抛了异常，
+# 以前记成「出错」发给作者，可那是扩展自己的代码写错了（例：把 matcher.got 当成能 await 的函数），作者改不了。
+# 现在看堆栈：离出错最近的一层（只算扩展和长日bot 自己的代码，NoneBot、httpx 这些库不算）在用户扩展里，
+# 就记成「要你设置」：只在本机后台用大白话说是哪个扩展、怎么办，原话收进「给作者看的原文」。
+# 扩展调了 changri_api、错在长日bot 自己的代码里的，照常算「出错」发给作者。
+
+EXT_SOURCE_PREFIX = "扩展"
+_FRAME_PATH = re.compile(r'File "([^"]+)"')
+_USER_EXT_PATH = re.compile(r"[\\/]extensions[\\/]([a-z][a-z0-9_]{1,30})[\\/]")
+
+
+def user_ext_of(trace: str) -> str:
+    """堆栈里离出错最近的一层（扩展或长日bot 自己的代码）是用户扩展：返回扩展 id；不是返回空字符串。
+    随包带的现成插件没被改过的，是作者写的，不算（照常发给作者）。"""
+    last = ""
+    for m in _FRAME_PATH.finditer(trace or ""):
+        path = m.group(1)
+        ext = _USER_EXT_PATH.search(path)
+        if ext:
+            last = ext.group(1)
+        elif _own_code(path) or path.endswith("changri_api.py"):
+            last = ""
+    return "" if last and _stock_ready_made(last) else last
+
+
+def _stock_ready_made(ext_id: str) -> bool:
+    """装的是随包带的现成插件、而且没改过。"""
+    try:
+        from .extensions import READY_DIR, USER_DIR
+        mine = USER_DIR / ext_id / "__init__.py"
+        stock = READY_DIR / ext_id / "__init__.py"
+        return stock.is_file() and mine.read_bytes() == stock.read_bytes()
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _ext_name(ext_id: str) -> str:
+    try:
+        from .extensions import USER_DIR
+        m = json.loads((USER_DIR / ext_id / "manifest.json").read_text(encoding="utf-8"))
+        return str(m.get("name") or ext_id).strip()[:30] or ext_id
+    except Exception:  # noqa: BLE001  读不到就用文件夹名
+        return ext_id
+
+
+def user_ext_text(name: str) -> str:
+    return (f"你装的扩展「{name}」出错了：玩家用它的指令时这一次没办成。长日bot 本身没事，别的功能照常能用。"
+            "这是这个扩展自己写错了，不是你设置错了，也不用找长日bot 的作者。"
+            "怎么办：点开下面的「给作者看的原文」，整段复制发给写这个扩展的人请他改；扩展是让 AI 写的，就把这段原文贴给 AI，让它改好后到「扩展」页重新上传。"
+            "改好之前不想让玩家碰到，可以先在「扩展」页把它关掉。")
+
+
+def note_user_ext(ext_id: str, text: str = "", trace: str = "", now: float | None = None) -> bool:
+    """记一条「你装的扩展出错了」（只存本机，不发给作者）。同一个扩展 6 小时内只记一条。"""
+    name = _ext_name(ext_id)
+    raw = (_TAG.sub("", text or "").strip() + "\n" + (trace or "")).strip()
+    return note_setup(f"{EXT_SOURCE_PREFIX}「{name}」", user_ext_text(name), raw, now=now)
+
+
 # ---------- 短暂的毛病：一律不记 ----------
 # 和 QQ 服务器的连接偶尔会断（网络抖一下、QQ 那边重启连接），QQ 适配器会自己重连，但它把这些都记成 ERROR；
 # 发消息、调接口时偶尔超时、对方断开，也是一样：过一会儿自己就好了，装的人和作者看到都做不了什么。
@@ -547,6 +609,23 @@ def is_win_socket_noise(src: str, text: str, trace: str = "") -> bool:
     return (src or "").startswith("asyncio") and bool(_WIN_SOCK_NOISE.search(f"{text}\n{trace}"))
 
 
+# 关机时被取消的定时任务：不算出错。
+# 机器人关掉（关黑窗口、Ctrl+C、服务器关机重启）时，定时任务调度器会把正在跑的任务取消掉，
+# 调度器就记一条「Error running job xxx」+ CancelledError。任务本来就该停，什么都没坏（12-08 目击 sighting_tick 报过一次）。
+# 只认调度器（apscheduler）报的、最后一行是 CancelledError 的；长日bot 自己代码里的取消照常处理。
+_CANCELLED = re.compile(r"^(?:asyncio\.(?:exceptions\.)?|concurrent\.futures\.(?:_base\.)?)?CancelledError\b")
+
+
+def is_shutdown_cancel(src: str, trace: str = "", exc: BaseException | None = None) -> bool:
+    if not (src or "").startswith("apscheduler"):
+        return False
+    if exc is not None:
+        import concurrent.futures
+        return isinstance(exc, (asyncio.CancelledError, concurrent.futures.CancelledError))
+    last = next((ln.strip() for ln in reversed((trace or "").strip().splitlines()) if ln.strip()), "")
+    return bool(_CANCELLED.match(last))
+
+
 _PKG_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))    # .../changri
 
 
@@ -573,6 +652,8 @@ def _loguru_sink(message) -> None:
         return                                     # Windows 关连接时的噪音，见 is_proactor_noise
     if is_win_socket_noise(src, text, trace):
         return                                     # Windows asyncio 的连接噪音：对方断开而已，程序没事
+    if is_shutdown_cancel(src, trace, exc.value if exc else None):
+        return                                     # 关机时调度器取消了正在跑的定时任务，见 is_shutdown_cancel
     if is_whitelist_error(text) or is_whitelist_error(trace):
         note_whitelist()                           # 配置问题：不记成「出错」，也不带一大段堆栈
         return
@@ -582,14 +663,19 @@ def _loguru_sink(message) -> None:
     if is_not_member_error(text) or is_not_member_error(trace):
         note_not_member(text.split("：<")[0])       # 配置问题：机器人被移出了群，只在本机后台提醒，不发给作者
         return
-    if (is_dup_error(text) or is_dup_error(trace)) and note_dup():
-        return                                     # 配置问题：同一个机器人可能在两处运行，不刷一串「出错」
+    if is_dup_error(text) or is_dup_error(trace):
+        note_dup()                                 # 这条消息已经回过了（多半是另一处在跑）：不算出错，攒够了在本机提醒
+        return
     if is_auth_error(text, trace):
         note_auth()                                # 配置问题：密钥不对，看着像断线重连，其实一直连不上（先于 is_transient 判断）
         return
     if is_transient(text, trace):
         return                                     # 短暂的毛病：一会儿自己就好，不记（见 is_transient）
     if level >= 40:
+        ext = user_ext_of(trace)
+        if ext:
+            note_user_ext(ext, text, trace)         # 装的人自己装的扩展写错了：只在本机提醒，不发给作者（见 user_ext_of）
+            return
         record("error", src, text, trace)
     elif _own_code(path):
         note_notice(src, text, trace)
@@ -611,6 +697,8 @@ class _StdBridge(logging.Handler):
             exc = record.exc_info[1] if record.exc_info else None
             if record.name == "asyncio" and is_proactor_noise(record.getMessage(), "", exc):
                 level = "DEBUG"                    # 窗口里不再刷一大段红字（见 is_proactor_noise）
+            elif record.name.startswith("apscheduler") and is_shutdown_cancel(record.name, "", exc):
+                level = "DEBUG"                    # 关机时取消定时任务，不在窗口里打红字（见 is_shutdown_cancel）
             logger.bind(std_src=f"{record.name}:{record.funcName}:{record.lineno}", std_path=record.pathname) \
                 .opt(exception=record.exc_info).log(level, record.getMessage())
         except Exception:  # noqa: BLE001

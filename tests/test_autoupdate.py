@@ -278,6 +278,93 @@ class PostCheckTests(Base):
         ok.assert_called_once()
 
 
+class TellBackstageTests(Base):
+    """更新完在后台群说一声（2026-12-10）：成功了说更新到哪版、改了什么；没装好退回了也说；没设后台群不发，不退回公告群。"""
+
+    def setUp(self):
+        super().setUp()
+        from changri.core import announce
+        self.announce = announce
+        self.sent = []
+
+        async def fake_send(bot, gid, text, **kw):
+            self.sent.append((bot, gid, text))
+            return 1
+        p = mock.patch("changri.core.qqsend.send_text_to_group", side_effect=fake_send)
+        p.start()
+        self.addCleanup(p.stop)
+        self.bots = mock.patch("nonebot.get_bots", return_value={"b1": "BOT1"})
+        self.bots.start()
+        self.addCleanup(self.bots.stop)
+
+    def test_done_text_lists_changes(self):
+        updater.remember_changes(updater.parse_changes([
+            {"version": "9.1.0", "features": ["新功能甲"], "fixes": ["修好乙"]},
+            {"version": "9.0.9", "features": ["新功能丙"], "fixes": []},
+            {"version": "9.0.8", "features": ["旧的不列"], "fixes": []}]))
+        t = autoupdate.done_text({"from": "9.0.8", "to": "9.1.0", "auto": True})
+        self.assertIn("在空闲时自动更新到 9.1.0", t)
+        self.assertIn("原来是 9.0.8", t)
+        for x in ("新功能甲", "新功能丙", "修好乙"):
+            self.assertIn(x, t)
+        self.assertNotIn("旧的不列", t)
+
+    def test_done_text_caps_long_list(self):
+        updater.remember_changes(updater.parse_changes([{"version": "9.2.0", "features": [f"功能{i}" for i in range(12)], "fixes": []}]))
+        t = autoupdate.done_text({"from": "9.1.0", "to": "9.2.0"})
+        self.assertIn("功能7", t)
+        self.assertNotIn("功能8", t)
+        self.assertIn("还有 4 条", t)
+        self.assertNotIn("自动", t.splitlines()[0])        # 手动点的更新不说「自动」
+
+    def test_done_text_without_notes(self):
+        t = autoupdate.done_text({"from": "1.0.0", "to": "77.0.0"})
+        self.assertIn("「更新」页", t)
+
+    def test_sends_to_backstage_only(self):
+        self.announce.set_announce("b1", "ANN")
+        self.assertEqual(asyncio.run(autoupdate.tell_backstage("hi")), 0)       # 没设后台群：不退回公告群
+        self.assertEqual(self.sent, [])
+        self.announce.set_backstage("b1", "BACK")
+        self.assertEqual(asyncio.run(autoupdate.tell_backstage("hi")), 1)
+        self.assertEqual(self.sent, [("BOT1", "BACK", "hi")])
+
+    def test_offline_bot_skipped(self):
+        self.announce.set_backstage("b2", "BACK")
+        self.assertEqual(asyncio.run(autoupdate.tell_backstage("hi")), 0)
+
+    def test_post_check_pass_tells_backstage(self):
+        self.announce.set_backstage("b1", "BACK")
+        sched = mock.Mock(get_jobs=lambda: [])
+        with mock.patch.object(updater, "read_pending", return_value={"from": "1.0.0", "to": "1.0.1"}), \
+                mock.patch.object(updater, "confirm_healthy"), mock.patch.object(updater, "request_rollback"), \
+                mock.patch.dict(sys.modules, {"nonebot_plugin_apscheduler": mock.Mock(scheduler=sched)}), \
+                mock.patch.object(autoupdate, "_http_ok", return_value=True):
+            res = asyncio.run(autoupdate.post_check(time.time() - 100))
+        self.assertEqual(res, "通过")
+        self.assertEqual(len(self.sent), 1)
+        self.assertIn("1.0.1", self.sent[0][2])
+
+    def test_failed_told_once(self):
+        self.announce.set_backstage("b1", "BACK")
+        p = self.data / "update_failed.json"
+        p.write_text(json.dumps({"from": "1.0.0", "to": "1.0.1", "auto": True, "tries": 1, "ts": int(time.time()),
+                                 "message": "更新到 1.0.1 后检查没通过（数据库读不了（OperationalError））"}), encoding="utf-8")
+        self.assertTrue(asyncio.run(autoupdate.tell_failed(self.data)))
+        text = self.sent[0][2]
+        self.assertIn("已经自动退回到 1.0.0", text)
+        self.assertIn("过一天会自动再试", text)
+        self.assertNotIn("OperationalError", text)             # 程序的字不往群里发
+        self.assertFalse(asyncio.run(autoupdate.tell_failed(self.data)))
+        self.assertEqual(len(self.sent), 1)
+        self.assertEqual(autoupdate.note(self.data)["kind"], "failed")   # 后台顶上的提示照旧
+
+    def test_old_failure_not_told(self):
+        p = self.data / "update_failed.json"
+        p.write_text(json.dumps({"from": "1.0.0", "to": "1.0.1", "ts": int(time.time()) - 3 * 86400}), encoding="utf-8")
+        self.assertFalse(asyncio.run(autoupdate.tell_failed(self.data)))
+
+
 class NoteTests(Base):
     def test_note_and_seen(self):
         self.assertIsNone(autoupdate.note(self.data))

@@ -6,6 +6,7 @@ from nonebot.adapters.qq import GroupMessageCreateEvent
 
 from changri.core import gifts
 from changri.plugins.social import _sender_role
+from changri.core.namehint import finish_unknown
 
 shop = on_command("礼品店", priority=10, block=True)
 
@@ -34,8 +35,10 @@ async def _(event: GroupMessageCreateEvent, args=CommandArg()):
         await steal_cmd.finish("偷取礼物没有开放。")
     name = args.extract_plain_text().strip()
     target = roles.get_role_by_name(name) if name else None
+    if not name:
+        await steal_cmd.finish("用法：偷礼物 对方名\n从对方的图鉴里偷一件你还没有的礼物。")
     if not target:
-        await steal_cmd.finish("用法：偷礼物 对方名\n从对方的图鉴里偷一件你还没有的礼物。" if not name else f"没有叫「{name}」的角色。")
+        await finish_unknown(steal_cmd, event, [name], f"没有叫「{name}」的角色。")
     ok, text, row = gifts.steal(me["id"], target["id"])
     if ok and row:
         note = gifts.steal_text(row, target["id"])

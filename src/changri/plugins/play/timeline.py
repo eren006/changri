@@ -14,6 +14,7 @@ from changri.core.textutil import hm_text, join_time_range
 from .common import NEED_ROLE, _cmd, _is_admin, _me, _push
 from .finish import _finish_room, _room_arg, remove_room
 from changri.core.terms import tr
+from changri.core.namehint import finish_unknown
 
 
 # ================= 时间线 / 待回 =================
@@ -101,7 +102,7 @@ async def _timeline_cmd(matcher, bot: Bot, event: GroupMessageCreateEvent, raw: 
             await matcher.finish("❌ 只有管理员能看别人的时间线。看自己某一天的发「时间线 D2」。")
         who = roles.get_role_by_name(name)
         if not who:
-            await matcher.finish(f"❌ 找不到角色「{name}」。")
+            await finish_unknown(matcher, event, [name], f"❌ 找不到角色「{name}」。")
         await _show_timeline(matcher, bot, event.group_openid, who, which, img, who["name"])
         return
     me = _me(bot, event)
@@ -345,6 +346,6 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
         await see_arc.finish("用法：查看弧长 角色名")
     r = roles.get_role_by_name(name)
     if not r:
-        await see_arc.finish(f"没有叫「{name}」的角色。")
+        await finish_unknown(see_arc, event, [name], f"没有叫「{name}」的角色。")
     from changri.core import arclen
     await reply_long(see_arc, arclen.report(r["id"]))

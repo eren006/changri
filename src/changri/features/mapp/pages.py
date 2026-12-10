@@ -19,7 +19,7 @@ def _can_restart() -> bool:
 
 # 长标签在手机上放不下的，给个短名。完整说明点开那一行就有
 SHORT = {
-    "hello_text": "/ping 的回复", "error_report_url": "报错发到哪", "usage_report": "匿名使用情况", "season_save_reminder": "收尾前提醒存档", "season_poster_skin": "海报样式",
+    "hello_text": "/ping 的回复", "error_report_url": "报错发到哪", "usage_report": "匿名使用情况", "season_share_qq": "季度概况带 QQ 号", "season_save_reminder": "收尾前提醒存档", "season_poster_skin": "海报样式",
     "record_mode": "什么时候发", "record_target": "发到哪个群", "record_digest_times": "定时汇总的时刻", "announce_frequency": "每满几次发一句", "block_undo_hours": "拉黑多久才能解除",
     "image_min_chars": "至少多少字才发图", "qq_buttons": "列表下面挂按钮", "phone_card": "手机码附图文卡片", "require_prefix": "指令必须带前缀",
     "season_view_sms": "放短信", "season_view_gift": "放礼物", "season_view_lovemail": "放心动信",
@@ -46,7 +46,7 @@ SHORT = {
 # 一张卡片里怎么分组；没列到的自动归到「其他」，不会漏（test_mapp 会查）
 SECTS = {
     "base": [("季末", "season_report season_poster_skin season_save_reminder"), ("第 N 次记录", "record_mode record_target record_digest_times announce_frequency"),
-             ("回复的样子", "long_as_image image_min_chars qq_buttons phone_card require_prefix brand_name hello_text"), ("联系作者", "contact_qq error_report_url usage_report")],
+             ("回复的样子", "long_as_image image_min_chars qq_buttons phone_card require_prefix brand_name hello_text"), ("联系作者", "contact_qq error_report_url usage_report season_share_qq")],
     "season": [("复盘网页里", "season_view_sms season_view_gift season_view_lovemail")],
     "social": [("次数和字数", "sms_daily_limit sms_cooldown_sec msg_max_len"), ("什么时候能发", "window_sms"), ("能发什么", "sms_image_enabled sms_image_max_mb allow_custom_sign"), ("公开掉落", "letter_public_send letter_public_target letter_public_chance")],
     "gift": [("次数", "gift_daily_limit gift_cooldown_sec gift_image_enabled"), ("公开播报", "gift_public_send gift_public_target gift_public_chance gift_hide_receiver")],

@@ -8,6 +8,7 @@ from changri.core.buttons import Btn
 from changri.core.qqsend import make_send, send_card
 from changri.plugins.play import NEED_ROLE, _cmd, _is_admin, _me
 from changri.core.textutil import parse_id
+from changri.core.namehint import finish_unknown
 
 send_letter = _cmd("发送信件", {"写信"})
 reply_letter = _cmd("回信")
@@ -52,7 +53,7 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
         await send_letter.finish("⚠️ 要写【收件人】。照这个格式发：\n" + letters.TEMPLATE)
     to = roles.get_role_by_name(p["to"])
     if not to:
-        await send_letter.finish(f"⚠️ 找不到角色「{p['to']}」。")
+        await finish_unknown(send_letter, event, [p["to"]], f"⚠️ 找不到角色「{p['to']}」。")
     await _send_out(send_letter, *letters.compose(me, to, p))
 
 
