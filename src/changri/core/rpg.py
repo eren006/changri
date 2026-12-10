@@ -10,6 +10,7 @@ import time
 
 from .attrs import norm
 from .db import get_config, get_conn
+from .terms import tr
 
 CODE_RE = re.compile(r"^[A-Z][A-Z0-9_]{1,31}$")
 ROOM_RE = re.compile(r"^(.+?)的房间$")
@@ -76,14 +77,21 @@ def save_attr_def(name: str, min_value=None, max_value=None, default_value=0, de
 
 
 def delete_attr_def(name: str) -> tuple[bool, str]:
-    """有物品的效果用到这个属性就不让删：删了以后那些物品照样改这个属性，而且不再受上下限约束。"""
+    """有物品的效果、结戏奖励用到这个属性就不让删：删了以后那些照样改这个属性，而且不再受上下限约束。
+    角色身上已有的数值留着（属性本来就可以不先定义），只是不再有上下限和默认值。"""
     n = norm(name)
     with get_conn() as c:
+        if not c.execute("SELECT 1 FROM rpg_attr_defs WHERE name=?", (n,)).fetchone():
+            return False, "这个属性已经不在了，可能刚被删掉。刷新一下页面再看。"
         users = [r["name"] for r in c.execute("SELECT name, attr_effects FROM rpg_items") if n in json.loads(r["attr_effects"] or "{}")]
         if users:
             return False, f"还有物品用到「{n}」：{'、'.join(users)}。先把这些物品的效果改掉再删。"
+        rules = [r["name"] for r in c.execute("SELECT name, fixed FROM reward_rules")
+                 if any(f.get("type") == "attr" and norm(f.get("ref", "")) == n for f in json.loads(r["fixed"] or "[]"))]
+        if rules:
+            return False, f"结戏奖励「{'、'.join(rules)}」还会加减「{n}」。先在「结戏奖励」里把它去掉再删。"
         c.execute("DELETE FROM rpg_attr_defs WHERE name=?", (n,))
-    return True, ""
+    return True, f"已删除属性「{n}」。"
 
 
 def clamp_attr(name: str, value: int, conn=None) -> int:
@@ -177,13 +185,55 @@ def find_item(value: str, conn=None):
             c.close()
 
 
+def item_users(code: str, c=None) -> list[str]:
+    """还有哪些地方在用这件物品（用大白话列出来）。有就不让删：硬删的话，合成配方会悄悄少一种材料、
+    抽取池会悄悄少一个奖品、结戏奖励会发一件不存在的东西，玩家背包里也会多出认不出的东西。"""
+    own = c is None
+    c = c or get_conn()
+    try:
+        out = []
+        n = c.execute("SELECT COALESCE(SUM(count),0) FROM rpg_inventory WHERE item_code=? AND count>0", (code,)).fetchone()[0]
+        if n:
+            out.append(f"玩家背包里还有 {n} 件（在「上帝模式」里把各人的数量调成 0）")
+        priced = [r[0] for r in c.execute("SELECT i.name FROM rpg_shop s JOIN rpg_items i ON i.code=s.item_code WHERE s.currency_code=? AND s.item_code!=?", (code, code))]
+        if priced:
+            out.append(f"商城里用它标价的：{'、'.join(priced)}")
+        ex = c.execute("SELECT COUNT(*) FROM rpg_exchanges WHERE from_code=? OR to_code=?", (code, code)).fetchone()[0]
+        if ex:
+            out.append(f"{ex} 条兑换")
+        rec = [r[0] for r in c.execute("SELECT DISTINCT r.name FROM rpg_recipes r LEFT JOIN rpg_recipe_items m ON m.recipe_id=r.id "
+                                       "WHERE r.out_code=? OR m.item_code=?", (code, code))]
+        if rec:
+            out.append(f"合成配方：{'、'.join(rec)}")
+        pools = [r[0] for r in c.execute("SELECT p.name FROM gacha_prizes z JOIN gacha_pools p ON p.id=z.pool_id WHERE z.item_code=?", (code,))]
+        if pools:
+            out.append(f"抽取池：{'、'.join(pools)}")
+        rules = []
+        for r in c.execute("SELECT name, fixed, pool FROM reward_rules"):
+            fixed, pool = json.loads(r["fixed"] or "[]"), json.loads(r["pool"] or "[]")
+            if any(f.get("type", "item") == "item" and f.get("ref") == code for f in fixed) or any(e.get("ref") == code for e in pool):
+                rules.append(r["name"])
+        if rules:
+            out.append(f"结戏奖励：{'、'.join(rules)}")
+        return out
+    finally:
+        if own:
+            c.close()
+
+
 def delete_item(code: str) -> tuple[bool, str]:
+    """删物品 / 货币。还有地方在用就不删，说清楚是哪些地方；它自己在商城里的上架一起撤掉，背包里数量是 0 的空行一起清掉。"""
     with get_conn() as c:
-        used = c.execute("SELECT COALESCE(SUM(count),0) FROM rpg_inventory WHERE item_code=?", (code,)).fetchone()[0]
-        if used:
-            return False, f"还有 {used} 件在玩家背包里，先调整为 0 才能删。"
+        row = c.execute("SELECT name, kind FROM rpg_items WHERE code=?", (code,)).fetchone()
+        if not row:
+            return False, "这件东西已经不在了，可能刚被删掉。刷新一下页面再看。"
+        users = item_users(code, c)
+        if users:
+            return False, f"「{row['name']}」还在用，先把这些地方改掉再删：" + "；".join(users) + "。如果只是名字写错了，点「编辑」改名就行，不用删了重建。"
+        c.execute("DELETE FROM rpg_shop WHERE item_code=?", (code,))
+        c.execute("DELETE FROM rpg_inventory WHERE item_code=? AND count<=0", (code,))
         c.execute("DELETE FROM rpg_items WHERE code=?", (code,))
-    return True, ""
+    return True, f"已删除「{row['name']}」。"
 
 
 def _log(c, role_id: int | None, action: str, code: str, count: int, detail=""):
@@ -559,15 +609,56 @@ def places() -> list[dict]:
         return [dict(r) for r in c.execute("SELECT * FROM rpg_places ORDER BY id")]
 
 
-def save_place(name: str, description="", locked=False) -> tuple[bool, str]:
-    name = name.strip()
+def save_place(name: str, description="", locked=False, place_id: int | None = None) -> tuple[bool, str]:
+    """新建或修改一处地点。带 place_id 就是改那一处（包括改名），不会另建一处；不带就新建。
+    地点名不分大小写不能重复：新建撞名、改名改成别处已有的名字，都拦下来，不会悄悄覆盖。"""
+    name = " ".join(name.split())
     if not name or len(name) > 40:
         return False, "地点名要写 1–40 个字。"
+    description, locked = description.strip()[:300], int(bool(locked))
     with get_conn() as c:
-        c.execute("INSERT INTO rpg_places(name,description,locked,created_ts) VALUES(?,?,?,?) "
-                  "ON CONFLICT(name) DO UPDATE SET description=excluded.description,locked=excluded.locked",
-                  (name, description.strip()[:300], int(bool(locked)), int(time.time())))
+        same = c.execute("SELECT id, name FROM rpg_places WHERE name=? COLLATE NOCASE", (name,)).fetchone()
+        if place_id:
+            if not c.execute("SELECT 1 FROM rpg_places WHERE id=?", (place_id,)).fetchone():
+                return False, "这处地点已经不在了，可能刚被删掉。刷新一下页面再看。"
+            if same and same["id"] != place_id:
+                return False, f"已经有一处叫「{same['name']}」的地点了，换个名字；如果两处是同一个地方，把多余的那处删掉就行。"
+            old = c.execute("SELECT name FROM rpg_places WHERE id=?", (place_id,)).fetchone()["name"]
+            c.execute("UPDATE rpg_places SET name=?, description=?, locked=? WHERE id=?", (name, description, locked, place_id))
+            if old == name:
+                return True, ""
+            # 房间、心愿里存的是地点名（文字）。改名时把还在用的一起改掉：没被接的心愿以后接的时候要按名字查地点，
+            # 不改就会提示「地点不可用」；进行中的约会改了，「撞见」才能和用新名字约的对上。已经结束的不动，留作记录。
+            from .wishes import alive_since
+            w = c.execute("UPDATE wishes SET place=? WHERE status='open' AND created_ts>=? AND place=? COLLATE NOCASE",
+                          (name, alive_since(), old)).rowcount
+            r = c.execute("UPDATE rooms SET place=? WHERE status='open' AND place=? COLLATE NOCASE", (name, old)).rowcount
+            also = "、".join(x for x in (f"{w} 条还没被接的{tr('心愿')}" if w else "", f"{r} 个正在进行的房间" if r else "") if x)
+            return True, (f"约在「{old}」的{also}，地点也一起改成了「{name}」。" if also else "")
+        if same:
+            return False, f"已经有一处叫「{same['name']}」的地点了。要改它，在列表里点那一处的「编辑」。"
+        c.execute("INSERT INTO rpg_places(name,description,locked,created_ts) VALUES(?,?,?,?)",
+                  (name, description, locked, int(time.time())))
     return True, ""
+
+
+def delete_place(place_id: int) -> tuple[bool, str]:
+    """删掉一处地点，连同发出去的这处的钥匙。返回 (删了没有, 给管理员看的话)。
+    还有没被接的心愿约在这里就不删：删了那些心愿就再也没人接得了（接的时候要按名字查地点）。
+    已经开着或结束的房间不受影响，房间里存的是地点名（文字）。"""
+    from .wishes import alive_since
+    with get_conn() as c:
+        row = c.execute("SELECT name FROM rpg_places WHERE id=?", (place_id,)).fetchone()
+        if not row:
+            return False, "这处地点已经不在了，可能刚被删掉。刷新一下页面再看。"
+        n = c.execute("SELECT COUNT(*) FROM wishes WHERE status='open' AND created_ts>=? AND place=? COLLATE NOCASE",
+                      (alive_since(), row["name"])).fetchone()[0]
+        if n:
+            return False, (f"还有 {n} 条没被接的{tr('心愿')}约在「{row['name']}」，现在删掉，这些{tr('心愿')}就没人能接了。"
+                           f"等它们被接走、撤回或过期以后再删；如果只是名字写错了，点「编辑」改名就行，{tr('心愿')}会跟着改。")
+        c.execute("DELETE FROM rpg_place_keys WHERE place_id=?", (place_id,))
+        c.execute("DELETE FROM rpg_places WHERE id=?", (place_id,))
+    return True, f"已删除地点「{row['name']}」。"
 
 
 def set_key(role_id: int, place_id: int, on: bool) -> None:
@@ -586,13 +677,16 @@ def keys(role_id: int) -> list[dict]:
 def check_place(role_id: int, name: str) -> tuple[bool, str]:
     if get_config("place_system_enabled", "0") != "1":
         return True, ""
-    name = name.strip()
+    from . import extensions
+    if not extensions.is_enabled("places"):
+        return True, ""        # 「地点」扩展关了：玩家看不到地点列表、约会卡片也不给选，再拦就谁都约不成了
+    name = " ".join(name.split())          # 和存地点名时一样，多打的空格不算
     with get_conn() as c:
         place = c.execute("SELECT * FROM rpg_places WHERE name=? COLLATE NOCASE", (name,)).fetchone()
         if place:
             if not place["locked"] or c.execute("SELECT 1 FROM rpg_place_keys WHERE role_id=? AND place_id=?", (role_id, place["id"])).fetchone():
                 return True, ""
-            return False, f"地点「{name}」需要钥匙。"
+            return False, f"「{name}」要有钥匙才能进，你还没有。可以找管理员要钥匙，或者换个地点。"
         m = ROOM_RE.fullmatch(name)
         if m and get_config("allow_private_rooms", "1") == "1" and c.execute("SELECT 1 FROM roles WHERE name=? COLLATE NOCASE", (m[1],)).fetchone():
             return True, ""
@@ -667,7 +761,9 @@ def parse_place_line(line: str) -> dict | str:
         m = re.search(r"\s", line)
         if m:
             name, desc = line[:m.start()], line[m.end():]
-    name, desc = name.strip()[:30], desc.strip()[:100]
+    name, desc = " ".join(name.split()), desc.strip()[:300]
+    if len(name) > 40:
+        return "地点名超过 40 个字"
     return {"name": name, "desc": desc, "locked": locked} if name else "没写地点名"
 
 

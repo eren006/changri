@@ -586,6 +586,17 @@ class AdminMultiBot(unittest.TestCase):
         self.assertNotIn("顶楼花园", page); self.assertNotIn("属性定义", page)  # 地点和属性不在这一页
         self.assertIn("体力", self.c.get(base + "/attrs").get_data(as_text=True))
         self.assertIn("顶楼花园", self.c.get(base + "/places").get_data(as_text=True))
+        from changri.core import rpg as _rpg
+        pid = {p["name"]: p["id"] for p in _rpg.places()}["顶楼花园"]
+        post("/places/save", place_id=str(pid), name="空中花园", description="", locked="on")   # 改名：改原来那处
+        self.assertEqual([p["name"] for p in _rpg.places()], ["空中花园"])
+        post(f"/places/{pid}/delete")
+        self.assertEqual(_rpg.places(), [])
+        with db.use_bot("111111"):
+            gold = _rpg.find_item("金币")["code"]
+        post(f"/rpg/item/{gold}/delete", back="attrs")                    # 还给治疗药水标价：不删
+        with db.use_bot("111111"):
+            self.assertIsNotNone(_rpg.find_item("金币"))
         from changri.core import roles as R
         from changri.core import pool
         R.create_role("甲", "111111", "PERSONAL_G", "M1")

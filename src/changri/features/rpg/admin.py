@@ -59,6 +59,18 @@ def register(app, login_required):
         flash(("货币已保存" if request.form.get("kind") == "currency" else "物品已保存") if ok else msg)
         return redirect(url_for("rpg_attrs_page" if request.form.get("back") == "attrs" else "rpg_page"))
 
+    @app.post("/rpg/item/<code>/delete")
+    @login_required
+    def rpg_item_delete(code):
+        flash(rpg_core.delete_item(code)[1])
+        return redirect(url_for("rpg_attrs_page" if request.form.get("back") == "attrs" else "rpg_page"))
+
+    @app.post("/attrs/delete")
+    @login_required
+    def rpg_attr_delete():
+        flash(rpg_core.delete_attr_def(request.form.get("name", ""))[1])
+        return redirect(url_for("rpg_attrs_page"))
+
     @app.post("/rpg/items/bulk")
     @login_required
     def rpg_items_bulk():
@@ -140,8 +152,16 @@ def register(app, login_required):
     @app.post("/places/save")
     @login_required
     def rpg_place_save():
-        ok, msg = rpg_core.save_place(request.form.get("name", ""), request.form.get("description", ""), bool(request.form.get("locked")))
-        flash("地点已保存" if ok else msg)
+        pid = request.form.get("place_id", "").strip()
+        ok, msg = rpg_core.save_place(request.form.get("name", ""), request.form.get("description", ""), bool(request.form.get("locked")),
+                                      place_id=int(pid) if pid.isdigit() else None)
+        flash(msg if msg else ("地点已修改" if pid.isdigit() else "地点已保存"))
+        return redirect(url_for("rpg_places_page"))
+
+    @app.post("/places/<int:place_id>/delete")
+    @login_required
+    def rpg_place_delete(place_id):
+        flash(rpg_core.delete_place(place_id)[1])
         return redirect(url_for("rpg_places_page"))
 
     @app.post("/places/bulk")

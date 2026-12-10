@@ -16,7 +16,7 @@ class RPGTests(unittest.TestCase):
         init_db()
         with get_conn() as c:
             for t in ("rpg_item_log", "rpg_shop", "rpg_inventory", "rpg_place_keys", "rpg_places", "rpg_items",
-                      "rpg_attr_defs", "role_attrs", "role_groups", "roles", "config"):
+                      "rpg_attr_defs", "role_attrs", "reward_rules", "rpg_exchanges", "rpg_recipes", "role_groups", "wishes", "rooms", "roles", "config"):
                 c.execute(f"DELETE FROM {t}")
         roles.create_role("甲", "B", "G1", "M1")
         roles.create_role("乙", "B", "G2", "M2")
@@ -94,6 +94,9 @@ class RPGTests(unittest.TestCase):
         self.assertTrue(rpg.save_recipe("熬汤", [("POT", 1)], "GOLD", 1)[0])
         self.assertTrue(rpg.craft(self.a, "熬汤")[0])
         self.assertEqual([x["item_code"] for x in rpg.inventory(self.a)], ["GOLD"])
+        ok, why = rpg.delete_item("POT")                                           # 还是「熬汤」的材料：不让删，说清楚
+        self.assertFalse(ok); self.assertIn("熬汤", why)
+        rpg.delete_recipe(rpg.recipes()[0]["id"])
         self.assertTrue(rpg.delete_item("POT")[0])
         self.assertFalse(rpg.adjust(self.a, "GOLD", -2)[0])                         # 不够照样拒绝，什么都不动
         self.assertEqual(rpg.inventory(self.a)[0]["count"], 1)
@@ -128,6 +131,80 @@ class RPGTests(unittest.TestCase):
         self.assertTrue(rpg.check_place(self.a, "乙的房间")[0])
         set_config("allow_private_rooms", "0")
         self.assertFalse(rpg.check_place(self.a, "乙的房间")[0])
+        self.assertTrue(rpg.check_place(self.a, " 图书馆 ")[0])           # 多打的空格不算
+        self.assertFalse(rpg.check_place(self.b, "图书馆")[0])            # 乙没有钥匙
+        set_config("ext:places", "0")                                     # 「地点」扩展关了，就不再按预设地点拦
+        self.assertTrue(rpg.check_place(self.b, "随便哪里")[0])
+
+    def test_delete_item_guards(self):
+        """物品还在哪里用着就不让删，删了不留悬空的引用。"""
+        rpg.save_item("GOLD", "金币", kind="currency")
+        rpg.save_item("POT", "药水")
+        rpg.save_item("GEM", "宝石")
+        rpg.set_listing("POT", 10, "GOLD")
+        ok, why = rpg.delete_item("GOLD")
+        self.assertFalse(ok); self.assertIn("药水", why)                    # 商城里用金币标价
+        ok, _ = rpg.delete_item("POT")                                      # 它自己的上架一起撤掉
+        self.assertTrue(ok)
+        with get_conn() as c:
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM rpg_shop").fetchone()[0], 0)
+        rpg.adjust(self.a, "GEM", 1)
+        ok, why = rpg.delete_item("GEM")
+        self.assertFalse(ok); self.assertIn("背包", why)
+        rpg.adjust(self.a, "GEM", -1)
+        with get_conn() as c:
+            c.execute("INSERT INTO reward_rules(name, fixed, created_ts) VALUES('结戏', ?, 0)", ('[{"type":"item","ref":"GEM","n":1}]',))
+        ok, why = rpg.delete_item("GEM")
+        self.assertFalse(ok); self.assertIn("结戏", why)
+        with get_conn() as c:
+            c.execute("DELETE FROM reward_rules")
+        self.assertTrue(rpg.delete_item("GEM")[0])
+        self.assertFalse(rpg.delete_item("GEM")[0])
+
+    def test_place_rename_and_delete(self):
+        self.assertTrue(rpg.save_place("图书管", "写错了", True)[0])
+        self.assertTrue(rpg.save_place("天台")[0])
+        pid = {p["name"]: p["id"] for p in rpg.places()}["图书管"]
+        rpg.set_key(self.a, pid, True)
+        # 新建时撞名（不分大小写、多余空格）：拦下，不覆盖原来那处
+        ok, why = rpg.save_place(" 天台 ", "别的描述")
+        self.assertFalse(ok); self.assertIn("编辑", why)
+        self.assertEqual([p["description"] for p in rpg.places() if p["name"] == "天台"], [""])
+        # 还在用这个地点的心愿、进行中的房间（存的是文字）
+        import time as _t
+        now = int(_t.time())
+        with get_conn() as c:
+            c.execute("INSERT INTO wishes(poster_id, place, content, status, created_ts) VALUES(?,?,?,?,?)", (self.a, "图书管", "等人", "open", now))
+            c.execute("INSERT INTO wishes(poster_id, place, content, status, created_ts) VALUES(?,?,?,?,?)", (self.a, "图书管", "老的", "taken", now))
+            c.execute("INSERT INTO rooms(kind, creator_id, place, status, created_ts) VALUES('私约',?,?,'open',?)", (self.a, "图书管", now))
+            c.execute("INSERT INTO rooms(kind, creator_id, place, status, created_ts) VALUES('私约',?,?,'ended',?)", (self.a, "图书管", now))
+        # 改名：还是原来那一处，不另建；钥匙跟着走；没被接的心愿、进行中的房间跟着改，结束的留作记录
+        ok, msg = rpg.save_place("图书馆", "安静", True, place_id=pid)
+        self.assertTrue(ok); self.assertIn("1 条还没被接的心愿", msg); self.assertIn("1 个正在进行的房间", msg)
+        with get_conn() as c:
+            self.assertEqual(sorted(r[0] + r[1] for r in c.execute("SELECT status, place FROM wishes")), ["open图书馆", "taken图书管"])
+            self.assertEqual(sorted(r[0] + r[1] for r in c.execute("SELECT status, place FROM rooms")), ["ended图书管", "open图书馆"])
+        names = [p["name"] for p in rpg.places()]
+        self.assertEqual(sorted(names), ["图书馆", "天台"])
+        self.assertEqual({p["name"]: p["id"] for p in rpg.places()}["图书馆"], pid)
+        self.assertEqual([k["name"] for k in rpg.keys(self.a)], ["图书馆"])
+        # 改成别处已有的名字：拦下
+        ok, why = rpg.save_place("天台", "", False, place_id=pid)
+        self.assertFalse(ok); self.assertIn("天台", why)
+        # 只改大小写、只改描述：可以
+        self.assertTrue(rpg.save_place("图书馆", "改了描述", False, place_id=pid)[0])
+        # 还有没被接的心愿约在这里：不让删，说清楚
+        ok, why = rpg.delete_place(pid)
+        self.assertFalse(ok); self.assertIn("心愿", why)
+        with get_conn() as c:
+            c.execute("UPDATE wishes SET status='withdrawn'")
+        # 删除：地点和钥匙一起没了
+        self.assertTrue(rpg.delete_place(pid)[0])
+        self.assertEqual([p["name"] for p in rpg.places()], ["天台"])
+        self.assertEqual(rpg.keys(self.a), [])
+        self.assertFalse(rpg.delete_place(pid)[0])
+        ok, why = rpg.save_place("图书馆", "", False, place_id=pid)
+        self.assertFalse(ok); self.assertIn("不在了", why)
 
 
 if __name__ == "__main__":
