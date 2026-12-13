@@ -65,6 +65,22 @@ class OverlapTests(unittest.TestCase):
         wishes.withdraw(int(wid), self.a)
         self.assertTrue(rooms.create("约会", self.a, [self.b], "1400-1500", "咖啡厅")[0])
 
+    def test_admin_withdraw_wish(self):
+        """管理员替玩家撤下：只撤还挂着的；撤下后时间空出来、别人摘不了；已经被摘走的撤不了。"""
+        _, wid = wishes.post(self.a, "1400-1500", "花园", "散步")
+        ok, why = wishes.admin_withdraw(int(wid))
+        self.assertTrue(ok, why)
+        self.assertEqual(wishes.get(int(wid))["status"], "withdrawn")
+        self.assertFalse(wishes.take(int(wid), self.c)[0])
+        self.assertTrue(rooms.create("约会", self.a, [self.b], "1400-1500", "咖啡厅")[0])
+        self.assertFalse(wishes.admin_withdraw(int(wid))[0])                               # 再撤一次：说已经撤了
+        _, w2 = wishes.post(self.c, "1600-1700", "湖边", "看书")
+        self.assertTrue(wishes.take(int(w2), self.d)[0])
+        ok, why = wishes.admin_withdraw(int(w2))
+        self.assertFalse(ok); self.assertIn("摘走", why)
+        self.assertEqual(wishes.get(int(w2))["status"], "taken")
+        self.assertFalse(wishes.admin_withdraw(99999)[0])
+
     def test_taker_with_own_wish_cannot_take(self):
         _, mine = wishes.post(self.c, "2000-2100", "花园", "a")
         _, theirs = wishes.post(self.d, "2000-2100", "湖边", "b")

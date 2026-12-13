@@ -136,6 +136,27 @@ class AdminMultiBot(unittest.TestCase):
         self.c.post("/b/111111/precall/round", data={"_csrf": self._csrf("/b/111111/precall")})
         self.assertIn("第 <b>2</b> 轮", self.c.get("/b/111111/precall").get_data(as_text=True))
 
+    def test_wishes_admin_page(self):
+        """后台「心愿」页：扩展关着 404；开了能看到真名，能替玩家撤下。"""
+        if type(self) is not AdminMultiBot:
+            return
+        self.assertEqual(self.c.get("/b/111111/wishes").status_code, 404)
+        self.c.post("/b/111111/extensions/toggle", data={"id": "wishes", "on": "1", "_csrf": self._csrf("/b/111111/extensions")})
+        import time as _t
+        with db.use_bot("111111"):
+            roles.create_role("甲", "111111", "G1", "M1")
+            rid = roles.get_role_by_name("甲")["id"]
+            with db.get_conn() as c:
+                wid = c.execute("INSERT INTO wishes(poster_id, start_hm, end_hm, place, content, sign, status, created_ts) VALUES(?,?,?,?,?,?,?,?)",
+                                (rid, "14:00", "15:00", "花园", "散步", "小猫", "open", int(_t.time()))).lastrowid
+        html = self.c.get("/b/111111/wishes").get_data(as_text=True)
+        self.assertIn("散步", html); self.assertIn("甲", html)
+        self.c.post(f"/b/111111/wishes/{wid}/withdraw", data={"_csrf": self._csrf("/b/111111/wishes")})
+        with db.use_bot("111111"):
+            from changri.core import wishes as W
+            self.assertEqual(W.get(wid)["status"], "withdrawn")
+        self.assertIn("没有挂着的", self.c.get("/b/111111/wishes").get_data(as_text=True))
+
     def test_sighting_admin_page(self):
         if type(self) is not AdminMultiBot:
             return
@@ -551,7 +572,7 @@ class AdminMultiBot(unittest.TestCase):
     def test_extra_section_forum_items_places(self):
         """「额外」：论坛、物品与商城、地点都是可开关的扩展；开着的常显，关着的收进「更多」；属性一直在。"""
         base = "/b/111111"
-        for e in ("rewards", "alarm", "bottle", "chaos_letter", "dinner", "phone", "giftshop", "gacha", "song", "moments", "masquerade", "sighting", "precall"):      # 这些默认关，先打开才算「都开着」
+        for e in ("rewards", "alarm", "bottle", "chaos_letter", "dinner", "phone", "giftshop", "gacha", "song", "moments", "masquerade", "sighting", "precall", "wishes"):      # 这些默认关，先打开才算「都开着」
             self.c.post(f"{base}/extensions/toggle", data={"id": e, "on": "1", "_csrf": self._csrf(f"{base}/extensions")})
         self.assertEqual(self.c.get(f"{base}/attrs").status_code, 200)       # 属性是常规功能，不受任何扩展开关影响
         for path in ("/forum", "/rpg", "/places"):

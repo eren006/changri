@@ -32,9 +32,21 @@ def sign_problem(sign: str, role_id: int) -> str:
     return ""
 
 
+def _notice(fn: str, *a) -> None:
+    """记一条论坛提醒（forumnotice，作者 2026-12-13 要）；记不下来也不能拦住发帖。"""
+    try:
+        from . import forumnotice
+        getattr(forumnotice, fn)(*a)
+    except Exception as e:  # noqa: BLE001
+        import logging
+        logging.getLogger(__name__).warning("[论坛提醒] 记不下来：%s", e)
+
+
 def new_post(role_id: int, sign: str, content: str) -> int:
     with get_conn() as c:
-        return c.execute("INSERT INTO posts(role_id, sign, content, created_ts) VALUES(?,?,?,?)", (role_id, sign, content, int(time.time()))).lastrowid
+        n = c.execute("INSERT INTO posts(role_id, sign, content, created_ts) VALUES(?,?,?,?)", (role_id, sign, content, int(time.time()))).lastrowid
+    _notice("on_post", n, role_id, sign, content)              # 正文里 @ 了谁
+    return n
 
 
 def get_post(post_id: int):
@@ -65,6 +77,7 @@ def new_reply(post_id: int, role_id: int, sign: str, content: str, quote_floor: 
         floor = (c.execute("SELECT MAX(floor) FROM replies WHERE post_id=?", (post_id,)).fetchone()[0] or 1) + 1   # 1 楼是主帖，回复从 2 楼起
         c.execute("INSERT INTO replies(post_id, floor, role_id, sign, quote, content, created_ts) VALUES(?,?,?,?,?,?,?)",
                   (post_id, floor, role_id, sign, quote, content, int(time.time())))
+    _notice("on_reply", post_id, floor, role_id, sign, content, quote_floor)   # 告诉帖子主人、被引用的人、被 @ 的人
     return True, "", floor
 
 
@@ -79,6 +92,8 @@ def vote(ref: str, role_id: int, val: int) -> tuple[bool, str]:
         if row and row["val"] == val:
             return False, "你已经投过这一边了。"
         c.execute("INSERT INTO votes(ref, role_id, val) VALUES(?,?,?) ON CONFLICT(ref, role_id) DO UPDATE SET val=excluded.val", (ref, role_id, val))
+    if val > 0:
+        _notice("on_like", ref, role_id)                        # 被赞的人攒一会儿收一条；点踩不提醒
     return True, ""
 
 

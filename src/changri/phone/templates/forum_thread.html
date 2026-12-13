@@ -34,7 +34,7 @@
       <label for="fmSign">署名（不写就用你的角色名{% if last_sign %}；已填上你上次用的{% endif %}）</label>
       <input id="fmSign" name="sign" maxlength="12" autocomplete="off" placeholder="{{ role.name }}" value="{{ last_sign }}">
       <label for="fmText">回复</label>
-      <textarea id="fmText" name="content" rows="3" maxlength="{{ max_len }}" required></textarea>
+      <textarea id="fmText" name="content" rows="3" maxlength="{{ max_len }}" placeholder="想让谁看到，就写「@对方的角色名」，对方会收到提醒" required></textarea>
       <button class="send" type="submit">回复</button>
     </form>
     {% endif %}

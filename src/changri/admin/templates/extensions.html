@@ -2,7 +2,24 @@
 {% block title %}功能与设置{% endblock %}
 {% block body %}
 {% import "_rpg_icons.html" as ic %}
+{#- 设置框里开关、数字、选项后面的小星星：点一下加到总览最上面的「快速开关」，再点一下拿掉（作者 2026-12-13 要的） -#}
+{% macro star(f) -%}
+<button class="fav{{ ' on' if f.key in my_quick }}" type="submit" formaction="{{ url_for('quick_mine_pick') }}" formnovalidate name="pick" value="{{ f.key }}"
+  aria-pressed="{{ 'true' if f.key in my_quick else 'false' }}" title="{{ '从快速开关拿掉' if f.key in my_quick else '加到快速开关' }}" aria-label="{{ '从快速开关拿掉' if f.key in my_quick else '加到快速开关' }}：{{ f.label }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button>
+{%- endmacro %}
+{#- 「一句话」组合设置：句子里的数字、选项就地改（common.SENTENCES） -#}
+{% macro sentence(f) -%}
+{% for p in f.parts %}{% if p is string %}{{ p }}{% elif p.kind == 'choice' %}<select class="inl" id="{{ p.key }}" name="{{ p.key }}" aria-label="{{ p.label }}">{% for v, n in p.options %}<option value="{{ v }}" {{ 'selected' if v == p.value }}>{{ n }}</option>{% endfor %}</select>{% elif p.kind == 'number' %}<span class="inl-n"><input class="inl" id="{{ p.key }}" type="number" inputmode="numeric" step="1" name="{{ p.key }}" value="{{ p.value }}" aria-label="{{ p.label }}">{{ p.unit }}</span>{% else %}<input class="inl" id="{{ p.key }}" type="text" name="{{ p.key }}" value="{{ p.value }}" aria-label="{{ p.label }}">{% endif %}{% endfor %}
+{%- endmacro %}
 <style>
+/* 一句话组合设置：句子在标题下面，里面的下拉框、数字框跟字排在一行；总开关关着时句子变淡（照样能改） */
+.srow.sent{align-items:start}
+.srow.sent .sw{margin-top:2px}
+.sline{margin-top:6px;font-size:14px;line-height:2.3;color:var(--ink);font-weight:400}
+.sline .inl{display:inline-block;width:auto;min-width:0;margin:0 3px;padding:2px 6px;height:30px;font:inherit;font-size:14px;border:1px solid var(--field);border-radius:6px;background:var(--paper);color:var(--ink);vertical-align:baseline}
+.sline input.inl[type=number]{width:62px;text-align:right}
+.sline .inl-n{white-space:nowrap}
+.srow.sent:has(.sw input[type=checkbox]:not(:checked)) .sline{opacity:.5}
 .sw{position:relative;display:inline-block;width:44px;height:24px;flex:none}
 .sw button{all:unset;display:block;width:100%;height:100%;cursor:pointer;border-radius:12px;background:var(--bad);transition:background .15s}
 .sw button::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .15s}
@@ -33,6 +50,15 @@
 .srow.stack{grid-template-columns:1fr}
 .srow.stack .sc input{width:100%}
 .srow .sw{justify-self:end}
+/* 快速开关的小星星：空心 = 没加，实心黄 = 加到了总览的「快速开关」 */
+.srow.pk{grid-template-columns:minmax(0,1fr) auto 32px;gap:6px 10px}
+.fav{all:unset;box-sizing:border-box;width:32px;height:32px;display:inline-grid;place-items:center;border-radius:8px;cursor:pointer;color:var(--mute);justify-self:end}
+.fav svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;transition:transform .15s}
+.fav:hover{background:var(--soft);color:var(--ink)}
+.fav:focus-visible{outline:2px solid var(--dusk);outline-offset:1px}
+.fav.on{color:#e0a100}.fav.on svg{fill:currentColor}
+.fav.pop svg{transform:scale(1.25)}
+@media (prefers-reduced-motion: reduce){.fav svg{transition:none}.fav.pop svg{transform:none}}
 .setdlg .actions.stick{position:sticky;bottom:-22px;margin:8px -24px -22px;padding:12px 24px;background:var(--paper);border-top:1px solid var(--line)}
 @media(max-width:720px){.setdlg{width:calc(100vw - 16px);max-height:90vh;padding:16px 16px}.setdlg .actions.stick{bottom:-16px;margin:8px -16px -16px;padding:12px 16px}.srow .sc input[type=number]{width:96px}}
 .setdlg::backdrop{background:rgba(20,20,40,.45)}
@@ -177,7 +203,7 @@ function copyEx(b){var s=b.previousElementSibling;copyText(s.textContent,b,s);}
 {% if owner %}<p class="note" style="margin:-8px 0 16px"><b style="color:var(--warn)">注意：</b>扩展是 Python 代码，装上就和主程序有同样的权限（包括能读到机器人的 AppSecret）。只安装你信得过的人写的扩展。上传的扩展默认是关闭的，要自己打开开关。</p>{% endif %}
 
 {% for it in items if it.group == cur %}
-<article class="ext" id="x-{{ it.id }}" data-search="{{ it.name }} {{ it.description }} {{ it.author }}{% for f in it.fields or [] %} {{ f.label }}{% endfor %}{% for st in it.settings or [] %} {{ st.label or st.key }}{% endfor %}">
+<article class="ext" id="x-{{ it.id }}" data-search="{{ it.name }} {{ it.description }} {{ it.author }}{% for f in it.fields or [] %} {{ f.label }}{% for p in f.parts or [] if p is not string %} {{ p.label }}{% endfor %}{% endfor %}{% for st in it.settings or [] %} {{ st.label or st.key }}{% endfor %}">
   <div class="head">
     {% if it.kind != 'core' %}<span class="sw {{ 'on' if it.enabled }}">
       <form method="post" action="{{ url_for('extensions_toggle') }}" style="margin:0;height:100%">{{ csrf() }}
@@ -203,22 +229,25 @@ function copyEx(b){var s=b.previousElementSibling;copyText(s.textContent,b,s);}
       <h3 style="margin:0 0 2px;font:700 19px var(--serif)">{{ it.name }}的设置</h3>
       <p class="note" style="margin:0 0 8px">保存后机器人马上按新设置运行。{% if it.fields %}<a href="{{ url_for('manual_page') }}#c-{{ it.id }}">每一项是干嘛的？看手册</a>{% endif %}</p>
       {% if it.fields %}
-      {% set was = {} %}{% for f in it.fields %}{% if was.update({f.key: ('1' if f.checked else '0') if f.kind == 'bool' else f.value|string}) %}{% endif %}{% endfor %}
+      {% set was = {} %}{% for f in it.fields %}{% if was.update({f.key: ('1' if f.checked else '0') if f.kind in ('bool', 'sentence') else f.value|string}) %}{% endif %}{% for p in f.parts or [] if p is not string %}{% if was.update({p.key: p.value|string}) %}{% endif %}{% endfor %}{% endfor %}
       <input type="hidden" name="_was" value="{{ was|tojson|forceescape }}">
       <div class="setlist">
         {% for f in it.fields %}
         {% if f.sub %}<h4 style="margin:14px 0 2px;font-size:14px;color:var(--mute)">{{ f.sub }}</h4>{% endif %}
         {% if f.advanced and not (loop.previtem and loop.previtem.advanced) %}<details class="adv" style="margin:-4px 0 6px;padding:2px 0 2px 12px;border-left:2px solid var(--line)"><summary style="cursor:pointer;color:var(--mute);font-size:13px;padding:4px 0">{{ f.advanced }}</summary>{% endif %}
-        {% if f.kind == 'bool' %}
-        <div class="srow"><div class="sl"><b>{{ f.label }}</b>{% if f.hint %}<div class="d">{{ f.hint }}</div>{% endif %}</div>
-          <label class="sw"><input type="checkbox" id="{{ f.key }}" name="{{ f.key }}" value="1" {{ 'checked' if f.checked }} aria-label="{{ f.label }}"><input type="hidden" name="{{ f.key }}" value="0"><i></i></label></div>
+        {% if f.kind == 'sentence' %}
+        <div class="srow pk sent"><div class="sl"><b>{{ f.label }}</b><div class="sline">{{ sentence(f) }}</div></div>
+          <label class="sw"><input type="checkbox" id="{{ f.key }}" name="{{ f.key }}" value="1" {{ 'checked' if f.checked }} aria-label="{{ f.label }}"><input type="hidden" name="{{ f.key }}" value="0"><i></i></label>{{ star(f) }}</div>
+        {% elif f.kind == 'bool' %}
+        <div class="srow pk"><div class="sl"><b>{{ f.label }}</b>{% if f.hint %}<div class="d">{{ f.hint }}</div>{% endif %}</div>
+          <label class="sw"><input type="checkbox" id="{{ f.key }}" name="{{ f.key }}" value="1" {{ 'checked' if f.checked }} aria-label="{{ f.label }}"><input type="hidden" name="{{ f.key }}" value="0"><i></i></label>{{ star(f) }}</div>
         {% elif f.kind == 'choice' %}
-        <div class="srow"><label class="sl" for="{{ f.key }}"><b>{{ f.label }}</b>{% if f.hint %}<span class="d">{{ f.hint }}</span>{% endif %}</label>
+        <div class="srow pk"><label class="sl" for="{{ f.key }}"><b>{{ f.label }}</b>{% if f.hint %}<span class="d">{{ f.hint }}</span>{% endif %}</label>
           <div class="sc"><select id="{{ f.key }}" name="{{ f.key }}">{% for v, n in f.options %}<option value="{{ v }}" {{ 'selected' if v == f.value }}>{{ n }}</option>{% endfor %}</select>
-          {% if f.preview %}<button class="btn sm ghost" type="button" onclick="window.open('{{ url_for(f.preview) }}?skin='+encodeURIComponent(document.getElementById('{{ f.key }}').value),'_blank')">预览海报</button>{% endif %}</div></div>
+          {% if f.preview %}<button class="btn sm ghost" type="button" onclick="window.open('{{ url_for(f.preview) }}?skin='+encodeURIComponent(document.getElementById('{{ f.key }}').value),'_blank')">预览海报</button>{% endif %}</div>{{ star(f) }}</div>
         {% else %}
-        <div class="srow {{ 'stack' if f.kind != 'number' }}"><label class="sl" for="{{ f.key }}"><b>{{ f.label }}</b>{% if f.hint %}<span class="d">{{ f.hint }}</span>{% endif %}</label>
-          {% if f.kind == 'number' %}<div class="sc"><input id="{{ f.key }}" type="number" inputmode="numeric" step="1" name="{{ f.key }}" value="{{ f.value }}"{% if f.placeholder %} placeholder="{{ f.placeholder }}"{% endif %}>{% if f.unit %}<span class="unit">{{ f.unit }}</span>{% endif %}</div>
+        <div class="srow {{ 'pk' if f.kind == 'number' else 'stack' }}"><label class="sl" for="{{ f.key }}"><b>{{ f.label }}</b>{% if f.hint %}<span class="d">{{ f.hint }}</span>{% endif %}</label>
+          {% if f.kind == 'number' %}<div class="sc"><input id="{{ f.key }}" type="number" inputmode="numeric" step="1" name="{{ f.key }}" value="{{ f.value }}"{% if f.placeholder %} placeholder="{{ f.placeholder }}"{% endif %}>{% if f.unit %}<span class="unit">{{ f.unit }}</span>{% endif %}</div>{{ star(f) }}
           {% elif f.kind == 'lines' %}<div class="sc"><textarea id="{{ f.key }}" name="{{ f.key }}" rows="{{ f.rows }}" style="width:100%;box-sizing:border-box;resize:vertical;line-height:1.6">{{ f.value }}</textarea></div>
           {% else %}<div class="sc"><input id="{{ f.key }}" type="text" name="{{ f.key }}" value="{{ f.value }}"></div>{% endif %}</div>
         {% endif %}
@@ -264,9 +293,23 @@ function copyEx(b){var s=b.previousElementSibling;copyText(s.textContent,b,s);}
 {% endfor %}
 <script>
 function filterExt(){var q=document.getElementById("q").value.trim().toLowerCase();document.querySelectorAll("article.ext").forEach(function(a){a.style.display=(!q||a.dataset.search.toLowerCase().indexOf(q)>=0)?"":"none";});}
+/* 开着设置框时网址带上 #set-卡片：刷新以后还是这个框开着（作者 2026-12-12 要的：刷新不要回到别处）。关掉框就去掉 */
+(function(){var ds=document.querySelectorAll("dialog.setdlg");if(!ds.length||!history.replaceState)return;
+function put(h){history.replaceState(history.state,"",location.pathname+location.search+h)}
+[].forEach.call(ds,function(d){var s=d.showModal;d.showModal=function(){s.call(d);put("#"+d.id)};d.addEventListener("close",function(){if(location.hash==="#"+d.id)put("")})});
+var h=location.hash.slice(1),d=/^set-[\w-]+$/.test(h)&&document.getElementById(h);if(d&&d.tagName==="DIALOG"&&!d.open)d.showModal();})();
+/* 小星星：用 fetch 点，不刷新页面，设置框里没保存的改动不会丢；底下飘一句加好了没有 */
+(function(){function say(t){var e=document.createElement('div');e.className='flash-float';e.setAttribute('role','status');e.textContent=t;(document.querySelector('dialog[open]')||document.body).appendChild(e);setTimeout(function(){e.classList.add('out')},2600);setTimeout(function(){e.remove()},3200)}
+document.addEventListener('click',function(ev){var b=ev.target.closest&&ev.target.closest('button.fav');if(!b||!window.fetch)return;ev.preventDefault();if(b.dataset.busy)return;b.dataset.busy='1';
+  var on=!b.classList.contains('on'),fd=new FormData();fd.append('_csrf',b.form.querySelector('[name=_csrf]').value);fd.append('key',b.value);fd.append('on',on?'1':'0');
+  fetch(b.getAttribute('formaction'),{method:'POST',body:fd,headers:{'X-Requested-With':'fetch'},credentials:'same-origin'}).then(function(r){return r.json()}).then(function(j){
+    if(j.ok){b.classList.toggle('on',on);b.setAttribute('aria-pressed',on?'true':'false');var t=on?'从快速开关拿掉':'加到快速开关';b.title=t;b.setAttribute('aria-label',t);
+      if(on){b.classList.add('pop');setTimeout(function(){b.classList.remove('pop')},180)}}
+    say(j.msg||'没加上，刷新一下再试');if(j.ok)document.dispatchEvent(new CustomEvent('qt:fav',{detail:{key:b.value,on:on}}))}).catch(function(){say('没加上：连不上后台，刷新一下再试')}).then(function(){delete b.dataset.busy})});})();
 /* ?open=设置项 key（比如 contact_qq）：直接打开那张卡片的设置框，滚到那一项。别的页面要指到某个设置就用这个链接 */
 (function(){var k=new URLSearchParams(location.search).get("open");if(!k||!/^[a-z0-9_]+$/.test(k))return;var el=document.getElementById(k);var d=el&&el.closest("dialog");if(!d)return;d.showModal();var row=el.closest(".srow")||el;row.scrollIntoView({block:"center"});el.focus({preventScroll:true});})();
 </script>
+{% with qt_page='ext' %}{% include "_quick_tour.html" %}{% endwith %}
 
 {% endif %}
 {% endblock %}

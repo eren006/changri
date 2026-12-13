@@ -229,6 +229,22 @@ def untake(wish_id: int) -> None:
         c.execute("UPDATE wishes SET status='open', taker_id=NULL, room_id=NULL, taken_dkey='' WHERE id=? AND status='taken'", (wish_id,))
 
 
+def admin_withdraw(wish_id: int) -> tuple[bool, str]:
+    """管理员替玩家撤下一条还没被摘的心愿。只改状态、不删行（跟玩家自己撤回一样），不会留下指向它的东西；
+    已经被摘走的不能撤（房间已经开了，要结束请到「角色」里删那场时间线）。"""
+    w = get(wish_id)
+    if not w:
+        return False, f"没有这条{tr('心愿')}，可能已经被清掉了。刷新一下页面再看。"
+    if w["status"] == "taken":
+        return False, f"{tr('心愿')} #{wish_id} 已经被摘走、房间也开了，撤不了。要取消那场，到「角色」页找到 TA 的时间线删掉。"
+    if not is_alive(w):
+        return False, f"{tr('心愿')} #{wish_id} 已经撤回或过期了，不用再撤。"
+    with get_conn() as c:
+        if c.execute("UPDATE wishes SET status='withdrawn' WHERE id=? AND status='open'", (wish_id,)).rowcount == 0:
+            return False, f"{tr('心愿')} #{wish_id} 刚刚被摘走了，撤不了。"
+    return True, ""
+
+
 def withdraw(wish_id: int, role_id: int) -> tuple[bool, str]:
     w = get(wish_id)
     if not w or w["poster_id"] != role_id:

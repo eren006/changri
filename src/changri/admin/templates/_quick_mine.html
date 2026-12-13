@@ -1,0 +1,85 @@
+<style>
+/* 快速开关：一格一项，电脑上一排几格，手机上一格一行 */
+.ios#mine{margin:0 0 24px;scroll-margin-top:16px}
+.ios .mine-hd{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.ios .mine-acts{display:flex;gap:14px;align-items:baseline;font-size:13px;margin-right:6px;white-space:nowrap}
+.ios#mine{margin-bottom:44px}.ios .qk-go{font-size:13px;color:var(--mute)}
+.ios .mine-acts .linkbtn{font-size:13px;color:var(--dusk)}
+.ios .mine-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+.ios .mine-i{display:flex;flex-direction:column;justify-content:space-between;gap:12px;padding:14px 12px 12px 16px}
+.ios .mine-i.off{opacity:.62}
+.ios .mine-top{display:flex;gap:6px;align-items:flex-start}
+.ios .mine-top .tx{flex:1;min-width:0}
+.ios .mine-top .tx b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-weight:600;font-size:15px;line-height:1.4}
+.ios .mine-top .tx span{display:block;color:var(--mute);font-size:12.5px;margin-top:2px}
+.ios .mine-top form{margin:-6px -4px 0 0}
+.ios .mine-x{all:unset;box-sizing:border-box;width:30px;height:30px;display:grid;place-items:center;border-radius:8px;cursor:pointer;color:#e0a100}
+.ios .mine-x svg{width:17px;height:17px;fill:currentColor;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round}
+.ios .mine-x:hover{background:var(--soft)}.ios .mine-x:hover svg{fill:none}
+.ios .mine-x:focus-visible{outline:2px solid var(--dusk)}
+.ios .mine-ctl{display:flex;align-items:center;justify-content:flex-end;gap:8px;min-height:32px;margin-right:4px}
+.ios .mine-st{margin-right:auto;font-size:13px;color:var(--mute)}
+.ios .mine-ctl .btn{display:none}.ios .mine-ctl.dirty .btn{display:inline-flex}   /* 数字改了才出「保存」，回车也行 */
+.ios .mine-ctl .sw{margin:0}
+.ios .mine-num{margin-right:auto;display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mute)}
+.ios .mine-num input{width:96px;padding:5px 8px;border:1px solid var(--field);border-radius:8px;background:var(--paper);color:var(--ink);font:inherit;font-size:14px;text-align:right}
+.ios .mine-ctl select{flex:1;min-width:0;padding:6px 8px;border:1px solid var(--field);border-radius:8px;background:var(--paper);color:var(--ink);font:inherit;font-size:14px}
+.ios .mine-empty{display:flex;align-items:center;gap:14px;padding:16px 20px;border-style:dashed}
+.ios .mine-empty .tx{flex:1;min-width:0}
+.ios .mine-empty .tx b{display:block;font-weight:600;font-size:15px}
+.ios .mine-empty .tx span{display:block;color:var(--mute);font-size:13px;line-height:1.55;margin-top:2px}
+.ios .mine-star{flex:none;width:38px;height:38px;border-radius:10px;display:grid;place-items:center;background:color-mix(in srgb,#e0a100 16%,transparent);color:#e0a100}
+.ios .mine-star svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round}
+@media (max-width:720px){
+  .ios .mine-grid{grid-template-columns:1fr;gap:10px}
+  .ios .mine-hint{display:none}
+  .ios .mine-i{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;padding:10px 6px 10px 14px}
+  .ios .mine-top{display:contents}
+  .ios .mine-top form{order:3;margin:0}
+  .ios .mine-i .mine-ctl{order:2;margin:0}
+  .ios .mine-i .mine-st{display:none}
+  .ios .mine-i .mine-num input{width:72px}
+  .ios .mine-i select{max-width:128px}
+  .ios .mine-empty{flex-wrap:wrap;padding:14px 16px}
+  .ios .mine-empty .btn{width:100%}
+}
+
+</style>
+{#- 快速开关：自己在「功能与设置」设置框里点☆挑的设置，放在最上面直接改（作者 2026-12-13 要的；放在齿轮「设置」页最上面，不放总览）。开关点了就存；数字改完点「存」；选项选了就存 -#}
+<div class="ios" id="mine" role="region" aria-labelledby="mine-h">
+  <div class="mine-hd">
+    <h2 class="hs" id="mine-h">快速开关{% if my_quick %}<span class="mine-hint">{{ my_quick|length }} 项 · 在这里改和设置框里改是同一个设置</span>{% endif %}</h2>
+    <span class="mine-acts"><button type="button" class="linkbtn" data-qt-start>怎么加？</button>{% if my_quick %}<a class="qk-go" href="{{ url_for('extensions_page') }}">去挑更多</a>{% endif %}</span>
+  </div>
+  {% if my_quick %}
+  <div class="mine-grid">
+    {% for f in my_quick %}
+    <div class="card mine-i{{ ' off' if not f.ok }}" data-k="{{ f.key }}">
+      <div class="mine-top">
+        <div class="tx"><b title="{{ f.label }}">{{ f.label }}</b><span>{{ f.card }}{% if not f.ok %} · 这个功能关着，<a href="{{ f.page }}">去打开</a>{% endif %}</span></div>
+        <form method="post" action="{{ url_for('quick_mine_pick') }}">{{ csrf() }}<input type="hidden" name="key" value="{{ f.key }}"><input type="hidden" name="on" value="0">
+          <button class="mine-x" type="submit" title="从快速开关拿掉" aria-label="从快速开关拿掉：{{ f.label }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></button></form>
+      </div>
+      <form class="mine-ctl" method="post" action="{{ url_for('quick_mine_set', key=f.key) }}">{{ csrf() }}
+        {% if f.kind == 'bool' %}
+        <span class="mine-st">{{ '开着' if f.checked else '关着' }}</span>
+        <label class="sw"><input type="checkbox" name="on" value="1" {{ 'checked' if f.checked }} {{ 'disabled' if not f.ok }} onchange="this.form.submit()" aria-label="{{ f.label }}"><i></i></label>
+        {% elif f.kind == 'number' %}
+        <span class="mine-num"><input type="number" inputmode="numeric" step="1" name="value" value="{{ f.value }}"{% if f.placeholder %} placeholder="{{ f.placeholder }}"{% endif %} {{ 'disabled' if not f.ok }} aria-label="{{ f.label }}" oninput="this.form.classList.toggle('dirty',this.value!==this.dataset.was)" data-was="{{ f.value }}">{% if f.unit %}<span class="unit">{{ f.unit }}</span>{% endif %}</span>
+        <button class="btn sm" type="submit" {{ 'disabled' if not f.ok }}>保存</button>
+        {% else %}
+        <select name="value" onchange="this.form.submit()" {{ 'disabled' if not f.ok }} aria-label="{{ f.label }}">{% for v, n in f.options %}<option value="{{ v }}" {{ 'selected' if v == f.value }}>{{ n }}</option>{% endfor %}</select>
+        {% endif %}
+      </form>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="card mine-empty">
+    <span class="mine-star" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg></span>
+    <div class="tx"><b>把常改的设置放到这里</b><span>在「功能与设置」打开任意一个设置框，点开关或数字后面的 ☆，它就会出现在这里，以后在这里直接改。</span></div>
+    <button type="button" class="btn sm" data-qt-start>带我加一个</button>
+  </div>
+  {% endif %}
+</div>
+{% with qt_page='hub' %}{% include "_quick_tour.html" %}{% endwith %}

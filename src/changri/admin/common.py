@@ -76,6 +76,8 @@ SECTIONS = [
         "letter_public_send": ("短信公开掉落（1 开 / 0 关，默认关；打开后每条送到的短信都可能按下面的概率公开到群里，连内容一起，跟出没出岔子无关。出了岔子的掉出去的是改过的那版）", "0"),
         "letter_public_target": ("掉落的短信发到哪个群（选的群没设时自动发另一个）", "stage"),
         "letter_public_chance": ("公开掉落的概率（%）", "50"),
+        "letter_hide_sender": ("掉落时寄信人实名还是匿名（匿名时只写「有人 发给…」）", "0"),
+        "letter_hide_receiver": ("掉落时收信人实名还是匿名（匿名时只写「发给 某人」）", "0"),
     }),
     ("礼物", {
         "gift_image_enabled": ("照片礼物（1 开 / 0 关；送礼时附一张图，图就是礼物：不用礼品店编号，礼物名随便写或不写，不算进礼物热度。礼品店的礼物不能附图。要「短信」组的图片总开关也开着）", "1"),
@@ -84,7 +86,8 @@ SECTIONS = [
         "gift_public_send": ("礼物公开播报：送达后按概率把「谁送了什么给谁」播报出来（1 开 / 0 关）", "0"),
         "gift_public_target": ("礼物公开播报发到哪个群（选的群没设时自动发另一个）", "stage"),
         "gift_public_chance": ("礼物公开概率（%）", "50"),
-        "gift_hide_receiver": ("礼物公开播报时隐藏收礼人（1 是 / 0 否）", "0"),
+        "gift_hide_sender": ("播报时送礼人实名还是匿名（匿名时只写「有人 送出了…」）", "0"),
+        "gift_hide_receiver": ("播报时收礼人实名还是匿名（匿名时只写「给 某人」）", "0"),
     }),
     ("约会房间", {
         "window_date": ("约会/电话/微信开放时段（写成 10-23 或 20:00-02:00，留空 = 全天开放）", ""),
@@ -135,6 +138,10 @@ SECTIONS = [
     }),
     ("漂流瓶", {
         "bottle_daily_limit": ("每人每天最多扔瓶/回信几次（0 = 不限）", "3"),
+    }),
+    ("论坛", {
+        "forum_notify": ("被 @、被回复时提醒本人（1 开 / 0 关；论坛里有人 @ 了玩家、回了玩家的帖子或引用了玩家的楼层，就在玩家自己的个人群提醒一声。@ 写对方的角色名或简称，比如「@波菲里奥」；自己回自己不提醒；提醒里只写对方的署名，不写真名）", "1"),
+        "forum_notify_like": ("被点赞时提醒本人（1 开 / 0 关；帖子或楼层被赞了，在本人的个人群提醒一声。5 分钟内收到的赞合成一条发，不刷屏；不说是谁点的，点踩不提醒）", "1"),
     }),
     ("目击", {
         "sighting_chance": ("看见的概率（0–100，每个人对每个重叠的约会各掷一次）", "50"),
@@ -215,7 +222,8 @@ SECTIONS = [
         "lovemail_expose": ("曝光开关（1 开 / 0 关）", "0"),
         "lovemail_expose_chance": ("曝光概率（%）", "10"),
         "lovemail_expose_target": ("曝光（掉落）的信发到哪个群（选的群没设时自动发另一个）", "stage"),
-        "lovemail_hide_receiver": ("心动信曝光时隐藏收信人（1 是 / 0 否）", "0"),
+        "lovemail_hide_sender": ("曝光时落款实名还是匿名（匿名时写「来自「某人」」，不露信上的落款）", "0"),
+        "lovemail_hide_receiver": ("曝光时收信人实名还是匿名（匿名时写「寄给「某人」的心动信」）", "0"),
         "daily_tip": ("每日指令提示（派送后发公告群，留空或填「关闭」= 不发）", ""),
     }),
     ("跑团骰子", {
@@ -493,6 +501,10 @@ def _record_modes():
     return list(MODES)
 
 
+def _name_modes():
+    return [("0", "实名"), ("1", "匿名")]
+
+
 def _broadcast_targets():
     from changri.core.announce import TARGET_CHOICES
     return list(TARGET_CHOICES)
@@ -500,12 +512,67 @@ def _broadcast_targets():
 
 FIELD_CHOICES = {"season_poster_skin": (_poster_skins, "season_poster_preview"), "precall_group_mode": (_precall_modes, ""),
                  "gift_public_target": (_broadcast_targets, ""),
-                 "letter_public_target": (_broadcast_targets, ""), "lovemail_expose_target": (_broadcast_targets, ""), "record_mode": (_record_modes, ""), "record_target": (_broadcast_targets, "")}
+                 "letter_public_target": (_broadcast_targets, ""), "lovemail_expose_target": (_broadcast_targets, ""),
+                 **{f"{k}_hide_{w}": (_name_modes, "") for k in ("gift", "letter", "lovemail") for w in ("sender", "receiver")}, "record_mode": (_record_modes, ""), "record_target": (_broadcast_targets, "")}
 
 
 LINES_FIELDS = {"hello_text"}          # 这些设置是多行文本框（一行一句）
 # 这些设置收在前一项下面的「高级」折叠里：数字框，可以留空（留空 = 跟总设置）
 ADVANCED_FIELDS = {k: "高级：每一类单独设置频率" for k in SETTINGS if k.startswith("announce_frequency_")}
+
+
+# 「一句话」组合设置：一个总开关带着几项，排成一句话，句子里的数字、选项直接点着改（作者 2026-12-13 要的：播报相关的几项散着不好找）。
+# 总开关键 → (标题, 句子)；句子里 {设置项} 的地方换成那一项的输入框 / 下拉框，那几项不再单独一行。总开关加☆就是整句加进快速开关。
+SENTENCES = {
+    "gift_public_send": ("礼物公开播报", "礼物送到后，有 {gift_public_chance} 的概率播报到 {gift_public_target}，送礼人 {gift_hide_sender}，收礼人 {gift_hide_receiver}"),
+    "letter_public_send": ("短信公开掉落", "短信送到后，有 {letter_public_chance} 的概率连内容掉到 {letter_public_target}，寄信人 {letter_hide_sender}，收信人 {letter_hide_receiver}"),
+    "lovemail_expose": ("心动信曝光", "心动信派送时，每封有 {lovemail_expose_chance} 的概率曝光到 {lovemail_expose_target}，落款 {lovemail_hide_sender}，收信人 {lovemail_hide_receiver}"),
+}
+
+
+def sentence_parts(master: str, view) -> list:
+    """把 SENTENCES 里的句子拆成 [文字, 设置项的 field_view, 文字, …]；view(key) 给出那一项的 field_view（拿不到就是 None，留原文）。"""
+    import re
+    out = []
+    for i, piece in enumerate(re.split(r"\{(\w+)\}", SENTENCES[master][1])):
+        if i % 2 == 0:
+            if piece:
+                out.append(piece)
+        else:
+            f = view(piece)
+            out.append(f if f else piece)
+    return out
+
+
+def sentence_keys(master: str) -> list[str]:
+    import re
+    return re.findall(r"\{(\w+)\}", SENTENCES[master][1])
+
+
+def sentence_text(master: str) -> str:
+    """句子的纯文字版（快速开关「常用开关」里的说明用）：数字、选项都换成现在的值。"""
+    parts = sentence_parts(master, lambda k: field_view(k, SETTINGS[k][0], SETTINGS[k][1], get_config(k, SETTINGS[k][1])) if k in SETTINGS else None)
+    def show(p):
+        if isinstance(p, str):
+            return p
+        if p["kind"] == "choice":
+            return dict(p["options"]).get(p["value"], p["value"])
+        return f"{p['value']}{p.get('unit') or ''}"
+    return "".join(show(p) for p in parts)
+
+
+def combine_sentences(fields: list[dict]) -> list[dict]:
+    """设置框里：总开关那一项变成「一句话」（kind=sentence，parts 里是句子），句子里用到的那几项不再单独列。"""
+    by_key = {f["key"]: f for f in fields}
+    used = {k for m in SENTENCES if m in by_key for k in sentence_keys(m) if k in by_key}
+    out = []
+    for f in fields:
+        if f["key"] in used:
+            continue
+        if f["key"] in SENTENCES and f["kind"] == "bool":
+            f = {**f, "kind": "sentence", "label": SENTENCES[f["key"]][0], "parts": sentence_parts(f["key"], by_key.get)}
+        out.append(f)
+    return out
 
 
 def field_view(key: str, label: str, default: str, value: str) -> dict:

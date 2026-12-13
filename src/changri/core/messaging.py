@@ -202,7 +202,7 @@ async def _maybe_broadcast(m, send: Send, shown_to: int = 0) -> None:
         return
     with get_conn() as conn:
         to = conn.execute("SELECT name FROM roles WHERE id=?", (shown_to or m["to_role_id"],)).fetchone()
-    who = (m["sign"] or m["from_name"]) 
+    who = "有人" if hide_sender("gift") else (m["sign"] or m["from_name"])
     target = "某人" if hide_receiver("gift") or not to else to["name"]
     try:
         line = f"🎁 {who} 送出了一份礼物「{m['title']}」给 {target}"
@@ -280,6 +280,12 @@ def admin_delete(msg_id: int) -> bool:
     with get_conn() as conn:
         conn.execute("DELETE FROM message_images WHERE msg_id=?", (msg_id,))
         return conn.execute("DELETE FROM messages WHERE id=?", (msg_id,)).rowcount > 0
+
+
+def hide_sender(kind: str) -> bool:
+    """公开播报时送礼人 / 寄信人 / 心动信落款匿名：gift_hide_sender、letter_hide_sender、lovemail_hide_sender（作者 2026-12-13 加的，默认实名）。"""
+    from .db import get_config
+    return get_config(f"{kind}_hide_sender", "0") == "1"
 
 
 def hide_receiver(kind: str) -> bool:

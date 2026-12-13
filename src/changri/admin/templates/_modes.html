@@ -1,0 +1,14 @@
+{#- 模式圆钮（base.html 角上）和齿轮设置页「默认模式」共用的图标、颜色 -#}
+{% macro icon(m) -%}
+{%- if m == 'love' -%}<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 20.3s-7.6-4.6-7.6-10.4A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 7.6 2.6c0 5.8-7.6 10.4-7.6 10.4z"/></svg>
+{%- elif m == 'trpg' -%}<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.2" y="3.2" width="17.6" height="17.6" rx="4.6" fill="currentColor"/><circle cx="8.4" cy="8.4" r="1.75" fill="#3553b8"/><circle cx="12" cy="12" r="1.75" fill="#3553b8"/><circle cx="15.6" cy="15.6" r="1.75" fill="#3553b8"/></svg>
+{%- else -%}<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 10h11v4a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z"/><path d="M16 11h1.2a2.3 2.3 0 0 1 0 4.6H15.6"/><path d="M9 3.8c-.8.9.8 1.6 0 2.6M12.5 3.8c-.8.9.8 1.6 0 2.6"/></svg>
+{%- endif -%}
+{%- endmacro %}
+
+{% macro css() %}
+/* 模式颜色：恋综玫红、跑团靛蓝、长期群松绿；圆钮上是白色图标，几个主题下都一样，换了一眼认得出 */
+.m-love{background:linear-gradient(150deg,#e0628a,#b9325c)}
+.m-trpg{background:linear-gradient(150deg,#6b8cf0,#3553b8)}
+.m-longterm{background:linear-gradient(150deg,#3fb38b,#1c7a5c)}
+{% endmacro %}

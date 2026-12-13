@@ -562,7 +562,7 @@ def wipe() -> None:
     for k in ("masq_on", "masq_open_at", "masq_close_at"):                   # 舞会关掉，定好的开场/打烊也取消
         set_config(k, "0")
     with get_conn() as conn:
-        for t in ("tap_outbox", "item_taps", "letter_effects", "letters", "votes", "replies", "posts", "wishes", "join_requests", "room_lines", "room_members", "rooms", "lovemails", "rel_details", "relations", "messages", "blocks", "entrance_images", "entrance", "bind_codes", "role_attrs", "role_groups", "roles",
+        for t in ("tap_outbox", "item_taps", "letter_effects", "letters", "forum_notices", "votes", "replies", "posts", "wishes", "join_requests", "room_lines", "room_members", "rooms", "lovemails", "rel_details", "relations", "messages", "blocks", "entrance_images", "entrance", "bind_codes", "role_attrs", "role_groups", "roles",
                   "public_feed", "phone_reacts", "masq_reacts", "masq_dance_msgs", "masq_invites", "masq_msgs", "masq_sched", "masq_members"):
             conn.execute(f"DELETE FROM {t}")
         conn.execute("DELETE FROM sqlite_sequence WHERE name='rooms'")        # 新季度的 R 号从 1 重新开始

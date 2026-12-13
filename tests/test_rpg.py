@@ -161,6 +161,45 @@ class RPGTests(unittest.TestCase):
         self.assertTrue(rpg.delete_item("GEM")[0])
         self.assertFalse(rpg.delete_item("GEM")[0])
 
+    def test_delete_item_exchange_gacha_currency(self):
+        """兑换、抽取池里用着的物品不让删；货币没人用了能删。删完物品库、商城、兑换里都不留它。"""
+        from changri.core import gacha
+        rpg.save_item("GOLD", "金币", kind="currency")
+        rpg.save_item("SILVER", "银币", kind="currency")
+        rpg.save_item("GEM", "宝石")
+        self.assertTrue(rpg.save_exchange("银币", 10, "金币", 1)[0])
+        ok, why = rpg.delete_item("SILVER")
+        self.assertFalse(ok); self.assertIn("兑换", why)
+        with get_conn() as c:
+            c.execute("DELETE FROM rpg_exchanges")
+        self.assertTrue(rpg.delete_item("SILVER")[0])                      # 货币没人用了：能删
+        self.assertIsNone(rpg.find_item("SILVER"))
+        with get_conn() as c:
+            c.execute("DELETE FROM gacha_prizes"); c.execute("DELETE FROM gacha_pools")
+        self.assertTrue(gacha.save_pool("新年池")[0])
+        pid = gacha.find_pool("新年池")[0]["id"]
+        self.assertTrue(gacha.add_prize(pid, "宝石")[0])
+        ok, why = rpg.delete_item("GEM")
+        self.assertFalse(ok); self.assertIn("新年池", why)
+        with get_conn() as c:
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM gacha_prizes").fetchone()[0], 1)   # 奖品没被悄悄删掉
+
+    def test_delete_attr_guards(self):
+        """属性：结戏奖励用到不让删；删了以后角色身上已有的数值留着。"""
+        from changri.core import attrs
+        rpg.save_attr_def("体力", 0, 100, 50, "")
+        attrs.set_attrs(self.a, [("体力", 30)])
+        with get_conn() as c:
+            c.execute("INSERT INTO reward_rules(name, fixed, created_ts) VALUES('认真演', ?, 0)", ('[{"type":"attr","ref":"体力","n":2}]',))
+        ok, why = rpg.delete_attr_def("体力")
+        self.assertFalse(ok); self.assertIn("认真演", why)
+        with get_conn() as c:
+            c.execute("DELETE FROM reward_rules")
+        self.assertTrue(rpg.delete_attr_def("体力")[0])
+        self.assertNotIn("体力", [d["name"] for d in rpg.attr_defs()])
+        self.assertEqual(attrs.get_attr(self.a, "体力"), 30)
+        self.assertFalse(rpg.delete_attr_def("体力")[0])                    # 再删一次：说已经不在了
+
     def test_place_rename_and_delete(self):
         self.assertTrue(rpg.save_place("图书管", "写错了", True)[0])
         self.assertTrue(rpg.save_place("天台")[0])

@@ -242,6 +242,8 @@ async def _deliver_all(send: Send, announce, send_image, msgimages) -> dict:
     chance = get_int("lovemail_expose_chance", 10)
     from .messaging import hide_receiver as _hide
     hide_receiver = _hide("lovemail")
+    from .messaging import hide_sender as _hide_from
+    hide_sender = _hide_from("lovemail")
     by_receiver: dict[int, list] = {}
     for m in pool:
         by_receiver.setdefault(m["to_role_id"], []).append(m)
@@ -276,7 +278,7 @@ async def _deliver_all(send: Send, announce, send_image, msgimages) -> dict:
         for m in mails:
             if expose and random.randint(1, 100) <= chance:
                 who = "某人" if hide_receiver else name
-                public.append(f"📩 寄给「{who}」的心动信\n来自「{m['signature']}」\n「 {shown_content(m['content'])} 」")
+                public.append(f"📩 寄给「{who}」的心动信\n来自「{'某人' if hide_sender else m['signature']}」\n「 {shown_content(m['content'])} 」")
     from . import publicfeed
     if public:
         text = f"✨ 哎呀，有 {len(public)} 份心意在飞往信箱的途中被风吹散了……\n\n" + "\n\n".join(public)

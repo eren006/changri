@@ -69,6 +69,9 @@ def register(app, login_required):
                        profile=charprofile.get(rid), my_groups=roles_core.list_groups(rid), qqs=roles_core.qqs_of_role(rid), extra_accts=extra_core.list_for(rid), extra_code=extra_core.admin_code(rid), extra_at=extra_core.at_choice(rid),
                        phone_on=extensions.is_enabled("phone"), phone_code=_phone_code(rid),
                        bind_code=request.args.get("code", ""), pending=roles_core.pending_code(rid))
+        if not role:                                          # 列表页最下面是 NPC（原来在季度页）
+            from changri.core import npc as npc_core
+            ctx = dict(npcs=npc_core.listing(), npc_others=[p for p in people if not p.get("is_npc")])
         return render_template("god.html", people=people, role=role, everyone=False, tab=tab, god=god_core, any_global=any_global, **ctx)
 
     @app.post("/god/<int:role_id>/bindqq")

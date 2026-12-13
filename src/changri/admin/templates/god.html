@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ role.name if role else ('全体设置' if everyone else '角色') }}{% endblock %}
 {% block body %}
+{% import "_rpg_icons.html" as ic %}
 {% macro tabs_nav() %}
 <nav class="tabs godtabs" aria-label="分类">
   {% for k, label, n in [('info','概况', 0), ('perm','功能', perms|length), ('bag','背包', 0), ('time','时间', (locks|length)), ('count','次数', 0), ('rel','关系线', rels|length)] %}
@@ -108,6 +109,32 @@
 {% else %}
 <p class="empty">还没有角色。玩家在自己的个人群里发「创建新角色 名字」，就会出现在这里。</p>
 {% endif %}
+
+{#- NPC 原来在「季度与出场」页，作者 2026-12-11 让挪到角色这一区，和上面的玩家列表之间隔一道明显的分割线 -#}
+<div class="npc-split" role="separator" aria-hidden="true"><span>NPC</span></div>
+<section id="npc">
+  <div class="sec-head keep"><h2>NPC<span class="n">{{ npcs|length }} 个</span></h2>
+    <span class="btns"><details class="panel"><summary class="btn">{{ ic.plus() }}添加 NPC</summary>
+      <div class="form">
+        <form method="post" action="{{ url_for('season_npc_create') }}">{{ csrf() }}
+          <div class="fields"><div><label for="nn">创建一个新 NPC（会给一个认群码，在给它用的群里发「认群 码」）</label><input id="nn" name="name" maxlength="20" placeholder="名字，不带空格"></div></div>
+          <div class="actions"><button class="btn" type="submit">创建</button></div></form>
+        {% if npc_others %}<form method="post" action="{{ url_for('season_npc_flag') }}" style="margin-top:14px">{{ csrf() }}<input type="hidden" name="on" value="1">
+          <div class="fields"><div><label for="ns">或者把已有的角色设为 NPC</label><select id="ns" name="name">{% for o in npc_others %}<option>{{ o.name }}</option>{% endfor %}</select></div></div>
+          <div class="actions"><button class="btn" type="submit">设为 NPC</button><button class="btn ghost" type="button" onclick="this.closest('details').open=false">取消</button></div></form>{% endif %}
+      </div></details></span></div>
+  {% if npcs %}<div class="rowlist">{% for n in npcs %}
+    <div class="row"><div class="nm"><b>{{ n.name }}</b><div class="muted">{{ '有个人群（也可以在群里自己发「修改皮相」这些指令）' if n.groups else '没有个人群' }}</div><div class="muted">{{ n.profile }}</div>
+        <details><summary class="linkbtn">改档案</summary>
+          <form method="post" action="{{ url_for('season_npc_profile', role_id=n.id) }}" class="form" style="margin-top:6px">{{ csrf() }}
+            <textarea name="lines" rows="3" placeholder="和玩家在群里发的一样，一行一条：&#10;修改皮相 某某&#10;修改年龄 30&#10;修改简称 阿某"></textarea>
+            <p class="muted" style="margin:4px 0">能改：修改名字 / 修改性别 / 修改年龄 / 修改皮相 / 修改签名 / 修改简称。后台代改不受冷却限制。</p>
+            <div class="actions"><button class="btn sm" type="submit">保存</button></div>
+          </form>
+        </details></div>
+      <div class="acts"><form method="post" action="{{ url_for('season_npc_flag') }}" onsubmit="return confirm('改回普通角色？')">{{ csrf() }}<input type="hidden" name="name" value="{{ n.name }}"><input type="hidden" name="on" value="0"><button class="linkbtn">取消 NPC</button></form></div></div>{% endfor %}</div>
+  {% else %}<p class="empty">还没有 NPC。NPC 不参与出场抽签、漂流瓶、群体闹钟，群里管理员也可以发「设为NPC 角色名」「创建NPC 名字」。</p>{% endif %}
+</section>
 
 {% else %}
 <p class="back"><a href="{{ url_for('god_page') }}">← 所有角色</a></p>
@@ -295,6 +322,9 @@
 {% endif %}
 
 <style>
+.ui .npc-split{display:flex;align-items:center;gap:14px;margin:56px 0 28px;color:var(--mute);font:600 12px var(--sans);letter-spacing:.2em}
+.ui .npc-split::before,.ui .npc-split::after{content:"";flex:1;height:0;border-top:2px dashed var(--line)}
+.ui .npc-split span{padding:4px 14px;border:1px solid var(--line);border-radius:999px;background:var(--surface)}
 .ui .rolehead{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
 .ui .rolehead h1{margin:0}
 .ui .rolehead+.lede{margin-top:12px;margin-bottom:28px}

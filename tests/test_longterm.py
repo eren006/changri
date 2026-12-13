@@ -96,6 +96,9 @@ class LongtermCore(unittest.TestCase):
         self.assertEqual(sp("瓦勒里安\n正文。"), ("瓦勒里安", "正文。", False))
         self.assertEqual(sp("他沉默了，\n正文。"), ("", "他沉默了，\n正文。", False))      # 带标点不算标题
         self.assertEqual(sp("今天天气真好啊"), ("", "今天天气真好啊", False))              # 只有一行就是正文
+        self.assertEqual(sp("卡斯特货运与码头公司，1月21日\n波菲里奥·维塔利\n\n忙，很忙。"),     # 地点和日期中间有逗号
+                         ("波菲里奥·维塔利", "忙，很忙。", True))
+        self.assertEqual(sp("他数了3下，\n然后走了。"), ("", "他数了3下，\n然后走了。", False))   # 逗号结尾还是正文
 
     def test_match_member_fuzzy(self):
         v, _ = lt.register(self.gid, "OV", "瓦勒里安·诺特")

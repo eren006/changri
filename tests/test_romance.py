@@ -109,6 +109,15 @@ class LovemailTests(Base):
         pub = [t for g, t in self.sent if g == "STAGE" and "寄给" in t][0]
         self.assertIn("某人", pub); self.assertIn("秘密", pub)
 
+    def test_expose_hide_sender(self):
+        """落款选了匿名：曝光时写「来自「某人」」，不露信上的落款。"""
+        set_config("lovemail_expose", "1"); set_config("lovemail_expose_chance", "100"); set_config("lovemail_hide_sender", "1")
+        set_config("stage_group", "B1|STAGE")
+        lovemail.add_mail(self.a, self.b, "小风", "秘密")
+        run(lovemail.deliver_all(self.sender(), ("B1", "ANN")))
+        pub = [t for g, t in self.sent if g == "STAGE" and "寄给" in t][0]
+        self.assertIn("来自「某人」", pub); self.assertNotIn("小风", pub)
+
     def test_expose_hide_switch_split(self):
         """心动信曝光有自己的「隐藏收信人」开关；没单独设过时照老开关 drop_hide_receiver。"""
         set_config("lovemail_expose", "1"); set_config("lovemail_expose_chance", "100")

@@ -8,11 +8,15 @@ from nonebot.adapters.qq import Bot, GroupMessageCreateEvent
 from nonebot.matcher import Matcher
 from nonebot.params import CommandArg
 
-from changri.core import admins, announce, forum, godmode, roles, windows
+from changri.core import admins, announce, forum, forumnotice, godmode, roles, windows
+from changri.core.db import per_bot
 from changri.core.buttons import Btn
 from changri.core.dicecard import md_escape
 from changri.core.qqsend import _send_with_buttons, finish_usage, reply_buttons, send_to_group
 from changri.core.textutil import parse_id
+
+nonebot.require("nonebot_plugin_apscheduler")
+from nonebot_plugin_apscheduler import scheduler  # noqa: E402
 
 NEED_ROLE = "你还没有角色。在你的个人群里发「创建新角色 名字」就能创建。"
 NOT_ADMIN = "❌ 这条指令只有管理员能用。"
@@ -88,7 +92,7 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
         await post_cmd.finish(NEED_ROLE)
     t = args.extract_plain_text().strip()
     if not t:
-        await finish_usage(post_cmd, "用法：发帖 内容（用角色名署名）\n想换个署名：发帖 署名：路人甲 内容\n例：发帖 今天天气真好！\n　　发帖 署名：路人甲 今天天气真好！", "发帖 ")
+        await finish_usage(post_cmd, "用法：发帖 内容（用角色名署名）\n想换个署名：发帖 署名：路人甲 内容\n想让谁看到：内容里写「@角色名」，对方的个人群会收到提醒\n例：发帖 今天天气真好！\n　　发帖 署名：路人甲 今天天气真好！", "发帖 ")
     sign, content = forum.split_sign(t, me["name"])
     if not content:
         await post_cmd.finish("帖子内容不能为空。")
@@ -292,3 +296,16 @@ async def _(matcher: Matcher, args=CommandArg()):
         btns.append(Btn("下一页", f"看帖 {n3} 第{page + 1}页", style="secondary"))
     await reply_buttons(matcher, text, btns, per_row=3, md=md)
     await matcher.finish()
+
+
+@scheduler.scheduled_job("interval", seconds=20, id="forum_notice_tick", max_instances=1, coalesce=True)
+@per_bot
+async def _forum_notice_tick():
+    """论坛提醒（被 @、被回复、被引用、被赞）发到本人的个人群；规则在 core/forumnotice.py。"""
+    if not nonebot.get_bots():
+        return
+    from changri.core.qqsend import make_send
+    try:
+        await forumnotice.push_pending(make_send())
+    except Exception as e:  # noqa: BLE001
+        nonebot.logger.warning(f"[论坛提醒] 定时任务出错：{e}")

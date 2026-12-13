@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% block title %}设置{% endblock %}
+{% block head %}
+<style>
+/* 齿轮「设置」页：一格一个入口，图标 + 名字 + 一句话；电脑两列、手机一列 */
+.hub{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;margin:0 0 44px;padding:0;list-style:none}
+.hub a{display:flex;align-items:flex-start;gap:14px;height:100%;padding:16px 18px;border:1px solid var(--card-line);border-radius:var(--r-card);background:var(--surface);
+  box-shadow:var(--shadow-sm);text-decoration:none;color:var(--ink);transition:border-color .15s ease,transform .15s ease}
+.hub a:hover{border-color:var(--dusk);transform:translateY(-1px)}
+.hub .hi{flex:none;display:grid;place-items:center;width:38px;height:38px;border-radius:10px;background:var(--soft);color:var(--dusk)}
+.hub .hi svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.hub b{display:block;font-size:15.5px;line-height:1.4}
+.hub small{display:block;margin-top:3px;color:var(--mute);font-size:13px;line-height:1.55}
+.hub h2{grid-column:1/-1}
+.hs{margin:0 0 14px;font-size:20px}
+.hs span{margin-left:8px;color:var(--mute);font:400 13px var(--sans)}
+.pick{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}
+.pick button{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:6px 16px 6px 8px;border:1px solid var(--card-line);border-radius:999px;background:var(--surface);
+  color:var(--ink);font:500 14.5px var(--sans);cursor:pointer}
+.pick button[aria-pressed="true"]{border-color:var(--dusk);box-shadow:0 0 0 1px var(--dusk);font-weight:700}
+.pick .dot{width:24px;height:24px;border-radius:50%;background:var(--sw);flex:none;box-shadow:inset 0 0 0 1.5px rgb(0 0 0 / .12)}
+.pick .mi{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;color:#fff;flex:none}
+.pick .mi svg{width:15px;height:15px}
+.bye{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+@media (max-width:720px){.hub{grid-template-columns:1fr}}
+@media (prefers-reduced-motion: reduce){.hub a{transition:none}.hub a:hover{transform:none}}
+</style>
+{% endblock %}
+{% block body %}
+{% import "_modes.html" as md %}
+{%- macro hi(name) -%}<span class="hi" aria-hidden="true"><svg viewBox="0 0 24 24">
+{%- if name == 'sliders' %}<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>
+{%- elif name == 'shield' %}<path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/>
+{%- elif name == 'chat' %}<path d="M5 5h14v10H9l-4 4z"/><path d="M9 10h6"/>
+{%- elif name == 'reply' %}<path d="M9 7L4 12l5 5"/><path d="M4 12h10a6 6 0 0 1 6 6"/>
+{%- elif name == 'dice' %}<rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="9" cy="9" r="1.2" fill="currentColor"/><circle cx="15" cy="15" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/>
+{%- elif name == 'image' %}<rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M5 17l5-4 3 3 3-2 4 3"/>
+{%- elif name == 'ear' %}<path d="M8 15c0-6 1-10 5-10s5 3 5 6-3 4-3 7-2 3-3 3"/><path d="M11 11a2 2 0 0 1 4 0"/>
+{%- elif name == 'tool' %}<path d="M14 6a4 4 0 0 0 5 5l-8 8a2 2 0 0 1-3-3z"/>
+{%- elif name == 'group' %}<circle cx="9" cy="9" r="3"/><circle cx="17" cy="10" r="2.4"/><path d="M3 19c1-3 3.5-5 6-5s5 2 6 5"/><path d="M15 15c2.5-.5 4.5 1 5.5 3.5"/>
+{%- elif name == 'swap' %}<path d="M7 7h12l-3-3M17 17H5l3 3"/>
+{%- elif name == 'map' %}<path d="M5 19V5h9l-1 3h6v8h-8l1-3H5"/>
+{%- elif name == 'robot' %}<rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 4v4"/><circle cx="9.5" cy="13" r="1" fill="currentColor"/><circle cx="14.5" cy="13" r="1" fill="currentColor"/>
+{%- elif name == 'user' %}<circle cx="12" cy="9" r="3.5"/><path d="M5 20c1.2-3.5 3.8-5.5 7-5.5s5.8 2 7 5.5"/>
+{%- elif name == 'globe' %}<circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c2.5 2.5 3.5 5 3.5 8s-1 5.5-3.5 8c-2.5-2.5-3.5-5-3.5-8s1-5.5 3.5-8z"/>
+{%- elif name == 'lock' %}<rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V8a4 4 0 0 1 8 0v2"/>
+{%- elif name == 'phone' %}<rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/>
+{%- elif name == 'update' %}<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/>
+{%- endif %}</svg></span>{%- endmacro %}
+
+<h1>设置</h1>
+<p class="lede">不常用的页面都收在这里。左上角的圆钮换模式，只换后台显示哪些页面，不会关掉群里的玩法。</p>
+
+{% if show_mine %}{% include "_quick_mine.html" %}{% endif %}
+{% if in_bot %}
+<h2 class="hs">这个机器人<span>{{ bot_label }}</span></h2>
+<ul class="hub">
+  {% for ep, ico, name, line in [
+      ('extensions_page','sliders','功能与设置','哪些功能开着、冷却、每天几次、开放时段'),
+      ('admins_page','shield','QQ 管理员','谁能在群里用管理指令'),
+      ('noat_page','chat','不用 @ 也能回','群里不 @ 机器人也能回话'),
+      ('autoreply_page','reply','自定义回复','有人说某句话，机器人自动回'),
+      ('dice_lines_page','dice','个性化骰子','掷骰结果的说法和表情'),
+      ('images_page','image','图片管理','玩家发过的图片'),
+      ('msgmon_page','ear','消息监听','看机器人收到了哪些群消息'),
+      ('tools_page','tool','小工具','分组、配对、抽人')] if ep not in disabled_nav %}
+  <li><a href="{{ url_for(ep) }}">{{ hi(ico) }}<span><b>{{ name }}</b><small>{{ line }}</small></span></a></li>
+  {% endfor %}
+</ul>
+
+<h2 class="hs">打开后台时默认是</h2>
+<form class="pick" method="post" action="{{ url_for('admin_mode_default') }}" aria-label="默认模式">{{ csrf() }}
+  {% for m in mode_avail %}
+  <button type="submit" name="mode" value="{{ m }}" aria-pressed="{{ 'true' if m == mode_default else 'false' }}"><span class="mi m-{{ m }}">{{ md.icon(m) }}</span>{{ mode_names[m] }}</button>
+  {% endfor %}
+</form>
+<p class="note" style="margin:0 0 44px">每次重新打开浏览器，先显示这个模式。每个机器人各设各的。</p>
+{% endif %}
+
+<h2 class="hs">全部机器人共用</h2>
+<ul class="hub">
+  <li><a href="{% if in_bot %}{{ url_for('dashboard') }}#notice{% else %}https://system.changri.work/#/faq#f-group{% endif %}"{% if not in_bot %} target="_blank" rel="noopener"{% endif %}>{{ hi('group') }}<span><b>交流群</b><small>有问题来问，新版本和维护通知也在群里</small></span></a></li>
+  <li><a href="{{ root_url('dashboard') }}?pick=1">{{ hi('swap') }}<span><b>选择机器人</b><small>管好几个机器人时在这里换</small></span></a></li>
+  {% for ep, ico, name, line in [
+      ('wizard','map','安装向导','从头一步步接好机器人'),
+      ('bots_page','robot','机器人接入','加机器人、改密钥、看连没连上'),
+      ('accounts_page','user','账号','登录这个后台的账号和密码'),
+      ('remote_page','globe','远程访问','从别的电脑、手机打开后台'),
+      ('https_page','lock','加密访问','让浏览器不再提示「不安全」'),
+      ('app_page','phone','手机 App','在手机上管后台'),
+      ('update_page','update','更新','看新版本、自动更新')] %}
+  {% if (ep not in ('update_page','wizard','https_page')) or is_owner %}
+  <li><a href="{{ root_url(ep) }}">{{ hi(ico) }}<span><b>{{ name }}{% if ep == 'update_page' and update_dot %}<span class="reddot" title="有新版本 {{ update_dot }}" aria-label="有新版本 {{ update_dot }}"></span>{% endif %}</b><small>{% if ep == 'update_page' and update_dot %}有新版本 {{ update_dot }}{% else %}{{ line }}{% endif %}</small></span></a></li>
+  {% endif %}
+  {% endfor %}
+</ul>
+
+<h2 class="hs">外观</h2>
+{%- set opts = [("", "默认", "conic-gradient(#1d1f33 0 50%, #c43a63 0)"),
+                ("starry", "星夜", "conic-gradient(#18224a 0 40%, #2f4ea0 0 72%, #e8bd4f 0)"),
+                ("lily", "睡莲", "conic-gradient(#cfe0e0 0 40%, #4f6fa0 0 70%, #d58aa6 0)"),
+                ("ballet", "芭蕾", "conic-gradient(#2b2630 0 33%, #f4ba84 0 66%, #e8a4b4 0)"),
+                ("sakura", "樱花", "conic-gradient(#231c20 0 33%, #a8355a 0 66%, #f3c6d3 0)"),
+                ("xmas", "圣诞", "conic-gradient(#15301f 0 33%, #a3242f 0 66%, #e0b94f 0)"),
+                ("newyear", "新春", "conic-gradient(#7a1b20 0 33%, #c42a30 0 66%, #f0c860 0)")] %}
+<form class="pick" method="post" action="{{ url_for('theme_set') }}" aria-label="换外观">{{ csrf() }}
+  {% for key, name, sw in opts %}<button type="submit" name="theme" value="{{ key }}" aria-pressed="{{ 'true' if admin_theme == key else 'false' }}"><span class="dot" style="--sw:{{ sw }}" aria-hidden="true"></span>{{ name }}</button>{% endfor %}
+</form>
+<p class="note" style="margin:0 0 44px">只换这台电脑（这个浏览器）上看到的颜色。</p>
+
+<h2 class="hs">登录</h2>
+<form class="bye" method="post" action="{{ url_for('logout') }}">{{ csrf() }}<span>现在登录的是 <b>{{ me }}</b></span><button class="btn ghost" type="submit">退出登录</button></form>
+{% endblock %}

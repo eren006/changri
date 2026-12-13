@@ -111,6 +111,9 @@ def _all() -> dict[str, tuple]:
     out.update(_auto())
     for k, label in god_core.shown_features().items():
         out[f"god:{k}"] = _god(k, label)
+    for k, f in pickable().items():                    # 「功能与设置」里别的开关也认（快速开关、手机 App 里改）
+        if f["kind"] == "bool":
+            out.setdefault(f"cfg:{k}", _cfg(k, f["label"], f["hint"] or "开着", "关着"))
     return out
 
 
@@ -215,3 +218,113 @@ def groups(url_for) -> list[tuple[str, list[dict], bool]]:
            ("群里会自动发什么", auto, True), ("开放时段（不在时段里玩家就用不了）", _window_rows(url_for), True),
            ("功能总开关", _master_rows(url_for), True)]
     return [g for g in out if g[1]]
+
+
+# ---------- 快速开关：自己从「功能与设置」里挑的设置项（点设置框里的☆），放在总览最上面直接改 ----------
+# 作者 2026-12-13 要的：开关、数字、选项都能挑；在总览上直接开关、改数字，不用跳回设置框。
+# 每个登录账号自己一套，每个机器人分开记（存在这个机器人的 config 里，键是 my_quick:<账号编号>）。
+
+MINE_PREFIX = "my_quick:"
+MINE_MAX = 40
+
+
+def pickable() -> dict[str, dict]:
+    """「功能与设置」设置框里能加进快速开关的项：开关、数字、选项（大段文字不行）。key → field_view 那一套 + card（在哪张卡片）。"""
+    from .common import HIDDEN_FIELDS, SECTIONS, field_view, group_card
+    out = {}
+    for group, items in SECTIONS:
+        card = group_card(group)
+        if not card:
+            continue
+        for k, (lab, default) in items.items():
+            if k in HIDDEN_FIELDS:
+                continue
+            f = field_view(k, lab, default, get_config(k, default))
+            if f["kind"] in ("bool", "number", "choice"):
+                f["card"] = card.get("name") or group
+                if f.get("advanced"):                  # 「高级」里单独一类的频率，光写「电话」看不懂
+                    f["label"] = f"数量公告频率：{f['label']}"
+                out[k] = f
+    return out
+
+
+def _mine_key(uid) -> str:
+    return f"{MINE_PREFIX}{uid}"
+
+
+def mine(uid) -> list[str]:
+    """这个账号挑的设置项（按加进来的先后）。"""
+    import json
+    if uid is None:
+        return []
+    try:
+        keys = json.loads(get_config(_mine_key(uid), "[]") or "[]")
+    except ValueError:
+        return []
+    return [k for k in keys if isinstance(k, str)] if isinstance(keys, list) else []
+
+
+def set_mine(uid, key: str, on: bool) -> bool:
+    """加进 / 拿出快速开关；key 不是能挑的项返回 False。"""
+    import json
+    if uid is None:
+        return False
+    keys = mine(uid)
+    if on:
+        if key not in pickable():
+            return False
+        if key not in keys:
+            keys = (keys + [key])[-MINE_MAX:]
+    else:
+        keys = [k for k in keys if k != key]
+    set_config(_mine_key(uid), json.dumps(keys, ensure_ascii=False))
+    return True
+
+
+def mine_rows(uid, url_for) -> list[dict]:
+    """总览「快速开关」那一块：每项带现在的值；ok=False 是它所在的功能关着（这时改不了，只提示）。"""
+    can = pickable()
+    rows = []
+    for k in mine(uid):
+        f = can.get(k)
+        if not f:
+            continue                                   # 设置项改名、删掉了：不显示，也不报错
+        ext, _ = _card_of(k)
+        ep, kw = _page(k)
+        rows.append({**f, "ok": ext is None or extensions.is_enabled(ext), "page": url_for(ep, **kw)})
+    return rows
+
+
+def set_value(key: str, value: str) -> tuple[bool, str]:
+    """在快速开关里改一项（和设置框里保存是同一个设置）。返回 (成没成, 给人看的话)。"""
+    import re
+    f = pickable().get(key)
+    if not f:
+        return False, "这一项已经不在了，刷新一下再看"
+    ext, _ = _card_of(key)
+    if ext is not None and not extensions.is_enabled(ext):
+        return False, f"「{f['card']}」这个功能现在关着，先在「功能与设置」里把它打开"
+    value = (value or "").strip()
+    if f["kind"] == "bool":
+        value = "1" if value not in ("", "0") else "0"
+        msg = f"「{f['label']}」已{'打开' if value == '1' else '关闭'}"
+    elif f["kind"] == "number":
+        value = value.replace("，", "").replace(",", "")
+        if not re.fullmatch(r"-?\d+", value) and not (value == "" and f.get("advanced")):
+            return False, f"「{f['label']}」要填一个整数，比如 3"
+        msg = f"「{f['label']}」已改成 {value or '跟总设置'}{f.get('unit') or ''}"
+    else:
+        names = dict(f["options"])
+        if value not in names:
+            return False, f"「{f['label']}」没有这个选项，刷新一下再选"
+        msg = f"「{f['label']}」已改成「{names[value]}」"
+    set_config(key, value)
+    return True, msg
+
+
+def tour_example() -> str:
+    """引导「怎么加快速开关」时带人去点的那一项：核心功能里第一个开关（核心功能一直开着，不会扑空）。"""
+    for k, f in pickable().items():
+        if f["kind"] == "bool" and _card_of(k)[0] is None:
+            return k
+    return next(iter(pickable()), "")

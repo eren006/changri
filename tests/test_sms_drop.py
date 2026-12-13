@@ -99,5 +99,28 @@ class SmsDrop(unittest.TestCase):
         self.assertIn("发给 夜莺", d[0]); self.assertNotIn("发给 甲", d[0])
 
 
+    def test_hide_receiver(self):
+        """后台开了「掉落时不写收信人」：只写「发给 某人」，寄信人照写；默认关着照旧写名字。"""
+        set_config("letter_public_send", "1"); set_config("letter_public_chance", "100")
+        set_config("letter_hide_receiver", "1")
+        sent = Sent()
+        ok, _ = run(sendmsg.send(self.r["甲"], self.r["乙"], "sms", "", "测试", "", sent))
+        self.assertTrue(ok)
+        d = self.drops(sent)
+        self.assertEqual(len(d), 1, sent)
+        self.assertIn("甲 发给 某人", d[0]); self.assertNotIn("乙", d[0])
+        self.assertNotIn("乙", publicfeed.recent()[-1]["text"])
+
+    def test_hide_sender(self):
+        """寄信人选了匿名：写「有人 发给 乙」。"""
+        set_config("letter_public_send", "1"); set_config("letter_public_chance", "100")
+        set_config("letter_hide_sender", "1")
+        sent = Sent()
+        run(sendmsg.send(self.r["甲"], self.r["乙"], "sms", "", "测试", "", sent))
+        d = self.drops(sent)
+        self.assertEqual(len(d), 1, sent)
+        self.assertIn("有人 发给 乙", d[0]); self.assertNotIn("甲", d[0])
+
+
 if __name__ == "__main__":
     unittest.main()

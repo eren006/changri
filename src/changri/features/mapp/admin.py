@@ -28,7 +28,7 @@ PAGES = [
     ("玩家", [("god_page", "角色"), ("rpg_attrs_page", "属性与货币"), ("phone_page", "小手机"), ("admins_page", "QQ 管理员")]),
     ("房间和群", [("backup_pool_page", "备用群池"), ("qqlink_page", "QQ 小号与群号组"), ("msgmon_page", "消息监听")]),
     ("玩法", [("extensions_page", "功能与设置"), ("forum_page", "论坛"), ("rpg_page", "物品与商城"), ("rpg_places_page", "地点"), ("rewards_page", "结戏奖励"), ("giftshop_page", "礼品店"), ("gacha_page", "抽取池"),
-              ("sighting_page", "目击"), ("bottles_page", "漂流瓶"), ("precall_admin", "前置电话"), ("autoreply_page", "自定义回复"), ("alarm_page", "群体闹钟"), ("images_page", "图片管理")]),
+              ("sighting_page", "目击"), ("bottles_page", "漂流瓶"), ("precall_admin", "前置电话"), ("wishes_admin", "心愿"), ("autoreply_page", "自定义回复"), ("alarm_page", "群体闹钟"), ("images_page", "图片管理")]),
     ("跑团", [("trpg_page", "角色库"), ("trpglog_page", "日志"), ("decks_page", "牌堆"), ("longterm_page", "长期群")]),
     ("机器人", [("update_page", "更新"), ("bots_page", "机器人接入"), ("accounts_page", "账号"), ("app_page", "登录的手机"), ("https_page", "HTTPS"), ("remote_page", "远程访问"), ("manual_page", "使用手册")]),
 ]
@@ -165,8 +165,11 @@ def register(app, login_required):
     @login_required
     def m_switches():
         from changri.admin import quick
-        return jsonify(groups=[{"title": t, "rows": [{"key": r["key"], "label": r["label"], "on": r["on"], "desc": r["desc"]} for r in rows if "on" in r]}
-                               for t, rows, _fold in quick.groups(page_url) if any("on" in r for r in rows)])
+        mine = [{"key": f"cfg:{r['key']}", "label": r["label"], "on": bool(r.get("checked")), "desc": r["card"]}
+                for r in quick.mine_rows(session.get("uid"), page_url) if r["kind"] == "bool" and r["ok"]]    # 自己挑的「快速开关」放最前面（数字、选项在网页总览上改）
+        return jsonify(groups=([{"title": "快速开关", "rows": mine}] if mine else []) +
+                       [{"title": t, "rows": [{"key": r["key"], "label": r["label"], "on": r["on"], "desc": r["desc"]} for r in rows if "on" in r]}
+                        for t, rows, _fold in quick.groups(page_url) if any("on" in r for r in rows)])
 
     # ---------- 操作 ----------
 

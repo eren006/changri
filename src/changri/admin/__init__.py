@@ -14,7 +14,7 @@ from changri.core import botconf, extensions as ext_core, loopbridge, netcheck, 
 from changri.core import notices as author_notices
 from changri.core.db import LEGACY_SINGLE, DB_PATH, current_bot, enter_bot, get_config, get_conn, init_db, leave_bot, list_bot_ids, set_config, use_bot
 from changri.admin import checklist  # noqa: E402
-from changri.admin.common import GLOBAL_ENDPOINTS, HIDDEN_FIELDS, card_groups, group_card, LOCK_AFTER, LOCK_SECONDS, SECTIONS, SETTINGS, _bot_cards, _bot_label, _bot_status, _csrf_token, _dashboard, _fails, _secret_key, field_view, log
+from changri.admin.common import GLOBAL_ENDPOINTS, HIDDEN_FIELDS, card_groups, group_card, LOCK_AFTER, LOCK_SECONDS, SECTIONS, SETTINGS, _bot_cards, _bot_label, _bot_status, _csrf_token, _dashboard, _fails, _secret_key, combine_sentences, field_view, log
 from changri.core.textutil import hm_text, next_day_mark
 
 THEME_COOKIE = "admin_theme"
@@ -86,10 +86,20 @@ def create_app() -> Flask:
               else "页面过期了（开太久或者服务刚重启过），已经刷新，请再操作一次。")
         if request.endpoint in ("login", "setup"):
             return redirect(url_for(request.endpoint, **({"m": 1} if request.args.get("m") == "1" else {})))
-        from urllib.parse import urlparse
+        return redirect(_back_here(url_for("dashboard")))
+
+    def _back_here(default: str) -> str:
+        """存完回到刚才那一页（同一个标签、同一个网址参数），不是跳回固定的页面：作者 2026-12-12 要的，改完一项还想接着改别的。
+        只认本站、同一个机器人（/b/<AppID>/ 前缀一样）的来源页，别的一律回 default。"""
+        from urllib.parse import parse_qsl, urlencode, urlparse
         ref = urlparse(request.referrer or "")
-        back = (ref.path or "/") + (f"?{ref.query}" if ref.query else "") if ref.netloc == request.host else url_for("dashboard")
-        return redirect(back)
+        if ref.netloc != request.host or not ref.path.startswith("/") or ref.path.startswith("//"):
+            return default
+        root = request.script_root
+        if root and not (ref.path == root or ref.path.startswith(root + "/")):
+            return default
+        q = [(k, v) for k, v in parse_qsl(ref.query, keep_blank_values=True) if k not in ("restarting", "open")]     # 「正在重启」「打开某个设置框」只用一次
+        return ref.path + (f"?{urlencode(q)}" if q else "")
 
     @app.before_request
     def guard():
@@ -125,11 +135,8 @@ def create_app() -> Flask:
     @app.post("/theme")
     def theme_set():
         """后台外观（星夜 / 睡莲 / 芭蕾 / 圣诞 / 樱花 / 新春 / 默认）：记在这个浏览器的 cookie 里，回到刚才的页面。"""
-        from urllib.parse import urlparse
         theme = request.form.get("theme", "")
-        ref = urlparse(request.referrer or "")
-        back = (ref.path or "/") + (f"?{ref.query}" if ref.query else "") if ref.netloc == request.host else "/"
-        resp = redirect(back)
+        resp = redirect(_back_here("/"))
         if theme in THEMES:
             resp.set_cookie(THEME_COOKIE, theme, max_age=365 * 86400, path="/", samesite="Lax", httponly=True)
         else:
@@ -143,6 +150,16 @@ def create_app() -> Flask:
         ctx = {"admin_theme": theme if theme in THEMES else "", "me": session.get("name", ""), "is_owner": bool(session.get("owner")), "disabled_nav": ext_core.disabled_nav(),
                "in_bot": in_bot, "bot_id": request.environ.get("changri.bot", ""), "bots": [], "bot_label": "",
                "root_url": lambda ep, **kw: url_for(ep, **kw)[len(request.script_root):], "update_dot": "", "author_notices": [], "auto_note": None, "autostart_need": None}
+        if session.get("uid") and in_bot:            # 模式圆钮：当前是哪个模式、点一下换成哪个
+            try:
+                from changri.admin import modes
+                avail = modes.available(ctx["disabled_nav"])
+                cur = modes.current(request.endpoint or "", request.cookies.get(modes.COOKIE, ""), avail)
+                nxt = modes.next_of(cur, avail)
+                ctx.update(mode=cur, mode_name=modes.NAMES[cur], mode_next=nxt, mode_next_name=modes.NAMES[nxt],
+                           mode_avail=avail, group_mode=modes.GROUP_MODE)
+            except Exception:  # noqa: BLE001  算不出来就照旧显示全部菜单
+                pass
         if session.get("uid"):
             accs = botconf.list_accounts()
             ctx["bots"] = [(a["app_id"], _bot_label(a)) for a in accs]
@@ -293,6 +310,37 @@ def create_app() -> Flask:
             abort(404)
         flash(f"「{quick.label(key)}」已{'打开' if on else '关闭'}")
         return redirect(url_for("dashboard") + ("#todo" if request.form.get("from") == "todo" else "#quick"))
+
+    def _fetching() -> bool:
+        return request.headers.get("X-Requested-With") == "fetch"
+
+    @app.post("/quick/mine/pick")
+    @login_required
+    def quick_mine_pick():
+        """设置框里的☆、总览上的★：把一项设置加进 / 拿出自己的「快速开关」。页面上用 fetch 点，不刷新（设置框里没保存的改动不丢）。"""
+        from flask import jsonify
+        from changri.admin import quick
+        key = request.form.get("key") or request.form.get("pick") or ""
+        uid = session.get("uid")
+        on = request.form.get("on", "1" if key not in quick.mine(uid) else "0") == "1"
+        ok = quick.set_mine(uid, key, on)
+        label = quick.pickable().get(key, {}).get("label", "这一项")
+        msg = (f"「{label}」已加到齿轮「设置」页的「快速开关」" if on else f"「{label}」已从「快速开关」拿掉") if ok else "这一项不能加到快速开关"
+        if _fetching():
+            return jsonify(ok=ok, on=on, msg=msg), (200 if ok else 400)
+        flash(msg, "message" if ok else "error")
+        return redirect(_back_here(url_for("settings")))
+
+    @app.post("/quick/mine/set/<key>")
+    @login_required
+    def quick_mine_set(key):
+        """总览「快速开关」里直接改：开关、数字、选项。和设置框里保存的是同一个设置。"""
+        from changri.admin import quick
+        kind = quick.pickable().get(key, {}).get("kind")
+        value = ("1" if request.form.get("on") else "0") if kind == "bool" else request.form.get("value", "")
+        ok, msg = quick.set_value(key, value)
+        flash(msg, "message" if ok else "error")
+        return redirect(url_for("settings") + "#mine")
 
     @app.route("/")
     @login_required
@@ -487,7 +535,51 @@ def create_app() -> Flask:
     @app.route("/settings")
     @login_required
     def settings():
-        return redirect(url_for("extensions_page"))        # 设置都挪到各功能卡片里了，旧网址跳过去
+        """齿轮「设置」页：原来左边菜单里「通用」「全部机器人共用」两组、外观、默认模式、退出都收在这里（作者 2026-12-11 定）。"""
+        from changri.admin import modes
+        avail = modes.available(ext_core.disabled_nav()) if request.script_root else []
+        from changri.admin import quick
+        from changri.core import db as _db
+        show_mine = bool(request.script_root) or _db.LEGACY_SINGLE      # 「快速开关」跟着机器人走：选机器人之前的页面不显示
+        return render_template("settings_hub.html", mode_names=modes.NAMES, mode_avail=avail,
+                               mode_default=modes.default_mode(avail) if avail else "love", show_mine=show_mine,
+                               my_quick=quick.mine_rows(session.get("uid"), url_for) if show_mine else [],
+                               tour_key=quick.tour_example() if show_mine else "")
+
+    @app.post("/admin-mode/default")
+    @login_required
+    def admin_mode_default():
+        """齿轮页里的「默认打开哪个模式」：每个机器人各记各的。"""
+        from changri.admin import modes
+        m = request.form.get("mode", "")
+        if request.script_root and modes.set_default(m):
+            flash(f"以后打开后台，默认是「{modes.NAMES[m]}」")
+        resp = redirect(url_for("settings"))
+        if m in modes.NAMES:
+            resp.set_cookie(modes.COOKIE, m, path="/", samesite="Lax", httponly=True)
+        return resp
+
+    @app.route("/admin-mode/<m>")
+    @login_required
+    def admin_mode(m):
+        """角上的模式圆钮：换到 m。在设置这类共用页面就留在原页；在总览、使用手册或别的模式的页面，就去新模式的第一页。"""
+        from urllib.parse import urlparse
+        from changri.admin import modes
+        if m not in modes.NAMES:
+            abort(404)
+        back = request.args.get("back", "")
+        u = urlparse(back)
+        target = url_for(modes.HOME[m])
+        if back.startswith("/") and not back.startswith("//") and not u.netloc:
+            try:
+                ep = app.url_map.bind("").match(u.path)[0]          # back 是不带 /b/<机器人> 前缀的路径（request.full_path）
+            except Exception:  # noqa: BLE001  认不出来的网址：去新模式的第一页
+                ep = ""
+            if ep and not modes.page_mode(ep) and ep not in ("dashboard", "manual_page"):     # 总览是恋综的内容，换到跑团就去跑团的第一页
+                target = request.script_root + back
+        resp = redirect(target)
+        resp.set_cookie(modes.COOKIE, m, path="/", samesite="Lax", httponly=True)     # 会话 cookie：关掉浏览器回到默认模式
+        return resp
 
     @app.post("/settings/<group>")
     @login_required
@@ -509,7 +601,7 @@ def create_app() -> Flask:
             if key in request.form and (key not in was or flat(request.form[key]) != flat(was[key])):
                 set_config(key, request.form[key].strip())
         flash(f"「{group}」的设置已保存，机器人马上按新设置运行")
-        return redirect(url_for("extensions_page"))
+        return redirect(_back_here(url_for("extensions_page")))
 
     @app.route("/wizard")
     @owner_required
@@ -873,13 +965,15 @@ def create_app() -> Flask:
                 if i and fs:
                     fs[0]["sub"] = g                # 挂进来的组前面加个小标题
                 it["fields"] += fs
+            it["fields"] = combine_sentences(it["fields"])     # 播报那几项合成一句话
             it["load_error"] = it.get("error") or ext_core.load_error(it["id"])
             if it["kind"] == "user":
                 it["vals"] = {st["key"]: ext_core.get_setting(it["id"], st["key"]) for st in it.get("settings", [])}
         for it in items:
             it["group"] = "core" if it["kind"] == "core" else ("custom" if it.get("personal") else "aux")
         tab = request.args.get("tab", "core")
-        return render_template("extensions.html", items=items, tab=tab, cur=tab if tab in ("aux", "custom") else "core", pending=ext_core.pending_restart(),
+        from changri.admin import quick
+        return render_template("extensions.html", my_quick=set(quick.mine(session.get("uid"))), items=items, tab=tab, cur=tab if tab in ("aux", "custom") else "core", pending=ext_core.pending_restart(),
                                owner=bool(session.get("owner")), restarting=request.args.get("restarting") == "1", ai_prompt=ext_core.ai_prompt() if request.args.get("tab") == "ai" else "",
                                api_ref=ext_core.api_reference() if tab == "api" else [], ready=ext_core.ready_made() if tab == "api" else [],
                                api_version=ext_core.API_VERSION, help_ids=help_ids())
@@ -930,12 +1024,12 @@ def create_app() -> Flask:
                 from changri.platform import service
                 service.open_firewall_async()
             flash(("已打开" if on else "已关闭") + f"这个机器人的小手机：{res}。别的机器人的小手机不受影响")
-            return redirect(url_for("extensions_page"))
+            return redirect(_back_here(url_for("extensions_page")))
         if ext_core.pending_restart():                 # 用户扩展这次启动还没加载过：要重启
             flash(("已打开" if on else "已关闭") + "（只管这个机器人），重启后生效（点右上角「重启并生效」）")
         else:
             flash(("已打开" if on else "已关闭") + "，马上生效。只管这个机器人，别的机器人不受影响")
-        return redirect(url_for("extensions_page"))
+        return redirect(_back_here(url_for("extensions_page")))
 
     @app.post("/extensions/upload")
     @owner_required
@@ -943,23 +1037,23 @@ def create_app() -> Flask:
         f = request.files.get("file")
         if not f or not f.filename:
             flash("先选一个 zip 文件", "error")
-            return redirect(url_for("extensions_page"))
+            return redirect(_back_here(url_for("extensions_page")))
         ok, msg = ext_core.install_zip(f.read(ext_core.MAX_ZIP + 1), replace=request.form.get("replace") == "1")
         flash(msg, "message" if ok else "error")
-        return redirect(url_for("extensions_page"))
+        return redirect(_back_here(url_for("extensions_page")))
 
     @app.post("/extensions/<ext_id>/delete")
     @owner_required
     def extensions_delete(ext_id):
         flash("已删除，重启后生效" if ext_core.delete_user(ext_id) else "没有这个扩展")
-        return redirect(url_for("extensions_page"))
+        return redirect(_back_here(url_for("extensions_page")))
 
     @app.post("/extensions/<ext_id>/settings")
     @owner_required
     def extensions_settings(ext_id):
         n = ext_core.save_settings(ext_id, request.form)
         flash(f"已保存 {n} 项")
-        return redirect(url_for("extensions_page"))
+        return redirect(_back_here(url_for("extensions_page")))
 
     @app.post("/extensions/restart")
     @owner_required

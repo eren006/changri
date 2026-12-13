@@ -217,7 +217,10 @@ async def _public_drop(m, shown_from: str, chaos: dict | None, send_fn) -> None:
     targets = announce.broadcast_targets("letter")
     if not targets:
         return
-    to = chaos["to_name"] if chaos else _shown_to(m)
+    from .messaging import hide_sender
+    to = "某人" if get_config("letter_hide_receiver", "0") == "1" else (chaos["to_name"] if chaos else _shown_to(m))   # 后台选了「匿名」就只写某人（作者 2026-12-13 定，默认实名）
+    if hide_sender("letter"):
+        shown_from = "有人"
     body = (m["content"] or "").strip() or ("（一张图片）" if msgimages.blobs(m["id"]) else "")
     line = f"📩 有一条短信掉了出来……\n{shown_from} 发给 {to}：\n「{body}」"
     for bot_id, gid in targets:

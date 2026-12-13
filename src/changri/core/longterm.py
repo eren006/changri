@@ -273,6 +273,8 @@ _HEAD_MAX = 16                                   # 标题行最长几个字
 _HEAD_NAME_MAX = 10                              # 当角色名的那一行最长几个字
 _HEAD_PUNCT = re.compile(r"[。！？!?，,；;…“”\"「」『』（）()]")
 _HEAD_DATE = re.compile(r"[0-9０-９一二三四五六七八九十]+\s*[./月日号:：点时]|[0-9０-９]")
+_HEAD_DATE_MAX = 24                              # 带日期的时间地点行可以长一点
+_HEAD_DATE_PUNCT = re.compile(r"[。！？!?；;…“”\"「」『』]")   # 时间地点行里「地点，1月21日」的逗号、括号不算正文
 
 
 def split_heading(text: str) -> tuple[str, str, bool]:
@@ -284,7 +286,12 @@ def split_heading(text: str) -> tuple[str, str, bool]:
     head = []
     for ln in lines[:3]:
         t = ln.strip()
-        if not t or len(t) > _HEAD_MAX or _HEAD_PUNCT.search(t):
+        if not t:
+            break
+        if _HEAD_DATE.search(t):                  # 时间地点行：允许「卡斯特码头，1月21日」这种带逗号的写法
+            if len(t) > _HEAD_DATE_MAX or _HEAD_DATE_PUNCT.search(t) or t[-1] in "，,、":
+                break
+        elif len(t) > _HEAD_MAX or _HEAD_PUNCT.search(t):
             break
         head.append(t)
     while head and not "".join(lines[len(head):]).strip():   # 后面没正文了：最后一行就是正文

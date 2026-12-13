@@ -173,5 +173,96 @@ class Todos(unittest.TestCase):
         self.assertNotIn("心动信信箱是关的", c.get("/").get_data(as_text=True))           # 季度结束了，心动信本来就该关
 
 
+class Mine(unittest.TestCase):
+    """自己挑的「快速开关」：设置框里点☆加进来，总览上直接开关、改数字、改选项，和设置框存的是同一个设置。"""
+
+    def setUp(self):
+        setup_data()
+        self.c, self.tok = client()
+        self.uid = webusers.list_users()[0]["id"]
+        can = quick.pickable()
+        self.bool_k = quick.tour_example()
+        self.num_k = next(k for k, f in can.items() if f["kind"] == "number" and quick._card_of(k)[0] is None and not f.get("advanced"))
+        self.choice_k = next(k for k, f in can.items() if f["kind"] == "choice" and quick._card_of(k)[0] is None)
+
+    def test_pick_from_settings_and_change_on_dashboard(self):
+        page = self.c.get("/extensions").get_data(as_text=True)
+        self.assertIn(f'name="pick" value="{self.bool_k}"', page)                  # 设置框里开关后面有☆
+        self.assertIn("把常改的设置放到这里", self.c.get("/settings").get_data(as_text=True))   # 还没挑：齿轮设置页上空的那块带说明
+        r = self.c.post("/quick/mine/pick", data={"_csrf": self.tok("/"), "key": self.bool_k, "on": "1"}, headers={"X-Requested-With": "fetch"})
+        self.assertTrue(r.get_json()["ok"])
+        for k in (self.num_k, self.choice_k):
+            self.c.post("/quick/mine/pick", data={"_csrf": self.tok("/"), "pick": k})          # 没带 on（不用脚本时）：没加的就加上
+        self.assertEqual(quick.mine(self.uid), [self.bool_k, self.num_k, self.choice_k])
+        self.assertIn('class="fav on"', self.c.get("/extensions").get_data(as_text=True))
+        hub = self.c.get("/settings").get_data(as_text=True)
+        self.assertIn(f'data-k="{self.num_k}"', hub)
+        self.assertNotIn('id="mine"', self.c.get("/").get_data(as_text=True))       # 作者要放在设置页，不放总览
+        # 开关
+        before = get_config(self.bool_k, "")
+        self.c.post(f"/quick/mine/set/{self.bool_k}", data={"_csrf": self.tok("/"), **({} if before == "1" else {"on": "1"})})
+        self.assertEqual(get_config(self.bool_k), "0" if before == "1" else "1")
+        # 数字：要整数，乱填不存
+        self.c.post(f"/quick/mine/set/{self.num_k}", data={"_csrf": self.tok("/"), "value": "7"})
+        self.assertEqual(get_config(self.num_k), "7")
+        r = self.c.post(f"/quick/mine/set/{self.num_k}", data={"_csrf": self.tok("/"), "value": "三"}, follow_redirects=True)
+        self.assertEqual(get_config(self.num_k), "7")
+        self.assertIn("要填一个整数", r.get_data(as_text=True))
+        # 选项：只认列表里有的
+        opts = [v for v, _ in quick.pickable()[self.choice_k]["options"]]
+        self.c.post(f"/quick/mine/set/{self.choice_k}", data={"_csrf": self.tok("/"), "value": opts[-1]})
+        self.assertEqual(get_config(self.choice_k), opts[-1])
+        self.c.post(f"/quick/mine/set/{self.choice_k}", data={"_csrf": self.tok("/"), "value": "没有这个"})
+        self.assertEqual(get_config(self.choice_k), opts[-1])
+        # 拿掉
+        self.c.post("/quick/mine/pick", data={"_csrf": self.tok("/"), "key": self.num_k, "on": "0"})
+        self.assertEqual(quick.mine(self.uid), [self.bool_k, self.choice_k])
+
+    def test_text_settings_cannot_be_picked(self):
+        from changri.admin.common import SETTINGS
+        k = "hello_text" if "hello_text" in SETTINGS else None
+        if k:
+            self.assertNotIn(k, quick.pickable())
+            r = self.c.post("/quick/mine/pick", data={"_csrf": self.tok("/"), "key": k, "on": "1"}, headers={"X-Requested-With": "fetch"})
+            self.assertEqual(r.status_code, 400)
+        self.assertFalse(quick.set_mine(self.uid, "没有这一项", True))
+        self.assertEqual(quick.mine(self.uid), [])
+
+    def test_feature_off_shows_but_cannot_change(self):
+        k = next((k for k, f in quick.pickable().items() if f["kind"] == "bool" and quick._card_of(k)[0]), None)
+        if not k:
+            self.skipTest("没有扩展里的开关")
+        ext = quick._card_of(k)[0]
+        quick.set_mine(self.uid, k, True)
+        from changri.core import extensions
+        extensions.set_enabled(ext, False)
+        rows = quick.mine_rows(self.uid, lambda ep, **kw: "/")
+        self.assertFalse(rows[0]["ok"])
+        before = get_config(k, "")
+        ok, msg = quick.set_value(k, "0" if before == "1" else "1")
+        self.assertFalse(ok)
+        self.assertIn("关着", msg)
+        self.assertEqual(get_config(k, ""), before)
+
+    def test_each_account_has_own(self):
+        quick.set_mine(self.uid, self.bool_k, True)
+        webusers.create_user("helper", "longenough2", "admin")
+        other = next(u["id"] for u in webusers.list_users() if u["username"] == "helper")
+        self.assertEqual(quick.mine(other), [])
+        self.assertEqual(quick.mine(self.uid), [self.bool_k])
+
+    def test_phone_app_lists_mine_first(self):
+        quick.set_mine(self.uid, self.bool_k, True)
+        g = self.c.get("/m/switches").get_json()["groups"]
+        self.assertEqual(g[0]["title"], "快速开关")
+        self.assertEqual(g[0]["rows"][0]["key"], f"cfg:{self.bool_k}")
+        self.assertTrue(quick.set_switch(f"cfg:{self.bool_k}", True))
+        self.assertEqual(get_config(self.bool_k), "1")
+
+    def test_tour_on_both_pages(self):
+        self.assertIn("changri-qt-step", self.c.get("/settings").get_data(as_text=True))
+        self.assertIn("changri-qt-step", self.c.get("/extensions").get_data(as_text=True))
+
+
 if __name__ == "__main__":
     unittest.main()

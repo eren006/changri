@@ -1,0 +1,80 @@
+{#- 「快速开关」手把手引导（作者 2026-12-13 要的：互动式，带人亲手点一次星星）。
+    齿轮「设置」页：第 1 步圈出「快速开关」→ 去「功能与设置」；第 2 步圈出设置框里的☆，等人点；第 3 步回设置页圈出刚加的那一格。
+    「快速开关」还空着时第一次打开设置页会自己弹一次，之后只在点「怎么加？」「带我加一个」时出来；随时能跳过（Esc 也行）。
+    走到哪一步记在 sessionStorage（换页接着走），看过没有记在 localStorage。qt_page = hub / ext -#}
+<style>
+.qt-ring{position:fixed;z-index:2147483000;border-radius:14px;box-shadow:0 0 0 3px #e0a100,0 0 0 9999px rgb(10 10 25 / .55);pointer-events:none;transition:all .2s ease}
+.qt-tip{position:fixed;z-index:2147483001;width:min(340px,calc(100vw - 24px));box-sizing:border-box;padding:16px 18px 14px;border-radius:14px;background:var(--surface);color:var(--ink);border:1px solid var(--card-line);box-shadow:0 18px 50px -12px rgb(0 0 0 / .5);font-size:14.5px;line-height:1.65}
+.qt-tip .qt-n{display:block;margin:0 0 4px;font-size:12.5px;color:var(--mute)}
+.qt-tip b{font-weight:600}
+.qt-tip p{margin:0}
+.qt-tip .qt-act{display:flex;justify-content:flex-end;align-items:center;gap:14px;margin-top:12px}
+.qt-tip .qt-skip{all:unset;cursor:pointer;color:var(--mute);font-size:13.5px;padding:6px 2px}
+.qt-tip .qt-skip:hover{color:var(--ink);text-decoration:underline}
+.qt-tip .qt-skip:focus-visible{outline:2px solid var(--dusk)}
+.qt-tip .qt-star{color:#e0a100}
+.qt-tip .qt-wait{font-size:13px;color:var(--mute);margin-right:auto}
+@media (prefers-reduced-motion: reduce){.qt-ring{transition:none}}
+</style>
+<script>
+(function(){
+var PAGE={{ qt_page|tojson }},STEP='changri-qt-step',KEY='changri-qt-key',SEEN='changri-qt-seen';
+var EXT={{ (url_for('extensions_page', open=tour_key) if tour_key is defined else '')|tojson }},HUB={{ url_for('settings')|tojson }};
+function ss(k,v){try{if(v===undefined)return sessionStorage.getItem(k);if(v===null)sessionStorage.removeItem(k);else sessionStorage.setItem(k,v)}catch(e){}}
+function seen(v){try{if(v)localStorage.setItem(SEEN,'1');return localStorage.getItem(SEEN)==='1'}catch(e){return true}}
+var ring=null,tip=null,target=null;
+function place(){if(!target||!ring)return;var r=target.getBoundingClientRect(),p=6,vw=innerWidth,vh=innerHeight;
+  ring.style.left=(r.left-p)+'px';ring.style.top=(r.top-p)+'px';ring.style.width=(r.width+2*p)+'px';ring.style.height=(r.height+2*p)+'px';
+  var tw=tip.offsetWidth,th=tip.offsetHeight,top=r.bottom+p+12;
+  if(top+th>vh-8)top=r.top-p-12-th;
+  if(top<8)top=Math.max(8,Math.min(vh-th-8,r.bottom+p+12));
+  var left=Math.min(Math.max(12,r.left+r.width/2-tw/2),vw-tw-12);
+  tip.style.top=top+'px';tip.style.left=left+'px'}
+function end(done){if(ring)ring.remove();if(tip)tip.remove();ring=tip=target=null;removeEventListener('scroll',place,true);removeEventListener('resize',place);document.removeEventListener('keydown',esc);
+  if(done!==false)ss(STEP,null)}
+function esc(e){if(e.key==='Escape'&&tip){e.preventDefault();e.stopPropagation();end();seen(true)}}
+/* n：第几步；html：说明；main：[按钮字, 点了做什么]，没有就只能跳过（等人点星星） */
+function show(el,n,html,main,wait){end(false);if(!el)return;target=el;
+  var host=el.closest('dialog[open]')||document.body;
+  ring=document.createElement('div');ring.className='qt-ring';ring.setAttribute('aria-hidden','true');
+  tip=document.createElement('div');tip.className='qt-tip';tip.setAttribute('role','dialog');tip.setAttribute('aria-live','polite');tip.setAttribute('aria-label','快速开关怎么加');
+  tip.innerHTML='<span class="qt-n">第 '+n+' 步，共 3 步</span><p>'+html+'</p><div class="qt-act">'+(wait?'<span class="qt-wait">'+wait+'</span>':'')+
+    '<button type="button" class="qt-skip">'+(main?'跳过':'不看了')+'</button>'+(main?'<button type="button" class="btn sm qt-go">'+main[0]+'</button>':'')+'</div>';
+  host.appendChild(ring);host.appendChild(tip);
+  tip.querySelector('.qt-skip').onclick=function(){end();seen(true)};
+  if(main)tip.querySelector('.qt-go').onclick=main[1];
+  el.scrollIntoView({block:'center'});
+  place();setTimeout(place,60);addEventListener('scroll',place,true);addEventListener('resize',place);document.addEventListener('keydown',esc);
+  (tip.querySelector('.qt-go')||tip.querySelector('.qt-skip')).focus({preventScroll:true})}
+function esc_(s){var d=document.createElement('span');d.textContent=s;return d.innerHTML}
+
+if(PAGE==='hub'){
+  var box=document.getElementById('mine');if(!box)return;
+  function step1(){seen(true);
+    show(box,1,'这里是你的<b>「快速开关」</b>。常改的设置可以放到这里，以后在这里直接开关、改数字，不用再点进设置框里找。我们去加一个试试。',
+      ['去加一个',function(){ss(STEP,'pick');location.href=EXT}])}
+  [].forEach.call(document.querySelectorAll('[data-qt-start]'),function(b){b.addEventListener('click',step1)});
+  var st=ss(STEP);
+  if(st==='done'){ss(STEP,null);var k=ss(KEY),tiles=box.querySelectorAll('.mine-i'),t=null;
+    [].forEach.call(tiles,function(x){if(x.dataset.k===k)t=x});t=t||tiles[tiles.length-1];
+    /* 页面上别的弹窗开着时，等它关了再出来 */
+    var later=function(f){var d=document.querySelector('dialog[open]');if(d)d.addEventListener('close',function(){setTimeout(f,200)},{once:true});else f()};
+    if(t)later(function(){show(t,3,'加好了，它就在这里。在这里点开关、改数字，和在设置框里改是同一个设置。不想要了，点它的 <span class="qt-star">★</span> 就拿掉。',['知道了',function(){end();seen(true)}])});
+  }else if(st==='pick'){ss(STEP,null)}
+  else if(!seen()&&!box.querySelector('.mine-i')&&!document.querySelector('dialog[open]')){setTimeout(function(){if(!document.querySelector('dialog[open]'))step1()},500)}
+}else if(PAGE==='ext'){
+  if(ss(STEP)!=='pick')return;
+  var k=new URLSearchParams(location.search).get('open'),el=k&&/^[a-z0-9_]+$/.test(k)&&document.getElementById(k),star=el&&el.closest('.srow')&&el.closest('.srow').querySelector('.fav');
+  if(!star){var d=document.querySelector('dialog.setdlg[open]')||[].filter.call(document.querySelectorAll('dialog.setdlg'),function(x){return x.querySelector('.fav')})[0];
+    if(d&&!d.open)d.showModal();star=d&&d.querySelector('.fav')}
+  if(!star){ss(STEP,null);return}
+  var row=star.closest('.srow'),name=(row.querySelector('.sl b')||{}).textContent||'这一项';
+  function step2b(){ss(STEP,'done');ss(KEY,star.value);
+    show(row,2,'加好了，星星变成实心的了。别的开关、数字后面也都有星星，想加哪个点哪个；再点一下就拿掉。',['回去看看',function(){end(false);ss(STEP,'done');location.href=HUB}])}
+  if(star.classList.contains('on')){step2b()}
+  else show(row,2,'每个开关、数字后面都有一颗星星。点一下这一行右边的 <span class="qt-star">☆</span>，把「'+esc_(name)+'」加到快速开关。',null,'等你点星星…');
+  document.addEventListener('qt:fav',function(e){if(e.detail&&e.detail.on&&e.detail.key===star.value)step2b()});
+  var dlg=star.closest('dialog');if(dlg)dlg.addEventListener('close',function(){if(tip){end()}});
+}
+})();
+</script>

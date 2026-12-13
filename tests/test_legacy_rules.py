@@ -317,7 +317,7 @@ class Pages(Base):
         c.post(f"/rpg/universal/{uid}/delete", data={"_csrf": tok("/rpg")})
         self.assertEqual(unilib.items(), [])
         # 设置页：新加的几项都在
-        html = c.get("/settings").get_data(as_text=True) if c.get("/settings").status_code == 200 else c.get("/extensions").get_data(as_text=True)
+        html = c.get("/extensions").get_data(as_text=True)            # 设置都在「功能与设置」的卡片里（/settings 现在是齿轮页）
         for key in ("announce_frequency", "min_minutes_约会"):
             self.assertIn(key, html)
 

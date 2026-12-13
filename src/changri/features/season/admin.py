@@ -1,7 +1,7 @@
 """设置平台 · 季度、出场与 NPC。由 changri.admin.create_app 调用 register(app, login_required) 挂上路由（路由名不变，模板里的 url_for 照常用）。"""
 from flask import Response, abort, flash, redirect, render_template, request, url_for
 from changri.core import loopbridge, npc as npc_core, season as season_core, seasonarchive
-from changri.core.db import current_bot, get_config, get_conn, set_config
+from changri.core.db import current_bot, get_config, set_config
 
 ENDING_TEXT = "季度已经结束，季末报告还在往玩家那里发（每人一张海报，人多要几分钟）。过一会儿刷新这一页，就能看到发了多少。"
 _ending: dict = {}          # 机器人 → 还在发季末报告的那件事（concurrent.futures.Future）；页面先返回，不占着后台线程干等
@@ -32,10 +32,6 @@ def register(app, login_required):
         return {"on": seasonreport.enabled(), "skin": seasonreport.skin(), "skins": season_poster.skin_choices(),
                 "live": [{"id": p["id"], "name": p["name"]} for p in live]}
 
-    def _all_roles():
-        with get_conn() as c:
-            return [dict(r) for r in c.execute("SELECT id, name, is_npc FROM roles ORDER BY name")]
-
     @app.route("/season")
     @login_required
     def season_page():
@@ -44,7 +40,7 @@ def register(app, login_required):
         return render_template("season.html", running=season_core.running(), phase=season_core.phase(), day=season_core.day_label(),
                                auto=get_config("auto_day") == "1", booked=season_core.booked(), past=[x for x in season_core.all_seasons() if x["status"] == "ended"], archived=seasonarchive.archived_ids(), cal=season_core.month_grid(request.args.get("cal", "")), cal_line=season_core.upcoming_line(), report=_report_ctx(),
                                preview=season_core.wipe_preview(), stage=entrance_core.get_stage(), queue=entrance_core.queue(),
-                               entrance_on=entrance_core.active(), npcs=npc_core.listing(), others=[r for r in _all_roles() if not r['is_npc']])
+                               entrance_on=entrance_core.active(), npcs=npc_core.listing())
 
     @app.post("/season/book")
     @login_required
@@ -59,7 +55,7 @@ def register(app, login_required):
     def season_npc_create():
         ok, msg = npc_core.create(request.form.get("name", ""))
         flash(msg, "message" if ok else "error")
-        return redirect(url_for("season_page") + "#npc")
+        return redirect(url_for("god_page") + "#npc")
 
     @app.post("/season/npc/<int:role_id>/profile")
     @login_required
@@ -72,14 +68,14 @@ def register(app, login_required):
         else:
             text = request.form.get("lines", "").strip()
             flash(charprofile.edit(r, text, admin=True) if text else "写上要改的，比如：修改皮相 某某")
-        return redirect(url_for("season_page") + "#npc")
+        return redirect(url_for("god_page") + "#npc")
 
     @app.post("/season/npc/flag")
     @login_required
     def season_npc_flag():
         ok, msg = npc_core.set_flag(request.form.get("name", ""), request.form.get("on") == "1")
         flash(msg, "message" if ok else "error")
-        return redirect(url_for("season_page") + "#npc")
+        return redirect(url_for("god_page") + "#npc")
 
     @app.post("/season/<int:season_id>/delete")
     @login_required

@@ -132,7 +132,7 @@ class ExtensionCoreTests(_PatchedDir):
         self.assertFalse(E.delete_user("../x"))
 
     def test_nav_and_groups_follow_switches(self):
-        self.assertEqual(E.disabled_nav(), {"rewards_page", "alarm_page", "giftshop_page", "gacha_page", "sighting_page", "bottles_page", "precall_admin", "paidan_page", "longterm_page"})      # 结戏奖励、加百列闹钟默认关（小手机 0.22.4 起默认开）；排单、长期群是个性化模块，默认关
+        self.assertEqual(E.disabled_nav(), {"rewards_page", "alarm_page", "giftshop_page", "gacha_page", "sighting_page", "bottles_page", "precall_admin", "wishes_admin", "paidan_page", "longterm_page"})      # 结戏奖励、加百列闹钟默认关（小手机 0.22.4 起默认开）；排单、长期群是个性化模块，默认关
         E.set_enabled("rewards", True)
         E.set_enabled("alarm", True)
         E.set_enabled("phone", True)
@@ -145,7 +145,7 @@ class ExtensionCoreTests(_PatchedDir):
         E.set_enabled("bottle", True)
         E.set_enabled("paidan", True)
         E.set_enabled("longterm", True)
-        self.assertEqual(E.disabled_nav(), set())
+        self.assertEqual(E.disabled_nav(), {"wishes_admin"})                   # 心愿默认关，管理页跟着藏
         self.assertEqual(E.disabled_groups(), {"心愿", "混乱短信", "晚餐", "点歌", "写信综", "踩点", "微信", "申请加入", "超时提醒"})   # 这些默认关（朋友圈、目击已在上面打开）
         E.set_enabled("lovemail", False)
         E.set_enabled("dice", False)
@@ -401,7 +401,7 @@ class ExtensionAdminTests(_PatchedDir):
         self.assertIn("进入设置", page)
         self.assertIn('id="set-season"', page)                                   # 季度卡片里挂着「复盘网页」那组（admin/common.EXTRA_GROUPS）
         self.assertNotIn('id="set-decks"', page)                                 # 牌堆没有设置项，只有管理页入口
-        self.assertEqual(self.c.get("/settings").status_code, 302)               # 旧的设置页跳到功能页
+        self.assertIn("全部机器人共用", self.c.get("/settings").get_data(as_text=True))   # /settings 现在是齿轮「设置」页
         r = self.c.post("/settings/心动信", data={"lovemail_default_limit": "7", "_csrf": token(self.c, "/extensions")}, follow_redirects=True)
         self.assertIn("已保存", r.get_data(as_text=True))
         from changri.core.db import get_config as gc
