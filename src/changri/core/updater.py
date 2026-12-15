@@ -100,8 +100,21 @@ def _allow_insecure() -> bool:
     return os.environ.get("CHANGRI_UPDATE_ALLOW_FILE") == "1"       # 只给测试用
 
 
+def offline() -> bool:
+    """跑测试 / 发版检查时（tests/run.py 设的）：不去问作者的服务器。
+    不然开发机的 IP 会在作者的监控后台里冒出一台「版本不明」的老版本机器（作者 2026-12-13 见过两台）。本机地址和本地文件照常。"""
+    return os.environ.get("CHANGRI_OFFLINE") == "1"
+
+
+def _local(url: str) -> bool:
+    u = urllib.parse.urlparse(url)
+    return u.scheme == "file" or (u.hostname or "") in ("127.0.0.1", "localhost", "::1")
+
+
 def _open(url: str, timeout: float, headers: dict | None = None):
     scheme = urllib.parse.urlparse(url).scheme
+    if offline() and not _local(url):
+        raise UpdateError("测试中，不联网检查更新。")
     if scheme != "https" and not (_allow_insecure() and scheme in ("file", "http")):
         raise UpdateError("更新地址必须是 https。")
     req = urllib.request.Request(url, headers={"User-Agent": "changri-bot-updater", **(headers or {})})

@@ -114,3 +114,42 @@ class WechatQQ(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WechatCountAndReview(unittest.TestCase):
+    """微信也算「第 N 次记录」公告；「微信也复盘」默认关，只在微信走 QQ 群时才算。"""
+    setUp, _pool, _wechat = WechatQQ.setUp, WechatQQ._pool, WechatQQ._wechat
+
+    def test_wechat_counted_in_record(self):
+        from changri.core import milestone
+        milestone.reset()
+        set_config("announce_frequency", "2")
+        self._wechat("乙")
+        self._wechat("丙")
+        self.assertEqual(milestone.counts().get("微信"), 2)
+        self.assertEqual(milestone.take(), ["💬 【第2次微信记录】"])
+        set_config("announce_frequency_wechat", "0")                       # 单独关掉这一类
+        self._wechat("乙", "丙")
+        self.assertEqual(milestone.take(), [])
+
+    def test_review_off_by_default(self):
+        self._pool()
+        set_config("ext:wechat", "1")
+        ok, info, rid = self._wechat("乙")
+        self.assertTrue(ok, info)
+        room = rooms.get(rid)
+        self.assertFalse(rooms.wechat_review())
+        self.assertFalse(rooms.reviewed(room))
+        self.assertTrue(rooms.reviewed({"kind": "约会"}))
+
+    def test_review_needs_wechat_qq(self):
+        set_config("wechat_review", "1")
+        self.assertFalse(rooms.wechat_review())                            # 微信（QQ 群）没开：小手机多人群聊不复盘
+        set_config("ext:wechat", "1")
+        self.assertTrue(rooms.wechat_review())
+        self._pool()
+        ok, info, rid = self._wechat("乙")
+        self.assertTrue(rooms.reviewed(rooms.get(rid)))
+        self.assertEqual(rooms.ended_wechats(self.id["乙"]), [])
+        rooms.end(rid)
+        self.assertEqual([r["id"] for r in rooms.ended_wechats(self.id["乙"])], [rid])

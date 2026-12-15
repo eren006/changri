@@ -125,6 +125,13 @@ class LayoutTest(unittest.TestCase):
         set_config("ext:stakeout", "1")
         self.assertIn("踩点", formats.available())
         self.assertEqual(formats.template("火星")[0], "unknown")
+        self.assertNotIn("微信", formats.available())                       # 微信（QQ 群）默认关：只是小手机群聊，不列
+        self.assertEqual(formats.template("微信")[0], "off")
+        set_config("ext:wechat", "1")
+        self.assertIn("微信", formats.available())
+        self.assertEqual(formats.available().index("微信"), formats.available().index("电话") + 1)
+        self.assertIn("结束微信", formats.template("微信")[1])
+        self.assertEqual(formats.fill("微信"), "微信 ")
 
 
 class PartsFitTest(unittest.TestCase):

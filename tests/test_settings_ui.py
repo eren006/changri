@@ -88,8 +88,10 @@ class NoDuplicateSwitches(unittest.TestCase):
         tok = lambda p: re.search(r'name="_csrf" value="([^"]+)"', c.get(p).get_data(as_text=True)).group(1)
         c.post("/login", data={"username": "boss", "password": "longenough1", "_csrf": tok("/login")})
         html = c.get("/extensions?tab=aux").get_data(as_text=True)
-        for key in ("lovemail_enabled", "rel_enabled", "dice_enabled"):
+        for key in ("lovemail_enabled", "dice_enabled"):
             self.assertNotIn(f'name="{key}"', html, key)
+        for key in ("gongzhi_enabled", "erbiao_enabled", "rel_enabled"):        # 公知、二表、关系线各有自己的开关（卡片上的是三个一起的）
+            self.assertIn(f'name="{key}"', html, key)
         self.assertIn('name="lovemail_delivery_time"', html)               # 其他心动信设置还在
         r = c.post("/lovemail/open", data={"_csrf": tok("/lovemail")})         # 关掉信箱
         self.assertEqual(get_config("lovemail_enabled"), "0")

@@ -638,10 +638,12 @@ def set_day(n: int, now: str | None = None) -> None:
 def _put_day(n: int) -> None:
     set_config("game_day", str(n))
     set_config("day_epoch", str(int(get_config("day_epoch", "0")) + 1))   # 换新的计数键，当天的投稿次数等于清零
+    from . import milestone
+    milestone.new_day()                                                    # 「第 N 次记录」也每天从头数（照长日系统）
 
 
-def day_summary_line() -> str:
-    """全员今天（当前 day_key）一共发生了多少：天数推进时发到公告群。撤回的短信、取消的房间不算；
+def day_summary_line(label: str = "今天") -> str:
+    """全员今天（当前 day_key）一共发生了多少：天数推进时发到公告群（那时写「D0 一整天」，免得刚说完「计数已清空」又看到一串数字，以为没清）。撤回的短信、取消的房间不算；
     管理员在上帝模式里「重置今日次数」只影响个人上限，这里照实算。"""
     key = day_key()
     with get_conn() as c:
@@ -655,7 +657,7 @@ def day_summary_line() -> str:
     parts += [f"短信 {msg.get('sms', 0)} 条", f"礼物 {msg.get('gift', 0)} 份"]
     if wish:
         parts.append(f"{tr('心愿')} {wish} 个")
-    return "🌐 全员今天：" + "｜".join(parts)
+    return f"🌐 全员{label}：" + "｜".join(parts)
 
 
 # ---------- 定时 ----------
@@ -700,7 +702,7 @@ async def tick(send, announce, now: time.struct_time | None = None) -> str:
         set_config("auto_day_last", due)
         prev = current_day()
         try:
-            counts = "\n" + day_summary_line()          # 换天之前算，换了就是新一天的键了
+            counts = "\n" + day_summary_line(f"D{prev} 一整天")          # 换天之前算，换了就是新一天的键了
         except Exception:  # noqa: BLE001
             counts = ""
         if late:

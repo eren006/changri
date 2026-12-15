@@ -15,11 +15,13 @@
 .hs{margin:0 0 14px;font-size:20px}
 .hs span{margin-left:8px;color:var(--mute);font:400 13px var(--sans)}
 .pick{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}
-.pick button{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:6px 16px 6px 8px;border:1px solid var(--card-line);border-radius:999px;background:var(--surface);
+/* 色块 / 模式图标用绝对定位放在左边留好的空里，文字从留白后面开始：不靠 flex 的 gap 排。
+   作者的浏览器里色块压住了名字（2026-12-13，侧栏外观选单 0.23.x 也出过一回），跟侧栏一样的办法 */
+.pick button{position:relative;display:inline-flex;align-items:center;min-height:40px;padding:6px 16px 6px 42px;border:1px solid var(--card-line);border-radius:999px;background:var(--surface);
   color:var(--ink);font:500 14.5px var(--sans);cursor:pointer}
 .pick button[aria-pressed="true"]{border-color:var(--dusk);box-shadow:0 0 0 1px var(--dusk);font-weight:700}
-.pick .dot{width:24px;height:24px;border-radius:50%;background:var(--sw);flex:none;box-shadow:inset 0 0 0 1.5px rgb(0 0 0 / .12)}
-.pick .mi{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;color:#fff;flex:none}
+.pick .dot{position:absolute;left:9px;top:50%;width:24px;height:24px;margin:-12px 0 0;border-radius:50%;background:var(--sw);box-shadow:inset 0 0 0 1.5px rgb(0 0 0 / .12)}
+.pick .mi{position:absolute;left:8px;top:50%;margin-top:-13px;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;color:#fff}
 .pick .mi svg{width:15px;height:15px}
 .bye{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 @media (max-width:720px){.hub{grid-template-columns:1fr}}

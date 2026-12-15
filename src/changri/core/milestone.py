@@ -1,5 +1,6 @@
-"""「第 N 次记录」公告（照长日系统）：电话、约会、官约、心愿、短信、礼物、心动信、拉线各自计数，
-每满「公告触发频率」次，往公告群发一句「【第 N 次××记录】」。默认每 2 次发一句，频率填 0 = 不发。计数跟着季度走，收尾时清零。
+"""「第 N 次记录」公告（照长日系统）：电话、约会、官约、心愿、短信、礼物、心动信、拉线、微信各自计数，
+每满「公告触发频率」次，往公告群发一句「【第 N 次××记录】」。默认每 2 次发一句，频率填 0 = 不发。
+计数每天从头数（照长日系统：换天时清零，作者 2026-12-15 发现 D 换了数字还接着往上加），开季、收尾时也清零。
 每一类还可以在「高级」里单独填频率（announce_frequency_<英文名>），留空就跟着总频率。
 
 计数发生在各功能的规则代码里（那里发不了群消息），所以先把要发的话放进待发箱，由定时任务（plugins/social.py）发出去。
@@ -15,13 +16,14 @@ import time
 from .db import get_config, get_int, set_config
 
 LABELS = {"电话": ("☎️", "电话"), "约会": ("💫", "约会"), "官约": ("🏢", "官约"), "心愿": ("🌠", "心愿"),
-          "短信": ("📮", "短信"), "礼物": ("🎁", "礼物赠送"), "心动信": ("💌", "心动信派送"), "拉线": ("🔗", "关系线")}
+          "短信": ("📮", "短信"), "礼物": ("🎁", "礼物赠送"), "心动信": ("💌", "心动信派送"), "拉线": ("🔗", "关系线"),
+          "微信": ("💬", "微信")}
 COUNTS, OUTBOX, DIGEST_SENT = "record_counts", "record_outbox", "record_digest_sent"
 MODES = [("each", "每满 N 次发一句"), ("digest", "定时汇总今天的数量")]
 DIGEST_GRACE = 30 * 60          # 到点后 30 分钟内还没发（机器人刚重启等）就补发；更晚的不补，免得一开机连发好几条旧汇总
 # 每一类单独的频率存在 announce_frequency_<这里的英文名>，留空 = 跟总频率
 KIND_KEYS = {"电话": "phone", "约会": "date", "官约": "official", "心愿": "wish",
-             "短信": "sms", "礼物": "gift", "心动信": "lovemail", "拉线": "relation"}
+             "短信": "sms", "礼物": "gift", "心动信": "lovemail", "拉线": "relation", "微信": "wechat"}
 
 
 def frequency(kind: str = "") -> int:
@@ -77,6 +79,12 @@ def reset() -> None:
     set_config(OUTBOX, "")
 
 
+def new_day() -> None:
+    """换天了（自动 23:59 推进、补推进，或管理员「设置天数」）：各类计数从 0 重新数。
+    待发箱不清：换天前刚满的那句还没来得及发出去（每 15 秒发一次），照样要发。"""
+    set_config(COUNTS, "")
+
+
 def mode() -> str:
     m = get_config("record_mode", "each")
     return m if m in dict(MODES) else "each"
@@ -97,7 +105,7 @@ def digest_text(now: time.struct_time | None = None) -> str:
     from . import overview, season
     now = now or time.localtime()
     t = overview.day_totals()
-    order = [("约会", "💫"), ("电话", "☎️"), ("官约", "🏢"), ("踩点", "👣"), ("短信", "📮"), ("礼物", "🎁"), ("心愿", "🌠")]
+    order = [("约会", "💫"), ("电话", "☎️"), ("官约", "🏢"), ("踩点", "👣"), ("短信", "📮"), ("礼物", "🎁"), ("心愿", "🌠"), ("微信", "💬")]
     parts = [f"{e} {tr(k)} {t.get(k, 0)}" for k, e in order if k in t or k in ("约会", "电话", "短信", "礼物", "心愿")]
     day = season.day_label() if season.running() else "今天"
     return f"📊 {day} 截至 {now.tm_hour:02d}:{now.tm_min:02d} 的全服数量\n" + " · ".join(parts)

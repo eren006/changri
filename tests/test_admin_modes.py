@@ -62,6 +62,16 @@ class AdminModes(_Base):
         self.assertNotIn('class="themes"', html)                                 # 外观、退出收进齿轮页
         self.assertIn(f'href="{B}/settings"', html)
 
+    def test_update_in_top_menu(self):
+        # 「更新」在菜单最上面那组（总览、使用手册下面），不用先进齿轮设置页；每种模式都在
+        for m in ("love", "trpg"):
+            self.c.get(B + f"/admin-mode/{m}?back=/")
+            n = nav(self.page(B + "/"))
+            top = n.split("</div>", 1)[0]
+            self.assertIn('href="/update"', top, m)
+            self.assertIn("使用手册", top)
+            self.assertEqual(n.count('href="/update"'), 1)
+
     def test_switch_to_trpg_and_back(self):
         r = self.c.get(B + "/admin-mode/trpg?back=/")
         self.assertEqual(r.status_code, 302)

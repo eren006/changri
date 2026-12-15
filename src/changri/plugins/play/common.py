@@ -96,13 +96,14 @@ PHONE_COLON_TIP = "。电话里可以不写名字，直接用冒号开头，比�
 
 
 WECHAT_TIP = "💬 微信随便聊：不复盘、不记弧长、不算字数，也没有结戏奖励"     # 作者 2026-11-27：开微信的时候就说清楚
+WECHAT_REVIEW_TIP = "💬 微信随便聊：不记弧长、不算字数，也没有结戏奖励；结束后会发复盘"     # 后台打开了「微信也复盘」
 
 
 def _room_text(room, who_from: str = "") -> str:
     """通知的第一条：@ 本人 + 类型、时间地点、参与者 + 须知（跟长日系统一样）。群号另发第二条（_push_group）。"""
     mem = "、".join(m["name"] for m in rooms.members(room["id"]))
     head = f"💌 {who_from} 向你发起了{tr(room['kind'])}" if who_from else f"💌 {tr(room['kind'])}"
-    tips = [tr(WECHAT_TIP) if room["kind"] == "微信" else RP_FORMAT_TIP + (tr(PHONE_COLON_TIP) if room["kind"] in roomlog.COLON_KINDS else "")]
+    tips = [tr(WECHAT_REVIEW_TIP if rooms.wechat_review() else WECHAT_TIP) if room["kind"] == "微信" else RP_FORMAT_TIP + (tr(PHONE_COLON_TIP) if room["kind"] in roomlog.COLON_KINDS else "")]
     gi = rooms.group_info(room)
     if gi and not gi[1].startswith(pool.QQ_PREFIX):                     # 官方机器人的群：它查不了群成员，要说过话才算到场
         tips.append("到场 ➜ 进群后随便说一句，才算到场")

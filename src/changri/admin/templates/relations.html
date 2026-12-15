@@ -37,6 +37,9 @@
 .ui dialog .txt{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.75}
 .ui dialog img{max-width:100%;border-radius:6px;margin:10px 0 0;display:block}
 .ui dialog .msg{border-top:1px dashed var(--line);padding:8px 0}.ui dialog .msg:first-of-type{border-top:0}
+.ui dialog .grp{margin:14px 0 0}.ui dialog .grp h4{margin:0 0 4px;font-size:15px}.ui dialog .grp .cnt{color:var(--mute);font-weight:400}
+.ui dialog .mh{display:flex;align-items:center;gap:10px}.ui dialog .mh .muted{flex:1;min-width:0}
+.ui dialog .mh .linkbtn{color:var(--bad);min-height:32px;padding:0 4px}
 .ui h1+details.fold{margin-top:32px}
 </style>
 <h1>公知、二表与关系线</h1>
@@ -65,20 +68,26 @@
   <button class="btn sm ghost" type="submit"><span class="dot {{ 'ok' if d.reopened else 'bad' }}"></span>{{ '重新关闭' if d.reopened else '重新开放' }}{{ name }}</button></form>
 {% endif %}
 {% endmacro %}
+{% macro sw_btn(which, name) %}{% set on = sw[which] %}
+<form method="post" action="{{ url_for('sheets_switch', which=which) }}"{% if on %} onsubmit="return confirm('关掉{{ name }}？{{ '玩家就不能拉新线、也不能接着写了' if which == 'rel' else '玩家就不能再交、改了' }}，已有的照样能看。随时能再打开。')"{% endif %}>{{ csrf() }}<input type="hidden" name="on" value="{{ 0 if on else 1 }}">
+  <button class="btn sm ghost" type="submit"><span class="dot {{ 'ok' if on else 'bad' }}"></span>{{ name }}：{{ '开' if on else '关' }}</button></form>
+{% endmacro %}
 
 {% if view == 'sheets' %}
 <details class="fold" open>
   <summary><h2>公知与二表</h2><span class="chip">公知 {{ n_gz }}/{{ sheets|length }} · 二表 {{ n_eb }}/{{ sheets|length }}</span></summary>
   <div class="body">
     <div class="sec-head keep" style="margin-top:12px"><span class="muted">玩家在群里发「提交公知」「提交二表」（文字和图片都行，重复提交会覆盖）。</span>
+      {{ sw_btn('gongzhi', '收公知') }}{{ sw_btn('erbiao', '收二表') }}
       <form method="post" action="{{ url_for('sheets_public') }}">{{ csrf() }}<input type="hidden" name="on" value="{{ 0 if sheets_public else 1 }}">
         <button class="btn sm ghost" type="submit"><span class="dot {{ 'ok' if sheets_public else 'bad' }}"></span>展示公知：{{ '开' if sheets_public else '关' }}</button></form>
       {{ deadline_panel('gongzhi', '公知', '到点后：自动对所有人展示（不用再开「展示公知」），公告群播一句「公知已截止，可以互相查看了」，玩家不能再交或修改，后台还能改文字。想提前给大家看，直接打开「展示公知」；想延后，改这里的时间。截止前会在个人群催没交的人。') }}
       {{ deadline_panel('erbiao', '二表', '到点后：玩家不能再交或修改。二表不展示、不播报。截止前会在个人群催没交的人。') }}
-      {% for k, name in (('gongzhi', '公知'), ('erbiao', '二表')) if nag[k].n and not nag[k].locked %}
+      {% for k, name in (('gongzhi', '公知'), ('erbiao', '二表')) if nag[k].n and not nag[k].locked and sw[k] %}
       <form method="post" action="{{ url_for('sheets_nag', which=k) }}" onsubmit="return confirm('在个人群 @ 还没交{{ name }}的 {{ nag[k].n }} 位玩家？只发给本人，不发公告群。')">{{ csrf() }}
         <button class="btn sm ghost" type="submit"{% if nag[k].wait %} disabled{% endif %}>催交{{ name }}（{{ nag[k].n }} 人{% if nag[k].wait %}，{{ nag[k].wait }} 分钟后可再催{% endif %}）</button></form>
       {% endfor %}</div>
+    {% if not sw.gongzhi or not sw.erbiao %}<div class="callout bad" style="margin:0 0 10px"><b>{{ '公知和二表' if not sw.gongzhi and not sw.erbiao else ('公知' if not sw.gongzhi else '二表') }}现在关着。</b>玩家发「提交…」会收到「现在关着，暂时不能提交或修改」，也不会催交。已经交的照样能看。要打开，点上面的「收…：关」。</div>{% endif %}
     {% if dl.gongzhi.passed and not sheets_public %}<p class="note" style="margin:0 0 6px">公知已过截止时间，现在已经自动对所有人展示。要收回，先取消截止时间。二表只有本人和管理员能看。</p>
     {% elif sheets_public %}<p class="note" style="margin:0 0 6px">公知正在展示：玩家发「查看公知」看到所有人的，「查看公知 角色名」只看这一个人。要收回，点上面的「展示公知：开」关掉。二表只有本人和管理员能看。</p>
     {% else %}<div class="callout gz-closed">
@@ -102,6 +111,7 @@
   <summary><h2>关系线</h2><span class="chip">{{ rels|length }} 条</span>{% if late %}<span class="kind bad">{{ late|length }} 条超时没回</span>{% endif %}</summary>
   <div class="body">
     <div class="sec-head keep" style="margin-top:12px"><span class="muted">每个角色发起了几条、收到几条；点名字展开看是和谁的线。</span>
+      {{ sw_btn('rel', '关系线') }}
       <details class="panel"><summary class="btn sm ghost">{{ ic.sliders() }}{{ ('超过 ' ~ ('%g' % limit) ~ ' 小时提醒') if limit else '提醒已关闭' }}</summary>
         <form class="form" method="post" action="{{ url_for('relations_alert') }}">{{ csrf() }}
           <div class="fields"><div><label for="rh">超过多少小时没人回就提醒（0 = 不提醒）</label><input id="rh" name="hours" value="{{ '%g' % limit }}" inputmode="decimal"></div></div>
@@ -109,6 +119,7 @@
           <div class="actions"><button class="btn" type="submit">保存</button><button class="btn ghost" type="button" onclick="this.closest('details').open=false">取消</button></div>
         </form></details>
       {{ deadline_panel('rel', '关系线', '到点后：全部锁定，只能看——不能拉新线，也不能接着写、改、撤回或确认（群里和小手机都一样）。') }}</div>
+    {% if not sw.rel %}<div class="callout bad" style="margin-top:10px"><b>关系线现在关着。</b>玩家不能拉新线，也不能接着写、改、撤回或确认，群里和小手机都一样；已有的照样能看。要打开，点上面的「关系线：关」。</div>{% endif %}
     {% if late %}<div class="callout bad" style="margin-top:10px"><b>{{ late|length }} 条超时没回复</b>
       {% for w in late %}<div class="muted">{{ w.a_name }} ⇄ {{ w.b_name }} · 在等 {{ w.waiting_on }} · 已等 {{ '%.0f' % w.hours }} 小时</div>{% endfor %}</div>{% endif %}
     {% for p in people %}
@@ -149,10 +160,31 @@ document.querySelectorAll('[data-sheet]').forEach(function(b){b.addEventListener
     if(!gz.hidden){gz.action=base+'/sheets/gongzhi/'+parts[1]+'/edit';gz.querySelector('textarea').value=d.text||'';}
     if(d.text)db.appendChild(el('div','txt',d.text));
     d.images.forEach(function(u){var i=el('img');i.src=u;i.loading='lazy';i.alt='';db.appendChild(i)});})})});
+var tok=document.querySelector('#gzEdit [name=_csrf]').value;
+function delPart(kind,id,w){
+  if(!confirm('删掉这一段？双方在群里和小手机上都看不到了，不能撤回。不会通知玩家。'))return;
+  var f=new FormData();f.append('_csrf',tok);
+  fetch(base+'/relations/part/'+kind+'/'+id+'/delete',{method:'POST',body:f,credentials:'same-origin'}).then(function(r){return r.json().catch(function(){return {ok:false}})}).then(function(x){
+    if(!x.ok){alert(x.msg||'没删成，刷新页面再试');return}
+    var sec=w.parentNode;w.remove();changed=true;
+    var c=sec.querySelector('.cnt');if(c)c.textContent=sec.querySelectorAll('.msg').length;
+    if(!sec.querySelector('.msg'))sec.appendChild(el('p','empty','已经删光了。'));
+  }).catch(function(){alert('没删成，检查网络后再试')})}
+var changed=false;dlg.addEventListener('close',function(){if(changed)location.reload()});
+function part(sec,kind,m){var w=el('div','msg');var h=el('div','mh');
+  h.appendChild(el('span','muted',m.from+' · '+m.ts+(m.label?' · '+m.label:'')));
+  var x=el('button','linkbtn','删除');x.type='button';x.addEventListener('click',function(){delPart(kind,m.id,w)});h.appendChild(x);
+  w.appendChild(h);w.appendChild(el('div','txt',m.text));sec.appendChild(w)}
+function group(title,kind,list,none){var sec=el('div','grp');var h=el('h4');h.appendChild(document.createTextNode(title+' '));h.appendChild(el('span','cnt',String(list.length)));sec.appendChild(h);
+  if(!list.length)sec.appendChild(el('p','empty',none));
+  list.forEach(function(m){part(sec,kind,m)});db.appendChild(sec)}
 document.querySelectorAll('[data-rel]').forEach(function(b){b.addEventListener('click',function(){
+  document.getElementById('gzEdit').hidden=true;
   open(base+'/relations/'+b.dataset.rel+'/view',function(d){ds.textContent=d.confirmed?'已确认完成':'进行中';
-    if(!d.details.length)db.appendChild(el('p','empty','还没有细节。'));
-    d.details.forEach(function(m){var w=el('div','msg');w.appendChild(el('div','muted',m.from+' · '+m.ts));w.appendChild(el('div','txt',m.text));db.appendChild(w)});})})});
+    db.appendChild(el('p','note','哪一段不合适，点它旁边的「删除」。删了双方都看不到，不会通知玩家。'));
+    group('关系线内容','detail',d.details,'还没有内容。');
+    group('闲谈','chat',d.chats||[],'还没有闲谈。');
+    group('时间点','time',d.times||[],'还没有时间点。');})})});
 })();
 </script>
 {% endblock %}

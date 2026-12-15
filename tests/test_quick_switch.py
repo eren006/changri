@@ -137,8 +137,8 @@ class MoreGroups(unittest.TestCase):
         self.assertEqual(win["window_date"]["value"], "全天")
         self.assertIn("open=window_sms", win["window_sms"]["page"])
         master = {r["label"]: r for r in groups["功能总开关"]}
-        self.assertEqual(master["关系线"]["value"], "开着")
-        self.assertIn("tab=aux", master["关系线"]["page"])
+        self.assertEqual(master["公知、二表与关系线"]["value"], "公知开、二表开、关系线开")
+        self.assertIn("tab=aux", master["公知、二表与关系线"]["page"])
 
 
 class Todos(unittest.TestCase):

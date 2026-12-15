@@ -298,6 +298,20 @@ class SeasonTests(unittest.TestCase):
         self.assertEqual(len(texts), 1)
         self.assertIn("D0", texts[0])
 
+    def test_record_counts_restart_each_day(self):
+        """「第 N 次记录」每天从头数（照长日系统）：以前 D 换了数字还接着往上加。换天前刚满、还没发出去的那句照样发。"""
+        from changri.core import milestone
+        self._d0()
+        set_config("announce_frequency", "2")
+        milestone.bump("短信", 3); milestone.bump("约会", 2)
+        self.run_tick("2026-11-15", "23:59")
+        self.assertEqual(season.current_day(), 1)
+        self.assertEqual(milestone.counts(), {})
+        self.assertTrue(any("第2次短信记录" in t for t in milestone.take()))       # 换天前排好的没丢
+        self.assertEqual(milestone.bump("短信", 2), "📮 【第2次短信记录】")         # 新的一天从 1 数起
+        season.set_day(5)                                                         # 管理员手动设天数也清
+        self.assertEqual(milestone.counts(), {})
+
     def test_digest_error_does_not_block_day(self):
         from unittest import mock
         from changri.core import milestone
@@ -489,7 +503,7 @@ class SeasonTests(unittest.TestCase):
         self.assertIn("约会 0 场", line); self.assertIn("短信 0 条", line)
         r, sent = self.run_tick("2026-11-16", "23:59")
         self.assertEqual(r, "advanced")
-        self.assertIn("🌐 全员今天：", sent[-1][2])
+        self.assertIn("一整天：", sent[-1][2]); self.assertIn("🌐 全员D", sent[-1][2])      # 写明是哪一天的，不说「今天」
         self.assertNotEqual(season.day_key(), key)
 
     def test_lifecycle_and_auto_day(self):

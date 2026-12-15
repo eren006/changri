@@ -36,6 +36,12 @@ def package_version() -> str:
         return "0.0.0"
 
 
+def files_gone() -> bool:
+    """装好的程序被人删掉了文件、程序却还开着（Windows 上没先关长日bot 就删文件夹，会删掉代码、留下正被占用的 python.exe）。
+    current 和这一版的 VERSION 都没了才算：更新只会新增版本、改写 current，清旧版本也不碰正在用的这一版，正常情况下两样都在。"""
+    return INSTALLED and not CURRENT.exists() and not (PKG_DIR / "VERSION").exists()
+
+
 def read_current() -> str:
     try:
         v = CURRENT.read_text(encoding="utf-8").strip()

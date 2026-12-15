@@ -1113,7 +1113,7 @@ article h2 .n::after{top:-9px;width:6px;height:7px}
         <tr><td>电话</td><td><code>电话 2100-2200 小满</code></td><td>不需要地点，别人不能中途加入</td></tr>
         <tr><td>踩点</td><td><code>踩点 1400-1500 大图书馆</code></td><td>一个人去某个地方，看看会遇到谁</td></tr>
         <tr><td>多人群聊</td><td>小手机 → 发现 → 邀约</td><td>在小手机里聊，不占群</td></tr>
-        <tr><td>微信 <small>扩展，默认关</small></td><td><code>微信 小满/阿川</code></td><td>从群池分一个 QQ 群随便聊，不占时间线、不复盘，聊完发 <code>结束微信</code>。开了以后小手机不能再建新的多人群聊</td></tr>
+        <tr><td>微信 <small>扩展，默认关</small></td><td><code>微信 小满/阿川</code></td><td>从群池分一个 QQ 群随便聊，不占时间线、默认不复盘（后台能打开），聊完发 <code>结束微信</code>。开了以后小手机不能再建新的多人群聊</td></tr>
       </table></div>
       <h3>房间里</h3>
       <div class="callout"><p><b>戏文格式：</b>首行写角色名，再跟换行 / 空格 / 冒号，后面是正文，例如「阿林：你也来了？」。不按格式的算闲聊，不计入存档和字数。</p></div>

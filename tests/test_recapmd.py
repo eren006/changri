@@ -11,7 +11,7 @@ os.environ.setdefault("QQ_BOTS", "[]")
 import nonebot  # noqa: E402
 
 nonebot.init(driver="~none")
-from nonebot.adapters.qq.exception import ActionFailed, RateLimitException  # noqa: E402
+from nonebot.adapters.qq.exception import ActionFailed, NetworkError, RateLimitException  # noqa: E402
 from nonebot.drivers import Response  # noqa: E402
 
 from changri.core import qqsend, recapmd, roles, roomlog  # noqa: E402
@@ -249,6 +249,48 @@ class Layout(unittest.TestCase):
         self.assertEqual(len(out), 6)
         with self.assertRaises(RuntimeError):
             self.run_send(lambda *a: self.LIMIT(), push=True)
+
+    @staticmethod
+    def net(inner):
+        """QQ 适配器的样子：网络库的错包在 NetworkError 里（raise ... from e）。"""
+        e = NetworkError("API request failed")
+        e.__cause__ = type(inner, (Exception,), {})("x")
+        return e
+
+    def test_network_glitch_on_first_part_retries(self):
+        """12-13 v0.23.19：长文第 1 条就连不上 QQ（NetworkError），整份没发。连不上（肯定没发出去）的歇几秒再发一次。"""
+        n = [0]
+
+        def flaky(md, kb, active):
+            n[0] += 1
+            return self.net("ConnectError") if n[0] == 1 else None
+        out, drawn = self.run_send(flaky, push=True)
+        self.assertEqual((len(out), drawn), (2, []))
+        n[0] = 0
+        out, _ = self.run_send(flaky)                                  # 被动回复也一样
+        self.assertEqual(len(out), 2)
+
+    def test_network_glitch_maybe_sent_not_resent(self):
+        """读回复时超时：QQ 可能已经收到了，不再发一遍免得重复；告诉玩家是网络卡了，怎么接着看。不记成提醒。"""
+        tries = []
+
+        def slow(md, kb, active):
+            tries.append(md)
+            return self.net("ReadTimeout") if "二" in md else None
+        with mock.patch.object(qqsend.logger, "warning") as warn:
+            out, _ = self.run_send(slow, [[("甲", "一")], [("乙", "二")], [("甲", "三")]])
+        self.assertEqual(sum("二" in t for t in tries), 1)
+        self.assertEqual(len(out), 2)
+        self.assertIn("网络卡了一下", out[-1][0])
+        self.assertIn("复盘 R1 第2页", out[-1][0])
+        warn.assert_not_called()
+        with self.assertRaises(RuntimeError):                         # 自动复盘一条都没发出去：抛给调用方
+            self.run_send(lambda *a: self.net("ReadTimeout"), push=True)
+
+    def test_never_sent(self):
+        self.assertTrue(qqsend._never_sent(self.net("ConnectTimeout")))
+        self.assertFalse(qqsend._never_sent(self.net("ReadTimeout")))
+        self.assertFalse(qqsend._never_sent(NetworkError("API request failed")))
 
 
 if __name__ == "__main__":

@@ -411,6 +411,8 @@ button.ck-box:hover{border-color:var(--dusk);color:color-mix(in srgb,var(--dusk)
 /* 角上的两个圆钮：模式（点一下换下一个，往上滚一格）和齿轮（设置页）。电脑在侧栏右上角，手机在顶栏「菜单」左边 */
 .corner{position:absolute;top:30px;right:18px;display:flex;align-items:flex-start;gap:8px;z-index:2}
 .rail.has-corner .brand span{display:none}
+/* 电脑上圆钮带着下面的「恋综」「设置」两个字，比「长日」高一截：品牌下面多留点空，字不贴着下面的机器人选单（作者 2026-12-13 反馈） */
+@media (min-width:861px){.rail.has-corner .brand{margin-bottom:44px}}
 .cbtn{display:flex;flex-direction:column;align-items:center;gap:3px;text-decoration:none;color:var(--night-mute);font-size:11px;line-height:14px;letter-spacing:.04em}
 .cbtn .cc{position:relative;display:block;width:36px;height:36px;border-radius:50%;overflow:hidden;
   box-shadow:0 0 0 2px var(--rail-hover,rgba(255,255,255,.1)),0 4px 12px -4px rgb(0 0 0 / .45);transition:box-shadow .2s ease,transform .2s ease}
@@ -464,7 +466,7 @@ button.ck-box:hover{border-color:var(--dusk);color:color-mix(in srgb,var(--dusk)
         e.preventDefault();b.classList.add('rolling');setTimeout(function(){location.href=b.href},300);});
         addEventListener('pageshow',function(){b.classList.remove('rolling')});})();
       </script>{% endif %}
-      <button class="menubtn" id="menubtn" type="button" aria-expanded="false" aria-controls="msheet"><i aria-hidden="true"></i><span class="mt">菜单</span>{% if update_dot and not mode %}<span class="reddot" aria-label="有新版本"></span>{% endif %}</button>
+      <button class="menubtn" id="menubtn" type="button" aria-expanded="false" aria-controls="msheet"><i aria-hidden="true"></i><span class="mt">菜单</span>{% if update_dot %}<span class="reddot" aria-label="有新版本"></span>{% endif %}</button>
     </div>
     <div class="scrim" id="scrim" aria-hidden="true"></div>
     <div class="msheet" id="msheet" role="dialog" aria-label="导航菜单">
@@ -488,7 +490,9 @@ button.ck-box:hover{border-color:var(--dusk);color:color-mix(in srgb,var(--dusk)
       {% for title, items in groups if items and (not mode or group_mode.get(title, mode) == mode) %}
       {% if title in foldable %}<details class="grp" data-k="{{ title }}" open><summary><h3>{{ title }}</h3></summary>{% else %}<div>{% endif %}
         {% if title and title not in foldable %}<h3>{{ title }}</h3>{% endif %}
-        <ul>{% for ep, label in items %}{% if ep not in disabled_nav %}<li><a href="{{ url_for(ep) }}" {% if request.endpoint == ep or (ep == 'collect_page' and request.endpoint in ('official_page', 'reviews_page', 'review_day', 'review_view')) or (ep == 'longterm_page' and request.endpoint and request.endpoint.startswith('longterm_')) %}aria-current="page"{% endif %}>{{ label }}</a></li>{% endif %}{% endfor %}</ul>
+        <ul>{% for ep, label in items %}{% if ep not in disabled_nav %}<li><a href="{{ url_for(ep) }}" {% if request.endpoint == ep or (ep == 'collect_page' and request.endpoint in ('official_page', 'reviews_page', 'review_day', 'review_view')) or (ep == 'longterm_page' and request.endpoint and request.endpoint.startswith('longterm_')) %}aria-current="page"{% endif %}>{{ label }}</a></li>{% endif %}{% endfor %}
+          {%- if not title and is_owner %}{# 「更新」放在最外层，总览、使用手册下面，点一下就到（作者 2026-12-14 定：别收进齿轮设置页里） #}
+          <li><a href="{{ root_url('update_page') }}" {% if request.endpoint == 'update_page' %}aria-current="page"{% endif %}>更新{% if update_dot %}<span class="reddot" title="有新版本 {{ update_dot }}" aria-label="有新版本 {{ update_dot }}"></span>{% endif %}</a></li>{% endif %}</ul>
       {% if title in foldable %}</details>{% else %}</div>{% endif %}
       {% endfor %}
       {% if in_bot and (not mode or mode == 'love') %}
@@ -516,7 +520,7 @@ button.ck-box:hover{border-color:var(--dusk);color:color-mix(in srgb,var(--dusk)
         <ul>
           <li><a href="{% if in_bot %}{{ url_for('dashboard') }}#notice{% else %}https://system.changri.work/#/faq#f-group{% endif %}"{% if not in_bot %} target="_blank" rel="noopener"{% endif %}>交流群 · 有问题来问</a></li>
           <li><a href="{{ root_url('dashboard') }}?pick=1" {% if request.endpoint == 'dashboard' and not in_bot %}aria-current="page"{% endif %}>选择机器人</a></li>
-          {% for ep, label in [('wizard','安装向导'),('bots_page','机器人接入'),('accounts_page','账号'),('remote_page','远程访问'),('https_page','HTTPS'),('app_page','手机 App'),('update_page','更新')] %}{% if (ep not in ('update_page','wizard','https_page')) or is_owner %}<li><a href="{{ root_url(ep) }}" {% if request.endpoint == ep %}aria-current="page"{% endif %}>{{ label }}{% if ep == 'update_page' and update_dot %}<span class="reddot" title="有新版本 {{ update_dot }}" aria-label="有新版本 {{ update_dot }}"></span>{% endif %}</a></li>{% endif %}{% endfor %}
+          {% for ep, label in [('wizard','安装向导'),('bots_page','机器人接入'),('accounts_page','账号'),('remote_page','远程访问'),('https_page','HTTPS'),('app_page','手机 App'),('update_page','更新')] %}{% if not (ep == 'update_page' and in_bot) and ((ep not in ('update_page','wizard','https_page')) or is_owner) %}<li><a href="{{ root_url(ep) }}" {% if request.endpoint == ep %}aria-current="page"{% endif %}>{{ label }}{% if ep == 'update_page' and update_dot %}<span class="reddot" title="有新版本 {{ update_dot }}" aria-label="有新版本 {{ update_dot }}"></span>{% endif %}</a></li>{% endif %}{% endfor %}
         </ul>
       </details>
       {% endif %}

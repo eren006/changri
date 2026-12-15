@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import threading
 import time
@@ -37,6 +38,8 @@ def clean(data) -> dict | None:
 
 
 def _ask(accent: str, port: int) -> dict | None:
+    if os.environ.get("CHANGRI_OFFLINE") == "1":            # 跑测试时不去问作者的服务器（见 updater.offline）
+        return None
     req = urllib.request.Request(f"{BASE}/api/app-find?port={int(port)}&accent={accent}", headers={"User-Agent": "changri-bot"})
     with urllib.request.urlopen(req, timeout=8) as r:        # noqa: S310
         return clean(json.loads(r.read(4096).decode("utf-8")))

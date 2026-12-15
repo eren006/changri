@@ -145,12 +145,12 @@ def _value(key: str, label: str, value: str, desc: str, url_for) -> dict:
 def _auto_values(url_for) -> list[dict]:
     out = []
     n = max(0, get_int("announce_frequency", 2))
-    own = sum(1 for k in ("phone", "date", "official", "wish", "sms", "gift", "lovemail", "relation")
+    from changri.core import milestone
+    own = sum(1 for k in milestone.KIND_KEYS.values()
               if get_config(f"announce_frequency_{k}", "").strip())
     out.append(_value("announce_frequency", "「第 N 次记录」公告", f"每 {n} 次" if n else "不发",
                       "电话、约会、短信、礼物等各自计数，每满这么多次往公告群发一句「第 N 次××记录」"
                       + (f"；有 {own} 类单独设了频率" if own else ""), url_for))
-    from changri.core import milestone
     from changri.core.announce import TARGET_CHOICES
     digest = milestone.mode() == "digest"
     out.append(_value("record_mode", "数量公告什么时候发", dict(milestone.MODES)[milestone.mode()],
@@ -196,6 +196,14 @@ def _master_rows(url_for) -> list[dict]:
             continue
         on = extensions.is_enabled(ext)
         tab = "custom" if known[ext].get("personal") else "aux"
+        if ext == "relations":                         # 三个各有开关（作者 2026-12-14 要的）：总开关开着时把三个分别列出来
+            name = "公知、二表与关系线"
+            parts = [("公知", "gongzhi_enabled"), ("二表", "erbiao_enabled"), ("关系线", "rel_enabled")]
+            value = "、".join(f"{n}{'开' if get_config(k, '1') != '0' else '关'}" for n, k in parts) if on else "关着"
+            out.append({"key": f"ext:{ext}", "label": name, "value": value,
+                        "desc": "卡片上的是三个一起的总开关；公知、二表、关系线各自的开关在卡片的「进入设置」里，也能点☆加进快速开关", "note": "",
+                        "page": url_for("extensions_page", tab=tab)})
+            continue
         out.append({"key": f"ext:{ext}", "label": name, "value": "开着" if on else "关着",
                     "desc": "整个功能（群指令和后台页面）的总开关；在「功能与设置」的卡片上改，马上生效，只管这个机器人", "note": "",
                     "page": url_for("extensions_page", tab=tab)})

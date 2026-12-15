@@ -168,6 +168,13 @@ def timeline(role_id: int, day: int | None = None) -> list:
         return c.execute(sql + " ORDER BY r.day, r.start_hm", args).fetchall()
 
 
+def ended_wechats(role_id: int) -> list:
+    """我参与过、已经结束的微信（「复盘」名单用；时间线里没有微信）。"""
+    with get_conn() as c:
+        return c.execute("SELECT r.* FROM rooms r JOIN room_members m ON m.room_id=r.id WHERE m.role_id=? "
+                         "AND r.kind='微信' AND r.status='ended' ORDER BY r.id", (role_id,)).fetchall()
+
+
 def my_open(role_id: int) -> list:
     """我参与的、还在进行的房间（含微信），新的在前。"""
     with get_conn() as c:
@@ -206,6 +213,62 @@ def conflict(role_id: int, day: int, a: str, b: str, ignore_room: int = 0, locks
         from . import godmode
         return godmode.lock_hit(role_id, day, a, b)
     return None
+
+
+def _busy_spans(role_id: int, day: int, locks: bool = True) -> list[tuple[int, int]]:
+    """这个人前一天到后一天占着的时间（连续分钟数，跟 span 一样以第 0 天 0 点为起点）。跟 conflict 查的是同一批：房间、没过期的心愿、管理员锁定。"""
+    out: list[tuple[int, int]] = []
+    for d in _near_days(day):
+        for r in timeline(role_id, d):
+            out.append(span(r["day"], r["start_hm"], r["end_hm"]))
+    days = _near_days(day)
+    with get_conn() as c:
+        ws = c.execute("SELECT day, start_hm, end_hm FROM wishes WHERE poster_id=? AND day BETWEEN ? AND ? AND status='open' AND created_ts>=?",
+                       (role_id, days[0], days[-1], int(time.time()) - 24 * 3600)).fetchall()
+        lk = c.execute("SELECT day, start_hm, end_hm FROM time_locks WHERE role_id=? AND (day IS NULL OR day BETWEEN ? AND ?)",
+                       (role_id, days[0], days[-1])).fetchall() if locks else []
+    out += [span(w["day"], w["start_hm"], w["end_hm"]) for w in ws]
+    if locks:
+        from . import godmode
+        for r in list(lk) + [x for x in godmode.global_locks() if x.get("day") is None or abs(x["day"] - day) <= 1]:
+            for d in ([r["day"]] if r["day"] is not None else days):      # 只写钟点的锁每天都锁
+                out.append(span(d, r["start_hm"], r["end_hm"]))
+    return [x for x in out if x]
+
+
+def free_windows(role_ids: list[int], day: int, kind: str) -> list[tuple[int, int]]:
+    """D几 这一天里，这几个人都空着、也没碰到禁约钟点的时间段（当天 0 点起的分钟数，结束最多到 1440）。
+    太短、约不下一场的（不到这种房间的最短时长）不算。约不上时告诉玩家还能约几点到几点用。"""
+    base = day * 1440
+    busy: list[tuple[int, int]] = []
+    for rid in role_ids:
+        busy += [(max(a, base) - base, min(b, base + 1440) - base) for a, b in _busy_spans(rid, day) if a < base + 1440 and b > base]
+    busy += [(h * 60, h * 60 + 60) for h in blocked_hours().get(day, ())]
+    key = "约会" if kind == "心愿" else kind
+    need = max(1, get_int(f"min_minutes_{key}", MIN_MINUTES[key]) if key in MIN_MINUTES else 1)
+    free, t = [], 0
+    for a, b in sorted(busy):
+        if a - t >= need:
+            free.append((t, a))
+        t = max(t, b)
+    if 1440 - t >= need:
+        free.append((t, 1440))
+    return free
+
+
+def free_hint(role_ids: list[int], day: int | None, kind: str, limit: int = 6) -> str:
+    """约不上（对方有安排 / 碰到禁约钟点）时附在后面的一句：这天大家都空着的时间。故事历按日期约、没有游戏天数时不给。"""
+    from . import storycal
+    if day is None or storycal.exclusive(day):
+        return ""
+    free = free_windows(role_ids, day, kind)
+    who = "你们" if len(role_ids) > 1 else "你"
+    if not free:
+        return f"\nD{day} 已经找不到{who + '都' if len(role_ids) > 1 else who}空着、够约一场{tr(kind)}的时间了，换个人或者改天再约吧。"
+    fmt = lambda m: f"{m // 60:02d}:{m % 60:02d}"
+    parts = [f"{fmt(a)}-{fmt(b)}" for a, b in free[:limit]]
+    more = f" 等 {len(free)} 段" if len(free) > limit else ""
+    return f"\n💡 D{day} {who + '都' if len(role_ids) > 1 else who}空着的时间：{'、'.join(parts)}{more}，在这里面挑一段再约就行。"
 
 
 def clash_when(hit, day) -> str:
@@ -264,6 +327,18 @@ def wechat_groups_in_use() -> int:
     """现在有几个没结束的微信占着 QQ 群。"""
     with get_conn() as c:
         return c.execute("SELECT COUNT(*) FROM rooms WHERE kind='微信' AND status='open' AND pool_id IS NOT NULL").fetchone()[0]
+
+
+def wechat_review() -> bool:
+    """微信结束后也复盘（「微信」设置里的开关，默认关；作者 2026-12-14 要的）。只在「微信（QQ 群）」打开时才算：
+    小手机里的多人群聊不复盘。"""
+    from .db import get_config
+    return wechat_qq() and get_config("wechat_review", "0") == "1"
+
+
+def reviewed(room) -> bool:
+    """这个房间结束后要不要复盘（发统计回执 / 自动复盘、进「复盘」名单）：微信看上面的开关，别的都要。"""
+    return room["kind"] != "微信" or wechat_review()
 
 
 def uses_qq_group(kind: str) -> bool:
@@ -381,7 +456,7 @@ def create(kind: str, creator_id: int, target_ids: list[int], time_text: str, pl
         if not official:
             closed_h = blocked_hit(day, hm[0], hm[1])
             if closed_h:
-                return False, closed_h, 0
+                return False, closed_h + free_hint([creator_id] + ids, day, kind), 0
         for rid in [creator_id] + ids:
             hit = conflict(rid, day, hm[0], hm[1], locks=not official, ignore_wish=wish_id)
             if hit:
@@ -389,7 +464,8 @@ def create(kind: str, creator_id: int, target_ids: list[int], time_text: str, pl
                     _missed[(current_bot(), creator_id)] = {"role_id": rid, "kind": kind, "day": day, "start_hm": hm[0], "end_hm": hm[1]}
                 # 官约由管理员发起，creator 只是名单上的第一个人：写「你」管理员会以为是自己撞了
                 who = "你" if rid == creator_id and not official else f"「{names.get(rid, '对方')}」"
-                return False, f"{who}在 {clash_when(hit, day)} 已经有安排（{tr(hit['kind'])}），时间撞了。", 0
+                tip = "" if official else free_hint([creator_id] + ids, day, kind)          # 官约是管理员排的，不给建议
+                return False, f"{who}在 {clash_when(hit, day)} 已经有安排（{tr(hit['kind'])}），时间撞了。{tip}", 0
     with get_conn() as c:
         cur = c.execute("INSERT INTO rooms(kind, creator_id, day, start_hm, end_hm, place, note, dkey, created_ts) VALUES(?,?,?,?,?,?,?,?,?)",
                         (kind, creator_id, day, hm[0], hm[1], place, note, "" if defer else season.day_key(), int(time.time())))
@@ -405,7 +481,7 @@ def create(kind: str, creator_id: int, target_ids: list[int], time_text: str, pl
             return False, f"备用群池暂时没有空闲的群，这次{tr(kind)}没能开成，请稍后再试，或联系管理员多准备几个备用群。", 0
     from . import milestone
     if not defer:                                                 # 提前排的到那天开房时再数
-        milestone.bump(kind)                                      # 「第 N 次记录」公告（只数电话、约会、官约、心愿）
+        milestone.bump(kind)                                      # 「第 N 次记录」公告（数电话、约会、官约、心愿、微信）
     try:                                                          # 目击系统（额外扩展）：关着就什么都不做
         from . import sighting
         sighting.detect(rid_)

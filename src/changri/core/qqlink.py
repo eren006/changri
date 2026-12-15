@@ -107,6 +107,76 @@ def forward_nodes(data) -> list[dict]:
     return out
 
 
+# ---------- 连不上的原因：翻成管理员看得懂的话 ----------
+# 装的人大多没有电脑基础（作者 2026-12-01 定）：页面上只给「出了什么事 → 怎么办」，报错原文另存一份，收在折叠的「给作者看的原文」里。
+
+_LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1", "0.0.0.0"}
+_NO_ROUTE = {101, 113, 10051, 10065}          # 网络不可达 / 没有路由（Linux、Windows 的编号）
+_CONNECT_TIPS = "请检查：① 小号程序（LLBot / NapCat 等）开着，QQ 已经登录；② 小号程序里打开了「正向 WebSocket」（也叫 WebSocket 服务端）；③ 那里填的端口，和这里地址最后的数字一样。"
+
+
+def _host_of(url: str) -> str:
+    from urllib.parse import urlsplit
+    try:
+        return (urlsplit(url).hostname or "").lower()
+    except ValueError:
+        return ""
+
+
+def explain_connect_error(e: BaseException, url: str = "") -> tuple[str, str]:
+    """连小号程序失败时的原因，返回 (一句话说出了什么事, 怎么办)。认不出来的也给一句中文，不贴英文原文。"""
+    names = {c.__name__ for c in type(e).__mro__}
+    local = _host_of(url) in _LOCAL_HOSTS
+    wss = url.strip().lower().startswith("wss://")
+    if "InvalidURI" in names or (isinstance(e, ValueError) and "port" in str(e).lower()):
+        return ("地址的格式不对",
+                "地址要写成 ws://127.0.0.1:3001 这样：以 ws:// 开头，后面是 IP 地址、英文冒号和端口号（端口是 1 到 65535 之间的数字）。改好点「保存并重连」。")
+    if isinstance(e, ConnectionRefusedError):
+        where = ("如果小号程序装在另一台电脑上，地址不能写 127.0.0.1，要写那台电脑的 IP。" if local
+                 else "如果小号程序就装在这台服务器上，地址改成 ws://127.0.0.1:端口；装在别的电脑上，那台电脑的防火墙或安全组要放行这个端口。")
+        return ("这个地址上没有小号程序在等着连接", _CONNECT_TIPS + where)
+    if isinstance(e, TimeoutError) or "TimeoutError" in names:
+        return ("等了很久，对方一直没有回应",
+                "多半是地址里的 IP 写错了，或者被防火墙拦住了。请核对地址；小号程序装在别的电脑上的话，到那台电脑（或云服务器的「安全组」）放行这个端口。")
+    if "gaierror" in names:
+        return ("地址里的电脑名找不到", "请检查地址有没有打错。小号程序和机器人装在同一台服务器上时，地址写成 ws://127.0.0.1:端口 就行。")
+    if "SSLError" in names or "SSLCertVerificationError" in names:
+        return ("地址开头写成了 wss://，但小号程序那边没开加密", "把地址开头的 wss:// 改成 ws://，再点「保存并重连」。")
+    if "InvalidStatus" in names or "InvalidStatusCode" in names:
+        resp = getattr(e, "response", None)
+        code = getattr(resp, "status_code", None) or getattr(e, "status_code", None)
+        if code in (401, 403):
+            return ("口令不对，小号程序拒绝了连接",
+                    "请把小号程序里设的 Token 原样填进这里的「口令」（那边没设 Token 就留空），点「保存并重连」。")
+        if code == 404:
+            return ("地址后面多了一段", "地址一般只写到端口为止，比如 ws://127.0.0.1:3001，后面不要再加斜杠或别的字。")
+    if "InvalidHandshake" in names:
+        return ("这个端口上开着的不是小号的 WebSocket 连接",
+                "可能填成了网页或 HTTP 用的端口。请到小号程序里看「正向 WebSocket」用的是哪个端口，把地址最后的数字改成它。")
+    if "ConnectionClosed" in names:
+        return ("连上以后又被小号程序断开了",
+                "小号程序可能正在重启，等一会儿会自动重连。一直这样的话，多半是口令不对：请核对这里的「口令」和小号程序里的 Token 是否一样。")
+    if isinstance(e, (ConnectionResetError, ConnectionAbortedError, EOFError)):
+        return ("刚连上就被对方断开了",
+                ("地址开头一般要写 ws://，不要写 wss://。" if wss else "")
+                + "小号程序可能正在重启，等一会儿会自动重连；一直这样的话，请核对口令，并确认这个端口确实是小号程序的「正向 WebSocket」端口。")
+    if isinstance(e, OSError) and getattr(e, "errno", None) in _NO_ROUTE:
+        return ("这台服务器到不了那个地址",
+                "请检查地址里的 IP 有没有写错；小号程序装在别的电脑上的话，确认两台电脑之间网络是通的。")
+    return ("没连上，原因这里认不出来",
+            "请先检查：小号程序开着、QQ 已经登录，这里的地址和口令跟小号程序里的一致。一直不行，就把下面「给作者看的原文」截图发给作者。")
+def call_in_loop(loop: asyncio.AbstractEventLoop, fn) -> None:
+    """在 loop 里执行 fn()：当前就在这个循环里就直接做，在别的线程（比如后台网页）就排进那个循环。循环已经停了就不做。"""
+    try:
+        running = asyncio.get_running_loop()
+    except RuntimeError:
+        running = None
+    if running is loop:
+        fn()
+    elif loop.is_running():
+        loop.call_soon_threadsafe(fn)
+
+
 class QQLink:
     def __init__(self, url: str, token: str = "", on_group_message=None, on_group_join=None, on_group_recall=None, on_group_request=None):
         self.url, self.token = url, token
@@ -117,9 +187,12 @@ class QQLink:
         self.self_id = ""                  # 连上后从事件里得到
         self.connected = False
         self.last_event = 0.0              # 最近一次收到任何事件的时间
-        self.last_error = ""
+        self.last_error = ""               # 连不上的原因（一句中文，给页面看）；连上了是空串
+        self.last_error_how = ""           # 怎么办
+        self.last_error_raw = ""           # 报错原文：只放进折叠的「给作者看的原文」和日志
         self.online: bool | None = None    # 心跳里带的「QQ 号是否在线」；没带就是 None（当作正常）
         self._ws = None
+        self._loop: asyncio.AbstractEventLoop | None = None   # run() 跑在哪个事件循环里；别的线程要停这条连接时，把关连接的事交回这个循环
         self._pending: dict[str, asyncio.Future] = {}
         self._seq = itertools.count(1)
         self._stop = False
@@ -132,14 +205,16 @@ class QQLink:
         那个返回也要靠这个循环来收，循环被回调占着就收不到，每次都白等到超时（「QQ 号没有回应」）。"""
         import websockets
         events: asyncio.Queue = asyncio.Queue()
-        worker = asyncio.get_running_loop().create_task(self._work(events))
+        self._loop = asyncio.get_running_loop()
+        worker = self._loop.create_task(self._work(events))
         delay = 1.0
         try:
             while not self._stop:
                 try:
                     headers = {"Authorization": f"Bearer {self.token}"} if self.token else None
                     async with websockets.connect(self.url, additional_headers=headers, open_timeout=10, max_size=8 * 1024 * 1024) as ws:
-                        self._ws, self.connected, self.last_error, delay = ws, True, "", 1.0
+                        self._ws, self.connected, delay = ws, True, 1.0
+                        self.last_error = self.last_error_how = self.last_error_raw = ""
                         async for raw in ws:
                             data = self._parse(raw)
                             if data is not None and not self._take_reply(data):
@@ -147,7 +222,11 @@ class QQLink:
                 except asyncio.CancelledError:
                     raise
                 except Exception as e:                      # 断线、连不上、口令错：记下原因，退避后重连
-                    self.last_error = f"{type(e).__name__}: {e}"[:200]
+                    raw = f"{type(e).__name__}: {e}"[:200]
+                    if raw != self.last_error_raw:      # 同一个原因反复重连只记一次
+                        log.info("连 QQ 号（%s）失败：%s", self.url, raw)
+                    self.last_error, self.last_error_how = explain_connect_error(e, self.url)
+                    self.last_error_raw = raw
                 finally:
                     self.connected, self._ws = False, None
                     self._fail_pending()
@@ -168,9 +247,14 @@ class QQLink:
                 log.exception("处理 QQ 号事件出错")
 
     def stop(self) -> None:
+        """停掉这条连接。哪个线程都能调：后台网页（Flask 的线程）里删 QQ 号连接时也会调到这里，
+        那个线程没有事件循环，不能直接 ensure_future（以前这样写，后台删连接时报「no current event loop」）。
+        所以关连接这件事交回 run() 所在的循环去做。"""
         self._stop = True
-        if self._ws is not None:
-            asyncio.ensure_future(self._ws.close())
+        ws, loop = self._ws, self._loop
+        if ws is None or loop is None or loop.is_closed():
+            return
+        call_in_loop(loop, lambda: loop.create_task(ws.close()))
 
     def _fail_pending(self) -> None:
         for fut in self._pending.values():
@@ -262,7 +346,8 @@ class QQLink:
             self._pending.pop(echo, None)
             raise QQLinkError("QQ 号没有回应") from None
         if resp.get("status") == "failed" or resp.get("retcode", 0) not in (0, 1):     # OneBot：ok=0、async=1，其余都是失败
-            raise QQLinkError(str(resp.get("wording") or resp.get("message") or f"失败（retcode {resp.get('retcode')}）"))
+            log.info("QQ 号接口 %s 没办成：%s", action, {k: resp.get(k) for k in ("retcode", "wording", "message")})
+            raise QQLinkError(str(resp.get("wording") or resp.get("message") or "QQ 号那边没办成（它没说原因）"))
         return resp.get("data")
 
     async def set_group_name(self, group_id: str, name: str) -> None:

@@ -41,6 +41,7 @@ def run_one(path: Path) -> dict:
     env["CHANGRI_HOME"] = tempfile.mkdtemp(prefix=f"changri-{path.stem}-")   # 兜底：没自己设库的测试也碰不到真的 data/
     env["PYTHONPATH"] = os.pathsep.join([str(ROOT / "src"), str(ROOT)] + ([env["PYTHONPATH"]] if env.get("PYTHONPATH") else []))
     env["PYTHONDONTWRITEBYTECODE"] = "1"
+    env["CHANGRI_OFFLINE"] = "1"                     # 不去问作者的服务器有没有新版：不然开发机会在监控后台里冒出一台「版本不明」的机器（core/updater.offline）
     env["PYTHONIOENCODING"] = "utf-8"                # 子进程的输出按 UTF-8 写、按 UTF-8 读；不然中文 Windows / CI 的控制台编码对不上，读输出就崩
     t = time.time()
     p = subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", str(HERE), "-t", str(HERE), "-p", path.name],

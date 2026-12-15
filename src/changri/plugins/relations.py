@@ -433,6 +433,8 @@ def _make_submit(kind: str):
         me = _me(event)
         if not me:
             await cmd.finish(NEED_ROLE)
+        if not sheets.enabled(kind):              # 后台把这一项关了
+            await cmd.finish(f"🔒 {label}现在关着，暂时不能提交或修改。已经交的照样能看（发「查看{label}」）。")
         if sheets.closed(kind):                   # 过了公知截止时间：不收也不改（管理员在后台能改文字）
             from changri.core import deadlines
             await cmd.finish(f"🔒 {label}已于 {deadlines.label(kind)} 截止，不能再提交或修改了。要改请找管理员。")

@@ -124,7 +124,7 @@ async def send_md_to_group(bot, group_openid: str, text: str, cut_note: str = ""
         await send_text_to_group(bot, group_openid, rest, cut_note=cut_note)
         return
     if not sent:
-        raise RuntimeError("群里没打开机器人主动在群聊内发言" if why == "noauth" else "限频或超时")
+        raise RuntimeError({"noauth": "群里没打开机器人主动在群聊内发言", "net": "网络不通，连不上 QQ"}.get(why, "限频或超时"))
     logger.warning(f"[长文] 发到第 {i + 1} 条停下了（{why}），后面的没发")
 
 
@@ -274,34 +274,59 @@ AT_TAG = re.compile(r'<qqbot-at-user id="[^"]*" />\s*')
 PASSIVE_MAX = 4            # 一条指令最多被动回 5 次：第 5 次留着说「没发完怎么办」，再往后的主动发
 PART_PAUSE = 1.0           # 主动发好几条，中间歇一下，免得限频
 RATE_WAITS = (5, 15)       # 限频了等几秒再试
+NET_WAIT = 3               # 连不上 QQ（网络抖了一下）等几秒再试一次
+_NOT_SENT = {"ConnectError", "ConnectTimeout", "PoolTimeout"}     # 这几种是还没连上 QQ 就断了：消息肯定没发出去，再发不会重复
+
+
+def _never_sent(e: BaseException) -> bool:
+    """QQ 适配器把网络库的错包成 NetworkError；看里面那层是不是「还没连上就失败了」。
+    读回复时超时、对方中途断开的不算：那时 QQ 可能已经收到了，再发一遍群里会看到两条。"""
+    seen = 0
+    while e is not None and seen < 5:
+        if type(e).__name__ in _NOT_SENT:
+            return True
+        e = e.__cause__ or e.__context__
+        seen += 1
+    return False
 _md_max = 0                # 试出来的长度：这么长的 QQ 收，再长的先拆开（0 = 还没被拒过；重启后重新试）
 
 
 async def _send_parts(passive, active, parts, btns) -> tuple[int, int, str]:
     """一条一条发到完，按钮挂在最后一条。passive 用完 PASSIVE_MAX 次后改用 active（主动发）；passive 可以是 None。
     某一条 QQ 不收就拆短（recapmd.split：先按段）再发。返回 (发出去几条, 停在原来第几条（发完了就是总数）, 停下的原因)。
-    原因："" 发完了 / "reject" 不收 / "noauth" 没开主动发言 / "gone" 机器人不在这个群里（群解散了、被移出了群） / "busy" 限频、超时。
+    原因："" 发完了 / "reject" 不收 / "noauth" 没开主动发言 / "gone" 机器人不在这个群里（群解散了、被移出了群） / "busy" 限频、超时 / "net" 网络不通（连不上 QQ）。
     最后一条正文超过 BTN_MD_MAX 字，或者带按钮被拒：正文先发，按钮另发一条短的。"""
     global _md_max
     from nonebot.adapters.qq import Message
-    from nonebot.adapters.qq.exception import ActionFailed, RateLimitException
+    from nonebot.adapters.qq.exception import ActionFailed, NetworkError, RateLimitException
     from nonebot.adapters.qq.models import MessageKeyboard
 
     from changri.core import buttons, recapmd
 
     used = sent = 0
 
+    async def retry_net(send, message) -> None:
+        """网络抖一下、连不上 QQ（消息肯定没发出去）：歇几秒再发一次（12-13 看到一次长文第 1 条就这样整份没发）。"""
+        try:
+            await send(message)
+        except NetworkError as e:
+            if not _never_sent(e):
+                raise
+            logger.info(f"[长文] 连不上 QQ，{NET_WAIT} 秒后再试一次")
+            await asyncio.sleep(NET_WAIT)
+            await send(message)
+
     async def one(message) -> None:
         nonlocal used
         if passive and used < PASSIVE_MAX:
             used += 1
-            await passive(message)
+            await retry_net(passive, message)
             return
         if sent:
             await asyncio.sleep(PART_PAUSE)
         for wait in (*RATE_WAITS, None):
             try:
-                await active(message)
+                await retry_net(active, message)
                 return
             except RateLimitException:
                 if wait is None:
@@ -381,6 +406,9 @@ async def _send_parts(passive, active, parts, btns) -> tuple[int, int, str]:
         except ActionFailed as e:
             from .errlog import is_not_member_error
             return sent, i, "gone" if is_not_member_error(str(e)) else "noauth"
+        except NetworkError as e:                       # 网络抖了一下（再试过了还是不行）：一会儿自己就好，不记成提醒
+            logger.info(f"[长文] 发到第 {i + 1} 条时连不上 QQ：" + ascii(repr(e.__cause__ or e))[:200])
+            return sent, i, "net"
         except Exception as e:  # noqa: BLE001 超时、断线
             logger.warning(f"[长文] 发到第 {i + 1} 条出错：{type(e).__name__} " + ascii(str(e))[:200])
             return sent, i, "busy"
@@ -388,7 +416,8 @@ async def _send_parts(passive, active, parts, btns) -> tuple[int, int, str]:
 
 
 def _stopped(why: str, i: int, more_cmd, img_cmd: str) -> str:
-    head = {"reject": "后面有一段 QQ 没让发。", "noauth": "后面的没发完：群主还没打开「机器人主动在群聊内发言」，一次只能回这么多条。"}.get(why, "发得太快被 QQ 拦了一下，后面的没发完。")
+    head = {"reject": "后面有一段 QQ 没让发。", "noauth": "后面的没发完：群主还没打开「机器人主动在群聊内发言」，一次只能回这么多条。",
+            "net": "网络卡了一下，后面的没发完。"}.get(why, "发得太快被 QQ 拦了一下，后面的没发完。")
     return head + (f"接着看发「{more_cmd(i + (why == 'reject'))}」，" if more_cmd else "") + f"长图发「{img_cmd}」。"
 
 
@@ -451,7 +480,7 @@ async def push_parts(bot_id: str, group_openid: str, parts, btns, plain: str, im
     if not sent and why == "reject":
         await send_to_group(bot, group_openid, IMG + plain)
     elif not sent and why:
-        raise RuntimeError("群里没打开机器人主动在群聊内发言" if why == "noauth" else "限频或超时")
+        raise RuntimeError({"noauth": "群里没打开机器人主动在群聊内发言", "net": "网络不通，连不上 QQ"}.get(why, "限频或超时"))
     elif why:
         more = more_cmd if more_cmd and i + (why == "reject") < len(parts) else None
         await active(_stopped(why, i, more, img_cmd))

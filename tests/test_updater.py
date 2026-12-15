@@ -292,7 +292,7 @@ class FreshSSLContextTest(unittest.TestCase):
             seen.append(context)
             return io.BytesIO(b"{}")
 
-        with mock.patch.object(updater.urllib.request, "urlopen", fake_urlopen):
+        with mock.patch.object(updater.urllib.request, "urlopen", fake_urlopen), mock.patch.dict(os.environ, {"CHANGRI_OFFLINE": ""}):
             updater._open("https://example.com/latest.json", 5)
             updater._open("https://example.com/latest.json", 5)
         self.assertEqual(len(seen), 2)
@@ -302,3 +302,38 @@ class FreshSSLContextTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OfflineTest(unittest.TestCase):
+    """跑测试时（CHANGRI_OFFLINE=1）不去问作者的服务器，免得开发机在监控后台里冒出一台「版本不明」的机器（作者 2026-12-13）。"""
+
+    def test_offline_blocks_remote_only(self):
+        with mock.patch.dict(os.environ, {"CHANGRI_OFFLINE": "1"}), \
+                mock.patch.object(updater.urllib.request, "urlopen", return_value=io.BytesIO(b"{}")) as op:
+            with self.assertRaises(updater.UpdateError):
+                updater._open("https://system.changri.work/latest.json", 5)
+            op.assert_not_called()
+            with mock.patch.dict(os.environ, {"CHANGRI_UPDATE_ALLOW_FILE": "1"}):
+                updater._open("http://127.0.0.1:1/latest.json", 5)
+            op.assert_called_once()
+
+
+class FilesGoneTest(unittest.TestCase):
+    """程序文件被删了（没先关程序就删文件夹）：current 和这一版的 VERSION 都没了才算。"""
+
+    def test_files_gone(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            cur, pkg = d / "current", d / "pkg"
+            pkg.mkdir()
+            cur.write_text("0.23.21")
+            (pkg / "VERSION").write_text("0.23.21")
+            with mock.patch.object(layout, "INSTALLED", True), mock.patch.object(layout, "CURRENT", cur), \
+                    mock.patch.object(layout, "PKG_DIR", pkg):
+                self.assertFalse(layout.files_gone())
+                (pkg / "VERSION").unlink()
+                self.assertFalse(layout.files_gone())          # 只少一样不算
+                cur.unlink()
+                self.assertTrue(layout.files_gone())
+                with mock.patch.object(layout, "INSTALLED", False):
+                    self.assertFalse(layout.files_gone())      # 开发时不管

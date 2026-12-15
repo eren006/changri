@@ -9,6 +9,7 @@ import re
 
 from . import pool, qqpool
 from .db import get_conn
+from .qqlink import QQLinkError
 
 GID_RE = re.compile(r"\d{5,12}")
 BUSY = "这个群{who}还在用（R{rid}），房间结束、人退光以后再转"
@@ -135,7 +136,7 @@ async def alt_link_in_group(bot_id: str, gid: str) -> tuple[int, str]:
         try:
             groups = await qqmanager.group_list(bot_id, ln["id"], max_age=0)
         except Exception as e:  # noqa: BLE001
-            errs.append(str(e) or "取群列表失败")
+            errs.append(str(e) if isinstance(e, QQLinkError) and str(e) else "取群列表失败")      # 别的报错是英文原文，不给管理员看
             continue
         if any(str(g.get("group_id")) == gid for g in groups):
             return ln["id"], ""

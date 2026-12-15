@@ -556,7 +556,8 @@ def note_user_ext(ext_id: str, text: str = "", trace: str = "", now: float | Non
 # 真正要装的人去改的配置问题（IP 白名单、主动发言、按钮权限）不在这里，照常记成「配置」。
 
 FLAP_MARKS = ("WebSocket Closed", "Failed to get gateway info", "Received invalid session event",
-              "Error while setup websocket", "Error while process data from websocket", "Failed to establish connection to QQ")
+              "Error while setup websocket", "Error while process data from websocket", "Failed to establish connection to QQ",
+              "<NetWorkError message=API request failed>")    # QQ 适配器调接口时网络不通（超时、连不上），里面包着上面那些网络库的错
 # 网络库的超时 / 连接被断：看堆栈最后一行（真正抛出来的异常）是不是这些
 _TRANSIENT_EXC = re.compile(
     r"^(?:httpx\.|httpcore\.|aiohttp\.(?:client_exceptions\.)?|websockets\.(?:exceptions\.)?|asyncio\.(?:exceptions\.)?|builtins\.)?"

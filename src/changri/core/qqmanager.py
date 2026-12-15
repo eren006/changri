@@ -7,7 +7,7 @@ import time
 
 from . import qqpool
 from .db import list_bot_ids, use_bot
-from .qqlink import GroupMsg, QQLink, QQLinkError
+from .qqlink import GroupMsg, QQLink, QQLinkError, call_in_loop
 
 log = logging.getLogger("qqmanager")
 
@@ -166,12 +166,13 @@ def stop(app_id: str) -> None:
 
 
 def stop_link(app_id: str, link_id: int) -> None:
+    """停掉一条 QQ 号连接。后台网页的线程里也能调（删连接时）：关连接、取消任务都交回主循环去做。"""
     link = _links.pop((app_id, link_id), None)
     task = _tasks.pop((app_id, link_id), None)
     if link:
         link.stop()
-    if task:
-        task.cancel()
+    if task and not task.done():
+        call_in_loop(task.get_loop(), task.cancel)
     _group_cache.pop((app_id, link_id), None)
 
 
@@ -191,7 +192,8 @@ def link_status(app_id: str, link_id: int) -> dict:
     link = _links.get((app_id, link_id))
     st = _stats.get((app_id, link_id), {})
     return {"running": link is not None, "connected": bool(link and link.connected), "online": link.online if link else None, "self_id": link.self_id if link else "",
-            "error": link.last_error if link else "", "count": st.get("count", 0), "last": st.get("last", 0)}
+            "error": link.last_error if link else "", "error_how": link.last_error_how if link else "", "error_raw": link.last_error_raw if link else "",
+            "count": st.get("count", 0), "last": st.get("last", 0)}
 
 
 def status(app_id: str) -> dict:
@@ -244,7 +246,8 @@ def down_reason(app_id: str, link_id: int = 0) -> str:
     if not st["running"]:
         return ""
     if not st["connected"]:
-        return f"连不上这个号的 QQ 客户端（LLBot / NapCat / SnowLuma 等）：{st['error'] or '等待重连'}"
+        why = f"：{st['error']}。{st['error_how']}" if st["error"] else "，正在等它重连"
+        return f"连不上这个号的小号程序（LLBot / NapCat / SnowLuma 等）{why}"
     if st["online"] is False:
         return "QQ 客户端还连着，但 QQ 号已经掉线，要重新扫码登录"
     return ""

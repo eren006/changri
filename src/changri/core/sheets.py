@@ -34,6 +34,11 @@ def public() -> bool:
     return get_config("gongzhi_public", "0") == "1" or deadlines.passed("gongzhi")
 
 
+def enabled(kind: str) -> bool:
+    """后台「公知开关」「二表开关」：关了玩家不能交、不能改，也不催交；已经交的照样能看。默认开。"""
+    return kind in KINDS and get_config(f"{kind}_enabled", "1") != "0"
+
+
 def closed(kind: str) -> bool:
     """公知、二表过了截止时间（没设就没有截止）：玩家不能再交、不能再改。"""
     from . import deadlines

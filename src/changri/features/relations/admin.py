@@ -5,6 +5,21 @@ from changri.core.db import get_config, get_conn, set_config
 from changri.admin.common import _fmt_ts
 
 
+# 公知、二表、关系线各自的开关（作者 2026-12-14 要的）：设置项键名 → (页面上的名字, 开着时说什么, 关着时说什么)
+SWITCHES = {
+    "gongzhi": ("gongzhi_enabled", "收公知", "已打开「收公知」：玩家又可以交、改公知了",
+                "已关闭「收公知」：玩家不能再交、改公知，也不催交；已经交的照样能看"),
+    "erbiao": ("erbiao_enabled", "收二表", "已打开「收二表」：玩家又可以交、改二表了",
+               "已关闭「收二表」：玩家不能再交、改二表，也不催交；已经交的照样能看"),
+    "rel": ("rel_enabled", "关系线", "已打开关系线：玩家又可以拉线、接着写了",
+            "已关闭关系线：玩家不能拉新线，也不能接着写、改、撤回或确认；已有的照样能看"),
+}
+
+
+def _switches() -> dict[str, bool]:
+    return {k: get_config(key, "1") != "0" for k, (key, *_rest) in SWITCHES.items()}
+
+
 def register(app, login_required):
     @app.route("/relations")
     @login_required
@@ -32,7 +47,7 @@ def register(app, login_required):
         nag = {k: {"n": len(deadlines.missing(k)), "wait": deadlines.now_wait(k), "locked": deadlines.locked(k)} for k in deadlines.NAG_KINDS}
         return render_template("relations.html", nag=nag, view=view, rels=rels, people=sorted(people.values(), key=lambda x: x["name"]), stats=relations_core.stats(), waits=waits,
                                late=relations_core.overdue(), limit=relations_core.alert_hours(), sheets=sheets, dl=dl,
-                               sheets_public=get_config("gongzhi_public", "0") == "1",
+                               sheets_public=get_config("gongzhi_public", "0") == "1", sw=_switches(),
                                n_gz=sum(1 for x in sheets if x["gongzhi"]), n_eb=sum(1 for x in sheets if x["erbiao"]))
 
     @app.route("/relations/<int:rel_id>/view")
@@ -43,7 +58,24 @@ def register(app, login_required):
         if not r:
             abort(404)
         return jsonify({"title": f"{r['a_name']} ⇄ {r['b_name']}", "confirmed": bool(r["confirmed"]),
-                        "details": [{"from": d["from_name"], "text": d["text"], "ts": _fmt_ts(d["created_ts"])} for d in relations_core.details(rel_id)]})
+                        "details": [{"id": d["id"], "from": d["from_name"], "text": d["text"], "ts": _fmt_ts(d["created_ts"])} for d in relations_core.details(rel_id)],
+                        "chats": _items(rel_id, "chat"), "times": _items(rel_id, "time")})
+
+    def _items(rel_id, kind):
+        with get_conn() as conn:
+            rows = conn.execute("SELECT i.*, r.name AS from_name FROM rel_items i JOIN roles r ON r.id=i.from_role_id WHERE i.rel_id=? AND i.kind=? ORDER BY i.id",
+                                (rel_id, kind)).fetchall()
+        return [{"id": i["id"], "from": i["from_name"], "label": i["label"] or "", "text": i["text"], "ts": _fmt_ts(i["created_ts"])} for i in rows]
+
+    @app.post("/relations/part/<kind>/<int:part_id>/delete")
+    @login_required
+    def relations_part_delete(kind, part_id):
+        """管理员删线里的一段，弹窗里点「删除」用；回 JSON，页面不跳。"""
+        if kind not in ("detail", "chat", "time"):
+            abort(404)
+        if not relations_core.admin_delete_part(kind, part_id):
+            return jsonify({"ok": False, "msg": "这一段已经没有了，刷新页面看看。"}), 404
+        return jsonify({"ok": True})
 
     @app.route("/sheets/view/<kind>/<int:role_id>")
     @login_required
@@ -79,6 +111,20 @@ def register(app, login_required):
         flash("已开启展示公知：玩家发「查看公知」看到所有人的，发「查看公知 角色名」只看这一个人" if on else "已关闭展示公知：玩家只能看自己的")
         return redirect(url_for("relations_page", view="sheets"))
 
+    @app.post("/sheets/switch/<which>")
+    @login_required
+    def sheets_switch(which):
+        """管理页上「收公知 / 收二表 / 关系线：开 关」：改的就是设置框里那个开关（快速开关里也是它）。"""
+        if which not in SWITCHES:
+            abort(404)
+        key, _name, on_msg, off_msg = SWITCHES[which]
+        on = request.form.get("on") == "1"
+        from changri.admin import quick
+        if not quick.set_switch(f"cfg:{key}", on):
+            set_config(key, "1" if on else "0")
+        flash(on_msg if on else off_msg)
+        return redirect(url_for("relations_page", view="relations" if which == "rel" else "sheets"))
+
     @app.post("/deadlines/<which>")
     @login_required
     def deadline_set(which):
@@ -113,7 +159,9 @@ def register(app, login_required):
             abort(404)
         back = redirect(url_for("relations_page", view="sheets"))
         name = deadlines.NAMES[which]
-        if deadlines.locked(which):
+        if not sheets_core.enabled(which):
+            flash(f"{name}现在关着，玩家交不了。要催先把「收{name}」打开", "error")
+        elif deadlines.locked(which):
             flash(f"{name}已经截止，玩家交不了。要催先按「重新开放{name}」", "error")
         elif wait := deadlines.now_wait(which):
             flash(f"刚催过{name}，{wait} 分钟后再催", "error")

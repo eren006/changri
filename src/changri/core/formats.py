@@ -37,9 +37,22 @@ def _lovemail() -> bool:
     return _ext("lovemail")() and lovemail.enabled()
 
 
+def _wechat() -> bool:
+    """「微信」指令只在「微信（QQ 群）」打开时才开群；关着时它只是小手机里的多人群聊，格式菜单里不列。"""
+    from . import rooms
+    return rooms.wechat_qq()
+
+
 def _relations() -> bool:
     from . import relations
     return _ext("relations")() and relations.enabled()
+
+
+def _sheet(kind: str) -> Callable[[], bool]:
+    def on() -> bool:
+        from . import sheets
+        return _ext("relations")() and sheets.enabled(kind)
+    return on
 
 
 # (名字, 开没开, 模板)。顺序 = 菜单里按钮的顺序：常用的在前
@@ -51,9 +64,11 @@ ENTRIES: list[tuple[str, Callable[[], bool], str]] = [
      "也可以一行写完：心动信 角色名 内容（署名是匿名）\n管理员统一送出前，发「撤回心动信」可以取消。"),
     ("约会", _always, "约会 时间 地点 对方（多人用 / 隔开）\n例：约会 1400-1500 咖啡厅 张三\n例：约会 1400-1500 咖啡厅 张三/李四\n\n聊完在约会群里发「结束约会」。"),
     ("电话", _always, "电话 时间 对方（多人用 / 隔开）\n例：电话 1400-1500 张三\n\n电话里说话，写「角色名：正文」，或者不写名字、直接冒号开头（比如「：喂？是我」），都进复盘。\n聊完在群里发「结束电话」。"),
+    ("微信", _wechat, "微信 对方（多人用 / 隔开；不占时间线，不用写时间地点）\n例：微信 张三\n例：微信 张三/李四\n\n"
+     "微信随便聊，不算字数、不记弧长。同一组人只能有一个没结束的微信。\n聊完在群里发「结束微信」。"),
     ("关系线", _relations, "拉线 对方名 内容\n例：拉线 张三 那天在花园里，你递给我一把伞……\n\n查看：查看关系线（列表）／查看关系线 名字（细节）\n撤回：撤回关系 对方名 内容里的一句"),
-    ("公知", _ext("relations"), "提交公知 你的内容（可以同时发图片）\n重复提交会覆盖上一次。\n\n查看：查看公知／查看公知 名字／查看公知 全部（后面加「图片」发长图）"),
-    ("二表", _ext("relations"), "提交二表 你的内容（可以同时发图片）\n重复提交会覆盖上一次。二表只有本人和管理员能看。\n\n查看：查看二表"),
+    ("公知", _sheet("gongzhi"), "提交公知 你的内容（可以同时发图片）\n重复提交会覆盖上一次。\n\n查看：查看公知／查看公知 名字／查看公知 全部（后面加「图片」发长图）"),
+    ("二表", _sheet("erbiao"), "提交二表 你的内容（可以同时发图片）\n重复提交会覆盖上一次。二表只有本人和管理员能看。\n\n查看：查看二表"),
     ("心愿", _ext("wishes"), "挂心愿 时间 地点 内容 [| 昵称]\n例：挂心愿 1400-1500 花园 一起散步 | 神秘人A\n"
      "（昵称最多 10 个字；对外只显示性别和昵称，不显示真名；24 小时没人摘自动消失）\n\n看心愿／摘心愿 编号／撤心愿 [编号]"),
     ("发帖", _ext("forum"), "发帖 内容（用角色名署名）\n想换个署名：发帖 署名：路人甲 内容\n例：发帖 署名：路人甲 今天天气真好！\n\n"
@@ -73,7 +88,7 @@ ALIASES = {"私约": "约会", "送礼物": "送礼", "礼物": "送礼", "发�
 # 能竖着写的（短信、送礼、心动信）填空白表单，冒号后面直接接着写；其余填指令开头。没有的（撤回）点了就看说明。
 FILL = {"短信": "【短信】\n对象：\n内容：", "送礼": "【送礼】\n对象：\n礼物：\n留言：",
         "心动信": "发送心动信\n【发送对象】\n【内容】\n【署名】",
-        "约会": "约会 ", "电话": "电话 ",
+        "约会": "约会 ", "电话": "电话 ", "微信": "微信 ",
         "关系线": "拉线 ", "公知": "提交公知 ", "二表": "提交二表 ", "心愿": "挂心愿 ", "发帖": "发帖 ", "点歌": "点歌 ",
         "踩点": "踩点 ", "申请加入": "申请加入 "}
 
@@ -205,7 +220,7 @@ def _hub_items(role_id: int | None) -> list[tuple[str, str, str]]:
         if role_id and cmd == "查看公知":
             from . import sheets
             mine = sheets.get(role_id, "gongzhi")
-            if mine is None and not sheets.closed("gongzhi"):
+            if mine is None and not sheets.closed("gongzhi") and sheets.enabled("gongzhi"):
                 label, cmd, desc = "公知格式", "格式公知", "你还没交公知，点这里看怎么写"
             elif mine is not None and not sheets.public():
                 label, cmd, desc = "我的公知", f"查看公知 {mine['name']}", "你交的公知（截止前只能看自己的）"
@@ -278,8 +293,11 @@ def welcome(role, head: str = "") -> str:
     qqs = roles.qqs_of_role(role["id"])
     lines = [head or f"✅ 角色「{role['name']}」创建好了，这个群就是你的个人群。"] + ([f"🔗 绑定的 QQ：{'、'.join(qqs)}"] if qqs else []) + ["", "你的初始档案：", *charprofile.summary_lines(role),
              "", tr(charprofile.HELP), "", "📎 其他可以填的："]
-    lines.append("  提交公知 内容（可以带图，重复提交会覆盖）")
-    lines.append("  提交二表 内容（同上）")
+    from . import sheets
+    if extensions.is_enabled("relations") and sheets.enabled("gongzhi"):
+        lines.append("  提交公知 内容（可以带图，重复提交会覆盖）")
+    if extensions.is_enabled("relations") and sheets.enabled("erbiao"):
+        lines.append("  提交二表 内容（可以带图，重复提交会覆盖）")
     if get_config("dice_enabled", "1") == "1":
         lines.append("  录属性 力量60 敏捷70（跑团检定用，可以一次写多项）")
     if extensions.is_enabled("phone"):

@@ -163,9 +163,10 @@ async def nag(send, now: float | None = None) -> int:
         return 0
     now = time.time() if now is None else now
     sent = 0
+    from . import sheets
     for which in NAG_KINDS:
         at = get(which)
-        if not at or passed(which, now):
+        if not at or passed(which, now) or not sheets.enabled(which):   # 这一项关着就不催
             continue
         try:
             end = datetime.strptime(at, FMT).timestamp()

@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 import websockets  # noqa: E402
 
-from changri.core.qqlink import QQLink, QQLinkError, parse_group_message, segments_to_text  # noqa: E402
+from changri.core.qqlink import QQLink, QQLinkError, explain_connect_error, parse_group_message, segments_to_text  # noqa: E402
 
 
 def gev(text="你好", group=111, user=222, **kw):
@@ -284,6 +284,115 @@ class CallbackCallsBackTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(got, ["一", "二", "三"])
         self.assertEqual(len(connects), 1)
         self.assertEqual(link.last_error, "")
+
+
+
+class ConnectErrorTextTests(unittest.TestCase):
+    """连不上的原因要是中文大白话，不能把英文报错原样给管理员看（作者 2026-12-14）。"""
+
+    def check(self, e, url="ws://127.0.0.1:3001"):
+        what, how = explain_connect_error(e, url)
+        for text in (what, how):
+            for bad in ("Error", "Errno", "refused", "Connect call", "Invalid", "status"):
+                self.assertNotIn(bad, text)
+        self.assertTrue(what and how)
+        return what, how
+
+    def test_refused_local_and_remote(self):
+        e = ConnectionRefusedError(111, "Connect call failed ('127.0.0.1', 3001)")
+        what, how = self.check(e)
+        self.assertIn("没有小号程序在等着连接", what)
+        self.assertIn("正向 WebSocket", how)
+        self.assertIn("不能写 127.0.0.1", how)
+        _, how2 = self.check(e, "ws://10.0.0.5:3001")
+        self.assertIn("安全组", how2)
+
+    def test_bad_address(self):
+        self.assertIn("格式不对", self.check(websockets.exceptions.InvalidURI("127.0.0.1:3001", "scheme isn't ws or wss"), "127.0.0.1:3001")[0])
+        self.assertIn("格式不对", self.check(ValueError("Port out of range 0-65535"), "ws://127.0.0.1:99999")[0])
+
+    def test_timeout_and_dns(self):
+        import socket
+        self.assertIn("没有回应", self.check(TimeoutError())[0])
+        self.assertIn("找不到", self.check(socket.gaierror(-2, "Name or service not known"), "ws://qq-box:3001")[0])
+
+    def test_token_and_wrong_port(self):
+        from websockets.datastructures import Headers
+        from websockets.http11 import Response
+        self.assertIn("口令不对", self.check(websockets.exceptions.InvalidStatus(Response(401, "Unauthorized", Headers())))[0])
+        self.assertIn("不是小号的 WebSocket", self.check(websockets.exceptions.InvalidMessage("did not receive a valid HTTP response"))[0])
+
+    def test_closed_reset_and_unknown(self):
+        from websockets.frames import Close
+        c = Close(1008, "token wrong")
+        self.assertIn("断开", self.check(websockets.exceptions.ConnectionClosedError(c, c, True))[0])
+        self.assertIn("wss://", self.check(ConnectionResetError(), "wss://127.0.0.1:3001")[1])
+        self.assertIn("认不出来", self.check(RuntimeError("something odd"))[0])
+
+    def test_refused_link_shows_chinese_and_keeps_raw(self):
+        async def go():
+            link = QQLink("ws://127.0.0.1:1")
+            task = asyncio.ensure_future(link.run())
+            for _ in range(100):
+                if link.last_error:
+                    break
+                await asyncio.sleep(0.02)
+            link.stop()
+            task.cancel()
+            return link
+        link = asyncio.run(go())
+        self.assertEqual(link.last_error, "这个地址上没有小号程序在等着连接")
+        self.assertIn("ConnectionRefusedError", link.last_error_raw)
+class StopFromOtherThreadTests(unittest.IsolatedAsyncioTestCase):
+    """后台网页（Flask 的线程，没有事件循环）里删 QQ 号连接时会调 stop_link：
+    以前在那个线程里 ensure_future 直接报「There is no current event loop in thread 'WSGI_2'」，连接也没停。"""
+
+    async def test_stop_link_from_thread_without_loop(self):
+        from changri.core import qqmanager
+        closed = asyncio.Event()
+
+        async def handler(ws):
+            try:
+                async for _ in ws:
+                    pass
+            finally:
+                closed.set()
+
+        server = await websockets.serve(handler, "127.0.0.1", 0)
+        port = server.sockets[0].getsockname()[1]
+        link = QQLink(f"ws://127.0.0.1:{port}")
+        task = asyncio.get_running_loop().create_task(link.run())
+        key = ("stoptest", 9)
+        qqmanager._links[key], qqmanager._tasks[key] = link, task
+        try:
+            for _ in range(100):
+                if link.connected:
+                    break
+                await asyncio.sleep(0.02)
+            self.assertTrue(link.connected)
+            errors = []
+
+            def from_web():
+                try:
+                    qqmanager.stop_link(*key)
+                except Exception as e:
+                    errors.append(e)
+            await asyncio.to_thread(from_web)
+            self.assertEqual(errors, [])
+            await asyncio.wait_for(closed.wait(), 3)            # 服务器那头看到连接被关了
+            with self.assertRaises(asyncio.CancelledError):
+                await asyncio.wait_for(task, 3)                 # 收消息的任务也停了
+            self.assertNotIn(key, qqmanager._links)
+            self.assertNotIn(key, qqmanager._tasks)
+        finally:
+            task.cancel()
+            server.close()
+            await server.wait_closed()
+
+    def test_stop_without_running_loop_is_quiet(self):
+        link = QQLink("ws://x")
+        link.stop()                                             # 还没连过：什么也不用做，也不报错
+        self.assertTrue(link._stop)
 
 
 if __name__ == "__main__":

@@ -142,7 +142,7 @@ def todos(rooms_: list[dict], now: float | None = None) -> list[dict]:
     if extensions.is_enabled("relations"):
         for which in deadlines.NAG_KINDS:
             at = deadlines.label(which)
-            miss = deadlines.missing(which) if at and not deadlines.locked(which) else []
+            miss = deadlines.missing(which) if at and not deadlines.locked(which) and sheets.enabled(which) else []
             if miss:
                 w = deadlines.now_wait(which, now)
                 add(f"sheet:{which}", f"{len(miss)} 个人还没交{sheets.KINDS[which]}", f"截止 {at} · " + "、".join(x["name"] for x in miss[:4]) + ("……" if len(miss) > 4 else ""),

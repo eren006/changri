@@ -11,9 +11,11 @@ def enabled() -> bool:
 
 
 def closed_note() -> str:
-    """过了关系线截止时间（core/deadlines.py）：全部锁定、只能看，返回给玩家的说明；没过返回空。
+    """关系线开关关着，或者过了关系线截止时间（core/deadlines.py）：全部锁定、只能看，返回给玩家的说明；能写返回空。
     拉线、闲谈、记时间点、改、删、撤回、确认都不行（作者定，2026-11-22）。管理员在后台删线不受影响。"""
     from . import deadlines
+    if not enabled():                               # 后台「关系线开关」关着：跟截止一样只能看
+        return "关系线现在关着，暂时不能拉线、写、改或撤回，已有的照样能看。"
     if not deadlines.locked("rel"):                 # 没到点，或者管理员按了「重新开放关系线」
         return ""
     return f"关系线已于 {deadlines.label('rel')} 截止，现在只能看，不能再写、改或撤回。"
@@ -158,6 +160,18 @@ def list_for(role_id: int) -> list[dict]:
 def delete_rel(rel_id: int) -> None:
     with get_conn() as conn:
         conn.execute("DELETE FROM relations WHERE id=?", (rel_id,))
+
+
+def admin_delete_part(kind: str, part_id: int) -> bool:
+    """管理员删线里的一段（细节 / 闲谈 / 时间点）：不看是谁写的，截止后也能删；不通知玩家。"""
+    with get_conn() as conn:
+        if kind == "detail":
+            cur = conn.execute("DELETE FROM rel_details WHERE id=?", (part_id,))
+        elif kind in ("chat", "time"):
+            cur = conn.execute("DELETE FROM rel_items WHERE id=? AND kind=?", (part_id, kind))
+        else:
+            return False
+        return cur.rowcount > 0
 
 
 def stats() -> list:

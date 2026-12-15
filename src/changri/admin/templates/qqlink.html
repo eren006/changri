@@ -69,7 +69,9 @@
         {% elif not r.st.running %}<span class="kind warn">没有启动</span>
         {% elif r.st.connected and r.st.online == false %}<span class="kind bad">QQ 号已掉线，要重新扫码登录</span>
         {% elif r.st.connected %}<span class="kind ok">已连上{% if r.st.self_id %} · QQ {{ r.st.self_id }}{% endif %}</span>
-        {% else %}<span class="kind bad">连不上：{{ r.st.error or '等待重连' }}</span>{% endif %}
+        {% elif r.st.error %}<span class="kind bad">连不上：{{ r.st.error }}</span>{% else %}<span class="kind warn">正在连接，稍等一下</span>{% endif %}
+        {% if r.enabled and r.st.running and not r.st.connected and r.st.error %}<p class="note" style="margin:4px 0 0">{{ r.st.error_how }}</p>
+          {% if r.st.error_raw %}<details><summary class="muted">给作者看的原文</summary><pre style="white-space:pre-wrap;font-size:12px;overflow-wrap:anywhere">{{ r.st.error_raw }}</pre></details>{% endif %}{% endif %}
         <div class="muted">名下 {{ r.groups }} 个群，收到池里的群消息 {{ r.st.count }} 条{% if r.st.last %}，最近一条 {{ r.st.last|ts }}{% endif %}{% if r.used %}；{{ r.used }} 个群正被使用或等人退群，暂时不能删{% endif %}</div></div>
       <div class="acts">
         <details class="panel"><summary class="btn sm ghost">编辑</summary>

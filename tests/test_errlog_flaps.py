@@ -44,6 +44,8 @@ class Flaps(unittest.TestCase):
             self.assertTrue(errlog.is_transient("发消息失败", "Traceback (most recent call last):\n  File \"x.py\", line 1\n" + last))
         self.assertFalse(errlog.is_transient("x", "Traceback (most recent call last):\nKeyError: 'a'"))
         self.assertFalse(errlog.is_transient("x", "ValueError: ReadTimeout should be positive"))   # 只认真正抛出来的异常类
+        # QQ 适配器包过一层的网络错（12-13 v0.23.19「[长文] 发到第 1 条出错：NetworkError ...」）也不记
+        self.assertTrue(errlog.is_transient("[发消息] 出错：NetworkError '<NetWorkError message=API request failed>'"))
 
     def test_old_flap_rows_hidden_and_not_uploaded(self):
         errlog.record("error", "QQ 连接", "30 分钟内和 QQ 服务器的连接断开 / 重连了 23 次")       # 旧版本记下的

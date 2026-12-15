@@ -1,6 +1,7 @@
 """设置平台里增删改机器人后，这里每 5 秒对一次：新增的直接连上，改了密钥的断开重连，停用/移除的断开。
 设置平台和机器人在同一个进程里，所以不需要重启程序。"""
 import asyncio
+import os
 
 import nonebot
 from nonebot import logger
@@ -9,9 +10,10 @@ from nonebot.adapters.qq.config import BotInfo
 nonebot.require("nonebot_plugin_apscheduler")
 from nonebot_plugin_apscheduler import scheduler  # noqa: E402
 
-from changri.core import joinapprove, qq_compat  # noqa: E402
+from changri.core import errlog, joinapprove, qq_compat  # noqa: E402
 from changri.core.botconf import qq_bots_config  # noqa: E402
 from changri.core.db import use_bot  # noqa: E402
+from changri.platform import layout  # noqa: E402
 
 _started: dict[str, str] = {b["id"]: b["secret"] for b in qq_bots_config()}
 _join_on: dict[str, bool] = {}           # 各机器人的「自动批准入群」开关：改了要重连一次，订阅是登录时定的
@@ -196,6 +198,25 @@ async def _heartbeat():
     now = str(int(time.time()))
     for bot_id in nonebot.get_bots():
         set_config(f"heartbeat:{bot_id}", now)
+
+
+_gone = [0]
+
+
+@scheduler.scheduled_job("interval", seconds=60, id="files_gone", max_instances=1, coalesce=True)
+async def _files_gone():
+    """程序文件被删了（多半是装的人不用了，没先关长日bot 就删了文件夹）：自己停下来。
+    不停的话，定时任务每隔几分钟就因为找不到文件出一次错，一直报给作者（作者 2026-12-13 见过一台刷了两千多种）。
+    要连着两次（一分钟以上）都看到文件没了才停，免得碰上正在拷文件之类的一瞬间。用到的东西都在文件顶上先导入好：文件没了以后再导入会失败。"""
+    if not layout.files_gone():
+        _gone[0] = 0
+        return
+    _gone[0] += 1
+    if _gone[0] < 2:
+        return
+    logger.warning("长日bot 的程序文件被删掉了，程序自己停下来。还要用的话，请重新下载安装。")
+    errlog.mark_clean_exit()             # 算正常退出：不当成崩溃上报
+    os._exit(0)                          # 0 = 看门进程和启动脚本都不再拉起
 
 
 # 启动 90 秒后还活着，就撤掉扩展的崩溃保护标记（见 core/extensions.py 的 load_all）

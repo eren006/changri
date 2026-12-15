@@ -29,7 +29,7 @@ async def _finish_room(room_id: int, status: str, why: str, timeout: bool = Fals
     if status != "ended":                                                # 正常结束不再往个人群发通知；取消、超时这类参与者不一定在场，才通知
         for m in mem:
             await _push(m["role_id"], f"🔚 R{room_id} {tr(room['kind'])}{verb}{why}。" + ("请退出那个群，管理员清场后才能再给别人用。" if gi else ""))
-    if status == "ended" and room["kind"] != "微信":                     # 微信不复盘（照老系统：微信群不走存档 / 字数那一套），不发复盘图也不发统计回执
+    if status == "ended" and rooms.reviewed(room):                       # 微信默认不复盘（照老系统）；「微信」设置里打开「微信也复盘」才发统计回执 / 自动复盘
         from changri.core import roomlog
         if get_config("room_auto_review", "0") != "1":                   # 自动复盘开着的放到最后发（长的要发好一会儿）；关着：发一条统计回执，带「复盘 R编号」的查看提示
             text = roomlog.receipt_text(room_id)
@@ -47,7 +47,7 @@ async def _finish_room(room_id: int, status: str, why: str, timeout: bool = Fals
     pg = pool.get(room["pool_id"]) if room["pool_id"] else None
     await _leave_group(room, gi, pg, "结戏限时已到~请及时离开！" if timeout else f"{tr(room['kind'])}{verb}{why}，请退群！",
                        ("结戏限时已到~" if timeout else f"{tr(room['kind'])}{verb}{why}，") + "请退群！管理员确认人都退了，这个群才会给下一场用。")
-    if status == "ended" and room["kind"] != "微信" and get_config("room_auto_review", "0") == "1":     # 自动复盘：发给每个参与者
+    if status == "ended" and rooms.reviewed(room) and get_config("room_auto_review", "0") == "1":     # 自动复盘：发给每个参与者
         for m in mem:
             await _push_review(m["role_id"], room_id)
 
@@ -187,7 +187,8 @@ REVIEW_LIST = 15
 def _review_line(r, my_id: int) -> str:
     """复盘名单的一行：R12 约会 · D2 14:00-15:00 · 咖啡厅 · 和 小满、阿川"""
     others = "、".join(m["name"] for m in rooms.members(r["id"]) if m["role_id"] != my_id) or "自己"
-    return f"R{r['id']} {tr(r['kind'])} · D{r['day']} {hm_text(r['start_hm'], r['end_hm'])}" + (f" · {r['place']}" if r["place"] else "") + f" · 和 {others}"
+    when = f"D{r['day']} {hm_text(r['start_hm'], r['end_hm'])}" if r["day"] is not None else "不占时间线"     # 微信没有天数和时间
+    return f"R{r['id']} {tr(r['kind'])} · {when}" + (f" · {r['place']}" if r["place"] else "") + f" · 和 {others}"
 
 
 @review_cmd.handle()
@@ -204,6 +205,8 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     room = rooms.get(rid) if rid else None
     if not room and not rid and me:
         mine = [r for r in rooms.timeline(me["id"]) if r["status"] == "ended"][-REVIEW_LIST:][::-1]     # 最近的在上面
+        if rooms.wechat_review():                                                                   # 打开了「微信也复盘」：结束了的微信也列出来，按结束时间排进去
+            mine = sorted(mine + rooms.ended_wechats(me["id"]), key=lambda r: r["ended_ts"] or r["created_ts"] or 0, reverse=True)[:REVIEW_LIST]
         if not mine:
             await review_cmd.finish(f"你还没有结束了的场次。{tr('约会')}、{tr('电话')}结束以后才能复盘。")
         lines = [_review_line(r, me["id"]) for r in mine]

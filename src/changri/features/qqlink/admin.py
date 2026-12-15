@@ -1,7 +1,12 @@
 """设置平台 · QQ 号监听。由 changri.admin.create_app 调用 register(app, login_required) 挂上路由（路由名不变，模板里的 url_for 照常用）。"""
+import logging
+
 from flask import flash, redirect, render_template, request, url_for
 from changri.core import loopbridge, qqmanager as qqmanager_core, qqpool as qqpool_core, roles as roles_core
 from changri.core.db import current_bot, get_config, get_int, set_config
+from changri.core.qqlink import QQLinkError
+
+log = logging.getLogger("qqlink.admin")
 
 
 def register(app, login_required):
@@ -157,7 +162,10 @@ def register(app, login_required):
         from changri.core.db import current_bot
         err = qqpool_core.delete_link(current_bot(), lid)
         if not err:
-            qqmanager_core.stop_link(current_bot(), lid)
+            try:
+                qqmanager_core.stop_link(current_bot(), lid)
+            except Exception:       # 设置里已经删掉了；连接没停下来的话，重启机器人后就不会再连，不让页面因此出错
+                log.exception("删 QQ 号连接后停连接出错")
         flash(err or "已删除这个 QQ 号连接，它名下的群也一起移出了群号池", "error" if err else "message")
         return redirect(url_for("qqlink_page"))
 
@@ -278,7 +286,7 @@ def register(app, login_required):
                 groups = loopbridge.run(qqmanager_core.group_list(bot, ln["id"], max_age=0), timeout=15)
                 seen = seen or any(str(g.get("group_id")) == gid for g in groups)
             except Exception as e:  # noqa: BLE001
-                errs.append(str(e) or "取群列表失败")
+                errs.append(str(e) if isinstance(e, (QQLinkError, loopbridge.StillRunning)) and str(e) else "取群列表失败")
         if not seen:
             flash(f"没转：小号现在不在群 {gid} 里" + (f"（{'；'.join(errs)}）" if errs else "（或者小号没连上）") + "。先让小号进群、设为管理员，再点一次。", "error")
             return _back()
