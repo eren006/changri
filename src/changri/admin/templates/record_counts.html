@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}改记录次数{% endblock %}
+{% block body %}
+<style>
+.ui .rc-table input[type=number]{width:6.5em}
+.ui .rc-table td{vertical-align:middle}
+.ui .rc-table td.num{font-variant-numeric:tabular-nums}
+.ui .rc-diff{color:var(--warn);font-weight:600}
+.ui .rc-box{border:1px solid var(--card-line);border-radius:var(--r-card);background:var(--surface);padding:14px 16px;margin:0 0 22px;max-width:62ch}
+.ui .rc-box p{margin:0 0 10px}
+</style>
+<h1>改记录次数</h1>
+<p class="lede">群里「【第 N 次××记录】」公告里的数字，是按下面这张表数的。每天换天会自动从 0 重新数。<b>数字不对的时候</b>（比如换天以后接着前一天在数），可以在这里改回来。</p>
+<p class="note" style="max-width:62ch;margin:-6px 0 18px">这里只改公告里的数字：不影响每个人每天能发几次，不删任何记录，改完也不会马上往群里发公告，下一次满了才按新的数字发。</p>
+{% if digest %}<p class="note" style="max-width:62ch;margin:-6px 0 18px"><b style="color:var(--warn)">现在数量公告设的是「定时汇总」</b>：群里发的是今天的总数汇总，不看这张表。改了也没关系，切回「每满 N 次」时就接着这里的数字数。</p>{% endif %}
+
+<div class="rc-box">
+  <p><b>一键改回今天的真实次数</b></p>
+  <p class="note">按{{ day }}真实发生的记录重新数一遍：约会、电话、官约、心愿、微信、短信、礼物数{{ day }}的，心动信和关系线数换天以后的。下面表里「按{{ day }}的记录应该是」那一列就是重算的结果。</p>
+  <form method="post" action="{{ url_for('record_counts_save') }}" style="margin:0" onsubmit="return rcConfirmReal()">{{ csrf() }}
+    <input type="hidden" name="how" value="real">
+    <button class="btn" type="submit">全部改成{{ day }}的真实次数</button>
+  </form>
+</div>
+
+<h2>每一类现在数到几</h2>
+<form method="post" action="{{ url_for('record_counts_save') }}" onsubmit="return rcConfirm()">{{ csrf() }}
+<div class="tablewrap"><table class="rt rc-table">
+  <tr><th>类别</th><th>现在数到</th><th>按{{ day }}的记录应该是</th><th>下一句公告</th><th>改成</th></tr>
+  {% for r in rows %}
+  <tr><td>{{ r.emoji }} {{ r.label }}</td>
+    <td class="num" data-label="现在数到">第 {{ r.count }} 次</td>
+    <td class="num" data-label="按{{ day }}的记录应该是">{% if r.real != r.count %}<span class="rc-diff">{{ r.real }} 次（对不上）</span>{% else %}{{ r.real }} 次{% endif %}</td>
+    <td class="num" data-label="下一句公告">{% if r.next %}满 {{ r.next }} 次时发{% else %}<span class="muted">这一类不发</span>{% endif %}</td>
+    <td data-label="改成"><input type="number" min="0" step="1" inputmode="numeric" name="n_{{ r.kind }}" value="{{ r.count }}"
+        data-old="{{ r.count }}" data-real="{{ r.real }}" data-name="{{ r.label }}" aria-label="{{ r.label }}改成第几次"></td></tr>
+  {% endfor %}
+</table></div>
+<div class="actions" style="margin:14px 0 28px"><button class="btn" type="submit">保存改动</button>
+  <a class="btn ghost" href="{{ url_for('extensions_page') }}#x-base">回到设置</a></div>
+</form>
+
+<script>
+function rcList(pick){
+  var out=[];
+  document.querySelectorAll('.rc-table input[data-old]').forEach(function(i){
+    var to=pick(i);
+    if(String(to)!==i.dataset.old) out.push(i.dataset.name+'：第 '+i.dataset.old+' 次 → 第 '+to+' 次');
+  });
+  return out;
+}
+function rcConfirm(){
+  var bad=false;
+  document.querySelectorAll('.rc-table input[data-old]').forEach(function(i){ if(i.value===''||+i.value<0||Math.floor(+i.value)!==+i.value) bad=true; });
+  if(bad){ alert('每一格都要填 0 或者正整数。'); return false; }
+  var l=rcList(function(i){return String(+i.value);});
+  if(!l.length){ alert('数字都没变，不用保存。'); return false; }
+  return confirm('确定要这样改吗？\n\n'+l.join('\n')+'\n\n只改公告里的数字，不影响大家能发几次。');
+}
+function rcConfirmReal(){
+  var l=rcList(function(i){return i.dataset.real;});
+  if(!l.length){ alert('现在的数字跟{{ day }}的真实次数一样，不用改。'); return false; }
+  return confirm('按{{ day }}的真实次数改成：\n\n'+l.join('\n')+'\n\n只改公告里的数字，不影响大家能发几次。确定吗？');
+}
+</script>
+{% endblock %}

@@ -4,7 +4,7 @@
 FEATURE = {'id': 'base',
  'name': '基础',
  'settings_group': '基础',
- 'links': [('dashboard', '总览')],
+ 'links': [('dashboard', '总览'), ('record_counts_page', '改记录次数')],
  'description': '角色与群绑定、/ping、拉黑、长内容发图、系统名称、报错接收、联系 QQ。',
  'kind': 'core',
  'order': 0}

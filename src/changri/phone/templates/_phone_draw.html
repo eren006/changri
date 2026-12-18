@@ -1,6 +1,7 @@
 {# 抽卡（RPG → 抽卡）：选池子点抽取，当场翻出结果。次数由管理员发放。 #}
 <div class="dr-page" id="drPage">
   <div class="dr-note" id="drNote" hidden></div>
+  <div class="dr-common" id="drCommon" hidden></div>
   <div class="dr-pools" id="drPools"></div>
   <div class="dr-wait" id="drWait" hidden><span class="dr-spin" aria-hidden="true"></span><span id="drWaitText">抽取中，机器人处理后翻开……</span></div>
   <h3 class="ch-h">最近的结果</h3>
@@ -19,6 +20,10 @@
 <style>
 .dr-page { padding: 4px 0 24px; }
 .dr-note { margin: 8px var(--gutter, 18px) 12px; padding: 10px 12px; border-radius: 12px; background: var(--theirs); color: var(--theirs-text); font-size: 13px; line-height: 1.6; }
+.dr-common { margin: 10px var(--gutter, 18px) 0; padding: 12px 14px; border-radius: 14px; background: var(--theirs); color: var(--theirs-text); font-size: 14px; line-height: 1.6; }
+.dr-common b { font-size: 18px; color: var(--mine); }
+.dr-common small { display: block; font-size: 12px; opacity: .75; }
+.dr-common[hidden] { display: none; }
 .dr-pools { display: grid; gap: 10px; margin: 10px var(--gutter, 18px) 0; }
 .dr-pool-card { display: flex; align-items: center; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); }
 .dr-pool-card .nm { flex: 1; min-width: 0; font-size: 16px; font-weight: 600; }
@@ -69,10 +74,15 @@
   function render() {
     if (!st.enabled) { note('网页抽卡还没有开放'); return; }
     note(st.can ? '' : st.why);
+    var cm = $('drCommon'); cm.textContent = ''; cm.hidden = !st.common;
+    if (st.common) {
+      cm.appendChild(document.createTextNode('🎟️ 通用次数 ')); cm.appendChild(el('b', null, String(st.common))); cm.appendChild(document.createTextNode(' 次'));
+      cm.appendChild(el('small', null, '哪个池子都能抽，想抽哪个点哪个。先用池子自己的次数，不够再用通用的。'));
+    }
     var box = $('drPools'); box.textContent = '';
     st.pools.forEach(function (p) {
       var c = el('div', 'dr-pool-card'), nm = el('div', 'nm', p.name);
-      nm.appendChild(el('small', null, '你有 ' + p.left + ' 次抽取' + (p.pity ? ' · ' + p.pity : '')));
+      nm.appendChild(el('small', null, (st.common ? '这个池子自己的 ' + p.left + ' 次' : '你有 ' + p.left + ' 次抽取') + (p.pity ? ' · ' + p.pity : '')));
       var b = el('button', null, '抽取'); b.type = 'button';
       b.disabled = !st.can || !p.can || st.pending >= 3;
       b.addEventListener('click', function () {

@@ -31,12 +31,25 @@ def register(app, login_required):
             theme = {}
         return render_template("phone.html", port=port, admin_port=_config.admin_port(), lights=netcheck.lights(port, last), last=last, codes=phonecodes.listing(),
                                base=get_config("phone_base_url", ""), enabled=get_config("phone_enabled", "0") == "1",
-                               paused=get_config("phone_paused", "0") == "1", suggest=netcheck.default_base_url() if not get_config("phone_base_url", "") else "",
+                               paused=get_config("phone_paused", "0") == "1",
+                               stuck=bool(phoneserver.phone_bots()) and not phoneserver.running(),   # 开着却没在接人：页面最上面出红框 + 重新打开按钮
+                               suggest=netcheck.default_base_url() if not get_config("phone_base_url", "") else "",
                                themes=PHONE_THEMES, copies=PHONE_COPY, theme=theme,
                                feats={k: ext_core.is_enabled(k) for k in ext_core.PHONE_FEATURES},
                                bgm_opts=_bgm.tracks(), bgm_status=_bgm.status(), bgm_cur=get_config("phone_bgm", _bgm.DEFAULT),
                                fcfg={"moment_daily_posts": get_config("moment_daily_posts", "20"),
                                      "game_daily_attempts": get_config("game_daily_attempts", "3")})
+
+    @app.post("/phone/reopen")
+    @login_required
+    def phone_reopen():
+        """玩家打不开时（开着却没在接人）：只重开小手机这一块，机器人不掉线。作者 2026-12-18 要的后路，平时有 ensure() 自动重开。"""
+        from changri.core import phoneserver
+        with phoneserver._start_lock:
+            phoneserver._stop_server()
+            res = phoneserver.start()
+        flash(res if "没能" in res else "小手机重新打开了，玩家现在可以进了", "error" if "没能" in res else "message")
+        return redirect(url_for("phone_page"))
 
     @app.post("/phone/features")
     @login_required

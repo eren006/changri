@@ -197,6 +197,9 @@ async def _maybe_broadcast(m, send: Send, shown_to: int = 0) -> None:
 
     if get_config("gift_public_send", "0") != "1" or random.random() * 100 >= get_int("gift_public_chance", 50):
         return
+    from . import season
+    if season.phase() == "prep":                    # 筹备期不播报（作者 2026-12-18：日程正式开始前不通报短信礼物）
+        return
     targets = broadcast_targets("gift")
     if not targets:
         return

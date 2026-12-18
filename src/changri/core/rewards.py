@@ -37,7 +37,7 @@ def _row_ok(ref: str) -> str:
         return ""
     if kind == "g":
         from . import gacha
-        return "" if gacha.find_pool(name)[0] else "抽取池找不到了，重新选一下。"
+        return "" if gacha.is_common(name) or gacha.find_pool(name)[0] else "抽取池找不到了，重新选一下。"
     return "有一行没选好奖励。"
 
 
@@ -143,6 +143,8 @@ def describe_conds(conds: dict) -> str:
 
 def _pool_name(ref: str) -> str:
     from . import gacha
+    if gacha.is_common(ref):
+        return "通用次数"
     p = gacha.find_pool(ref)[0]
     return p["name"] if p else f"池子 {ref}"
 

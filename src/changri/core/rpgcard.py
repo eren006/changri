@@ -74,6 +74,21 @@ class _Pen:
                 self.d.rounded_rectangle((x0, self.y - 4, x0 + max(10, int((x1 - x0) * min(bar, 1))), self.y + 5), radius=5, fill=OK)
             self.y += 14
 
+    def desc(self, text: str, max_lines: int = 2) -> None:
+        """物品下面一行灰色小字说明；最多两行，再长用省略号收尾。"""
+        text = " ".join((text or "").split())
+        if not text:
+            return
+        lines = F._wrap(self.d, text, self.f_s, W - 2 * PAD - 12)
+        if len(lines) > max_lines:
+            lines = lines[:max_lines]
+            lines[-1] = lines[-1][:-1] + "…"
+        self.y -= 6
+        for ln in lines:
+            self.d.text((PAD + 6, self.y), ln, font=self.f_s, fill=MUTE)
+            self.y += 30
+        self.y += 14
+
     def note(self, text: str) -> None:
         self.d.text((PAD + 6, self.y), text, font=self.f_s, fill=MUTE)
         self.y += 34
@@ -150,7 +165,7 @@ def render_bag(role_id: int) -> bytes | None:
     info = data(role_id)
     if not info:
         return None
-    p = _Pen(420 + 60 * (len(info["money"]) + len(info["items"])))
+    p = _Pen(420 + 60 * len(info["money"]) + 130 * len(info["items"]))
     p.bd.rectangle((0, 0, W, 130), fill=(29, 31, 51))
     p.d.text((PAD, 28), f"{F.clean(info['name'])} 的背包", font=p.f_big, fill=(230, 231, 242))
     p.d.text((PAD, 90), _title(), font=p.f_s, fill=(147, 150, 179))
@@ -169,7 +184,13 @@ def render_bag(role_id: int) -> bytes | None:
     if info["items"]:
         for x in info["items"]:
             p.row(x["name"], _use_text(x))
+            p.desc(_desc(x))
     else:
         p.note("没有物品")
     p.card(top, p.y + 8)
     return p.png()
+
+
+def _desc(x: dict) -> str:
+    from .specials import shown_desc
+    return shown_desc(x.get("description"))

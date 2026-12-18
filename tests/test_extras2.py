@@ -367,7 +367,7 @@ class GachaTest(unittest.TestCase):
     def setUp(self):
         init_db()
         with get_conn() as c:
-            for t in ("gacha_log", "gacha_state", "gacha_prizes", "gacha_pools", "rpg_inventory", "role_groups", "roles"):
+            for t in ("gacha_log", "gacha_common", "gacha_state", "gacha_prizes", "gacha_pools", "rpg_inventory", "role_groups", "roles"):
                 c.execute(f"DELETE FROM {t}")
         roles.create_role("甲", "B", "G0", "M0")
         self.a = roles.get_role_by_name("甲")["id"]
@@ -379,13 +379,16 @@ class GachaTest(unittest.TestCase):
         self.assertTrue(gacha.save_pool("春", "", 3)[0])
         self.assertFalse(gacha.save_pool("春", "")[0])
         pid = gacha.pools()[0]["id"]
-        self.assertTrue(gacha.add_prize(pid, "gc_a", 1, 1000)[0])
-        self.assertTrue(gacha.add_prize(pid, "gc_b", 1, 1, True)[0])
-        self.assertFalse(gacha.add_prize(pid, "gc_b")[0])
+        self.assertTrue(gacha.add_prize(pid, "gc_a", 1, 99.99)[0])
+        self.assertTrue(gacha.add_prize(pid, "gc_b", 1, 0.01, True)[0])
+        ok, tip = gacha.add_prize(pid, "gc_a", 1, 99.99)          # 同一件可以再加一份
+        self.assertTrue(ok)
+        self.assertIn("再加一份", tip)
+        self.assertEqual(sum(1 for z in gacha.prizes(pid) if z["item_code"] == "GC_A"), 2)
         self.assertFalse(gacha.draw(self.a, "", 1)[0])             # 没次数
         self.assertTrue(gacha.grant(self.a, "春", 6)[0])
         self.assertEqual(gacha.tickets(self.a)[0]["tickets"], 6)
-        ok, tip = gacha.draw(self.a, "", 3)                       # 权重 1000:1，第 3 抽必然保底
+        ok, tip = gacha.draw(self.a, "", 3)                       # 概率 99.99%:0.01%，第 3 抽必然保底
         self.assertTrue(ok)
         self.assertIn("保底", tip)
         self.assertEqual(sum(1 for i in rpg.inventory(self.a) if i["item_code"] == "GC_B"), 1)
@@ -393,3 +396,140 @@ class GachaTest(unittest.TestCase):
         self.assertFalse(gacha.draw(self.a, "", 4)[0])
         self.assertIn("闪闪星", gacha.pool_text("春"))
         self.assertIn("春", gacha.pool_text(""))
+
+    def test_draw_shows_desc(self):
+        """抽取结果带物品说明：同一个东西只带一次，太长的截断并提示去背包看全文；没写说明的不多一行。"""
+        from changri.core import gacha
+        rpg.save_item("gc_c", "长说明", "item", description="很长" * 30)
+        rpg.save_item("gc_d", "短说明", "item", description="吃了心情好")
+        gacha.save_pool("夏", "")
+        pid = gacha.find_pool("夏")[0]["id"]
+        gacha.add_prize(pid, "gc_d", 1, 1)
+        gacha.grant(self.a, "夏", 20)
+        ok, tip = gacha.draw(self.a, "夏", 3)
+        self.assertTrue(ok)
+        self.assertEqual(tip.count("吃了心情好"), 1)
+        self.assertNotIn("背包 详情", tip)
+        gacha.save_pool("冬", "")                           # 权重改成填概率 %（最多 100）以后，用单独一个池子保证抽到长说明
+        wid = gacha.find_pool("冬")[0]["id"]
+        gacha.add_prize(wid, "gc_c", 1, 1)
+        gacha.grant(self.a, "冬", 1)
+        ok, tip = gacha.draw(self.a, "冬", 1)
+        self.assertIn("…", tip)
+        self.assertIn("背包 详情", tip)
+        gacha.save_pool("秋", "")
+        pid = gacha.find_pool("秋")[0]["id"]
+        gacha.add_prize(pid, "gc_a", 1, 1)
+        gacha.grant(self.a, "秋", 1)
+        self.assertEqual(len(gacha.draw(self.a, "秋", 1)[1].splitlines()), 3)    # 标题、奖品、剩余次数
+
+    def test_bag_image_with_desc(self):
+        from changri.core import extensions, rpgcard
+        rpg.save_item("gc_e", "有说明", "item", description="一段说明" * 20)
+        rpg.adjust(self.a, "gc_e", 1)
+        rpg.adjust(self.a, "gc_a", 1)
+        was = extensions.is_enabled("rpg")
+        try:
+            extensions.set_enabled("rpg", True)
+            png = rpgcard.render_bag(self.a)
+        finally:
+            extensions.set_enabled("rpg", was)
+        self.assertTrue(png and png.startswith(b"\x89PNG"))
+
+    def test_stock_pool(self):
+        """数量池：按份数放，抽走一份少一份，抽完就不能抽；同一件再放会把份数加上去；后台能改份数。"""
+        from changri.core import gacha
+        self.assertTrue(gacha.save_pool("限量", "", 0, mode="stock")[0])
+        pid = gacha.pools()[0]["id"]
+        self.assertEqual(gacha.pools()[0]["mode"], "stock")
+        self.assertTrue(gacha.add_prize(pid, "gc_a", copies=2)[0])
+        ok, tip = gacha.add_prize(pid, "gc_a", copies=1)
+        self.assertTrue(ok)
+        self.assertIn("还剩 3 份", tip)
+        self.assertTrue(gacha.add_prize(pid, "gc_b", copies=1)[0])
+        self.assertEqual(len(gacha.prizes(pid)), 2)
+        self.assertFalse(gacha.add_prize(pid, "gc_b", copies=0)[0])
+        self.assertIn("一共还剩 4 份", gacha.pool_text("限量"))
+        gacha.grant(self.a, "限量", 10)
+        ok, tip = gacha.draw(self.a, "", 5)                       # 只剩 4 份，抽 5 次不行，也不扣次数
+        self.assertFalse(ok)
+        self.assertIn("最多再抽 4 次", tip)
+        self.assertTrue(gacha.draw(self.a, "", 3)[0])
+        self.assertEqual(gacha.pools()[0]["stock_left"], 1)
+        self.assertTrue(gacha.draw(self.a, "", 1)[0])
+        ok, tip = gacha.draw(self.a, "", 1)
+        self.assertFalse(ok)
+        self.assertIn("抽完了", tip)
+        self.assertEqual(gacha.my_status(self.a)[0]["tickets"], 6)
+        inv = {i["item_code"]: i["count"] for i in rpg.inventory(self.a)}
+        self.assertEqual((inv.get("GC_A"), inv.get("GC_B")), (3, 1))   # 放进去的 4 份一份不多一份不少
+        self.assertIn("已经抽完了", gacha.pool_text("限量"))
+        zid = gacha.prizes(pid)[0]["id"]
+        self.assertTrue(gacha.set_stock(zid, 2)[0])                   # 补货
+        self.assertFalse(gacha.set_stock(zid, -1)[0])
+        self.assertTrue(gacha.draw(self.a, "", 1)[0])
+
+    def test_item_pct(self):
+        """权重池每件直接填概率 %：能带小数和 %，能直接改；加起来不是 100 就按比例算。"""
+        from changri.core import gacha
+        gacha.save_pool("概率", "")
+        pid = gacha.pools()[0]["id"]
+        self.assertTrue(gacha.add_prize(pid, "gc_a", 1, "60%")[0])
+        self.assertTrue(gacha.add_prize(pid, "gc_b", 1, "0.5")[0])
+        self.assertFalse(gacha.add_prize(pid, "gc_b", 1, "0")[0])
+        self.assertFalse(gacha.add_prize(pid, "gc_b", 1, "120")[0])
+        p = gacha.pools()[0]
+        self.assertEqual(p["pct_sum"], 60.5)
+        self.assertAlmostEqual(p["prizes"][0]["real"], 60 * 100 / 60.5)
+        zid = p["prizes"][0]["id"]
+        ok, tip = gacha.set_weight(zid, "99.5")
+        self.assertTrue(ok)
+        self.assertIn("99.5%", tip)
+        self.assertFalse(gacha.set_weight(zid, "多")[0])
+        self.assertEqual(gacha.pools()[0]["pct_sum"], 100)
+        self.assertIn("0.5%", gacha.pool_text("概率"))
+        self.assertIn("99.5%", gacha.pool_text("概率"))
+
+    def test_common_tickets(self):
+        """通用次数：哪个池子都能抽，先用池子自己的，不够再用通用的；「通用」不能当池子名。"""
+        from changri.core import gacha
+        for nm in ("东边", "西边"):
+            self.assertTrue(gacha.save_pool(nm, "")[0])
+            self.assertTrue(gacha.add_prize(gacha.find_pool(nm)[0]["id"], "gc_a")[0])
+        self.assertFalse(gacha.save_pool("通用", "")[0])
+        self.assertTrue(gacha.grant(self.a, "通用", 3)[0])
+        self.assertTrue(gacha.grant(self.a, "东边", 1)[0])
+        self.assertEqual(gacha.common_tickets(self.a), 3)
+        self.assertEqual(gacha.tickets(self.a)[0]["tickets"], 3)          # 角色卡上通用排最前
+        self.assertFalse(gacha.draw(self.a, "通用", 1)[0])                 # 要写池子
+        ok, tip = gacha.draw(self.a, "东边", 2)                            # 自己的 1 次 + 通用 1 次
+        self.assertTrue(ok, tip)
+        self.assertIn("用了 1 次通用次数", tip)
+        self.assertEqual(gacha.common_tickets(self.a), 2)
+        self.assertTrue(gacha.draw(self.a, "西边", 2)[0])                  # 西边没发过，全用通用
+        self.assertEqual(gacha.common_tickets(self.a), 0)
+        ok, tip = gacha.draw(self.a, "西边", 1)
+        self.assertFalse(ok)
+        self.assertEqual(sum(i["count"] for i in rpg.inventory(self.a) if i["item_code"] == "GC_A"), 4)
+        self.assertFalse(gacha.grant(self.a, "通用", -1)[0])               # 不能扣成负数
+        self.assertTrue(gacha.grant(self.a, "所有池子", 2)[0])
+        self.assertTrue(gacha.grant(self.a, "通用", -2)[0])
+        self.assertEqual(gacha.common_tickets(self.a), 0)
+
+    def test_npc_switch(self):
+        """NPC 参加抽取是后台开关，默认关；开了以后能抽，「发给所有人」也带上 NPC。"""
+        from changri.core import gacha
+        self.assertTrue(npc.create("路人丙")[0])
+        n = roles.get_role_by_name("路人丙")
+        set_config("gacha_npc", "0")
+        self.assertFalse(gacha.can_draw(n))
+        self.assertTrue(gacha.can_draw(roles.get_role_by_name("甲")))
+        with get_conn() as c:
+            self.assertEqual([p["name"] for p in gacha.people(c)], ["甲"])
+        set_config("gacha_npc", "1")
+        try:
+            self.assertTrue(gacha.can_draw(n))
+            with get_conn() as c:
+                self.assertEqual([p["name"] for p in gacha.people(c)], ["甲", "路人丙"])
+        finally:
+            set_config("gacha_npc", "0")

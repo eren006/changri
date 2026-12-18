@@ -87,6 +87,31 @@ class PhoneFollowsBots(unittest.TestCase):
         phoneserver.ensure()
         self.assertFalse(phoneserver.running())
 
+    def test_closed_listener_reopens(self):
+        # Windows 上 Proactor 碰到连到一半就断的连接，会把监听关掉、线程照跑（作者 2026-12-18 远程查到）：
+        # 每 5 秒那一轮要认出「门关了」，自己重新打开，并记一条报错
+        from changri.core import errlog
+        import time
+        from unittest import mock
+        errlog.clear()
+        botconf.add_account(A, "a" * 20)
+        with mock.patch.object(phoneserver, "LOOP", "asyncio"):          # 用标准 asyncio 循环（本机默认可能是 uvloop）
+            phoneserver.ensure()
+        self.assertEqual(self.health(), 200)
+        old = phoneserver._server["server"]
+        for srv in old.servers:                                          # 模拟 asyncio 自己把监听关了（在它自己的循环线程里关）
+            srv._loop.call_soon_threadsafe(srv.close)
+        time.sleep(0.3)
+        self.assertTrue(phoneserver._server["thread"].is_alive())
+        self.assertFalse(phoneserver.running())
+        phoneserver.ensure()
+        self.assertTrue(phoneserver.running())
+        self.assertIsNot(phoneserver._server["server"], old)
+        self.assertEqual(self.health(), 200)
+        self.assertEqual([r["kind"] for r in errlog.read_all()], ["error"])
+        phoneserver.ensure()                                             # 好了以后不再重启、不再记
+        self.assertEqual(len(errlog.read_all()), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

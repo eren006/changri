@@ -63,6 +63,8 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     for x in inv:
         use_text = f"（每件 {x['remaining_uses']} 次）" if x["remaining_uses"] >= 0 else ""
         lines.append(f"[{x['item_code']}] {x['name']}×{x['count']}{use_text}")
+        if x["kind"] != "currency" and (d := " ".join(specials.shown_desc(x["description"]).split())):
+            lines.append(f"　　{d[:39] + '…' if len(d) > 40 else d}")
     await reply_long(bag, "\n".join(lines))
 
 

@@ -25,6 +25,13 @@ _lock = threading.Lock()
 _start_lock = threading.RLock()          # 启停整个过程串行：开机、QQ 号掉线/恢复、后台保存可能同时调 start()，不能各起一个 uvicorn 抢同一个端口
 _server: dict = {}                      # {"server", "thread", "port"}
 _apps: dict[str, object] = {}           # AppID → 这个机器人的小手机（WSGI）
+
+# Windows 上用 Selector 事件循环，不用默认的 Proactor。
+# 起因（作者 2026-12-18 远程排查一台 Windows 装机）：网上乱扫端口的程序连到一半就断，Proactor 接连接时会碰上
+# WinError 64「指定的网络名不再可用」，Python 自己的 asyncio（proactor_events._start_serving）就把监听的 socket 关了、再也不接人；
+# uvicorn 线程还活着，后台、上报都显示「在运行」，玩家却打不开。Selector 接连接失败只丢这一条，不关监听。
+# 这里只有一个网页服务、连接数不多，Selector 在 Windows 上 512 个连接的上限够用。
+LOOP = "asyncio:SelectorEventLoop" if sys.platform.startswith("win") else "auto"
 DEFAULT_PORT = 5092
 PORT_KEY = "phonesrv_port"              # 全局设置（GLOBAL_CONFIG_PREFIXES 里有 phonesrv_）
 BOT_COOKIE = "phone_bot"
@@ -260,12 +267,13 @@ def _start() -> str:
         return "小手机已关闭"
     p = port()
     with _lock:
-        if _server and _server["port"] == p and _server["thread"].is_alive():
+        if _server and _server["port"] == p and _server["thread"].is_alive() and _listening(_server["server"]):
             return f"小手机在 {p} 端口运行"
     _stop_server()
     if not _bindable(p):                                     # 端口被别的程序占着：不起 uvicorn（起了也只会 SystemExit: 3）
         return f"没能在 {p} 端口启动（被别的程序占用了），换一个端口试试"
-    server = uvicorn.Server(uvicorn.Config(_build_asgi(), host="0.0.0.0", port=p, log_level="warning"))
+    server = uvicorn.Server(uvicorn.Config(_build_asgi(), host="0.0.0.0", port=p, log_level="warning",
+                                           loop=LOOP))
     server.install_signal_handlers = lambda: None          # 只有主线程能装信号处理
     thread = threading.Thread(target=_serve, args=(server, p), name="phone-web", daemon=True)
     thread.start()
@@ -295,10 +303,34 @@ def player_url() -> str:
     return f"{base}/p" if base else ""
 
 
+def _listening(server) -> bool:
+    """监听的 socket 还开着没有。uvicorn 还没起来（started 之前）算开着，等它起；
+    起来以后所有监听 socket 都被关了（见上面 LOOP 的说明）就是 False，ensure() 会重开。"""
+    if not getattr(server, "started", False):
+        return True
+    try:
+        socks = [s for srv in getattr(server, "servers", None) or [] for s in (srv.sockets or ())]
+    except Exception:  # noqa: BLE001  读不了就当开着，别因为查不了反复重启
+        return True
+    return bool(socks) and any(s.fileno() != -1 for s in socks)
+
+
 def running() -> bool:
-    """小手机的网页现在是不是由这个进程在跑（不看端口上是谁：别的程序占着 5092 时这里是 False）。"""
+    """小手机的网页现在是不是由这个进程在跑、而且真的在接人（不看端口上是谁：别的程序占着 5092 时这里是 False）。"""
     with _lock:
-        return bool(_server) and _server["thread"].is_alive() and _server["port"] == port()
+        if not (bool(_server) and _server["thread"].is_alive() and _server["port"] == port()):
+            return False
+        srv = _server["server"]
+    return _listening(srv)
+
+
+def _door_closed() -> bool:
+    """线程还活着、端口也对，但监听已经被关了（Windows 上碰到半截断开的连接）。"""
+    with _lock:
+        if not (_server and _server["thread"].is_alive() and _server["port"] == port()):
+            return False
+        srv = _server["server"]
+    return not _listening(srv)
 
 
 def start_all() -> None:
@@ -309,5 +341,9 @@ def ensure() -> None:
     """该开没开、该关没关时，按设置启停一次（机器人同步每 5 秒调一次）。
     起因：新装时开机那一刻还没有机器人，start() 判「小手机已关闭」；之后在向导里加了机器人，机器人几秒内自动连上，
     小手机却一直没监听，后台还显示开着，要重启长日bot 才好。增删、停用机器人，端口被别的程序占着后又放开，都靠这里跟上。"""
-    if bool(phone_bots(fresh=True)) != running():
+    want = bool(phone_bots(fresh=True))
+    if want and _door_closed():
+        from . import errlog
+        errlog.record("error", "线程 phone-web", f"小手机的 {port()} 端口突然不接人了（程序还在跑），已经自动重新打开", "")
+    if want != running():
         start()

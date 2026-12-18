@@ -25,12 +25,16 @@ def register(app, ctx):
 
     def _draw_state(role) -> dict:
         st = {s["id"]: s for s in gacha.my_status(role["id"])}
+        common = gacha.common_tickets(role["id"])
         pools = []
         for p in gacha.pools(True):
             s = st.get(p["id"], {})
-            pools.append({"name": p["name"], "left": s.get("tickets", 0), "can": s.get("tickets", 0) > 0 and bool(p["prizes"]),
-                          "pity": f"距保底 {s['left']} 抽" if p["pity_n"] and s.get("has_rare") else ""})
-        return {"ok": True, "enabled": True, "can": not role["is_npc"], "why": "NPC 不参加抽取。" if role["is_npc"] else "", "pools": pools, "pending": 0, "results": gacha.history(role["id"], 20)}
+            stock = p["mode"] == "stock"                                    # 数量池：抽完了就不能抽，旁边写还剩几份
+            pity = f"距保底 {s['left']} 抽" if p["pity_n"] and s.get("has_rare") else ""
+            pools.append({"name": p["name"], "left": s.get("tickets", 0),
+                          "can": s.get("tickets", 0) + common > 0 and bool(p["prizes"]) and (p["stock_left"] > 0 or not stock),
+                          "pity": "　".join(x for x in (pity, (f"池子还剩 {p['stock_left']} 份" if p["stock_left"] else "已经抽完了") if stock else "") if x)})
+        return {"ok": True, "enabled": True, "common": common, "can": gacha.can_draw(role), "why": "" if gacha.can_draw(role) else gacha.NPC_OFF, "pools": pools, "pending": 0, "results": gacha.history(role["id"], 20)}
 
     @app.route("/p/me/char")
     def char_page():
@@ -74,7 +78,7 @@ def register(app, ctx):
         role = current()
         if not role:
             return jsonify(ok=False, msg="手机登录已失效"), 401
-        if role["is_npc"]:
-            return jsonify(ok=False, msg="NPC 不参加抽取。")
+        if not gacha.can_draw(role):
+            return jsonify(ok=False, msg=gacha.NPC_OFF)
         ok, msg = gacha.draw(role["id"], request.form.get("pool", ""), 1)
         return jsonify(ok=ok, msg=msg if not ok else "")

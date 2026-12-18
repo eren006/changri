@@ -57,6 +57,16 @@ SECTIONS = [
         "announce_frequency_lovemail": ("心动信派送（留空 = 跟总频率，0 = 这一类不发）", ""),
         "announce_frequency_relation": ("关系线（留空 = 跟总频率，0 = 这一类不发）", ""),
         "announce_frequency_wechat": ("微信（留空 = 跟总频率，0 = 这一类不发）", ""),
+        # 每一类播报开关（key 跟 core/milestone.py 的 KIND_KEYS 对应）：设置框里合成一格一格的开关（combine_sentences），开季只开关系线，进 D0 全开
+        "announce_on_phone": ("数量公告播报：电话（1 开 / 0 关）", "1"),
+        "announce_on_date": ("数量公告播报：约会（1 开 / 0 关）", "1"),
+        "announce_on_official": ("数量公告播报：官约（1 开 / 0 关）", "1"),
+        "announce_on_wish": ("数量公告播报：心愿（1 开 / 0 关）", "1"),
+        "announce_on_sms": ("数量公告播报：短信（1 开 / 0 关）", "1"),
+        "announce_on_gift": ("数量公告播报：礼物（1 开 / 0 关）", "1"),
+        "announce_on_lovemail": ("数量公告播报：心动信（1 开 / 0 关）", "1"),
+        "announce_on_relation": ("数量公告播报：关系线（1 开 / 0 关）", "1"),
+        "announce_on_wechat": ("数量公告播报：微信（1 开 / 0 关）", "1"),
         "block_undo_hours": ("拉黑满几小时才能解除", "2"),
         "brand_name": ("系统名称（画在长图左上角，留空用默认）", ""),
         "long_as_image": ("长内容发图片（1 开 / 0 关；开着时，一条消息发不完、要拆成好几条的才画成图，一条发得完的照样发文字；关了就全拆成文字）", "1"),
@@ -137,6 +147,9 @@ SECTIONS = [
         "gift_steal_take_pct": ("得手时把对方那件带走的概率（%，没带走就只是抄了一份，对方的还在）", "0"),
         "gift_steal_find_pct": ("被发现的概率（%；被偷的人每次都会收到提醒，被发现才知道是谁）", "0"),
         "gift_steal_min_owned": ("对方图鉴里至少有几件才能偷", "1"),
+    }),
+    ("抽取池", {
+        "gacha_npc": ("NPC 也能参加抽取（1 开 / 0 关；开了以后 NPC 也能用抽取次数抽奖，「发放抽取 全体」和后台「发给所有人」也会发给 NPC；关了 NPC 不能抽，发给所有人时跳过 NPC）", "0"),
     }),
     ("漂流瓶", {
         "bottle_daily_limit": ("每人每天最多扔瓶/回信几次（0 = 不限）", "3"),
@@ -566,13 +579,40 @@ def sentence_text(master: str) -> str:
     return "".join(show(p) for p in parts)
 
 
+def announce_grid(items: list[dict]) -> dict:
+    """数量公告每一类的播报开关合成一格：标题、说明、现在的状态，加上每一类一个小开关（作者 2026-12-18 要的）。"""
+    from changri.core import milestone, season
+    from changri.core.terms import tr
+    names = {f"announce_on_{v}": k for k, v in milestone.KIND_KEYS.items()}
+    emoji = {k: e for k, (e, _) in milestone.LABELS.items()}
+    p = season.phase()
+    prep = "、".join(tr("关系线" if k == "拉线" else k) for k in milestone.PREP_ON)
+    if p == "prep":
+        s = season.running()
+        state = f"⏳ 现在是筹备期：开季时只打开了{prep}，{s['start_date'][5:]} 进入 D0 时会自动全部打开"
+    elif p in ("playing", "over"):
+        state = "▶ 已经正式开始，现在按你点的来"
+    else:
+        state = f"还没有进行中的季度：开季时会先只开{prep}，到 D0 自动全部打开"
+    return {"key": items[0]["key"], "kind": "grid", "label": "数量公告：哪些要播报", "state": state,
+            "hint": "每一类单独开关。关着的那类照样计数，只是不往群里发「【第 N 次××记录】」，定时汇总里也不写它。"
+                    f"新季度开始时只开{prep}，到了 D0 正式开始那天自动全部打开；中间随时可以自己点。",
+            "boxes": [{**f, "label": f"{emoji.get(names[f['key']], '')} {f['label'].split('：', 1)[-1]}"} for f in items]}
+
+
 def combine_sentences(fields: list[dict]) -> list[dict]:
-    """设置框里：总开关那一项变成「一句话」（kind=sentence，parts 里是句子），句子里用到的那几项不再单独列。"""
+    """设置框里：总开关那一项变成「一句话」（kind=sentence，parts 里是句子），句子里用到的那几项不再单独列。
+    数量公告每一类的播报开关（announce_on_*）合成一格（kind=grid）。"""
     by_key = {f["key"]: f for f in fields}
     used = {k for m in SENTENCES if m in by_key for k in sentence_keys(m) if k in by_key}
+    grid = [f for f in fields if f["key"].startswith("announce_on_")]
     out = []
     for f in fields:
         if f["key"] in used:
+            continue
+        if grid and f["key"].startswith("announce_on_"):
+            if f is grid[0]:
+                out.append(announce_grid(grid))
             continue
         if f["key"] in SENTENCES and f["kind"] == "bool":
             f = {**f, "kind": "sentence", "label": SENTENCES[f["key"]][0], "parts": sentence_parts(f["key"], by_key.get)}

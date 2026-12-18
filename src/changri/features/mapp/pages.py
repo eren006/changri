@@ -38,6 +38,7 @@ SHORT = {
     "bottle_daily_limit": "每人每天最多", "letter_public_send": "公开掉落", "letter_public_target": "掉落到哪个群", "letter_public_chance": "掉落的概率", "letter_hide_sender": "寄信人", "letter_hide_receiver": "收信人",
     "chaos_typo": "错字", "chaos_lose": "丢失后半截", "chaos_blackout": "涂黑", "chaos_reverse": "句子乱序", "chaos_sign": "落款写错", "chaos_mis": "误投给别人", "chaos_gift_lost": "礼物丢失", "chaos_gift_mis": "礼物送错人", "chaos_torn": "撕成两半",
     "dinner_poke_cooldown_min": "「戳你一下」冷却", "dinner_dessert_cooldown_sec": "「送甜点」冷却", "dinner_ihave_auto": "自动进下一轮", "dinner_ihave_wait_min": "每轮等多久", "dinner_paranoia_auto": "到点自动下一位", "dinner_paranoia_wait_min": "提问、回答各等多久", "dinner_callnum_auto": "到点自动叫下一位", "dinner_callnum_wait_min": "每人多久",
+    **{f"announce_on_{k}": n for k, n in (("phone", "电话"), ("date", "约会"), ("official", "官约"), ("wish", "心愿"), ("sms", "短信"), ("gift", "礼物"), ("lovemail", "心动信"), ("relation", "关系线"), ("wechat", "微信"))},
     "forum_notify": "被 @、被回复时提醒", "forum_notify_like": "被点赞时提醒",
     "song_daily_limit": "每人每天最多", "song_card": "发图文卡片", "sighting_chance": "看见的概率", "sighting_daily_limit": "每人每天最多看见", "sighting_overlap_pct": "重叠多少才算撞见", "sighting_seen_mode": "对方收到的提示", "sighting_notify_seen": "通知被看见的人", "sighting_include_ended": "结束了的约会也算",
     "precall_max_picks": "每轮最多选", "precall_mutual": "互相选了才接通", "precall_group_mode": "翻谁的资料卡", "precall_anonymous": "选人时匿名", "precall_msg_limit": "每人最多说几句", "place_system_enabled": "只能用预设地点", "allow_private_rooms": "可以用「某某的房间」",
@@ -47,6 +48,7 @@ SHORT = {
 # 一张卡片里怎么分组；没列到的自动归到「其他」，不会漏（test_mapp 会查）
 SECTS = {
     "base": [("季末", "season_report season_poster_skin season_save_reminder"), ("第 N 次记录", "record_mode record_target record_digest_times announce_frequency"),
+             ("哪些要播报", "announce_on_phone announce_on_date announce_on_official announce_on_wish announce_on_sms announce_on_gift announce_on_lovemail announce_on_relation announce_on_wechat"),
              ("回复的样子", "long_as_image image_min_chars qq_buttons phone_card require_prefix brand_name hello_text"), ("联系作者", "contact_qq error_report_url usage_report season_share_qq")],
     "season": [("复盘网页里", "season_view_sms season_view_gift season_view_lovemail")],
     "social": [("次数和字数", "sms_daily_limit sms_cooldown_sec msg_max_len"), ("什么时候能发", "window_sms"), ("能发什么", "sms_image_enabled sms_image_max_mb allow_custom_sign"), ("公开掉落", "letter_public_send letter_public_target letter_public_chance letter_hide_sender letter_hide_receiver")],

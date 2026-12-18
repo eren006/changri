@@ -7,7 +7,10 @@
 
 另一种模式「定时汇总」（record_mode = digest，作者 2026-11-28 要的）：不再每满 N 次就发一句，
 而是到了设定的时刻（record_digest_times，比如 12:00,18:00,23:00）把全服今天各类的数量汇总成一条发到公告群。
-计数照常走，切回「每满 N 次」也能接着数。"""
+计数照常走，切回「每满 N 次」也能接着数。
+
+每一类还有一个「播报」开关（announce_on_<英文名>，作者 2026-12-18 要的）：关着的那类照样计数，只是不往群里发。
+新季度开始（筹备期）时只开关系线，其他都关；进入 D0 时自动全部打开；中间管理员随时可以在后台点。"""
 import json
 from changri.core.terms import tr
 import re
@@ -24,6 +27,29 @@ DIGEST_GRACE = 30 * 60          # 到点后 30 分钟内还没发（机器人刚
 # 每一类单独的频率存在 announce_frequency_<这里的英文名>，留空 = 跟总频率
 KIND_KEYS = {"电话": "phone", "约会": "date", "官约": "official", "心愿": "wish",
              "短信": "sms", "礼物": "gift", "心动信": "lovemail", "拉线": "relation", "微信": "wechat"}
+# 筹备期默认开着的（作者 2026-12-18 定：筹备期只播关系线）
+PREP_ON = {"拉线"}
+
+
+def switch_key(kind: str) -> str:
+    return f"announce_on_{KIND_KEYS[kind]}"
+
+
+def announce_on(kind: str) -> bool:
+    """这一类开没开播报。没设过的（老版本升上来、季度跑到一半）算开着，跟以前一样。"""
+    return kind not in KIND_KEYS or get_config(switch_key(kind), "1") != "0"
+
+
+def switches_for_prep() -> None:
+    """新季度开始、进入筹备期：只开 PREP_ON 里的，其他都关。"""
+    for kind in KIND_KEYS:
+        set_config(switch_key(kind), "1" if kind in PREP_ON else "0")
+
+
+def switches_all_on() -> None:
+    """进入 D0（自动到开始日、管理员手动开始、从筹备期手动设天数）：全部打开。"""
+    for kind in KIND_KEYS:
+        set_config(switch_key(kind), "1")
 
 
 def frequency(kind: str = "") -> int:
@@ -58,7 +84,7 @@ def bump(kind: str, n: int = 1) -> str:
     c[kind] = new
     set_config(COUNTS, json.dumps(c, ensure_ascii=False))
     f = frequency(kind)
-    if mode() == "digest" or not f or new // f == old // f:
+    if mode() == "digest" or not f or new // f == old // f or not announce_on(kind):
         return ""
     emoji, label = LABELS[kind]
     text = f"{emoji} 【第{new // f * f}次{tr(label)}记录】"
@@ -85,6 +111,70 @@ def new_day() -> None:
     set_config(COUNTS, "")
 
 
+def set_counts(new: dict) -> dict:
+    """管理员在后台手动改「现在数到第几次」（作者 2026-12-15 要的：换天没清零时能紧急改回来）。
+    只改公告用的这份计数：不排公告、不动每个人每天的次数上限，也不删任何记录。不认识的类别、不是数字的忽略，负数当 0。
+    返回真正改了的 {类别: (原来, 现在)}。"""
+    c = counts()
+    changed = {}
+    for kind, v in new.items():
+        if kind not in LABELS:
+            continue
+        try:
+            n = max(0, int(str(v).strip()))
+        except ValueError:
+            continue
+        old = int(c.get(kind, 0))
+        if n != old:
+            changed[kind] = (old, n)
+            c[kind] = n
+    if changed:
+        set_config(COUNTS, json.dumps(c, ensure_ascii=False))
+    return changed
+
+
+def day_start_ts() -> int:
+    """「今天」从什么时候算起：季度进行中按最近一次换天（天数改动的时间），否则按自然日零点。"""
+    from . import season
+    from .db import get_conn
+    if season.running() and season.current_day() is not None:
+        with get_conn() as c:
+            row = c.execute("SELECT CAST(strftime('%s', updated_at, 'utc') AS INTEGER) FROM config WHERE key='game_day'").fetchone()
+        if row and row[0]:
+            return int(row[0])
+    t = time.localtime()
+    return int(time.mktime((t.tm_year, t.tm_mon, t.tm_mday, 0, 0, 0, 0, 0, -1)))
+
+
+def real_today() -> dict:
+    """按今天真实发生的记录重新数一遍，跟各处 bump() 数的口径一样：
+    约会、电话、官约、心愿、微信数今天开的房间（提前排的官约到那天才算）；短信、礼物数今天发出、没被拉黑的；
+    心动信数换天以后派送出去的；关系线数换天以后写的段数。"""
+    from . import season
+    from .db import get_conn
+    key, since = season.day_key(), day_start_ts()
+    out = {}
+    with get_conn() as c:
+        for kind in ("电话", "约会", "官约", "心愿", "微信"):
+            out[kind] = c.execute("SELECT COUNT(*) FROM rooms WHERE kind=? AND dkey=?", (kind, key)).fetchone()[0]
+        for kind, name in (("sms", "短信"), ("gift", "礼物")):
+            out[name] = c.execute("SELECT COUNT(*) FROM messages WHERE kind=? AND day=? AND error NOT LIKE '被拉黑%'", (kind, key)).fetchone()[0]
+        out["心动信"] = c.execute("SELECT COUNT(*) FROM lovemails WHERE status='sent' AND sent_ts>=?", (since,)).fetchone()[0]
+        out["拉线"] = c.execute("SELECT COUNT(*) FROM rel_details WHERE created_ts>=?", (since,)).fetchone()[0]
+    return {k: out[k] for k in LABELS}
+
+
+def overview_rows() -> list[dict]:
+    """后台「改记录次数」页每一行：类别、现在数到几、按今天记录该是几、下一句公告在第几次发。"""
+    c, real = counts(), real_today()
+    rows = []
+    for kind, (emoji, label) in LABELS.items():
+        cur, f = int(c.get(kind, 0)), frequency(kind)
+        rows.append({"kind": kind, "emoji": emoji, "label": tr(label), "count": cur, "real": real[kind],
+                     "next": (cur // f + 1) * f if f else 0})
+    return rows
+
+
 def mode() -> str:
     m = get_config("record_mode", "each")
     return m if m in dict(MODES) else "each"
@@ -106,7 +196,9 @@ def digest_text(now: time.struct_time | None = None) -> str:
     now = now or time.localtime()
     t = overview.day_totals()
     order = [("约会", "💫"), ("电话", "☎️"), ("官约", "🏢"), ("踩点", "👣"), ("短信", "📮"), ("礼物", "🎁"), ("心愿", "🌠"), ("微信", "💬")]
-    parts = [f"{e} {tr(k)} {t.get(k, 0)}" for k, e in order if k in t or k in ("约会", "电话", "短信", "礼物", "心愿")]
+    parts = [f"{e} {tr(k)} {t.get(k, 0)}" for k, e in order if (k in t or k in ("约会", "电话", "短信", "礼物", "心愿")) and announce_on(k)]
+    if not parts:                       # 播报开关全关着：这次不发
+        return ""
     day = season.day_label() if season.running() else "今天"
     return f"📊 {day} 截至 {now.tm_hour:02d}:{now.tm_min:02d} 的全服数量\n" + " · ".join(parts)
 

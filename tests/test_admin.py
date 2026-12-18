@@ -147,6 +147,17 @@ class AdminTests(unittest.TestCase):
         self.assertIn('id="fortune"', html)
         self.assertNotIn('id="snow"', html)
         self.assertNotIn('id="petals"', html)
+        self.c.post("/theme", data={"theme": "catdiary", "_csrf": tok})                # 猫咪日记：两只猫、猫爪开关；深浅色两套，不飘东西
+        html = self.c.get("/season").get_data(as_text=True)
+        self.assertIn('data-theme="catdiary"', html)
+        self.assertIn('aria-label="猫咪日记" aria-pressed="true"', html)
+        self.assertIn('catdiary/cats.svg', html)
+        self.assertIn('catdiary/paw.svg', html)
+        self.assertIn('@media (prefers-color-scheme: dark){\n  :root[data-theme="catdiary"]', html)
+        for fx in ('id="snow"', 'id="petals"', 'id="fortune"'):
+            self.assertNotIn(fx, html)
+        for f in ("cats.svg", "paw.svg", "pawline.svg", "hero.svg", "doodles.svg", "rail.svg"):
+            self.assertEqual(self.c.get(f"/static/catdiary/{f}").status_code, 200, f)
         self.c.post("/theme", data={"theme": "starry", "_csrf": tok})                  # 星夜：页面上闪星星，别的都不飘
         html = self.c.get("/season").get_data(as_text=True)
         self.assertIn('data-theme="starry"', html)
@@ -165,6 +176,28 @@ class AdminTests(unittest.TestCase):
         self.assertIn('<html lang="zh-CN">', self.c.get("/season").get_data(as_text=True))
         self.c.set_cookie("admin_theme", "ballet")
         self.assertIn('data-theme="ballet"', self.c.get("/login").get_data(as_text=True))   # 登录页也跟着变
+
+    def test_phone_stuck_box_and_reopen(self):
+        # 开着却没在接人：小手机页最上面出红框 + 「重新打开小手机」；点了只重开小手机（作者 2026-12-18）
+        from unittest import mock
+        from changri.core import phoneserver
+        self.login()
+        with mock.patch.object(phoneserver, "phone_bots", return_value=["x"]), \
+             mock.patch.object(phoneserver, "running", return_value=False):
+            from changri.core.db import set_config
+            set_config("phone_enabled", "1")
+            html = self.c.get("/phone").get_data(as_text=True)
+            self.assertIn("玩家现在打不开", html)
+            self.assertIn("重新打开小手机", html)
+        with mock.patch.object(phoneserver, "phone_bots", return_value=["x"]), \
+             mock.patch.object(phoneserver, "running", return_value=True):
+            self.assertNotIn("玩家现在打不开", self.c.get("/phone").get_data(as_text=True))
+        with mock.patch.object(phoneserver, "_stop_server") as stop, \
+             mock.patch.object(phoneserver, "start", return_value="小手机已在 5092 端口运行") as start:
+            r = self.c.post("/phone/reopen", data={"_csrf": token(self.c, "/phone")}, follow_redirects=True)
+        stop.assert_called_once()
+        start.assert_called_once()
+        self.assertIn("小手机重新打开了", r.get_data(as_text=True))
 
     def test_phone_admin_page(self):
         from unittest import mock

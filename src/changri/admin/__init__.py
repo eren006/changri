@@ -19,7 +19,7 @@ from changri.core.textutil import hm_text, next_day_mark
 
 THEME_COOKIE = "admin_theme"
 REMEMBER_DAYS = 30       # 手机 App 的登录页勾了「保持登录」：多少天没打开过才要重新登录。网页端的登录不受影响
-THEMES = {"starry", "lily", "ballet", "xmas", "sakura", "newyear"}          # 样式在 templates/_themes.html；空 = 默认
+THEMES = {"starry", "lily", "ballet", "xmas", "sakura", "newyear", "catdiary"}          # 样式在 templates/_themes.html；空 = 默认
 
 
 def create_app() -> Flask:
@@ -325,7 +325,7 @@ def create_app() -> Flask:
         on = request.form.get("on", "1" if key not in quick.mine(uid) else "0") == "1"
         ok = quick.set_mine(uid, key, on)
         label = quick.pickable().get(key, {}).get("label", "这一项")
-        msg = (f"「{label}」已加到齿轮「设置」页的「快速开关」" if on else f"「{label}」已从「快速开关」拿掉") if ok else "这一项不能加到快速开关"
+        msg = (f"「{label}」已加到「总览」最上面的「快速开关」" if on else f"「{label}」已从「快速开关」拿掉") if ok else "这一项不能加到快速开关"
         if _fetching():
             return jsonify(ok=ok, on=on, msg=msg), (200 if ok else 400)
         flash(msg, "message" if ok else "error")
@@ -371,7 +371,8 @@ def create_app() -> Flask:
                                cal=season_core.month_grid(request.args.get("cal", "")), cal_line=season_core.upcoming_line(),
                                live_rooms=live_rooms, quick_groups=quick.groups(url_for), waiting_rooms=sum(1 for r in live_rooms if not r["grp"]),
                                ask_contact=_should_ask_contact(), checklist=checklist.summary(url_for),
-                               runlog_ok=runlog_core.allowed(), runlog_sent=runlog_core.sent_at())
+                               runlog_ok=runlog_core.allowed(), runlog_sent=runlog_core.sent_at(),
+                               my_quick=quick.mine_rows(session.get("uid"), url_for), tour_key=quick.tour_example())
 
     NOAT_TIP_DONE = "noat_tip_done"         # 总览上「不用 @ 也能回」卡片叉掉了（每个机器人各记各的）
 
@@ -425,6 +426,30 @@ def create_app() -> Flask:
             msg += f"，{left} 个这次没发成（机器人可能不在线或者太忙），过一会儿再点一次"
         flash(msg + "。")
         return redirect(url_for("noat_page") + "#check")
+
+    @app.route("/record-counts")
+    @login_required
+    def record_counts_page():
+        """「第 N 次记录」公告现在数到第几次：看、手动改、按今天真实记录重算（作者 2026-12-15 要的，换天没清零时能紧急改回来）。"""
+        from changri.core import milestone
+        return render_template("record_counts.html", rows=milestone.overview_rows(), digest=milestone.mode() == "digest",
+                               day=season_core.day_label() if season_core.running() else "今天")
+
+    @app.post("/record-counts")
+    @login_required
+    def record_counts_save():
+        from changri.core import milestone
+        if request.form.get("how") == "real":
+            new = milestone.real_today()
+        else:
+            new = {k: request.form.get(f"n_{k}", "") for k in milestone.LABELS}
+        changed = milestone.set_counts(new)
+        if changed:
+            flash("已改好：" + "，".join(f"{milestone.tr(milestone.LABELS[k][1])} {a} → {b}" for k, (a, b) in changed.items())
+                  + "。之后的公告接着新的数字往下数。")
+        else:
+            flash("数字跟原来一样，没有改动。")
+        return redirect(url_for("record_counts_page"))
 
     @app.post("/no-at/dismiss")
     @login_required
@@ -538,13 +563,8 @@ def create_app() -> Flask:
         """齿轮「设置」页：原来左边菜单里「通用」「全部机器人共用」两组、外观、默认模式、退出都收在这里（作者 2026-12-11 定）。"""
         from changri.admin import modes
         avail = modes.available(ext_core.disabled_nav()) if request.script_root else []
-        from changri.admin import quick
-        from changri.core import db as _db
-        show_mine = bool(request.script_root) or _db.LEGACY_SINGLE      # 「快速开关」跟着机器人走：选机器人之前的页面不显示
         return render_template("settings_hub.html", mode_names=modes.NAMES, mode_avail=avail,
-                               mode_default=modes.default_mode(avail) if avail else "love", show_mine=show_mine,
-                               my_quick=quick.mine_rows(session.get("uid"), url_for) if show_mine else [],
-                               tour_key=quick.tour_example() if show_mine else "")
+                               mode_default=modes.default_mode(avail) if avail else "love")
 
     @app.post("/admin-mode/default")
     @login_required

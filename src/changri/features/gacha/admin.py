@@ -9,14 +9,14 @@ def register(app, login_required):
     @login_required
     def gacha_page():
         with get_conn() as c:
-            people = [dict(r) for r in c.execute("SELECT id, name FROM roles WHERE is_npc=0 ORDER BY id")]
-        return render_template("gacha.html", pools=gacha_core.pools(), items=rpg_core.items(), people=people, log=gacha_core.recent_log())
+            people = gacha_core.people(c)
+        return render_template("gacha.html", pools=gacha_core.pools(), items=rpg_core.items(), people=people, npc_on=gacha_core.npc_on(), log=gacha_core.recent_log())
 
     @app.post("/gacha/pool/save")
     @login_required
     def gacha_pool_save():
         f = request.form
-        ok, msg = gacha_core.save_pool(f.get("name", ""), f.get("note", ""), f.get("pity_n", 0), f.get("enabled", "1") == "1", f.get("pool_id", type=int))
+        ok, msg = gacha_core.save_pool(f.get("name", ""), f.get("note", ""), f.get("pity_n", 0), f.get("enabled", "1") == "1", f.get("pool_id", type=int), f.get("mode"))
         flash(msg, "message" if ok else "error")
         return redirect(url_for("gacha_page"))
 
@@ -31,7 +31,21 @@ def register(app, login_required):
     @login_required
     def gacha_prize_add():
         f = request.form
-        ok, msg = gacha_core.add_prize(f.get("pool_id", type=int) or 0, f.get("item", ""), f.get("n", 1), f.get("weight", 1), f.get("rare") == "1")
+        ok, msg = gacha_core.add_prize(f.get("pool_id", type=int) or 0, f.get("item", ""), f.get("n", 1), f.get("weight", 1), f.get("rare") == "1", f.get("copies", 1))
+        flash(msg, "message" if ok else "error")
+        return redirect(url_for("gacha_page"))
+
+    @app.post("/gacha/prize/<int:prize_id>/weight")
+    @login_required
+    def gacha_prize_weight(prize_id):
+        ok, msg = gacha_core.set_weight(prize_id, request.form.get("weight", ""))
+        flash(msg, "message" if ok else "error")
+        return redirect(url_for("gacha_page"))
+
+    @app.post("/gacha/prize/<int:prize_id>/stock")
+    @login_required
+    def gacha_prize_stock(prize_id):
+        ok, msg = gacha_core.set_stock(prize_id, request.form.get("stock", ""))
         flash(msg, "message" if ok else "error")
         return redirect(url_for("gacha_page"))
 
@@ -47,7 +61,7 @@ def register(app, login_required):
         f = request.form
         who, pool = f.get("role", ""), str(f.get("pool_id", ""))
         with get_conn() as c:
-            ids = [r["id"] for r in c.execute("SELECT id FROM roles WHERE is_npc=0")] if who == "all" else [int(who)] if who.isdigit() else []
+            ids = [r["id"] for r in gacha_core.people(c)] if who == "all" else [int(who)] if who.isdigit() else []
         done, err = 0, ""
         for rid in ids:
             ok, msg = gacha_core.grant(rid, pool, f.get("n", 0))

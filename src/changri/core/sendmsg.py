@@ -211,8 +211,10 @@ async def _public_drop(m, shown_from: str, chaos: dict | None, send_fn) -> None:
     掉出去的是收件人看到的样子：出了岔子就掉改过的那版，不掉原文（作者定）。发不出去不影响短信本身。"""
     import random
 
-    from . import announce, msgimages, publicfeed
+    from . import announce, msgimages, publicfeed, season
     if get_config("letter_public_send", "0") != "1" or random.random() * 100 >= get_int("letter_public_chance", 50):
+        return
+    if season.phase() == "prep":                    # 筹备期不往群里掉（作者 2026-12-18：日程正式开始前不通报短信礼物）
         return
     targets = announce.broadcast_targets("letter")
     if not targets:

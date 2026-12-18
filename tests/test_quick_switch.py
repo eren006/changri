@@ -188,16 +188,16 @@ class Mine(unittest.TestCase):
     def test_pick_from_settings_and_change_on_dashboard(self):
         page = self.c.get("/extensions").get_data(as_text=True)
         self.assertIn(f'name="pick" value="{self.bool_k}"', page)                  # 设置框里开关后面有☆
-        self.assertIn("把常改的设置放到这里", self.c.get("/settings").get_data(as_text=True))   # 还没挑：齿轮设置页上空的那块带说明
+        self.assertIn("把常改的设置放到这里", self.c.get("/").get_data(as_text=True))   # 还没挑：总览上空的那块带说明
         r = self.c.post("/quick/mine/pick", data={"_csrf": self.tok("/"), "key": self.bool_k, "on": "1"}, headers={"X-Requested-With": "fetch"})
         self.assertTrue(r.get_json()["ok"])
         for k in (self.num_k, self.choice_k):
             self.c.post("/quick/mine/pick", data={"_csrf": self.tok("/"), "pick": k})          # 没带 on（不用脚本时）：没加的就加上
         self.assertEqual(quick.mine(self.uid), [self.bool_k, self.num_k, self.choice_k])
         self.assertIn('class="fav on"', self.c.get("/extensions").get_data(as_text=True))
-        hub = self.c.get("/settings").get_data(as_text=True)
+        hub = self.c.get("/").get_data(as_text=True)
         self.assertIn(f'data-k="{self.num_k}"', hub)
-        self.assertNotIn('id="mine"', self.c.get("/").get_data(as_text=True))       # 作者要放在设置页，不放总览
+        self.assertNotIn('id="mine"', self.c.get("/settings").get_data(as_text=True))       # 作者 2026-12-18 定：放总览，齿轮设置页不再放
         # 开关
         before = get_config(self.bool_k, "")
         self.c.post(f"/quick/mine/set/{self.bool_k}", data={"_csrf": self.tok("/"), **({} if before == "1" else {"on": "1"})})
@@ -260,7 +260,7 @@ class Mine(unittest.TestCase):
         self.assertEqual(get_config(self.bool_k), "1")
 
     def test_tour_on_both_pages(self):
-        self.assertIn("changri-qt-step", self.c.get("/settings").get_data(as_text=True))
+        self.assertIn("changri-qt-step", self.c.get("/").get_data(as_text=True))
         self.assertIn("changri-qt-step", self.c.get("/extensions").get_data(as_text=True))
 
 

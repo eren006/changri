@@ -111,4 +111,10 @@ driver.on_startup(_start_qq_links)
 driver.on_startup(_start_phone_server)
 
 def run() -> None:
-    nonebot.run()
+    # Windows 上设置平台也用 Selector 循环（原因见 core/phoneserver.py 的 LOOP）：默认的 Proactor 碰到连到一半就断的连接，
+    # 会把设置平台的监听关掉，后台从此打不开。长日bot 没有用 asyncio 起子进程，Selector 够用。
+    from changri.core.phoneserver import LOOP
+    if LOOP != "auto":
+        nonebot.run(loop=LOOP)
+    else:
+        nonebot.run()

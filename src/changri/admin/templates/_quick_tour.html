@@ -1,6 +1,6 @@
 {#- 「快速开关」手把手引导（作者 2026-12-13 要的：互动式，带人亲手点一次星星）。
-    齿轮「设置」页：第 1 步圈出「快速开关」→ 去「功能与设置」；第 2 步圈出设置框里的☆，等人点；第 3 步回设置页圈出刚加的那一格。
-    「快速开关」还空着时第一次打开设置页会自己弹一次，之后只在点「怎么加？」「带我加一个」时出来；随时能跳过（Esc 也行）。
+    总览：第 1 步圈出「快速开关」→ 去「功能与设置」；第 2 步圈出设置框里的☆，等人点；第 3 步回总览圈出刚加的那一格。
+    「快速开关」还空着时第一次打开总览会自己弹一次，之后只在点「怎么加？」「带我加一个」时出来；随时能跳过（Esc 也行）。
     走到哪一步记在 sessionStorage（换页接着走），看过没有记在 localStorage。qt_page = hub / ext -#}
 <style>
 .qt-ring{position:fixed;z-index:2147483000;border-radius:14px;box-shadow:0 0 0 3px #e0a100,0 0 0 9999px rgb(10 10 25 / .55);pointer-events:none;transition:all .2s ease}
@@ -19,7 +19,7 @@
 <script>
 (function(){
 var PAGE={{ qt_page|tojson }},STEP='changri-qt-step',KEY='changri-qt-key',SEEN='changri-qt-seen';
-var EXT={{ (url_for('extensions_page', open=tour_key) if tour_key is defined else '')|tojson }},HUB={{ url_for('settings')|tojson }};
+var EXT={{ (url_for('extensions_page', open=tour_key) if tour_key is defined else '')|tojson }},HUB={{ url_for('dashboard')|tojson }};
 function ss(k,v){try{if(v===undefined)return sessionStorage.getItem(k);if(v===null)sessionStorage.removeItem(k);else sessionStorage.setItem(k,v)}catch(e){}}
 function seen(v){try{if(v)localStorage.setItem(SEEN,'1');return localStorage.getItem(SEEN)==='1'}catch(e){return true}}
 var ring=null,tip=null,target=null;

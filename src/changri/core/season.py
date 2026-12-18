@@ -365,9 +365,11 @@ def start(name: str = "", clear: bool = False, now: str | None = None) -> tuple[
     set_config("season_closed_prev", "")
     set_config("game_day", "")
     set_config("day_epoch", "0")
+    from . import milestone
+    milestone.switches_for_prep()                  # 数量公告：筹备期只播关系线，进 D0 时全部打开
     if t >= s["start_date"]:
         enter_d0(t)
-        return True, f"✅ 「{s['name']}」开始了，档期已经开始，直接进入 D0（自动天数、心动信已打开）。"
+        return True, f"✅ 「{s['name']}」开始了，档期已经开始，直接进入 D0（自动天数、心动信、数量公告已打开）。"
     return True, f"✅ 「{s['name']}」开始了，现在是筹备期；{s['start_date']} 自动进入 D0。\n玩家和 NPC 可以先「创建新角色 名字」。筹备期的短信、礼物、心动信、{tr('心愿')}不会留下记录，进入 D0 时会清零；关系线和房间（包括已经结束的）会一直留着。"
 
 
@@ -401,6 +403,8 @@ def enter_d0(day: str | None = None, skip_tonight: bool = True) -> None:
     d = day or today()
     set_config("auto_day_last", d if skip_tonight else _prev_day(d))    # auto_day_last = 已经推进过哪一天的 23:59（见 tick）
     set_config("lovemail_enabled", "1")
+    from . import milestone
+    milestone.switches_all_on()                    # 数量公告每一类的播报开关全部打开
 
 
 def set_auto_day(on: bool, now: str | None = None) -> None:
@@ -631,6 +635,8 @@ def set_day(n: int, now: str | None = None) -> None:
         if t <= last_end(s):
             set_config("auto_day", "1")
             set_config("lovemail_enabled", "1")
+            from . import milestone
+            milestone.switches_all_on()
     _mark_day(t)
     _put_day(n)
 
@@ -681,7 +687,7 @@ async def tick(send, announce, now: time.struct_time | None = None) -> str:
         enter_d0(t, skip_tonight=False)            # 到开始日自动进 D0：当天就是 D0，当晚 23:59 进 D1
         from . import storycal
         sl = storycal.stage_line(0)
-        await say(f"📜 「{s['name']}」档期开始，现在是 D0。" + (f"\n🕰️ {sl}" if sl else "") + f"\n⚙️ 已自动打开：自动天数（每天 23:59 加一天）、心动信。\n🧹 筹备期的短信、礼物、心动信、{tr('心愿')}已清零，从今天重新算（关系线和房间保留）。")
+        await say(f"📜 「{s['name']}」档期开始，现在是 D0。" + (f"\n🕰️ {sl}" if sl else "") + f"\n⚙️ 已自动打开：自动天数（每天 23:59 加一天）、心动信、数量公告。\n🧹 筹备期的短信、礼物、心动信、{tr('心愿')}已清零，从今天重新算（关系线和房间保留）。")
         return "d0"
     _reopen_extended(s, t)
     if t > last_end(s) and get_config("season_closed_notice") != str(s["id"]):

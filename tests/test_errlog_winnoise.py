@@ -37,8 +37,12 @@ class WinNoise(unittest.TestCase):
         errlog._loguru_sink(Msg("Task exception was never retrieved future: <Task finished name='Task-22285' "
                                 "coro=<IocpProactor.accept.<locals>.accept_coro() done> "
                                 "exception=OSError(22, '指定的网络名不再可用。', None, 64, None)>"))
-        errlog._loguru_sink(Msg("Accept failed on a socket", exc=OSError("[WinError 64] 指定的网络名不再可用。")))
         self.assertEqual(self.kinds(), [])
+
+    def test_accept_failed_recorded(self):
+        # 「Accept failed on a socket」是监听被 Proactor 关掉了，端口从此不接人：不是噪音，要记（作者 2026-12-18）
+        errlog._loguru_sink(Msg("Accept failed on a socket", exc=OSError("[WinError 64] 指定的网络名不再可用。")))
+        self.assertEqual(self.kinds(), ["error"])
 
     def test_own_code_connection_reset_dropped(self):
         # 对方把连接断了：短暂的毛病，自己代码里碰到也不记（作者 2026-11-20，见 errlog.is_transient）

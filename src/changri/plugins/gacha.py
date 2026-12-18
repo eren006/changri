@@ -20,8 +20,8 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     me = _me(bot, event)
     if not me:
         await draw.finish(NEED_ROLE)
-    if me["is_npc"]:
-        await draw.finish("NPC 不参加抽取。")
+    if not gacha.can_draw(me):
+        await draw.finish(gacha.NPC_OFF)
     parts = args.extract_plain_text().split()
     times = 1
     if parts and re.fullmatch(r"\d+", parts[-1]) and (len(parts) > 1 or not gacha.find_pool(parts[0])[0]):    # 最后一个数字是次数（只写一个数字时，若它是池子编号就当池子）
@@ -36,7 +36,11 @@ async def _(bot: Bot, event: GroupMessageCreateEvent):
     if not me:
         await mine.finish(NEED_ROLE)
     st = gacha.my_status(me["id"])
-    await mine.finish("🎟️ 我的抽取次数\n" + "\n".join(f"{s['name']}：{s['tickets']} 次" for s in st) if st else "现在没有开放的抽取池。")
+    common = gacha.common_tickets(me["id"])
+    if not st:
+        await mine.finish("现在没有开放的抽取池。")
+    head = [f"通用（哪个池子都能抽）：{common} 次"] if common else []
+    await mine.finish("🎟️ 我的抽取次数\n" + "\n".join(head + [f"{s['name']}：{s['tickets']} 次" for s in st]))
 
 
 @pity.handle()
@@ -61,12 +65,12 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     if not _is_admin(bot, event):
         await grant.finish("❌ 这条指令只有管理员能用。")
     parts = args.extract_plain_text().split()
-    usage = "用法：发放抽取 角色名 次数 [池子]\n例：发放抽取 乙 3\n给所有玩家发：发放抽取 全体 1 新年池"
+    usage = "用法：发放抽取 角色名 次数 [池子]\n例：发放抽取 乙 3\n给所有玩家发：发放抽取 全体 1 新年池\n发哪个池子都能抽的通用次数：发放抽取 乙 3 通用"
     if len(parts) < 2 or not re.fullmatch(r"-?\d+", parts[1]):
         await grant.finish(usage)
     who, n, pool = parts[0], int(parts[1]), " ".join(parts[2:])
     if who in ("全体", "所有人"):
-        targets = [r for r in roles.list_all() if not npc.is_npc(r["id"])]
+        targets = [r for r in roles.list_all() if gacha.npc_on() or not npc.is_npc(r["id"])]
     else:
         r = roles.get_role_by_name(who)
         if not r:
@@ -82,5 +86,6 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
             continue
         done += 1
         if n > 0:
-            await messaging.push_to_role(r["id"], f"🎟️ 你获得了 {n} 次抽取（{tip.split('，')[0]}）。发「抽取」试试手气。", make_send())
+            hint = "哪个池子都能抽，发「抽取 池子名」试试手气。" if gacha.is_common(pool) else "发「抽取」试试手气。"
+            await messaging.push_to_role(r["id"], f"🎟️ 你获得了 {n} 次抽取（{tip.split('，')[0]}）。{hint}", make_send())
     await grant.finish(f"✅ 已给 {done} 人发放 {n} 次" + (f"（有人没发成：{last}）" if last else ""))

@@ -3,7 +3,7 @@
 .ios#mine{margin:0 0 24px;scroll-margin-top:16px}
 .ios .mine-hd{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
 .ios .mine-acts{display:flex;gap:14px;align-items:baseline;font-size:13px;margin-right:6px;white-space:nowrap}
-.ios#mine{margin-bottom:44px}.ios .qk-go{font-size:13px;color:var(--mute)}
+.ios#mine{margin-bottom:28px}.ios .qk-go{font-size:13px;color:var(--mute)}
 .ios .mine-acts .linkbtn{font-size:13px;color:var(--dusk)}
 .ios .mine-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
 .ios .mine-i{display:flex;flex-direction:column;justify-content:space-between;gap:12px;padding:14px 12px 12px 16px}
@@ -45,10 +45,10 @@
 }
 
 </style>
-{#- 快速开关：自己在「功能与设置」设置框里点☆挑的设置，放在最上面直接改（作者 2026-12-13 要的；放在齿轮「设置」页最上面，不放总览）。开关点了就存；数字改完点「存」；选项选了就存 -#}
+{#- 快速开关：自己在「功能与设置」设置框里点☆挑的设置，放在最上面直接改（作者 2026-12-13 要的；2026-12-18 从齿轮「设置」页挪到总览上）。开关点了就存；数字改完点「存」；选项选了就存 -#}
 <div class="ios" id="mine" role="region" aria-labelledby="mine-h">
   <div class="mine-hd">
-    <h2 class="hs" id="mine-h">快速开关{% if my_quick %}<span class="mine-hint">{{ my_quick|length }} 项 · 在这里改和设置框里改是同一个设置</span>{% endif %}</h2>
+    <p class="label" id="mine-h">快速开关{% if my_quick %} <span class="qk-n mine-hint">{{ my_quick|length }} 项 · 在这里改和设置框里改是同一个设置</span>{% endif %}</p>
     <span class="mine-acts"><button type="button" class="linkbtn" data-qt-start>怎么加？</button>{% if my_quick %}<a class="qk-go" href="{{ url_for('extensions_page') }}">去挑更多</a>{% endif %}</span>
   </div>
   {% if my_quick %}

@@ -53,7 +53,6 @@
 <h1>设置</h1>
 <p class="lede">不常用的页面都收在这里。左上角的圆钮换模式，只换后台显示哪些页面，不会关掉群里的玩法。</p>
 
-{% if show_mine %}{% include "_quick_mine.html" %}{% endif %}
 {% if in_bot %}
 <h2 class="hs">这个机器人<span>{{ bot_label }}</span></h2>
 <ul class="hub">
@@ -61,6 +60,7 @@
       ('extensions_page','sliders','功能与设置','哪些功能开着、冷却、每天几次、开放时段'),
       ('admins_page','shield','QQ 管理员','谁能在群里用管理指令'),
       ('noat_page','chat','不用 @ 也能回','群里不 @ 机器人也能回话'),
+      ('record_counts_page','sliders','改记录次数','「第 N 次××记录」公告数错了，改回来'),
       ('autoreply_page','reply','自定义回复','有人说某句话，机器人自动回'),
       ('dice_lines_page','dice','个性化骰子','掷骰结果的说法和表情'),
       ('images_page','image','图片管理','玩家发过的图片'),
@@ -104,7 +104,8 @@
                 ("ballet", "芭蕾", "conic-gradient(#2b2630 0 33%, #f4ba84 0 66%, #e8a4b4 0)"),
                 ("sakura", "樱花", "conic-gradient(#231c20 0 33%, #a8355a 0 66%, #f3c6d3 0)"),
                 ("xmas", "圣诞", "conic-gradient(#15301f 0 33%, #a3242f 0 66%, #e0b94f 0)"),
-                ("newyear", "新春", "conic-gradient(#7a1b20 0 33%, #c42a30 0 66%, #f0c860 0)")] %}
+                ("newyear", "新春", "conic-gradient(#7a1b20 0 33%, #c42a30 0 66%, #f0c860 0)"),
+                ("catdiary", "猫咪日记", "conic-gradient(#3d4456 0 30%, #b07a45 0 58%, #7d8ba3 0 82%, #e9849a 0)")] %}
 <form class="pick" method="post" action="{{ url_for('theme_set') }}" aria-label="换外观">{{ csrf() }}
   {% for key, name, sw in opts %}<button type="submit" name="theme" value="{{ key }}" aria-pressed="{{ 'true' if admin_theme == key else 'false' }}"><span class="dot" style="--sw:{{ sw }}" aria-hidden="true"></span>{{ name }}</button>{% endfor %}
 </form>

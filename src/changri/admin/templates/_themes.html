@@ -191,6 +191,77 @@
 /* 总览的大卡片：紅梅到墨色，右上角一朵淡淡的樱花代替圆 */
 :root[data-theme="sakura"] .ios .hero{background:linear-gradient(135deg,#a8355a 0%,#6e2a45 52%,#2a2026 100%);box-shadow:0 12px 28px -12px rgb(110 42 69 / .5)}
 :root[data-theme="sakura"] .ios .hero::after{border-radius:0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cg fill='%23ffffff' fill-opacity='.12'%3E%3Cpath transform='rotate(0 50 50)' d='M50 50C37 39 35 19 44 9l6 7 6-7c9 10 7 30-6 41z'/%3E%3Cpath transform='rotate(72 50 50)' d='M50 50C37 39 35 19 44 9l6 7 6-7c9 10 7 30-6 41z'/%3E%3Cpath transform='rotate(144 50 50)' d='M50 50C37 39 35 19 44 9l6 7 6-7c9 10 7 30-6 41z'/%3E%3Cpath transform='rotate(216 50 50)' d='M50 50C37 39 35 19 44 9l6 7 6-7c9 10 7 30-6 41z'/%3E%3Cpath transform='rotate(288 50 50)' d='M50 50C37 39 35 19 44 9l6 7 6-7c9 10 7 30-6 41z'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;transform:rotate(12deg)}
+/* ---------- 猫咪日记：家里两只猫——狸花（白鼻梁、琥珀眼、粉围脖）和蓝白长毛（灰脑袋、白嘴套、黄绿眼）。
+   画风照作者给的一张市集海报（平涂大色块、颗粒、细长眼睛、背景零散的手绘小图案），颜色用两只猫自己的。素材是 Codex 画的。
+   侧栏是蓝白的灰蓝色，底下一幅屋顶月亮小景；页面是奶白纸加零散小图案；开关的圆钮是一只肉垫粉粉的猫爪。
+   两只猫坐在每页标题的右上角，总览大卡片的右下角也有它们。跟着系统深浅色走（浅色白天、深色夜里）。素材在 static/catdiary/ ---------- */
+{%- set cd = url_for('static', filename='catdiary/') %}
+:root[data-theme="catdiary"]{
+  --paper:#f6eee0; --surface:#fffaf1; --ink:#2e2a2a; --mute:#635a55; --line:#e8dccb; --soft:#efe4d2;
+  --field:#8a817a; --card-line:#eadfcd; --shadow-sm:0 1px 3px 0 rgb(80 60 45 / .08),0 1px 2px -1px rgb(80 60 45 / .08);
+  --night:#3d4456; --night-ink:#f4ecdf; --night-mute:#b9bfcc; --night-line:#555d73;
+  --dusk:#a24f22; --dusk-ink:#fff; --ok:#2f6b4f; --warn:#8a5a12; --bad:#b0352e;
+  --cat-on:#c26a2c;          /* 开关打开时的底色（狸花的橘棕） */
+  --rail-accent:#e9849a; --rail-hover:rgb(244 236 223 / .07); --rail-active:rgb(244 236 223 / .12);
+  /* 侧栏：蓝白那只的灰蓝色，底下一幅小景（屋顶、小月亮、星星，static/catdiary/rail.svg） */
+  --rail-bg:
+    url({{ cd }}rail.svg) center bottom / 100% auto no-repeat local,
+    linear-gradient(180deg, #3a4152 0%, #3d4456 60%, #4f5a70 100%);
+  /* 页面：奶白纸，上面零零散散的手绘小图案（小鱼、毛线球、爪印、星星、月亮、短线，static/catdiary/doodles.svg） */
+  --page-bg:
+    linear-gradient(rgb(246 238 224 / .55), rgb(246 238 224 / .55)),
+    url({{ cd }}doodles.svg) 0 0 / 300px 300px,
+    radial-gradient(46% 30% at 100% 0%, rgb(125 139 163 / .14), transparent 70%),
+    radial-gradient(40% 26% at 0% 100%, rgb(176 122 69 / .10), transparent 70%),
+    var(--paper);
+}
+@media (prefers-color-scheme: dark){
+  :root[data-theme="catdiary"]{
+    --paper:#1c1d22; --surface:#25262d; --ink:#f1e9de; --mute:#bcb4ad; --line:#36373f; --soft:#2d2e36;
+    --field:#7f7a78; --card-line:#36373f; --shadow-sm:0 1px 3px 0 rgb(0 0 0 / .45),0 1px 2px -1px rgb(0 0 0 / .45);
+    --night:#15171c; --night-line:#2c3038;
+    --dusk:#f0a46a; --dusk-ink:#2a1208; --ok:#7fcca4; --warn:#e6b25e; --bad:#ff9184;
+    --cat-on:#e0904f;
+    --rail-bg:
+      url({{ cd }}rail.svg) center bottom / 100% auto no-repeat local,
+      linear-gradient(180deg, #181a20 0%, #1c1f27 60%, #3a4152 100%);
+    /* 深色下底纹压暗：上面再盖一层半透明的底色 */
+    --page-bg:
+      linear-gradient(rgb(28 29 34 / .78), rgb(28 29 34 / .78)),
+      url({{ cd }}doodles.svg) 0 0 / 300px 300px,
+      var(--paper);
+  }
+}
+/* 侧栏底下那幅小景跟着菜单一起滚，摆在所有菜单项后面，不压字 */
+@media (min-width:861px){:root[data-theme="catdiary"] .rail{padding-bottom:150px}}
+@media (max-width:860px){:root[data-theme="catdiary"] .msheet{padding-bottom:calc(150px + env(safe-area-inset-bottom))}}
+/* 页面大标题上方：三个小脚印（橘、粉、灰，两只猫走过去的） */
+:root[data-theme="catdiary"] main h1::before{content:"";display:block;width:66px;height:22px;background:url({{ cd }}pawline.svg) left center/contain no-repeat;margin:0 0 10px}
+/* 两只猫坐在标题右上角 */
+:root[data-theme="catdiary"] main::after{content:"";position:absolute;top:22px;right:clamp(24px,5vw,72px);width:204px;height:121px;pointer-events:none;
+  background:url({{ cd }}cats.svg) center bottom/contain no-repeat;filter:drop-shadow(0 6px 8px rgb(80 60 45 / .12))}
+@media (max-width:1100px){:root[data-theme="catdiary"] main::after{width:150px;height:89px;top:16px}}
+@media (max-width:860px){
+  :root[data-theme="catdiary"] main{padding-top:40px}
+  :root[data-theme="catdiary"] main::after{width:112px;height:66px;top:10px;right:16px}
+}
+/* 开关：圆钮换成猫爪，开的时候往右一踩、底色变成狸花的橘棕 */
+:root[data-theme="catdiary"] .sw i::after{width:18px;height:18px;left:2px;top:2px;background:url({{ cd }}paw.svg) center/contain no-repeat;
+  box-shadow:0 1px 2px rgb(60 35 20 / .35);transform:rotate(-14deg);transition:transform .22s cubic-bezier(.3,1.5,.5,1)}
+:root[data-theme="catdiary"] .sw input:checked~i{background:var(--cat-on)}
+:root[data-theme="catdiary"] .sw input:checked~i::after{transform:translateX(16px) rotate(14deg)}
+:root[data-theme="catdiary"] .sw input:active~i::after{width:20px;margin-left:-1px}
+:root[data-theme="catdiary"] .sw button::after{background:url({{ cd }}paw.svg) center/contain no-repeat;box-shadow:0 1px 2px rgb(60 35 20 / .35);
+  transform:rotate(-14deg);transition:transform .22s cubic-bezier(.3,1.5,.5,1)}
+:root[data-theme="catdiary"] .sw button{background:var(--field)}
+:root[data-theme="catdiary"] .sw.on button{background:var(--cat-on)}
+:root[data-theme="catdiary"] .sw.on button::after{transform:translateX(20px) rotate(14deg)}
+/* 总览的大卡片：暖橘棕到可可色，右下角两只猫 */
+:root[data-theme="catdiary"] .ios .hero{background:linear-gradient(90deg, rgb(61 68 86 / .94) 0%, rgb(61 68 86 / .82) 45%, rgb(61 68 86 / .1) 75%),
+  url({{ cd }}hero.svg) right center / cover no-repeat, #3d4456;box-shadow:0 12px 28px -12px rgb(61 68 86 / .5)}
+:root[data-theme="catdiary"] .ios .hero::after{display:none}
+:root[data-theme="catdiary"] ::selection{background:rgb(229 127 155 / .22);color:inherit}
+@media (prefers-reduced-motion:reduce){:root[data-theme="catdiary"] .sw i::after,:root[data-theme="catdiary"] .sw button::after{transition:none}}
 /* ---------- 新春：朱漆侧栏、描金祥云、洒金笺一样的暖米色页面；页面上飘元宝、金钱、红包、灯笼、金橘、梅花 ---------- */
 /* 红只给侧栏和强调色，页面底色不发红，免得看久了累。金色只做点缀（选中条、祥云、总览大卡片上的铜钱纹）。 */
 :root[data-theme="newyear"]{
@@ -298,7 +369,8 @@
                 ("ballet", "芭蕾", "conic-gradient(#2b2630 0 33%, #f4ba84 0 66%, #e8a4b4 0)"),
                 ("sakura", "樱花", "conic-gradient(#231c20 0 33%, #a8355a 0 66%, #f3c6d3 0)"),
                 ("xmas", "圣诞", "conic-gradient(#15301f 0 33%, #a3242f 0 66%, #e0b94f 0)"),
-                ("newyear", "新春", "conic-gradient(#7a1b20 0 33%, #c42a30 0 66%, #f0c860 0)")] -%}
+                ("newyear", "新春", "conic-gradient(#7a1b20 0 33%, #c42a30 0 66%, #f0c860 0)"),
+                ("catdiary", "猫咪日记", "conic-gradient(#3d4456 0 30%, #b07a45 0 58%, #7d8ba3 0 82%, #e9849a 0)")] -%}
 {%- set cur = (opts|selectattr(0, "equalto", current)|list or [opts[0]])[0] -%}
 {#- 平时折起来只占一行；点开在侧栏里列出所有主题（色块 + 名字），点一个就换 -#}
 <details class="themes">

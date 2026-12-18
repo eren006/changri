@@ -606,7 +606,12 @@ def is_proactor_noise(text: str, trace: str = "", exc: BaseException | None = No
 _WIN_SOCK_NOISE = re.compile(r"WinError\s*(?:64|10053|10054)\]|OSError\(22,[^)]*None,\s*64\s*[,)]")
 
 
+# 例外：「Accept failed on a socket」不是噪音。这条是 Proactor 接连接失败后把**监听的 socket 关了**，端口从此不接人
+# （作者 2026-12-18 在一台 Windows 装机上查到：小手机开着却打不开）。现在小手机和设置平台在 Windows 上都改用 Selector 循环，
+# 正常不会再有这条；万一有，照常记下来，作者才看得到。
 def is_win_socket_noise(src: str, text: str, trace: str = "") -> bool:
+    if "Accept failed on a socket" in (text or ""):
+        return False
     return (src or "").startswith("asyncio") and bool(_WIN_SOCK_NOISE.search(f"{text}\n{trace}"))
 
 

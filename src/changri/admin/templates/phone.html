@@ -48,6 +48,19 @@
 </div>
 {% else %}
 
+{% if stuck %}
+<div class="sec">
+  <form class="card group" method="post" action="{{ url_for('phone_reopen') }}" style="border:1.5px solid #e5484d;margin:0">{{ csrf() }}
+    <div class="grow">
+      <span class="stat-dot bad" role="img" aria-label="有问题"></span>
+      <div class="tx"><b>小手机开着，但玩家现在打不开</b>
+      <span>程序还在跑，只是小手机这一块停住了，玩家点链接会进不去。点下面的按钮重新打开，几秒就好，不用重启机器人，机器人不会掉线。</span></div>
+    </div>
+    <div class="grow"><button class="btn" type="submit">重新打开小手机</button></div>
+  </form>
+</div>
+{% endif %}
+
 <p class="label">概况</p>
 {#- 端口、外观不放在这里：装的人用不上「端口」这个数，外观在下面「设置」里就能看到和改（作者 2026-12-04 定） -#}
 <div class="tiles t2">

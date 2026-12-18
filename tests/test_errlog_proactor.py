@@ -58,10 +58,14 @@ class Proactor(unittest.TestCase):
 
     def test_accept_side_winerror_dropped(self):
         # 接连接时对方已经走了：WinError 64，有时只露出 OSError(22, ..., None, 64)；10054 的其他报法也认
-        errlog._loguru_sink(Msg("Accept failed on a socket\nOSError: [WinError 64] 指定的网络名不再可用。"))
         errlog._loguru_sink(Msg("Task exception was never retrieved\nOSError(22, '指定的网络名不再可用。', None, 64, None)"))
         errlog._loguru_sink(Msg("Error on reading from the event loop self pipe\nConnectionResetError: [WinError 10054] 远程主机强迫关闭了一个现有的连接。"))
         self.assertEqual(errlog.read_all(), [])
+
+    def test_accept_failed_kept(self):
+        # 「Accept failed on a socket」是监听被关了、端口从此不接人，不是噪音（作者 2026-12-18）
+        errlog._loguru_sink(Msg("Accept failed on a socket\nOSError: [WinError 64] 指定的网络名不再可用。"))
+        self.assertEqual(len(errlog.read_all()), 1)
 
     def test_winerror_from_own_code_kept(self):
         m = Msg("连 QQ 时出错：[WinError 64] 指定的网络名不再可用。")

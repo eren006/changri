@@ -163,6 +163,9 @@ a.tile:active{transform:scale(.97)}
 </div>
 {% endif %}
 
+{#- 自己挑的「快速开关」放在总览上（作者 2026-12-18 定：从齿轮「设置」页挪出来，打开后台就能直接改） -#}
+{% include "_quick_mine.html" %}
+
 <details class="card dcard ck" id="setup"{% if cl.done < cl.total %} open{% endif %}>
   <summary><span class="ico {{ 'c-green' if cl.done == cl.total else 'c-orange' }}" aria-hidden="true">{{ icon('check') }}</span>
     <div class="tx"><b>开季前清单</b><span>{% if cl.done == cl.total %}都做完了（{{ cl.total }} 项）{% else %}做完 {{ cl.done }} / {{ cl.total }} 项。开一季之前把这几件事做好，玩家就不会卡在半路{% endif %}</span></div><i class="chev" aria-hidden="true"></i></summary>
