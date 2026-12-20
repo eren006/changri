@@ -37,6 +37,17 @@ def db_value(path):
         c.close()
 
 
+def deny_tmp_dirs():
+    """假装杀毒软件一直占着：解压好的 xxx.tmp 目录怎么也改不了名，别的改名照常。"""
+    real = os.replace
+
+    def fake(src, dst):
+        if str(src).endswith(".tmp") and Path(src).is_dir():
+            raise PermissionError(13, "拒绝访问")
+        return real(src, dst)
+    return fake
+
+
 class UpdaterTests(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
@@ -152,6 +163,47 @@ class UpdaterTests(unittest.TestCase):
         self.assertEqual(db_value(bdir / "bots" / "123456" / "changri.db"), "before")   # 每个机器人的库都备份了
         self.assertEqual(list(self.root.glob(".download_*")), [])                    # 下载的包装完就删
         self.assertEqual((self.data / "config.toml").read_text(), "port = 5091\n")  # data 不碰
+
+    def test_rename_denied_for_a_while_then_ok(self):
+        """Windows 上杀毒软件刚解压完就去扫，改名被拒几次（WinError 5），等一会儿就好了。"""
+        self.release()
+        real, calls = os.replace, []
+
+        def flaky(src, dst):
+            if not Path(src).is_dir():                  # 写 current 这类小文件的改名照常
+                return real(src, dst)
+            calls.append(src)
+            if len(calls) <= 2:
+                raise PermissionError(13, "拒绝访问")
+            return real(src, dst)
+        with mock.patch.object(updater.os, "replace", flaky), mock.patch.object(updater.time, "sleep") as sl:
+            updater.update_now(self.data)
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(sl.call_count, 2)
+        self.assertEqual((self.root / "versions" / "0.2.0" / "changri" / "VERSION").read_text(), "0.2.0")
+        self.assertEqual(list((self.root / "versions").glob("*.tmp")), [])
+
+    def test_rename_always_denied_falls_back_to_copy(self):
+        self.release()
+        with mock.patch.object(updater.os, "replace", deny_tmp_dirs()), \
+                mock.patch.object(updater.time, "sleep"):
+            updater.update_now(self.data)
+        self.assertEqual((self.root / "current").read_text().strip(), "0.2.0")
+        self.assertEqual((self.root / "versions" / "0.2.0" / "changri" / "VERSION").read_text(), "0.2.0")
+        self.assertEqual(list((self.root / "versions").glob("*.tmp")), [])
+
+    def test_copy_fails_too_leaves_no_half_version(self):
+        self.release()
+        def half_copy(src, dst):
+            Path(dst).mkdir(parents=True)
+            (Path(dst) / "half").write_text("x")
+            raise PermissionError(13, "拒绝访问")
+        with mock.patch.object(updater.os, "replace", deny_tmp_dirs()), \
+                mock.patch.object(updater.time, "sleep"), mock.patch.object(updater.shutil, "copytree", half_copy):
+            with self.assertRaisesRegex(updater.UpdateError, "杀毒软件"):
+                updater.update_now(self.data)
+        self.assertFalse((self.root / "versions" / "0.2.0").exists())             # 半成品删掉了，下次重新装
+        self.assertEqual((self.root / "current").read_text().strip(), "0.1.0")     # 原来的版本没动
 
     def test_new_runtime_downloaded_and_old_kept_while_in_use(self):
         self.release(runtime=RT_NEW)

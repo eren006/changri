@@ -38,7 +38,7 @@ install_apt() {
 WANT="2.11.9"
 SHA_amd64=5b8cb7faf8726a2028ad96a66e54e6e81e8f361bc6175e5d22bbd997cc5177fb
 SHA_arm64=5e377cff994fc9362a6fcf695c53f226cfca3a3ef85bd3a3687cf252d6310165
-SOURCES="https://system.changri.work/caddy/$WANT https://ghfast.top/https://github.com/caddyserver/caddy/releases/download/v$WANT https://github.com/caddyserver/caddy/releases/download/v$WANT"
+SOURCES="https://system.changri.work/caddy/$WANT https://gh-proxy.com/https://github.com/caddyserver/caddy/releases/download/v$WANT https://github.com/caddyserver/caddy/releases/download/v$WANT"
 
 fetch_caddy() {          # $1 = 架构，$2 = 存到哪；连着 20 秒不到 40 KB/s 就换下一个地方（最后一个地方不管多慢都等）
   local file="caddy_${WANT}_linux_$1.tar.gz" sha base n=0 slow

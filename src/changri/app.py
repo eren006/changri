@@ -58,7 +58,8 @@ admin_app = create_app()
 from changri.admin.remote import AdminGate, LocalProxyFix  # noqa: E402
 
 # 「远程访问」开了就只放名单里的 IP，和后台同一个端口；LocalProxyFix 让经 Caddy（HTTPS）转来的请求认出真实来源 IP
-nonebot.get_app().mount("/", WSGIMiddleware(LocalProxyFix(AdminGate(admin_app))))
+ADMIN_WORKERS = 4          # 设置平台同时最多处理几个请求，原因见 core/phoneserver.py 的 PHONE_WORKERS
+nonebot.get_app().mount("/", WSGIMiddleware(LocalProxyFix(AdminGate(admin_app)), workers=ADMIN_WORKERS))
 
 # 小手机（玩家用的网页）：另开一个公网端口，和设置平台分开监听；开关和端口在设置平台改完立刻生效（core/phoneserver.py）。
 async def _start_phone_server() -> None:

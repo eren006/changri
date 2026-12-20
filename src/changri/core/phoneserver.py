@@ -216,11 +216,17 @@ def dispatch(environ, start_response):
         leave_bot(tok)
 
 
+# 网页同时最多处理几个请求（a2wsgi 默认 10 个线程）。作者 2026-12-19 定：很多人同时打开时，每个在处理的请求都要占一块内存，
+# 用完 Linux 上也不还给系统（实测 16 个并发后从 110MB 涨到 250MB 不回落）；限一下，高峰时有人多等零点几秒，内存不会一下子冲上去。
+# 小手机是玩家一起用的，给 8 个；设置平台只有管理员用，给 4 个（app.py 的 ADMIN_WORKERS）。
+PHONE_WORKERS = 8
+
+
 def _build_asgi():
     from a2wsgi import WSGIMiddleware
 
     from changri.admin.remote import LocalProxyFix
-    return WSGIMiddleware(LocalProxyFix(dispatch))         # 经 Caddy（HTTPS）转来的请求认出真实来源 IP
+    return WSGIMiddleware(LocalProxyFix(dispatch), workers=PHONE_WORKERS)     # 经 Caddy（HTTPS）转来的请求认出真实来源 IP
 
 
 # ---------- 启停 ----------

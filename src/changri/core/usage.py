@@ -3,7 +3,7 @@
 发出去的只有：实例编号（第一次运行时本机随机生成，和 QQ、群、服务器都没关系）、版本、系统平台、
 配了几个机器人、几个连着、上次上报以来跑完了几季（「结束季度」的次数，作者那边只看这个好消息）、
 每一季结束时的概况（季名、档期、每个玩家的角色名、字数、场次、弧长；玩家绑定的 QQ 号默认带、装的人能关，见 core/seasonshare.py）、处理了多少次指令（以及每个指令各几次，只有指令名，比如「ra 12」，
-不带指令后面写的内容；只算长日bot 自带的指令，用户自己装的扩展不算）、开着哪些官方扩展、程序连续运行了多久、小手机开没开 / 在不在运行和它的端口号
+不带指令后面写的内容；只算长日bot 自带的指令，用户自己装的扩展不算）、开着哪些官方扩展、程序连续运行了多久、这台服务器总共多少内存 / 还剩多少 / 长日bot 自己占多少（不带别的程序的名字）、小手机开没开 / 在不在运行和它的端口号
 （作者那边按这个从外面连一下，看玩家能不能打开小手机）。
 不带群号、聊天内容；玩家绑定的 QQ 号随季度概况带（后台「季度概况带上玩家 QQ 号」能关）。后台「基础」设置里「匿名使用情况上报」关掉就不发。
 启动 2 分钟后发一次，之后每小时一次；连着的机器人比上次报的多了（比如刚在后台加了机器人）也补报一次。
@@ -193,7 +193,24 @@ def payload(bots: int, online: int, cmds: int, by_name: dict[str, int] | None = 
             "plat": f"{sys.platform}-{platform.machine().lower()}"[:40],
             "bots": int(bots), "online": int(online), "cmds": int(cmds), "seasons": int(seasons),
             "by_cmd": dict(top), "exts": list(exts or []),
-            "uptime": int(time.time() - _started), **({"season_info": list(season_info)} if season_info else {}), **phone_state()}
+            "uptime": int(time.time() - _started), **({"season_info": list(season_info)} if season_info else {}), **phone_state(), **mem_state()}
+
+
+def mem_state() -> dict:
+    """内存（MB）：mem_total 总共、mem_avail 还剩、mem_rss 长日bot 自己占的；Windows 多一个 mem_commit（内存 + 虚拟内存的总额度还剩多少）。
+    作者用来看哪些机器内存紧（2026-12 几台 2G 的 Windows 内存用光）。拿不到就不报。"""
+    try:
+        from ..platform import meminfo
+        m = meminfo.machine() or {}
+        out = {"mem_total": m["total"], "mem_avail": m["avail"]} if m.get("total") else {}
+        if m.get("commit_avail") is not None:
+            out["mem_commit"] = m["commit_avail"]
+        rss = meminfo.process()
+        if rss:
+            out["mem_rss"] = rss
+        return out
+    except Exception:  # noqa: BLE001
+        return {}
 
 
 def phone_state() -> dict:

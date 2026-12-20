@@ -19,7 +19,7 @@ class Caddy(unittest.TestCase):
         self.assertEqual((len(got), len(set(got))), (4, 4))
 
     def test_sources_in_order_and_https(self):
-        want = ["https://system.changri.work/caddy/", "https://ghfast.top/https://github.com/caddyserver/", "https://github.com/caddyserver/"]
+        want = ["https://system.changri.work/caddy/", "https://gh-proxy.com/https://github.com/caddyserver/", "https://github.com/caddyserver/"]
         ps = re.findall(r'"(https://[^"]+\$File)"', PS)
         sh = re.search(r'^SOURCES="([^"]+)"', SH, re.M)[1].split()
         for got in (ps, sh):

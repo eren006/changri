@@ -281,7 +281,8 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-MIRROR_PREFIX = "https://ghfast.top/"      # 主页把下载跳转到这个 GitHub 镜像；镜像不稳时改走 GitHub 直连
+# 主页把下载跳转到某个 GitHub 加速站（地址形如 https://<加速站>/https://github.com/...）；加速站不稳时改走 GitHub 直连。
+# 不写死是哪个加速站：2026-12-18 ghfast.top 挂了换成 gh-proxy.com，以后也可能再换。
 
 
 def _direct_url(url: str) -> str | None:
@@ -291,8 +292,9 @@ def _direct_url(url: str) -> str | None:
         opener.open(urllib.request.Request(url, headers={"User-Agent": "changri-bot-updater"}), timeout=15)
     except urllib.error.HTTPError as e:
         loc = e.headers.get("Location", "")
-        if loc.startswith(MIRROR_PREFIX + "https://"):
-            return loc[len(MIRROR_PREFIX):]
+        i = loc.find("https://github.com/")
+        if i > 0 and loc[:i].startswith("https://"):
+            return loc[i:]
     except Exception:  # noqa: BLE001
         pass
     return None
@@ -400,7 +402,7 @@ def _extract_app(zip_path: Path, version: str, runtime: str, versions_dir: Path)
         if z.read("RUNTIME").decode().strip() != runtime:
             raise UpdateError("更新包要的运行环境和清单不一致，已拒绝。")
         z.extractall(tmp)
-    os.replace(tmp, target)
+    _move_into_place(tmp, target)
     return target
 
 
@@ -413,8 +415,39 @@ def _extract_runtime(tar_path: Path, runtime: str, runtimes_dir: Path) -> Path:
     tmp.mkdir(parents=True)
     with tarfile.open(tar_path) as t:
         t.extractall(tmp, filter="data")          # 拒绝绝对路径、.. 和指向外面的链接
-    os.replace(tmp, target)
+    _move_into_place(tmp, target)
     return target
+
+
+MOVE_WAITS = (0.5, 1, 2, 3, 5, 8)      # 改名被拒时，每次等几秒再试（加起来约 20 秒）
+
+
+def _move_into_place(tmp: Path, target: Path) -> None:
+    """把解压好的 xxx.tmp 改名成正式目录。
+    Windows 上刚解压出来的一大堆文件，杀毒软件 / 系统搜索索引会马上去扫，扫的时候整个目录改不了名，
+    报 [WinError 5] 拒绝访问（12-18 一台 Windows 服务器自动更新就这样没装上）。所以：
+    1. 被拒就等一会儿再试，一般几秒内就扫完了；
+    2. 一直被拒，改成把文件复制过去（复制只要能读，扫描时也能读），复制出错就把复制了一半的删掉，
+       免得下次把半成品当成装好的版本。"""
+    log = logging.getLogger("changri.updater")
+    last: OSError | None = None
+    for wait in (*MOVE_WAITS, None):
+        try:
+            os.replace(tmp, target)
+            return
+        except PermissionError as e:
+            last = e
+            if wait is not None:
+                time.sleep(wait)
+    log.info("改名一直被拒（%s），改成复制过去", last)
+    try:
+        shutil.copytree(tmp, target)
+    except Exception as e:
+        shutil.rmtree(target, ignore_errors=True)
+        log.info("复制也没成功：%s：%s", type(e).__name__, str(e)[:200])
+        raise UpdateError("新版本的文件被这台服务器上的杀毒软件或别的程序占着，没装上。原来的版本没有被改动，"
+                          "过一会儿会自动再试；一直不行的话，把长日bot 的文件夹加进杀毒软件的「信任 / 排除」名单。") from e
+    shutil.rmtree(tmp, ignore_errors=True)       # 删不掉也没关系，下次清理时会删（layout.prune）
 
 
 # ---------- 更新 ----------

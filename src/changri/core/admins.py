@@ -34,6 +34,13 @@ def is_admin(bot_id: str, member_openid: str) -> bool:
         return conn.execute("SELECT 1 FROM admins WHERE bot_id=? AND member_openid=?", (bot_id, member_openid)).fetchone() is not None
 
 
+def qq_is_admin(bot_id: str, qq: str) -> bool:
+    """这个真实 QQ 号是不是这个机器人的管理员：QQ 号绑到的那个人认过管理员就算（房间群里只有 QQ 号，没有 openid）。"""
+    with get_conn() as conn:
+        return conn.execute("SELECT 1 FROM person_qq q JOIN admins a ON a.member_openid=q.member_openid "
+                            "WHERE q.qq=? AND a.bot_id=?", (str(qq), bot_id)).fetchone() is not None
+
+
 def list_admins() -> list:
     with get_conn() as conn:
         return conn.execute("SELECT * FROM admins ORDER BY created_ts").fetchall()

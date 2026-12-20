@@ -560,12 +560,45 @@ class PlayE2E(unittest.TestCase):
             self.assertFalse(run("你好", "555555"))                                  # 不是房间指令
             self.assertTrue(run("结束约会", "999999"))                               # 没绑定：提示先绑定
             self.assertIn("绑定QQ", said[-1][1])
+            roles.bind_qq(roles.get_role_by_name("丙")["id"], "5550009")
+            self.assertTrue(run("结束约会", "5550009"))                              # 绑了，但丙不在这场：不再说「认不出你」
+            self.assertIn("已经绑好了", said[-1][1])
+            self.assertIn("「丙」", said[-1][1])
+            self.assertIn("甲、乙", said[-1][1])
+            self.assertNotIn("认不出你是谁", said[-1][1])
+            self.assertIsNotNone(rooms.room_of_group("B1", "qq:100001"))
             self.assertTrue(run("修改时间线 D1 1600-1700", "555555"))
             self.assertIn("申请把时间线改成", said[-1][1])
             self.assertTrue(run("结束约会", "555555"))
         finally:
             qqmanager.room_say = orig
         self.assertTrue(any("已经结束，请退群" in t for _, t in said))
+        self.assertIsNone(rooms.room_of_group("B1", "qq:100001"))
+
+    def test_admin_ends_room_in_qq_group(self):
+        """管理员不在这场里：在房间群发「结束约会」也能替大家结束（QQ 号绑到的人认过管理员）。"""
+        from changri.core import qqmanager, qqpool
+        from changri.core.db import get_conn
+        from changri.core.qqlink import GroupMsg
+        from changri.plugins import play
+        qqpool.add_rooms("B1", "100001", "A组")
+        self.say("约会 1400-1500 咖啡厅 乙")
+        with get_conn() as conn:
+            conn.execute("INSERT INTO person_qq(qq, member_openid, created_ts) VALUES('7777777','ADMIN',1)")
+        said = []
+
+        async def fake_say(app, gid, text, ats):
+            said.append((gid, text))
+            return ""
+
+        orig = qqmanager.room_say
+        qqmanager.room_say = fake_say
+        try:
+            self.assertTrue(asyncio.new_event_loop().run_until_complete(
+                play._listen_cmd("B1", GroupMsg("9", "100001", "7777777", "x", "结束约会", 1, "1"))))
+        finally:
+            qqmanager.room_say = orig
+        self.assertTrue(any("管理员结束" in t for _, t in said), said)
         self.assertIsNone(rooms.room_of_group("B1", "qq:100001"))
 
     def test_no_queue_when_pool_empty(self):

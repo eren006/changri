@@ -13,6 +13,8 @@
 - 收到 Ctrl+C / 服务停止：把子进程一起停掉，自己退出码 0（启动脚本看到 0 就不再循环）。
   同时替子进程写好「正常退出」（_mark_stopped）：Windows 上关窗口时子进程是被直接结束的，
   自己的收尾跑不到，不写的话下次启动会被记成「崩溃」并上报。
+- 子进程占的内存太大（平时一两百 MB；超过 MEM_NIGHT_MB 说明哪里越用越多了）：挑半夜 MEM_NIGHT_HOURS 重启一次；
+  超过 MEM_NOW_MB 不等半夜，马上重启（总比内存用光、整台机器卡死强）。重启前记一条提醒（会报给作者，好知道哪里漏了）。
 Windows 和 Linux 用同一套，取代以前 start.bat / start.sh 里的循环。
 """
 from __future__ import annotations
@@ -33,6 +35,10 @@ HEALTHY_AFTER = 90
 CONFIRM_FALLBACK = 900   # 升级后检查（core/autoupdate.post_check）最多几分钟；子进程跑满这么久还没确认，看门进程替它确认
 CRASH_DELAY = 5
 MAX_QUICK_CRASHES = 5    # 连续这么多次「没跑满 HEALTHY_AFTER 秒就崩」就放弃
+MEM_CHECK_EVERY = 60
+MEM_NIGHT_MB = 800       # 超过这么多，挑半夜重启（作者 2026-12-19 要的：防着以后真有越用越多的地方）
+MEM_NOW_MB = 1500        # 超过这么多，马上重启
+MEM_NIGHT_HOURS = (3, 4, 5)   # 本机时间凌晨 3～5 点
 
 
 def _child_cmd() -> list[str]:
@@ -140,6 +146,40 @@ def _handoff_to_task() -> bool:
         return False
 
 
+def mem_restart_reason(mb: int | None, hour: int) -> str:
+    """子进程占了 mb MB、现在是 hour 点：要不要重启，要的话返回原因（给窗口和提醒看），不要返回空。"""
+    if not mb:
+        return ""
+    if mb >= MEM_NOW_MB:
+        return f"长日bot 占的内存涨到了 {mb}MB（平时一两百 MB），为了不把服务器内存用光，马上重启一次。"
+    if mb >= MEM_NIGHT_MB and hour in MEM_NIGHT_HOURS:
+        return f"长日bot 占的内存涨到了 {mb}MB（平时一两百 MB），趁半夜没人用重启一次，把内存腾出来。"
+    return ""
+
+
+def _watch_memory(child: dict, stopping: dict) -> None:
+    """看着子进程占多少内存，太大就让它重启（见 mem_restart_reason）。"""
+    from . import meminfo
+    while not stopping["flag"]:
+        time.sleep(MEM_CHECK_EVERY)
+        p = child.get("p")
+        if not p or p.poll() is not None or child.get("mem_restart"):
+            continue
+        why = mem_restart_reason(meminfo.process(p.pid), time.localtime().tm_hour)
+        if not why:
+            continue
+        child["mem_restart"] = why
+        try:
+            from ..core import errlog
+            errlog.record("notice", "看门:内存", why)
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            p.terminate()
+        except OSError:
+            pass
+
+
 def _run() -> int:
     from ..core import updater
     started_version = layout.read_current()
@@ -167,6 +207,7 @@ def _run() -> int:
     if msg := layout.ensure_win_root_scripts():
         _log(msg)
     threading.Thread(target=_repair_win_task, name="win-task-repair", daemon=True).start()   # 放后台：schtasks 万一卡住也不耽误机器人启动
+    threading.Thread(target=_watch_memory, args=(child, stopping), name="mem-watch", daemon=True).start()
     quick_crashes = 0
     while not stopping["flag"]:
         if (port := _already_running()) is not None:
@@ -198,6 +239,11 @@ def _run() -> int:
         if layout.INSTALLED and layout.read_current() != started_version:
             _log(f"切换到版本 {layout.read_current()}……")
             return RELAUNCH
+        if why := child.pop("mem_restart", ""):            # 内存太大，看门进程让它重启的（_watch_memory）
+            _mark_stopped()                            # Windows 上 terminate 是直接结束，替它写好「正常退出」，不记成崩溃
+            _log(why)
+            quick_crashes = 0
+            continue
         if code == RESTART_CODE:
             quick_crashes = 0
             _log("重启中……")

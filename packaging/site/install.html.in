@@ -62,7 +62,7 @@ footer a{color:inherit}
 <section>
 <h2>准备</h2>
 <ol>
-<li>一台服务器：Linux（Ubuntu / Debian / CentOS 都行）或 Windows，能上外网，有公网 IP。2 核 2G 够用。</li>
+<li>一台服务器：Linux（Ubuntu / Debian / CentOS 都行）或 Windows，能上外网，有公网 IP。Linux 2 核 2G 够用；Windows 要 4G 内存起（Windows 系统自己就占 1.5G 左右）。</li>
 <li>一个 QQ 官方机器人：在 <a href="https://q.qq.com" rel="noopener">QQ 开放平台</a> 创建，记下 AppID 和 AppSecret。</li>
 <li>不需要域名，不需要备案。</li>
 </ol>

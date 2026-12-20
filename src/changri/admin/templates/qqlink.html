@@ -24,6 +24,7 @@
         <li><b>记下「端口」</b>（比如 3001）和<b>下面的「Token」</b>（就是口令，可以不填，建议设一个），点右下角保存。
           <img src="{{ url_for('static', filename='llbot-ws-server.png') }}" alt="LLBot 的 WebSocket 服务端(正向) 设置：勾上启用，端口 3001，下方是 Token" width="786" height="375" style="display:block;max-width:100%;height:auto;margin:6px 0;border-radius:8px"></li>
       </ol></li>
+    <li><b>省内存（建议）</b>：在 LLBot 的设置里打开「无头模式」：打开以后服务器上不再弹出 QQ 窗口，QQ 只在后台跑，能省下不少内存，服务器内存小（比如 2G）的尤其要开。少数时候会更容易掉线，掉了在 LLBot 里重新扫码登录就行。</li>
     <li><b>回到这里连上</b>：到<a href="{{ url_for('qqlink_page') }}?view=settings">「设置」</a>里点「连一个 QQ 小号」，地址填 <code>ws://127.0.0.1:端口</code>，口令填刚才的 Token（<b>Token 是空的，口令也空着不填</b>）。显示「已连上 · QQ 小号」就成功了。</li>
   </ol>
 </section>

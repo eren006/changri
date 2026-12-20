@@ -177,7 +177,11 @@ async def _listen_cmd(app_id, msg) -> bool:
     mine = {r["id"] for r in roles.roles_by_qq(msg.user_id)}
     me = next((roles.get_role(x["role_id"]) for x in rooms.members(room["id"]) if x["role_id"] in mine), None)
     if not me:
-        await say("认不出你是谁：请先在自己的个人群里发「/绑定QQ 你的QQ号」，绑定后才能在这里用。")
+        from changri.core import admins, qqpool
+        if cmd.startswith("结束") and (admins.qq_is_admin(app_id, msg.user_id) or msg.user_id in qqpool.auth_qqs()):
+            await _finish_room(room["id"], "ended", "（管理员结束）")       # 管理员不在这场里，也能替大家结束
+            return True
+        await say(_not_member_text(room, mine))
         return True
     if cmd.startswith("结束"):
         await _finish_room(room["id"], "ended", "")
@@ -203,6 +207,17 @@ async def _listen_cmd(app_id, msg) -> bool:
     else:
         await say(await _decline(room, me, True))
     return True
+
+
+def _not_member_text(room, mine: set) -> str:
+    """房间群里发指令但认不出是这场的谁：分清「根本没绑 QQ」和「绑了，但自己的角色不在这场里」。"""
+    if not mine:
+        return "认不出你是谁：请先在自己的个人群里发「/绑定QQ 你的QQ号」，绑定后才能在这里用。"
+    names = "、".join(f"「{roles.get_role(x)['name']}」" for x in sorted(mine) if roles.get_role(x))
+    who = "、".join(r["name"] for r in (roles.get_role(x["role_id"]) for x in rooms.members(room["id"])) if r)
+    k = tr(room["kind"])
+    return (f"你的 QQ 已经绑好了，认到的是{names or '你的角色'}，但这场{k}的人是 {who}，你不在里面，所以这里的指令你用不了。\n"
+            f"要结束这场，请让 {who} 自己发「结束{k}」；管理员要替大家结束的话，先在自己的个人群发「认管理员 码」认成管理员，再到这里发「结束{k}」。")
 
 
 async def _on_listened(app_id, msg) -> None:

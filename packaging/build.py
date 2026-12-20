@@ -29,6 +29,7 @@ import tarfile
 import tempfile
 import urllib.request
 import zipfile
+import zlib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -283,17 +284,46 @@ def _norm_tarinfo(ti: tarfile.TarInfo) -> tarfile.TarInfo:
     return ti
 
 
-class _ReproTar:
-    """with _ReproTar(out) as t: t.add(...)：固定时间、固定属主、gzip 头不记时间。"""
+class _FlushAfterHeader:
+    """夹在 tarfile 和 gzip 中间：每个文件的头写完就把压缩流「清空重来」一次（Z_FULL_FLUSH）。"""
 
-    def __init__(self, out: Path):
+    def __init__(self, gz):
+        self.gz, self.header = gz, False
+
+    def write(self, data: bytes) -> int:
+        self.gz.write(data)
+        if self.header:
+            self.gz.flush(zlib.Z_FULL_FLUSH)
+            self.header = False
+        return len(data)
+
+    def tell(self) -> int:
+        return self.gz.tell()
+
+
+class _ReproTar:
+    """with _ReproTar(out) as t: t.add(...)：固定时间、固定属主、gzip 头不记时间。
+
+    rsyncable=True（完整安装包用）：每个文件的头前后都把压缩流清空重来，同样内容的文件压出来的字节就一样，
+    不受前后文件和路径里版本号的影响。发版时安装包从本机传到官网服务器，rsync 拿上一版的安装包做底，只传变了的部分：
+    一般只有几 MB，几分钟传完（作者 2026-12-18 定，原来整份 170MB 要一小时）。代价是包大 4% 左右。
+    更新包、运行环境包不用：运行环境包的 sha256 一变，官网服务器上已有的就得重拉。"""
+
+    def __init__(self, out: Path, rsyncable: bool = False):
         import gzip
         self._raw = open(out, "wb")
         self._gz = gzip.GzipFile(filename="", fileobj=self._raw, mode="wb", compresslevel=9, mtime=0)
-        self._tar = tarfile.open(fileobj=self._gz, mode="w", format=tarfile.GNU_FORMAT)
+        self._mid = _FlushAfterHeader(self._gz) if rsyncable else None
+        self._tar = tarfile.open(fileobj=self._mid or self._gz, mode="w", format=tarfile.GNU_FORMAT)
+
+    def _filter(self, ti: tarfile.TarInfo) -> tarfile.TarInfo:
+        if self._mid:
+            self._gz.flush(zlib.Z_FULL_FLUSH)
+            self._mid.header = True
+        return _norm_tarinfo(ti)
 
     def add(self, path: Path, arcname: str) -> None:
-        self._tar.add(path, arcname=arcname, filter=_norm_tarinfo)        # 目录会按文件名排序递归加进去
+        self._tar.add(path, arcname=arcname, filter=self._filter)        # 目录会按文件名排序递归加进去
 
     def __enter__(self):
         return self
@@ -457,7 +487,7 @@ def full_package(plat: str, ver: str, rid: str, rt: Path, app: dict[str, bytes],
             (top / "changri").chmod(0o755)
             (top / "README.txt").write_text(fill((HERE / "linux" / "README.txt").read_text(encoding="utf-8"), VERSION=ver, BASE=base), encoding="utf-8")
             out = out_dir / f"{name}.tar.gz"
-            with _ReproTar(out) as t:
+            with _ReproTar(out, rsyncable=True) as t:
                 t.add(top, arcname=name)
     return out
 

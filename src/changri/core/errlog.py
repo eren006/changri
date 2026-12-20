@@ -548,6 +548,67 @@ def note_user_ext(ext_id: str, text: str = "", trace: str = "", now: float | Non
     return note_setup(f"{EXT_SOURCE_PREFIX}「{name}」", user_ext_text(name), raw, now=now)
 
 
+# ---------- 服务器内存用光了：只在本机提醒 ----------
+# Python 要不到内存时抛 MemoryError。出在哪一行都是碰巧（12-19 一台 Windows 装机在小手机打电话页打开数据库时撞上），
+# 同一份堆栈里还拼着网络收数据那几层（内存极紧时 Python 反复抛同一个备用的 MemoryError，堆栈越叠越长），说明是整台机器 / 整个程序没内存了，
+# 不是哪一页写错了。这是装的人的服务器问题：记成「配置」，只在本机后台用大白话提醒，不发给作者；6 小时内只记一条。
+# 内存快用光（还没出错）时 core/memwatch.py 也用同一个来源提前提醒。
+MEM_SOURCE = "服务器内存不够"
+MEM_QUIET = 6 * 3600
+MEM_HOW = ("怎么办：1. 服务器上还开着别的程序（别的机器人、挂着 QQ 的程序、网站、游戏服之类）的话，把用不到的关掉；"
+           "用 LLBot 挂着 QQ 小号的，在 LLBot 的设置里打开「无头模式」（不弹 QQ 窗口，只在后台跑），能省下不少内存；"
+           "2. 把长日bot 关掉再重新打开，内存会腾出来一些；"
+           "3. 这条提醒经常出现的话，到你买服务器的地方（比如腾讯云、阿里云的控制台）把服务器的内存升级大一点，Windows 服务器建议 4G 起。")
+_MEM_LAST = re.compile(r"^(?:builtins\.)?MemoryError\b")
+
+
+def is_memory_error(trace: str = "", exc: BaseException | None = None) -> bool:
+    if exc is not None:
+        return isinstance(exc, MemoryError)
+    last = next((ln.strip() for ln in reversed((trace or "").strip().splitlines()) if ln.strip()), "")
+    return bool(_MEM_LAST.match(last))
+
+
+def mem_status_text() -> str:
+    """「现在只剩约 300MB（一共 2048MB）。占得最多的是：QQ 900MB、长日bot 200MB。」拿不到的部分不写。"""
+    try:
+        from ..platform import meminfo
+        m = meminfo.machine() or {}
+        top = meminfo.top_processes(5)
+    except Exception:  # noqa: BLE001
+        m, top = {}, []
+    out = f"现在只剩约 {m['avail']}MB（一共 {m['total']}MB）。" if m.get("total") else ""
+    if top:
+        out += "占得最多的是：" + "、".join(f"{n} {mb}MB" for n, mb in top) + "。"
+    return out
+
+
+def _mem_noted_since(ts: float) -> bool:
+    return any(r.get("kind") == "config" and r.get("source") == MEM_SOURCE and r.get("ts", 0) > ts for r in read_all())
+
+
+def note_memory(text: str = "", trace: str = "", now: float | None = None) -> bool:
+    """已经因为内存不够出错了：记一条（只存本机）。6 小时内记过就不再记。"""
+    now = now or time.time()
+    if _mem_noted_since(now - MEM_QUIET):
+        return False
+    msg = ("这台服务器的内存用光了：刚才有个操作（比如玩家打开小手机的某一页、或者群里的某条指令）因为内存不够没办成，"
+           "内存一直这么紧的话，别的功能也可能跟着卡住或出错。这不是你设置错了，也不是程序写错了，是服务器内存太小，或者上面同时开的东西太多。"
+           + mem_status_text() + MEM_HOW)
+    raw = (_TAG.sub("", text or "").strip() + "\n" + (trace or "")).strip()
+    record("config", MEM_SOURCE, msg, raw, now=now)
+    return True
+
+
+def note_low_memory(now: float | None = None) -> bool:
+    """还没出错、但内存快用光了（core/memwatch.py 发现的）：提前提醒一条。6 小时内记过（包括已经出错那条）就不再记。"""
+    now = now or time.time()
+    if _mem_noted_since(now - MEM_QUIET):
+        return False
+    record("config", MEM_SOURCE, "这台服务器的内存快用光了，再这样下去，机器人和小手机可能时不时出错、打不开。" + mem_status_text() + MEM_HOW, now=now)
+    return True
+
+
 # ---------- 短暂的毛病：一律不记 ----------
 # 和 QQ 服务器的连接偶尔会断（网络抖一下、QQ 那边重启连接），QQ 适配器会自己重连，但它把这些都记成 ERROR；
 # 发消息、调接口时偶尔超时、对方断开，也是一样：过一会儿自己就好了，装的人和作者看到都做不了什么。
@@ -675,6 +736,9 @@ def _loguru_sink(message) -> None:
     if is_auth_error(text, trace):
         note_auth()                                # 配置问题：密钥不对，看着像断线重连，其实一直连不上（先于 is_transient 判断）
         return
+    if is_memory_error(trace, exc.value if exc else None):
+        note_memory(text, trace)                   # 服务器内存用光了：装的人的机器问题，只在本机提醒（见 is_memory_error）
+        return
     if is_transient(text, trace):
         return                                     # 短暂的毛病：一会儿自己就好，不记（见 is_transient）
     if level >= 40:
@@ -739,11 +803,21 @@ def install() -> None:
     old_hook = sys.excepthook
 
     def hook(t, v, tb):
-        record("error", "未捕获的异常", f"{t.__name__}: {v}", "".join(traceback.format_exception(t, v, tb)))
+        trace = "".join(traceback.format_exception(t, v, tb))
+        if isinstance(v, MemoryError):
+            note_memory(f"{t.__name__}: {v}", trace)        # 服务器内存用光了：只在本机提醒（见 note_memory）
+        else:
+            record("error", "未捕获的异常", f"{t.__name__}: {v}", trace)
         old_hook(t, v, tb)
     sys.excepthook = hook
-    threading.excepthook = lambda a: record("error", f"线程 {a.thread.name if a.thread else ''}", f"{a.exc_type.__name__}: {a.exc_value}",
-                                            "".join(traceback.format_exception(a.exc_type, a.exc_value, a.exc_traceback)))
+
+    def thread_hook(a):
+        trace = "".join(traceback.format_exception(a.exc_type, a.exc_value, a.exc_traceback))
+        if isinstance(a.exc_value, MemoryError):
+            note_memory(f"{a.exc_type.__name__}: {a.exc_value}", trace)
+        else:
+            record("error", f"线程 {a.thread.name if a.thread else ''}", f"{a.exc_type.__name__}: {a.exc_value}", trace)
+    threading.excepthook = thread_hook
     m = _marker()
     try:
         if m.exists():                              # 上次启动后没有正常退出标记：崩溃了，或被强行结束
@@ -755,6 +829,11 @@ def install() -> None:
     import atexit
     atexit.register(mark_clean_exit)
     threading.Thread(target=_maintain_loop, name="errlog-maintain", daemon=True).start()
+    try:
+        from . import memwatch
+        memwatch.start()                            # 内存快用光时提前在本机后台提醒（见 core/memwatch.py）
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def mark_clean_exit() -> None:

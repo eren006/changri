@@ -42,7 +42,7 @@ $Sha = @{ amd64 = "ad93112d335ee687100c4c9f11bced16ca590377976b7fe7883882b9e797e
 $File = "caddy_$($Want)_windows_$Arch.zip"
 $Sources = @(
   @("作者的服务器", "https://system.changri.work/caddy/$Want/$File"),
-  @("国内镜像", "https://ghfast.top/https://github.com/caddyserver/caddy/releases/download/v$Want/$File"),
+  @("国内镜像", "https://gh-proxy.com/https://github.com/caddyserver/caddy/releases/download/v$Want/$File"),
   @("GitHub", "https://github.com/caddyserver/caddy/releases/download/v$Want/$File")
 )
 $SlowKB = 40        # 连着 20 秒平均不到这么快，就换下一个地方（最后一个地方不管多慢都等）
