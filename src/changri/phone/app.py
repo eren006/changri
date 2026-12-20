@@ -653,7 +653,8 @@ def create_phone_app(secret_key: str) -> Flask:
         _read(role, f"r:{other}")
         msgs = phoneview.thread_messages(rid, other)          # 收到的按落款认人：带别的署名的匿名短信不会出现在真名会话里
         pics = msgimages.ids_by_msg([m["id"] for m in msgs])
-        favs = {r[0] for r in get_conn().execute("SELECT message_id FROM phone_favs WHERE role_id=?", (rid,))}
+        with get_conn() as c:
+            favs = {r[0] for r in c.execute("SELECT message_id FROM phone_favs WHERE role_id=?", (rid,))}
         items = [{"id": m["id"], "fav": m["id"] in favs, "mine": m["from_role_id"] == rid, "kind": m["kind"], "title": m["title"], "text": phoneview.text_of(m, rid), "imgs": pics.get(m["id"], []),
                   "time": time.strftime("%m-%d %H:%M", time.localtime(m["created_ts"]))} for m in msgs]
         blk = blocks.get_block(role["id"], other)

@@ -31,9 +31,25 @@ from ..storage.migrate import migrate
 SCHEMA = _baseline_sql()          # 只读：表结构以 storage/migrations/ 为准
 
 
+class _Conn(sqlite3.Connection):
+    """出了 with 就关掉的连接。
+
+    sqlite3 自带的 with 只提交 / 回滚，不关连接。Python 3.11 起每个连接自己的语句缓存（lru_cache）又反过来引用着连接，
+    连接和缓存互相拉着，用完也不会马上释放，要等 Python 偶尔清一次「互相引用的垃圾」才关。
+    2026-12-20 实测：后台连着打开 1500 次，开着的数据库文件从 65 个涨到 340 个，每个还占着一块缓存内存；
+    Linux 默认一个程序最多开 1024 个文件，跑久了会打不开数据库，Windows 上则一直占着内存。
+    所以 with get_conn() as c: 用完就关。全部代码都是 with 用法（不在 with 里用的自己 close）。"""
+
+    def __exit__(self, exc_type, exc, tb):
+        try:
+            return super().__exit__(exc_type, exc, tb)
+        finally:
+            self.close()
+
+
 def _connect(path: Path) -> sqlite3.Connection:
     path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(path, timeout=10)
+    conn = sqlite3.connect(path, timeout=10, factory=_Conn)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA foreign_keys=ON")
