@@ -113,6 +113,13 @@ class ExtraAccountE2E(unittest.TestCase):
         self.assertEqual(roles.roles_by_qq("123456789"), [])
         self.assertEqual(extra.list_for(roles.get_role_by_name("甲")["id"]), [])
 
+    def test_code_is_never_all_digits(self):
+        """全是数字的码会被当成格式不对，玩家拿到了用不了：重新抽一个。"""
+        from unittest import mock
+        from changri.core import extra_accounts as extra
+        with mock.patch.object(extra.secrets, "choice", side_effect=list("234567" + "23456A")):
+            self.assertEqual(extra.make_code(1), "23456A")
+
     def test_guards(self):
         self.assertIn("回你自己的个人群", self.say("额外账号", group="GB"))                  # 不在自己的个人群里不给码
         code = self._code()

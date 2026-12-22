@@ -15,7 +15,7 @@ def register(app, ctx):  # noqa: ARG001
         return sid
 
     def _page(tpl, tok, sid, **kw):
-        resp = make_response(render_template(tpl, name=sv.season_name(sid), root=f"/v/{tok}", fmt=sv.fmt_ts, **kw))
+        resp = make_response(render_template(tpl, name=sv.season_name(sid), root=f"/v/{tok}", fmt=sv.fmt_ts, sv_skin=sv.skin(sid), sv_skins=sv.SKINS, **kw))
         resp.headers["Cache-Control"] = "no-store"
         resp.headers["Referrer-Policy"] = "no-referrer"
         resp.headers["X-Robots-Tag"] = "noindex"

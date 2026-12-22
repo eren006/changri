@@ -505,12 +505,18 @@ def read_pending(data_dir: Path = DATA_DIR) -> dict | None:
     return info if isinstance(info, dict) else None
 
 
-def _rollback(info: dict, msg: str, data_dir: Path) -> str:
-    """恢复更新前备份的数据库、current 改回旧版本，留下给人看的说明。程序必须是停着的（看门进程调用）。"""
+NO_BACKUP = "更新前的那份备份没找到，所以数据没有动，还是现在的样子。"
+
+
+def _rollback(info: dict, msg: str, data_dir: Path, restored_note: str = "") -> str:
+    """恢复更新前备份的数据库、current 改回旧版本，留下给人看的说明。程序必须是停着的（看门进程调用）。
+    restored_note：数据库真的恢复了才接在后面说；备份不在就照实说没动数据。"""
     from ..platform import backup
-    bdir = Path(info.get("backup", ""))
-    if bdir.is_dir():
+    bdir = Path(info["backup"]) if info.get("backup") else None
+    restored = bool(bdir and bdir.is_dir() and backup.databases(bdir))
+    if restored:
         backup.restore(bdir, data_dir)
+    msg += restored_note if restored else NO_BACKUP
     old = str(info.get("from", ""))
     if old and (layout.VERSIONS / old).is_dir():
         layout.write_current(old)
@@ -522,7 +528,7 @@ def _rollback(info: dict, msg: str, data_dir: Path) -> str:
             tries = int(prev.get("tries") or 1) + 1
     except (OSError, ValueError, TypeError):
         pass
-    (data_dir / "update_failed.json").write_text(json.dumps({"from": old, "to": to, "auto": bool(info.get("auto")), "tries": tries,
+    (data_dir / "update_failed.json").write_text(json.dumps({"from": old, "to": to, "auto": bool(info.get("auto")), "tries": tries, "restored": restored,
                                                               "ts": int(time.time()), "message": msg}, ensure_ascii=False), encoding="utf-8")
     _pending_path(data_dir).unlink(missing_ok=True)
     return msg
@@ -538,7 +544,7 @@ def rollback_if_failing(data_dir: Path = DATA_DIR) -> str | None:
         _pending_path(data_dir).write_text(json.dumps(info), encoding="utf-8")
         return None
     old = str(info.get("from", ""))
-    return _rollback(info, f"新版本 {info.get('to')} 连续 {MAX_ATTEMPTS} 次没能启动，已自动回到 {old}（数据库也恢复到了更新前）。", data_dir)
+    return _rollback(info, f"新版本 {info.get('to')} 连续 {MAX_ATTEMPTS} 次没能启动，已自动回到 {old}。", data_dir, "数据也恢复到了更新前。")
 
 
 def rollback_now(data_dir: Path = DATA_DIR) -> str | None:
@@ -547,8 +553,8 @@ def rollback_now(data_dir: Path = DATA_DIR) -> str | None:
     if info is None:
         return None
     why = str(info.get("check_failed") or "升级后检查没通过")
-    return _rollback(info, f"更新到 {info.get('to')} 后检查没通过（{why}），已自动回到 {info.get('from')}。"
-                           f"数据库恢复到了更新前，更新后这几分钟里新写的内容没有保留。", data_dir)
+    return _rollback(info, f"更新到 {info.get('to')} 后检查没通过（{why}），已自动回到 {info.get('from')}。",
+                     data_dir, "数据恢复到了更新前，更新后这几分钟里新写的内容没有保留。")
 
 
 def request_rollback(reason: str, data_dir: Path = DATA_DIR) -> None:

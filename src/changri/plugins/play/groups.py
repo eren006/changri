@@ -132,14 +132,14 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     gid = args.extract_plain_text().strip()
     if gid:
         with get_conn() as c:
-            g = c.execute("SELECT * FROM pool_groups WHERE bot_id=? AND real_gid=? AND group_openid NOT LIKE 'qq:%' AND moved=0",
-                          (bot.self_id, gid)).fetchone()
+            g = c.execute("SELECT * FROM pool_groups WHERE bot_id=? AND real_gid=? AND moved=0 ORDER BY group_openid LIKE 'qq:%'",
+                          (bot.self_id, gid)).fetchone()       # 官方机器人的群优先；小号的群（小号掉线或被移出群时查不到人）也能这样手动放回
         where = f"群 {gid}"
     else:
         g = pool.is_pool_group(bot.self_id, event.group_openid)
         where = "这个群" + (f"（{g['real_gid']}）" if g and g["real_gid"] else "")
     if not g:
-        await release_pool.finish(f"{where}不是官方机器人的备用群。" + ("" if gid else "要放回别的群，发「放回备用群 群号」。"))
+        await release_pool.finish(f"{where}不是备用群。" + ("" if gid else "要放回别的群，发「放回备用群 群号」。"))
     if g["state"] == "occupied":
         await release_pool.finish(f"{where}还在用（R{g['room_id']}），房间结束后再放回。")
     if g["state"] == "free":

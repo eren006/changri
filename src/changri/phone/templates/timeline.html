@@ -13,67 +13,98 @@
       .seg-item.on{background:var(--bg);color:var(--text);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.12),0 0 0 .5px rgba(0,0,0,.04)}
       @media (prefers-color-scheme:dark){.seg-item.on{background:color-mix(in srgb,var(--text) 16%,var(--bg));box-shadow:none}}
     </style>
-    <style>
-      .tl-sec{padding:12px 20px 16px}
-      .tl-head{display:flex;justify-content:space-between;align-items:baseline;margin:0 2px 6px;font-size:14px;font-weight:600}
-      .tl-head small{font-size:12px;font-weight:400;color:var(--mute)}
-      .tl-list{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--bg)}
-      .tl-row{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:12px 14px;border-top:.5px solid var(--line)}
-      .tl-row:first-child{border-top:0}
-      .tl-row strong{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums}
-      .tl-row small{font-size:12px;color:var(--mute)}
-      .tl-row.zero strong{color:var(--mute);font-weight:500}
-      .tl-note{margin:10px 2px 0;font-size:12px;color:var(--mute);line-height:1.7}
-      .tl-sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--line);border-radius:14px;padding:10px 4px;margin-bottom:16px}
-      .tl-sum div{text-align:center}.tl-sum div+div{border-left:1px solid var(--line)}
-      .tl-sum strong{display:block;font-size:20px;font-weight:600;font-variant-numeric:tabular-nums}
-      .tl-sum span{font-size:12px;color:var(--mute)}
-      .tl-person{display:flex;align-items:center;gap:12px;padding:11px 14px;border-top:.5px solid var(--line)}
-      .tl-person:first-child{border-top:0}
-      .tl-person .avatar{width:36px;height:36px;font-size:15px;flex:none}
-      .tl-person .nm{font-size:15px;font-weight:600}
-      .tl-person .dt{display:flex;flex-wrap:wrap;gap:0 12px;font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}
-      .tl-person .dt b{color:var(--text);font-weight:600}
-    </style>
+    {% include '_tl_css.html' %}
     {% if view == 'counts' %}
-    <section class="tl-sec">
-      <div class="tl-head"><span>我今天的数量</span><small>{{ day_label }}</small></div>
-      <ul class="tl-list">{% for label, n, lim in mine %}
-        <li class="tl-row{% if not n %} zero{% endif %}"><span>{{ label }}</span><span><strong>{{ n }}</strong> <small>{{ ('/ ' ~ lim) if lim > 0 else '不限' }}</small></span></li>{% endfor %}
-      </ul>
-      <div class="tl-head" style="margin-top:18px"><span>全员今天</span></div>
-      <ul class="tl-list">{% for k, n in totals %}<li class="tl-row{% if not n %} zero{% endif %}"><span>{{ k }}</span><strong>{{ n }}</strong></li>{% endfor %}</ul>
-      <p class="tl-note">和群里「我的数量」是同一份；按游戏天数算，天数更新后从 0 开始。</p>
+    <section class="tl-sec tl-days">
+      <div class="tl-day"><b>你今天还能做什么</b><small>{{ day_label }}</small></div>
+      <div class="st-quota">{% for label, n, lim in mine %}{% set left = [lim - n, 0]|max %}
+        <div class="st-q{{ ' free' if lim <= 0 }}{{ ' full' if lim > 0 and not left }}">
+          <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="20"/>{% if lim > 0 and n %}<circle class="on" cx="24" cy="24" r="20" pathLength="100" stroke-dasharray="{{ [n * 100 / lim, 100]|min }} 100"/>{% endif %}<text x="24" y="24">{{ n }}</text></svg>
+          <div><b>{{ label }}</b><span>{% if lim <= 0 %}不限次数{% elif left %}还能 {{ left }} 次{% else %}今天用完了{% endif %}</span></div>
+        </div>{% endfor %}</div>
+      {% set top = (totals|map(attribute=1)|max) if totals else 0 %}
+      <div class="tl-day"><b>大家今天都在忙什么</b></div>
+      <div class="st-card st-bars">{% for k, n in totals|sort(attribute=1, reverse=true) %}
+        <div class="st-bar{{ '' if n else ' zero' }}"><span>{{ k }}</span><i><u style="width:{{ (n * 100 / top)|round(1) if top else 0 }}%"></u></i><b>{{ n }}</b></div>{% endfor %}</div>
+      <p class="tl-note">按游戏里的一天算，换天以后从 0 开始。</p>
     </section>
     {% elif view == 'inter' %}
-    <section class="tl-sec">
-      <div class="tl-sum" aria-label="本季互动概览">
-        <div><strong>{{ inter.sms }}</strong><span>往来短信</span></div>
-        <div><strong>{{ inter.gift }}</strong><span>往来礼物</span></div>
-        <div><strong>{{ inter.lm_recv }}</strong><span>收到心动信</span></div>
-      </div>
-      <div class="tl-head"><span>往来记录</span><small>{{ inter.people|length }} 位</small></div>
-      {% if inter.people %}<ul class="tl-list">{% for r in inter.people %}
-        <li class="tl-person"><span class="avatar" data-name="{{ r.name }}" aria-hidden="true">{{ r.name[:1] }}</span>
-          <div><div class="nm">{{ r.name }}</div>
-            <div class="dt"><span>短信 发 <b>{{ r.sms_sent }}</b> 收 <b>{{ r.sms_recv }}</b></span><span>礼物 送 <b>{{ r.gift_sent }}</b> 收 <b>{{ r.gift_recv }}</b></span>{% if not share_viewing %}<span>心动信 寄 <b>{{ r.lm_sent }}</b></span>{% if r.lt_sent or r.lt_recv %}<span>写信综 寄 <b>{{ r.lt_sent }}</b> 收 <b>{{ r.lt_recv }}</b></span>{% endif %}{% endif %}</div></div></li>{% endfor %}
-      </ul>{% else %}<div class="empty">还没有往来。</div>{% endif %}
-      <p class="tl-note">只算你手机里看得见的往来：匿名署名、化名对话、撤回的不算。心动信是匿名的，收到的只记总数。写信综的回信也算一封。</p>
+    <section class="tl-sec tl-days">
+      {% if inter.people %}{% set ns = namespace(top=1) %}{% for r in inter.people %}{% set ns.top = [ns.top, r.sms_sent + r.gift_sent, r.sms_recv + r.gift_recv]|max %}{% endfor %}
+      <div class="st-legend"><span><i class="a"></i>你找 TA</span><span>TA 找你<i class="b"></i></span></div>
+      <div class="st-card st-fly">{% for r in inter.people %}{% set o = r.sms_sent + r.gift_sent %}{% set i = r.sms_recv + r.gift_recv %}
+        <div class="st-flyrow">
+          <div class="st-wing l"><b>{{ o }}</b><u style="width:{{ (o * 100 / ns.top)|round(1) }}%"></u></div>
+          <span class="avatar st-av" data-name="{{ r.name }}" aria-hidden="true">{{ r.name[:1] }}</span>
+          <div class="st-wing r"><u style="width:{{ (i * 100 / ns.top)|round(1) }}%"></u><b>{{ i }}</b></div>
+          <div class="st-flyname"><b>{{ r.name }}</b><span>短信 {{ r.sms_sent + r.sms_recv }} · 礼物 {{ r.gift_sent + r.gift_recv }}{% if not share_viewing %}{% if r.lm_sent %} · 寄出心动信 {{ r.lm_sent }}{% endif %}{% if r.lt_sent or r.lt_recv %} · 写信综 {{ r.lt_sent + r.lt_recv }}{% endif %}{% endif %}</span></div>
+        </div>{% endfor %}</div>{% else %}<div class="empty">还没有往来，先给谁发条短信吧。</div>{% endif %}
+      {% if inter.lm_recv %}<div class="st-card st-letter"><strong>{{ inter.lm_recv }}</strong><span>封心动信寄到了你这里。<br>是谁写的，要你自己猜。</span></div>{% endif %}
+      <p class="tl-note">长短是短信加礼物的次数。匿名的、用化名聊的、撤回的不算在里面。</p>
     </section>
-    {% elif view in ('stats', 'arc') %}
-    <div style="padding:14px 20px;white-space:pre-wrap;line-height:1.7;font-size:15px">{{ report or ('还没有弧长记录：进了房间、有人说话以后才有。' if view == 'arc' else '') }}</div>
+    {% elif view == 'arc' %}
+    <section class="tl-sec tl-days">
+      <div class="st-hero st-pace">{% if data.avg %}
+        <span>别人写完，你平均</span><strong>{{ data.avg }}</strong><span>就回了</span>
+        {% if data.limit %}<div class="st-meter{{ ' late' if data.over }}"><u style="width:{{ [data.pct, 2]|max }}%"></u></div><div class="st-ends"><span>马上</span><span>最长 {{ data.limit }}</span></div>{% endif %}
+        <p>最慢一次 {{ data.slowest }}，一共接了 {{ data.replies }} 次</p>
+        {% else %}<strong class="t">还没开始计时</strong><p>别人写完一段戏，你接着回，就开始算了。</p>{% endif %}
+      </div>
+      {% if data.live %}<div class="tl-day"><b>现在轮到谁</b><small>{{ data.live|length }} 场进行中</small></div>{% endif %}
+      {% for r in data.live %}{% set tag = 'a' if chat_on else 'div' %}{% set you = r.counts[0] %}{% set rest = r.counts[1:] %}
+      <{{ tag }} class="st-card st-court{{ ' mine' if r.mine_turn }}{{ ' late' if r.late }}"{% if chat_on %} href="{{ url_for('room_page', rid=r.room) }}"{% endif %}>
+        <span class="tl-top"><b>{{ r.kind }}</b><small>R{{ r.room }}</small></span>
+        <span class="st-duel">
+          <span class="st-side{{ ' turn' if r.mine_turn }}"><span class="avatar st-av" data-name="{{ data.name }}" aria-hidden="true">{{ data.name[:1] }}</span><em>你</em><small>{{ you[1] }} 段</small></span>
+          <span class="st-net"><strong>{{ r.wait }}</strong><i></i><small>{{ '等你回' if r.mine_turn else '等' ~ (r.other or '其他人') ~ '回' }}</small></span>
+          <span class="st-side{{ '' if r.mine_turn else ' turn' }}">{% if rest|length == 1 %}<span class="avatar st-av" data-name="{{ rest[0][0] }}" aria-hidden="true">{{ rest[0][0][:1] }}</span><em>{{ rest[0][0] }}</em><small>{{ rest[0][1] }} 段</small>{% else %}<span class="st-pile">{% for n, k, me in rest[:3] %}<span class="avatar st-av" data-name="{{ n }}" aria-hidden="true">{{ n[:1] }}</span>{% endfor %}</span><em>{{ rest|length }} 个人</em><small>{{ rest|sum(attribute=1) }} 段</small>{% endif %}</span>
+        </span>
+        {% if data.limit %}<span class="st-meter{{ ' late' if r.late }}"><u style="width:{{ [r.pct, 2]|max }}%"></u></span>{% endif %}
+      </{{ tag }}>{% endfor %}
+    </section>
+    {% elif view == 'stats' %}
+    {% set c = data.closest %}
+    <section class="tl-sec tl-days">
+      {% if not c and not data.n_rp %}<div class="empty">故事还没开始。去约一个人，或者发条短信吧。</div>{% endif %}
+      {% if c %}<div class="st-hero"><h2>这一季，你身边的人</h2>
+        <div class="st-orbit"><i class="o1"></i><i class="o2"></i><i class="o3"></i>
+          <div class="st-star me" style="left:50%;top:57%"><span class="avatar st-av" data-name="{{ role.name }}" aria-hidden="true">{{ role.name[:1] }}</span><em>你</em></div>
+          {% set spots = [(50, 23), (82, 43), (18, 47), (72, 80), (28, 83), (86, 13), (14, 15)] %}
+          {% for p in data.people[:7] %}<div class="st-star s{{ 1 if loop.first else (2 if loop.index < 4 else 3) }}" style="left:{{ spots[loop.index0][0] }}%;top:{{ spots[loop.index0][1] }}%"><span class="avatar st-av" data-name="{{ p.name }}" aria-hidden="true">{{ p.name[:1] }}</span><em>{{ p.name }}</em><small>{{ p.all }}</small></div>{% endfor %}
+        </div>
+        <p>离你越近，来往越多。数字是短信、礼物和{{ tr('约会') }}加起来的次数。</p></div>{% endif %}
+      <div class="st-medals">
+        {% if data.keen and data.fond and data.keen.id == data.fond.id %}<div class="st-card st-medal wide"><span class="avatar st-av" data-name="{{ data.keen.name }}" aria-hidden="true">{{ data.keen.name[:1] }}</span><div><small>你们最惦记对方</small><b>{{ data.keen.name }}</b><em>TA 找了你 {{ data.keen['in'] }} 次，你找了 TA {{ data.keen.out }} 次</em></div></div>{% else %}
+        {% if data.keen %}<div class="st-card st-medal"><span class="avatar st-av" data-name="{{ data.keen.name }}" aria-hidden="true">{{ data.keen.name[:1] }}</span><small>最常找你的人</small><b>{{ data.keen.name }}</b><em>{{ data.keen['in'] }} 次</em></div>{% endif %}
+        {% if data.fond %}<div class="st-card st-medal"><span class="avatar st-av" data-name="{{ data.fond.name }}" aria-hidden="true">{{ data.fond.name[:1] }}</span><small>你最常找的人</small><b>{{ data.fond.name }}</b><em>{{ data.fond.out }} 次</em></div>{% endif %}{% endif %}
+        {% if data.fastest %}<div class="st-card st-medal"><strong>{{ data.fastest }}</strong><small>最快一次接戏</small><em>平均 {{ data.avg }}</em></div>{% endif %}
+        {% if data.hidden %}<div class="st-card st-medal"><strong>{{ data.hidden }} 条</strong><small>没露真名的消息</small><em>猜猜是谁</em></div>{% endif %}
+      </div>
+      {% if data.n_rp %}<div class="tl-day"><b>你写下的</b></div>
+      <div class="st-card st-write"><div class="st-big"><strong>{{ '{:,}'.format(data.chars) }}</strong><span>字</span></div>
+        <div class="st-trio"><div><b>{{ data.n_rp }}</b><span>段</span></div><div><b>{{ data.avg_chars }}</b><span>平均一段</span></div><div><b>{{ data.longest }}</b><span>最长一段</span></div></div></div>
+      {% if data.scene %}<{{ 'a' if chat_on else 'div' }} class="st-card st-scene"{% if chat_on %} href="{{ url_for('room_page', rid=data.scene.room) }}"{% endif %}><span class="st-pile">{% for n in data.scene.mates[:3] %}<span class="avatar st-av" data-name="{{ n }}" aria-hidden="true">{{ n[:1] }}</span>{% endfor %}</span><span><small>写得最投入的一场</small><b>{{ data.scene.kind }}</b><em>和 {{ data.scene.mates[0] if data.scene.mates else '自己' }}{% if data.scene.mates|length > 1 %} 等 {{ data.scene.mates|length }} 人{% endif %}，你写了 {{ data.scene.chars }} 字</em></span></{{ 'a' if chat_on else 'div' }}>{% endif %}{% endif %}
+    </section>
     {% else %}
+    <div class="tl-sec tl-days">
     {% for d in days %}
-    <div class="disc-label">D{{ d.day }}{% if d.story %} · {{ d.story }}{% endif %}</div>
-    {% for it in d['items'] %}
-    <div style="padding:12px 20px;border-bottom:1px solid var(--line)">
-      <div style="display:flex;justify-content:space-between;gap:10px"><b>{% if it.story %}{{ it.story }} {% endif %}{{ it.time }} {{ it.kind }}{% if it.place %} @{{ it.place }}{% endif %}</b><span style="color:var(--mute);font-size:13px">{{ it.status }}</span></div>
-      <div style="color:var(--mute);font-size:14px;margin-top:2px">与 {{ it.others or '（只有你）' }} · {% if chat_on %}<a href="{{ url_for('room_page', rid=it.room) }}">R{{ it.room }}</a>{% else %}R{{ it.room }}{% endif %}</div>
-    </div>
+    <div class="tl-day{{ ' now' if d.day == today }}"><b>D{{ d.day }}</b>{% if d.day == today %}<span class="tl-chip">今天</span>{% endif %}{% if d.story %}<small>{{ d.story }}</small>{% endif %}</div>
+    <ul class="tl-list">
+    {% for it in d['items'] %}{% set names = it.others.split('、') if it.others else [] %}{% set hm = it.time.split('-', 1) %}{% set tag = 'a' if chat_on else 'div' %}
+      <li><{{ tag }} class="tl-item{{ ' live' if it.status == '进行中' }}"{% if chat_on %} href="{{ url_for('room_page', rid=it.room) }}"{% endif %}>
+        <span class="tl-when"><b>{{ hm[0] }}</b>{% if hm|length > 1 %}<span>{{ hm[1] }}</span>{% endif %}</span>
+        <span class="tl-what">
+          <span class="tl-top"><b>{{ it.kind }}</b><small>R{{ it.room }}{% if it.story %} · {{ it.story }}{% endif %}</small><span class="tl-chip{{ '' if it.status == '进行中' else ' off' }}">{{ it.status }}</span></span>
+          {% if it.place %}<span class="tl-place">{{ it.place }}</span>{% endif %}
+          <span class="tl-who">{% if not names %}只有你{% elif chat_on and names|length > 2 %}和 {{ names[:2]|join('、') }} 等 {{ names|length }} 人{% else %}和 {{ names|join('、') }}{% endif %}</span>
+        </span>
+      </{{ tag }}></li>
     {% endfor %}
+    </ul>
     {% else %}
     <div class="empty">你的时间线还是空的。</div>
     {% endfor %}
+    </div>
     {% endif %}
   </div>
 {% endblock %}

@@ -35,7 +35,7 @@ def register(app, ctx):
         shown = [{"id": x["id"], "name": x["name"], "text": roomlog.body_of(x["name"], x["text"]), "rp": bool(x["is_rp"]), "me": x["role_id"] == me_id,
                   "time": time.strftime("%H:%M", time.localtime(x["ts"]))} for x in allines if chat or x["is_rp"]]
         view = "archive_view" if role else "admin_room_view"
-        return page("archive_view.html", cheers=ctx.cheers(role, "line"), role=role, mode="discover", room={"id": rid, "kind": r["kind"], "slot": slot_text(r), "status": r["status"],
+        return page("archive_view.html", cheers=ctx.cheers(role, "line"), role=role, mode="discover", room={"id": rid, "kind": r["kind"], "sub": r["sub"], "slot": slot_text(r), "status": r["status"],
                     "who": "、".join(m["name"] for m in rooms_core.members(rid))},
                     lines=shown, stats=[x for x in roomlog.stats(rid) if x["rp"] or chat], chat=chat, view=view,
                     back=url_for("archive_page") if role else url_for("admin_rooms"), back_name="戏录" if role else "全部房间",

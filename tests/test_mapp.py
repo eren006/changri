@@ -9,6 +9,9 @@ from unittest import mock
 os.environ["CHANGRI_DB_PATH"] = os.path.join(tempfile.mkdtemp(), "t.db")
 os.environ["QQ_BOTS"] = "[]"
 os.environ["ADMIN_PASSWORD"] = ""
+import nonebot  # noqa: E402
+
+nonebot.init(qq_bots=[], log_level="ERROR")
 from changri.admin import create_app  # noqa: E402
 from changri.core import attrs, mapp, messaging, pool, roles, rooms, rpg, webusers  # noqa: E402
 from changri.core.db import get_config, get_conn, init_db, set_config  # noqa: E402
@@ -502,7 +505,8 @@ class Mapp(unittest.TestCase):
         with get_conn() as c:
             c.execute("UPDATE seasons SET status='ended', ended_ts=1 WHERE name='长夏'")
         set_config("season_wiped", "0")
-        self.assertEqual(self.page("season")["dock"]["t"], "收尾")
+        self.assertEqual(self.page("season")["dock"], {"t": "去收尾", "go": "wrap"})
+        self.assertEqual(self.page("wrap")["dock"]["type"]["act"], "season_wipe")
         self.assertFalse(self.do("season_wipe", word="好")["ok"])
         self.assertTrue(roles.get_role(self.a))
         self.assertFalse(self.do("season_start", name="下季")["ok"])          # 没收尾不能开
@@ -516,8 +520,222 @@ class Mapp(unittest.TestCase):
         self.assertTrue(self.do("profile", key=f"{self.a}/简称", v="满")["ok"])
         self.assertTrue(self.do("profile", key=f"{self.a}/简称", v="")["ok"])
         self.assertTrue(self.do("perm", role=self.a, k="sms", v="0")["ok"])
-        self.assertFalse(next(r for r in self.rows(f"person/{self.a}") if r.get("arg", {}).get("k") == "sms")["sw"])
+        self.assertFalse(next(r for r in self.rows(f"perms/{self.a}") if r.get("arg", {}).get("k") == "sms")["sw"])
         self.assertFalse(self.do("perm", role=self.a, k="x", v="0")["ok"])
+
+    # ---------- 开季前清单、收尾、玩家页 ----------
+
+    def data(self):
+        return self.c.get("/m/data").get_json()
+
+    def _clear(self):
+        with get_conn() as c:
+            c.execute("DELETE FROM seasons")
+        set_config("game_day", "")
+
+    def test_home_counts_down_to_booked_season(self):
+        import datetime
+        self.assertIsNone(self.data()["setup"])                               # 开着季：清单收起来
+        self._clear()
+        d = self.data()
+        self.assertIsNone(d["today"]["next"])
+        self.assertEqual((d["setup"]["total"]), 7)
+        day = datetime.date.today() + datetime.timedelta(days=4)
+        self.assertTrue(self.do("season_book", name="下季", start=str(day), end=str(day + datetime.timedelta(days=9)), supp="")["ok"])
+        d = self.data()
+        self.assertEqual((d["today"]["next"]["name"], d["today"]["next"]["days"]), ("下季", 4))      # 以前订好了还写「还没有季度」
+        rows = {r["key"]: r for r in d["setup"]["rows"]}
+        self.assertTrue(rows["season"]["done"])
+        self.assertEqual((rows["season"]["go"], rows["settings"]["go"]), ("season", "settings"))
+        self.assertFalse(rows["settings"]["done"])
+        self.assertTrue(self.do("tick", key="settings", v="1")["ok"])
+        self.assertFalse(self.do("tick", key="season", v="1")["ok"])            # 机器人自己查的不能手动勾
+        self.assertTrue({r["key"]: r for r in self.data()["setup"]["rows"]}["settings"]["done"])
+        with get_conn() as c:
+            c.execute("DELETE FROM roles")
+        self.assertTrue(self.do("season_start", name="下季")["ok"])
+        d = self.data()
+        self.assertEqual((d["today"]["phase"], d["today"]["next"]["days"]), ("prep", 4))
+        self.assertIsNotNone(d["setup"])
+
+    def _letter(self):
+        with get_conn() as c:
+            c.execute("INSERT INTO lovemails(from_role_id,to_role_id,content,status,created_ts,day) VALUES(?,?,'信','pool',1,'x')", (self.a, self.b))
+
+    def _half_season(self):
+        rid = self.room(5)
+        self._letter()
+        from changri.core import relations
+        relations.add_detail(self.a, self.b, "阿川", "认识很久了")
+        return rid
+
+    def test_wrap_half_run_season(self):
+        rid = self._half_season()
+        p = self.page("wrap")
+        t = "".join(r["t"] for r in p["groups"][0]["rows"])
+        for x in ("1 场没写完", "1 封心动信没派送", "1 条关系线没确认"):
+            self.assertIn(x, t)
+        self.assertEqual(p["dock"]["hold"]["act"], "season_end")
+        self.assertIn("1 场没写完的", p["dock"]["hold"]["note"])
+        self.assertFalse(self.do("season_wipe", word="收尾")["ok"])             # 没结束不能清
+        from changri.core import season, seasonview
+
+        async def end(*_a):
+            return season.end()
+        with mock.patch.object(season, "end_and_report", end), mock.patch("changri.core.loopbridge.run", lambda co, timeout=0: __import__("asyncio").run(co)), mock.patch("changri.core.qqsend.make_send_image", return_value=None):
+            self.assertTrue(self.do("season_end")["ok"])
+        d = self.data()
+        self.assertEqual(d["today"]["phase"], "ended")
+        self.assertIn("wrap", [x["key"] for x in d["todos"]])
+        with get_conn() as c:                                                   # 结束了，什么都还没清
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM roles").fetchone()[0], 2)
+            self.assertEqual(c.execute("SELECT COUNT(*) FROM lovemails WHERE status='pool'").fetchone()[0], 1)
+        p = self.page("wrap")
+        self.assertIn("戏录存好了", [r["t"] for r in p["groups"][1]["rows"]])
+        self.assertIn("1 封没派送的心动信", p["dock"]["type"]["note"])
+        sid = season.latest_ended()["id"]
+        k = next(iter(seasonview.SKINS))
+        self.assertTrue(self.do("view_skin", key=str(sid), v=k)["ok"])
+        self.assertEqual(seasonview.skin(sid), k)
+        self.assertFalse(self.do("season_wipe", word="")["ok"])
+        self.assertTrue(roles.get_role(self.a))
+        # 结束以后才写的戏，收尾时也要存进去
+        with get_conn() as c:
+            c.execute("INSERT INTO room_lines(room_id,ts,qq,role_id,name,text,is_rp,chars) VALUES(?,?,'2',?,'阿川','最后一句',1,4)", (rid, int(time.time()), self.b))
+        self.assertTrue(self.do("season_wipe", word="收尾")["ok"])
+        from changri.core import seasonarchive
+        arc = seasonarchive.get(sid)
+        self.assertIn("最后一句", str(arc["rooms"]))
+        self.assertIsNone(roles.get_role(self.a))
+        self.assertEqual(self.c.get("/m/page/wrap").status_code, 404)          # 收完了，这一页就没有了
+        self.assertNotIn("wrap", [x["key"] for x in self.data()["todos"]])
+
+    def test_cancel_planned_official_only(self):
+        rid = self.room()
+        self.assertFalse(self.do("cancel", room=rid)["ok"])                    # 已经开的不能从这里取消
+        with get_conn() as c:
+            c.execute("UPDATE rooms SET kind='官约', dkey='', pool_id=NULL, day=9 WHERE id=?", (rid,))
+        self.assertIn("hold", next(r for r in self.rows("official") if f"R{rid}" in r.get("s", "")))
+        self.assertIn("还没到日子", str(self.page("wrap")["groups"][0]))
+        with mock.patch("changri.core.loopbridge.run", lambda co, timeout=0: __import__("asyncio").run(co)), mock.patch("changri.plugins.play.finish._push", fake_push):
+            self.assertTrue(self.do("cancel", room=rid)["ok"])
+        self.assertEqual(rooms.get(rid)["status"], "cancelled")
+        self.assertFalse(self.do("cancel", room=rid)["ok"])
+
+    def test_items_places_one_per_line(self):
+        from changri.core import rpg
+        with get_conn() as c:
+            for t in ("rpg_shop", "rpg_items", "rpg_places"):
+                c.execute(f"DELETE FROM {t}")
+        self.assertTrue(self.do("item_new", name="金币", kind="currency", description="", uses="-1", give="1")["ok"])
+        self.assertTrue(self.do("item_new", name="贝壳", kind="item", description="海边捡的", uses="3", give="0")["ok"])
+        it = {x["name"]: x for x in rpg.items()}
+        code, gold = it["贝壳"]["code"], it["金币"]["code"]
+        self.assertEqual((it["贝壳"]["max_uses"], it["贝壳"]["can_give"], it["金币"]["max_uses"]), (3, 0, -1))
+        self.assertTrue(self.do("item_set", key=f"{code}/give", v="1")["ok"])
+        self.assertTrue(self.do("item_set", key=f"{code}/name", v="大贝壳")["ok"])
+        self.assertFalse(self.do("item_set", key=f"{code}/effects", v="没有这个+1")["ok"])
+        x = next(x for x in rpg.items() if x["code"] == code)
+        self.assertEqual((x["name"], x["can_give"], x["max_uses"], x["description"]), ("大贝壳", 1, 3, "海边捡的"))    # 改一栏不动别的栏
+        self.assertTrue(self.do("item_price", code=code, price="5", currency=gold)["ok"])
+        self.assertEqual([(r["t"], r["v"]) for r in self.page("items/sale")["groups"][0]["rows"]], [("大贝壳", "5 金币")])
+        self.assertTrue(self.do("item_off", code=code)["ok"])
+        self.assertEqual(self.page("items/sale")["groups"], [])
+        self.assertTrue(self.do("item_del", code=code)["ok"])
+        self.assertIsNone(self.page(f"item/{code}"))
+        self.assertTrue(self.do("items_bulk", text="金苹果【恢复体力】\n银苹果")["ok"])
+        self.assertTrue(self.do("place_new", name="琴房", description="", locked="0")["ok"])
+        pid = next(p["id"] for p in rpg.places() if p["name"] == "琴房")
+        self.assertTrue(self.do("place_set", key=f"{pid}/locked", v="1")["ok"])
+        self.assertTrue(self.do("place_key", place=pid, role=self.a, v="1")["ok"])
+        keys = {r["t"]: r["sw"] for r in self.page(f"place/{pid}")["groups"][1]["rows"]}
+        self.assertEqual(keys, {"小满": True, "阿川": False})
+        self.assertTrue(self.do("place_del", id=pid)["ok"])
+        self.assertIsNone(self.page(f"place/{pid}"))
+
+    def test_gacha_page(self):
+        from changri.core import gacha
+        self.do("item_new", name="贝壳", kind="item", description="", uses="1", give="1")
+        from changri.core import rpg
+        code = rpg.items()[0]["code"]
+        self.assertTrue(self.do("gacha_save", id="", name="盲盒", note="", pity="10", mode="weight")["ok"])
+        pid = gacha.pools()[0]["id"]
+        self.assertTrue(self.do("gacha_add", id=pid, item=code, n="1", weight="30", rare="1")["ok"])
+        d = self.page(f"gpool/{pid}")
+        self.assertIn("30%", d["groups"][0]["note"])                       # 加起来不是 100% 要说一声
+        z = gacha.pools()[0]["prizes"][0]["id"]
+        self.assertTrue(self.do("gacha_prize", id=z, stock="0", v="100")["ok"])
+        self.assertEqual(self.page(f"gpool/{pid}")["groups"][0]["note"], "")
+        self.assertTrue(self.do("gacha_on", id=pid, v="0")["ok"])
+        self.assertTrue(self.do("gacha_save", id=pid, name="盲盒二", note="", pity="0", mode="weight")["ok"])
+        p = gacha.pools()[0]
+        self.assertEqual((p["name"], p["enabled"], len(p["prizes"])), ("盲盒二", 0, 1))      # 改名字不会把关着的池子打开
+        r = self.do("gacha_grant", role="all", pool="通用", n="2")
+        self.assertEqual((r["ok"], "2 个人" in r["msg"]), (True, True))
+        self.assertTrue(self.do("gacha_out", id=z)["ok"])
+        self.assertTrue(self.do("gacha_del", id=pid)["ok"])
+        self.assertIsNone(self.page(f"gpool/{pid}"))
+
+    def test_phone_page(self):
+        from changri.core import extensions, netcheck, phoneserver
+        self.assertEqual(self.page("phone")["dock"]["t"], "去开小手机")
+        with mock.patch.object(phoneserver, "start", return_value="小手机没能启动"):
+            self.assertFalse(self.do("phone_on", v="1")["ok"])
+        self.assertEqual(get_config("phone_enabled"), "0")
+        with mock.patch.object(phoneserver, "start", return_value="好了"), mock.patch.object(phoneserver, "running", return_value=True):
+            self.assertTrue(self.do("phone_on", v="1")["ok"])
+            self.assertTrue(extensions.is_enabled("phone"))
+            with mock.patch.object(netcheck, "probe_outside", return_value={"state": "closed", "msg": "外网连不上"}):
+                self.do("phone_check")
+            d = self.page("phone")
+            self.assertEqual((d["head"]["big"], d["head"]["s"]), ("玩家可能打不开", "外网连不上"))
+            self.do("phone_pause", v="1")
+            self.assertEqual(self.page("phone")["head"]["big"], "已暂停通讯")
+            self.assertIn("hold", next(x for x in d["groups"][1]["onoff"] if x["t"] == "聊天室"))       # 会改约会在哪里聊的，要按住才开
+            self.assertTrue(self.do("phone_play", k="games", v="0")["ok"])
+            self.assertFalse(extensions.is_enabled("games"))
+            self.assertFalse(self.do("phone_play", k="trpg", v="0")["ok"])
+            self.assertTrue(self.do("phone_set", key="visual", v="classic")["ok"])
+            self.assertFalse(self.do("phone_set", key="visual", v="没有")["ok"])
+            self.assertFalse(self.do("phone_set", key="game_daily_attempts", v="0")["ok"])
+            self.assertTrue(self.do("codes_all")["ok"])
+            old = self.rows("codes")[0]["v"]
+            self.assertTrue(self.do("code_new", role=self.a)["ok"])
+            self.assertNotEqual(self.rows("codes")[0]["v"], old)
+            self.do("phone_on", v="0")
+            self.assertEqual(get_config("phone_enabled"), "0")
+
+    def test_all_page_tucks_rare_groups(self):
+        g = {x["title"]: x for x in self.c.get("/m/all").get_json()["groups"]}
+        self.assertEqual([t for t, x in g.items() if x["tuck"] == "row"], ["群和管理员", "机器人和服务器"])
+        self.assertEqual(next(i for i in g["玩法"]["items"] if i["id"] == "rpg_page")["go"], "items")
+
+    def test_long_intro_folds_only_in_app(self):
+        web = self.c.get("/collect").get_data(as_text=True)
+        app = self.c.get("/collect", headers={"User-Agent": "ChangriAdminApp/1.0.2"}).get_data(as_text=True)
+        self.assertNotIn("skin.js", web)
+        self.assertIn("skin.js", app)
+
+    def test_person_locks_bag_erase(self):
+        f = {"role": self.a, "from": "20:00", "to": "21:30", "note": "出差"}
+        self.assertTrue(self.do("lock", day="", **f)["ok"])
+        self.assertFalse(self.do("lock", day="", **{**f, "to": ""})["ok"])
+        row = self.page(f"locks/{self.a}")["groups"][0]["rows"]
+        self.assertEqual(len(row), 1)
+        self.assertIn("每天", row[0]["t"])
+        self.assertTrue(self.do("unlock", id=row[0]["btn"]["arg"]["id"])["ok"])
+        self.assertEqual(self.page(f"locks/{self.a}")["groups"][0]["rows"], [])
+        code = rpg.items()[0]["code"]
+        rpg.adjust(self.a, code, 3)
+        self.assertTrue(self.do("bag", key=f"{self.a}/{code}", v="1")["ok"])
+        self.assertEqual(rpg.inventory(self.a)[0]["count"], 1)
+        self.assertFalse(self.do("bag", key=f"{self.a}/{code}", v="-1")["ok"])
+        self.assertTrue(self.do("bag", key=f"{self.a}/{code}", v="0")["ok"])
+        self.assertEqual([x for x in rpg.inventory(self.a) if x["count"] > 0], [])
+        self.assertFalse(self.do("erase", role=self.a, word="小")["ok"])
+        self.assertTrue(roles.get_role(self.a))
+        self.assertTrue(self.do("erase", role=self.a, word="小满")["ok"])
+        self.assertIsNone(roles.get_role(self.a))
 
     def test_names_are_not_html(self):
         """数据只走 JSON，页面模板里不直接写角色名。"""

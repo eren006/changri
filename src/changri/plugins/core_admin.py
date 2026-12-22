@@ -50,7 +50,7 @@ async def _(event: GroupMessageCreateEvent, args=CommandArg()):
         await block_cmd.finish(NEED_ROLE)
     parts = _name_args(args)
     if not parts:
-        await block_cmd.finish("⚠️ 格式：拉黑 角色名 [静默/不静默]\n例：拉黑 张三\n例：拉黑 张三 静默")
+        await block_cmd.finish("⚠️ 格式：拉黑 角色名（后面可以再写 静默 或 不静默）\n例：拉黑 张三\n例：拉黑 张三 静默")
     target = roles.get_role_by_name(parts[0])
     if not target:
         await block_cmd.finish(f"❌ 未找到角色「{parts[0]}」")
@@ -140,6 +140,37 @@ async def _(event: GroupMessageCreateEvent):
         await unset_announce.finish(_admin_only("取消公告群"))
     announce_core.set_announce("", "")
     await unset_announce.finish("✅ 已取消公告群。")
+
+
+set_stage = _cmd("设为戏群")
+
+
+@set_stage.handle()
+async def _(event: GroupMessageCreateEvent):
+    """以前放在「出场」扩展里，出场关着时这条指令一声不吭（2026-12-20 有团碰到）。戏群论坛、点歌、掉落、心愿都用，挪到这里。"""
+    if not admins.is_admin(_bid(), _sender(event)):
+        await set_stage.finish(_admin_only("设为戏群"))
+    if "公告群" in announce_core.roles_of(_bid(), event.group_openid):     # 戏群和公告群不能是同一个群（作者 2026-12-02 定）
+        await set_stage.finish("❌ 这个群已经是公告群了，戏群和公告群不能是同一个群。\n"
+                               "请到真正演戏的那个群里发「设为戏群」。如果就是想把这个群改成戏群，先在这里发「取消公告群」，再到别的群发「设为公告群」。")
+    from changri.core import entrance
+    entrance.set_stage(_bid(), event.group_openid)
+    also = announce_core.roles_of(_bid(), event.group_openid)
+    note = f"\n\n注意：这个群同时也是{'、'.join(also)}。" if also else ""
+    await set_stage.finish("✅ 已把这个群设为戏群：出场、论坛新帖、点歌，还有礼物、短信、心动信的公开掉落，都会发到这里。"
+                           + note + announce_core.PUSH_HINT)
+
+
+unset_stage = _cmd("取消戏群")
+
+
+@unset_stage.handle()
+async def _(event: GroupMessageCreateEvent):
+    if not admins.is_admin(_bid(), _sender(event)):
+        await unset_stage.finish(_admin_only("取消戏群"))
+    from changri.core import entrance
+    entrance.set_stage("", "")
+    await unset_stage.finish("✅ 已取消戏群。")
 
 
 def _also(event, label: str) -> str:

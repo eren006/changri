@@ -8,12 +8,19 @@
     {% if closed %}<div class="notice" style="margin:12px 16px">{{ closed }}</div>{% else %}
     <details class="fm-new"{% if not posts %} open{% endif %}>
       <summary>发新帖</summary>
-      <form method="post" action="{{ url_for('forum_new') }}">
+      <form method="post" action="{{ url_for('forum_new') }}"{% if images_ok %} enctype="multipart/form-data"{% endif %} id="fmForm">
         <input type="hidden" name="_csrf" value="{{ csrf() }}">
         <label for="fmSign">署名（不写就用你的角色名{% if last_sign %}；已填上你上次用的{% endif %}。写别的名字别人看不出是你）</label>
         <input id="fmSign" name="sign" maxlength="12" autocomplete="off" placeholder="{{ role.name }}" value="{{ last_sign }}">
         <label for="fmText">内容</label>
-        <textarea id="fmText" name="content" rows="4" maxlength="{{ max_len }}" placeholder="想让谁看到，就写「@对方的角色名」，对方会收到提醒" required></textarea>
+        <textarea id="fmText" name="content" rows="4" maxlength="{{ max_len }}" placeholder="想让谁看到，就写「@对方的角色名」，对方会收到提醒"{% if not images_ok %} required{% endif %}></textarea>
+        {% if images_ok %}
+        <span class="fm-hint" id="fmPicHint">配图（选填，最多 {{ max_images }} 张；只发图不写字也行）</span>
+        <div class="fm-pics" id="fmPics">
+          <label class="fm-add" id="fmAdd"><input id="fmFiles" type="file" name="images" accept="image/png,image/jpeg,image/gif,image/webp" multiple aria-describedby="fmPicHint"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10.5" r="1.6"/><path d="M4 17l5-4.5 3.5 3 3-2.5 4.5 4"/></svg>选图片</label>
+        </div>
+        <p class="fm-hint" id="fmPicErr" role="alert" hidden></p>
+        {% endif %}
         <button class="send" type="submit">发帖</button>
       </form>
     </details>
@@ -23,6 +30,7 @@
     <a class="fm-row" href="{{ url_for('forum_thread', post_id=p.id) }}">
       <div class="fm-top"><span class="fm-no">#{{ p.no }}</span><b class="fm-sign">{{ p.sign }}</b><span class="fm-time">{{ p.time }}</span></div>
       <div class="fm-text">{{ p.text }}</div>
+      {% if p.pics %}<div class="fm-thumbs">{% for i in p.pics %}<img src="{{ url_for('forum_image', image_id=i, s='thumb') }}" alt="配图" loading="lazy">{% endfor %}</div>{% endif %}
       <div class="fm-meta"><span>{{ p.n }} 条回复</span><span class="fm-v"><svg class="fm-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10v10H4a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1h3Zm0 0 4.2-6.3A1.7 1.7 0 0 1 14.3 5l-.8 4h5.4a2 2 0 0 1 2 2.4l-1.4 7A2 2 0 0 1 17.5 20H7"/></svg>{{ p.up }}</span><span class="fm-v"><svg class="fm-ic" viewBox="0 0 24 24" aria-hidden="true" style="transform:scaleY(-1)"><path d="M7 10v10H4a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1h3Zm0 0 4.2-6.3A1.7 1.7 0 0 1 14.3 5l-.8 4h5.4a2 2 0 0 1 2 2.4l-1.4 7A2 2 0 0 1 17.5 20H7"/></svg>{{ p.down }}</span></div>
     </a>
     {% else %}<div class="empty">还没有人发帖。</div>{% endfor %}
@@ -32,6 +40,19 @@
     .fm-new{margin:12px 16px;border:1px solid var(--line);border-radius:14px;padding:4px 14px 12px;background:var(--bg)}
     .fm-new summary{cursor:pointer;padding:10px 0;font-weight:600}
     .fm-new form{display:flex;flex-direction:column}
+    .fm-hint{margin:12px 0 0;font-size:13px;color:var(--muted)}
+    .fm-pics{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+    .fm-pic{position:relative;width:76px;height:76px}
+    .fm-pic img{width:100%;height:100%;object-fit:cover;border-radius:10px;display:block}
+    .fm-pic button{position:absolute;top:0;right:0;width:36px;height:36px;padding:0;border:0;background:none;cursor:pointer}
+    .fm-pic button span{display:block;width:22px;height:22px;margin:4px 4px 0 auto;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;font-size:16px;line-height:21px;text-align:center}
+    .scroll form .fm-add{position:relative;margin:0;width:76px;height:76px;box-sizing:border-box;border:1px dashed var(--line);border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:12px;color:var(--muted);cursor:pointer}
+    .scroll form .fm-add[hidden]{display:none}
+    .fm-add input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+    .fm-add:focus-within{outline:2px solid var(--accent,currentColor);outline-offset:2px}
+    .fm-add svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+    .fm-thumbs{display:flex;gap:6px;margin-top:8px}
+    .fm-thumbs img{width:64px;height:64px;object-fit:cover;border-radius:8px;display:block}
     .fm-row{display:block;padding:12px 20px;border-bottom:1px solid var(--line);color:inherit}
     .fm-top{display:flex;align-items:baseline;gap:8px}
     .fm-no{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
@@ -42,4 +63,68 @@
     .fm-v{display:inline-flex;align-items:center;gap:4px}
     .fm-meta{display:flex;gap:14px;margin-top:6px;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
   </style>
+  {% if images_ok and not closed %}
+  <script>
+  (function () {
+    // 选好的图先在手机上缩小（最长边 1600）再传，省流量；选好的放回选图框里，照常提交表单
+    var MAX = {{ max_images }}, form = document.getElementById('fmForm'), input = document.getElementById('fmFiles'), box = document.getElementById('fmPics'),
+        add = document.getElementById('fmAdd'), err = document.getElementById('fmPicErr'), text = document.getElementById('fmText'),
+        send = form.querySelector('button.send'), files = [], canSet = false;
+    try { new DataTransfer(); canSet = true; } catch (e) {}
+    function say(t) { err.textContent = t; err.hidden = !t; }
+    function shrink(file) {
+      return new Promise(function (done) {
+        if (!file.size) { done(null); return; }
+        var url = URL.createObjectURL(file), im = new Image();
+        im.onload = function () {
+          var r = Math.min(1, 1600 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas');
+          c.width = Math.max(1, Math.round(im.naturalWidth * r)); c.height = Math.max(1, Math.round(im.naturalHeight * r));
+          var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
+          URL.revokeObjectURL(url);
+          c.toBlob(function (b) { done(b && b.size && b.size < file.size ? new File([b], 'pic.jpg', {type: 'image/jpeg'}) : file); }, 'image/jpeg', 0.85);
+        };
+        im.onerror = function () { URL.revokeObjectURL(url); done(null); };
+        im.src = url;
+      });
+    }
+    function render() {
+      box.querySelectorAll('.fm-pic').forEach(function (n) { URL.revokeObjectURL(n.firstChild.src); n.remove(); });
+      files.forEach(function (f, i) {
+        var d = document.createElement('span'), im = document.createElement('img'), b = document.createElement('button'), s = document.createElement('span');
+        d.className = 'fm-pic'; im.src = URL.createObjectURL(f); im.alt = '第 ' + (i + 1) + ' 张图'; d.appendChild(im);
+        b.type = 'button'; b.setAttribute('aria-label', '去掉第 ' + (i + 1) + ' 张图'); s.textContent = '×'; b.appendChild(s);
+        b.addEventListener('click', function () { files.splice(i, 1); say(''); put(); });
+        d.appendChild(b); box.insertBefore(d, add);
+      });
+      add.hidden = files.length >= MAX;
+    }
+    function put() {
+      if (canSet) { var dt = new DataTransfer(); files.forEach(function (f) { dt.items.add(f); }); input.files = dt.files; }
+      else if (!files.length) input.value = '';
+      render();
+    }
+    input.addEventListener('change', async function () {
+      var picked = Array.from(input.files), bad = 0, room = canSet ? MAX - files.length : MAX;
+      say('');
+      if (!canSet) {                      // 很老的浏览器改不了选图框：原图直接传，重选就是换掉
+        if (picked.length > MAX) { say('一个帖子最多 ' + MAX + ' 张图，请重新选。'); picked = []; }
+        files = picked; if (!picked.length) input.value = ''; render();
+        box.querySelectorAll('.fm-pic button').forEach(function (b) { b.remove(); }); add.hidden = false;
+        return;
+      }
+      send.disabled = true;
+      for (var i = 0; i < picked.length && i < room; i++) { var f = await shrink(picked[i]); if (f) files.push(f); else bad++; }
+      send.disabled = false;
+      put();
+      if (bad) say('有 ' + bad + ' 张图打不开，没有放进来。换一张，或者截个图再选。');
+      else if (picked.length > room) say('一个帖子最多 ' + MAX + ' 张图，多出来的没有放进来。');
+    });
+    form.addEventListener('submit', function (e) {
+      if (!text.value.trim() && !files.length) { e.preventDefault(); say('写点内容，或者选一张图再发。'); return; }
+      send.disabled = true; send.textContent = '发送中…';
+    });
+    window.addEventListener('pageshow', function () { send.disabled = false; send.textContent = '发帖'; });
+  })();
+  </script>
+  {% endif %}
 {% endblock %}

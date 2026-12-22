@@ -65,10 +65,11 @@ def taken_by_other(owner_id: int, target_id: int, name: str) -> bool:
 
 def claim(owner_id: int, target_id: int, name: str) -> tuple[bool, str, int]:
     """自定义署名发短信、送礼时登记：在这位收件人那里，这个匿名就是 owner（先到先得）。自己用过的接着用。返回 (ok, 提示, alias_id)。"""
+    from . import smskinds
     name = (name or "").strip()
     if not norm(name) or len(name) > SIGN_MAX:
         return False, f"匿名要在 {SIGN_MAX} 字以内。", 0
-    if re.search(r"\s", name) or any(ch in name for ch in "@＠【】「」/／|｜,，、;；:：") or "短信" in name or "送礼" in name or norm(name) in {norm(x) for x in RESERVED}:
+    if re.search(r"\s", name) or any(ch in name for ch in "@＠【】「」/／|｜,，、;；:：") or any(w in name for w in ("短信", "送礼", *smskinds.names(old=False))) or norm(name) in {norm(x) for x in RESERVED}:
         return False, f"「{name}」不能当匿名，换一个。", 0
     if impersonates(name):
         return False, f"「{name}」是别人（或你自己）的名字、昵称，不能当匿名，换一个。", 0
@@ -150,14 +151,14 @@ def create(owner_id: int, target_id: int, name: str) -> tuple[bool, str, int]:
     return True, "", aid
 
 
-def precheck(role, a, text: str) -> str:
+def precheck(role, a, text: str, sub_id: int = 0) -> str:
     """能发返回空串。规则同短信（时段、功能权限、长度、每日次数、冷却），但不看真实身份的拉黑。"""
-    from . import godmode, messaging, windows
+    from . import godmode, messaging, smskinds, windows
     if not side(a, role["id"]):
         return "找不到这段匿名对话。"
     if a["blocked_by"]:
         return "这段匿名对话已经结束了。"
-    closed = windows.check("sms") or godmode.check(role["id"], "sms")
+    closed = windows.check("sms") or godmode.check(role["id"], "sms") or smskinds.closed(sub_id, role["id"])
     if closed:
         return closed
     text = (text or "").strip()
@@ -166,20 +167,20 @@ def precheck(role, a, text: str) -> str:
     lim_len = get_int("msg_max_len", 200)
     if len(text) > lim_len:
         return f"内容太长了，最多 {lim_len} 字。"
-    lim, used = messaging.daily_limit("sms"), messaging.day_count(role["id"], "sms")
+    lim, used = messaging.daily_limit("sms", sub_id), messaging.day_count(role["id"], "sms", sub_id)
     if lim > 0 and used >= lim:
-        return f"今天的短信次数用完了（{used}/{lim}），天数更新后再发。"
+        return smskinds.used_up(role["id"], sub_id, used, lim)
     left = messaging.cooldown_left(role["id"], "sms")
     if left:
         return f"发得太快了，{left} 秒后再试。"
     return ""
 
 
-async def send(role, alias_id: int, text: str, send_fn) -> tuple[bool, str]:
-    from . import messaging, qqface
+async def send(role, alias_id: int, text: str, send_fn, sub_id: int = 0) -> tuple[bool, str]:
+    from . import messaging, qqface, smskinds
     text = qqface.to_text(text)
     a = get(alias_id)
-    why = precheck(role, a, text)
+    why = precheck(role, a, text, sub_id)
     if why:
         return False, why
     text = text.strip()
@@ -187,24 +188,25 @@ async def send(role, alias_id: int, text: str, send_fn) -> tuple[bool, str]:
         frm, to, sign, shown = a["owner_id"], a["target_id"], a["alias"], a["target_name"]
     else:                                         # 对方 → 化名主人：落款写清是回给哪个化名的
         frm, to, sign, shown = a["target_id"], a["owner_id"], f"{a['target_name']}（回你的化名「{a['alias']}」）", a["alias"]
-    c = _chaos(frm, to, sign, text)
+    c = _chaos(frm, to, sign, text) if smskinds.allows(sub_id, "chaos") else None
     content, true_to = (c["shown"], c["true_to"]) if c else (text, to)
     if true_to != to:                             # 误投：第三个人不在这段对话里，按落款进他的署名会话；orig_alias 让发件人这边还挂在匿名对话上
-        mid = messaging.queue_message("sms", frm, true_to, "", content, sign)
+        mid = messaging.queue_message("sms", frm, true_to, "", content, sign, sub_id=sub_id)
         with get_conn() as conn:
             conn.execute("UPDATE messages SET orig_alias=? WHERE id=?", (alias_id, mid))
     else:
-        mid = messaging.queue_message("sms", frm, to, "", content, sign, alias_id=alias_id)
+        mid = messaging.queue_message("sms", frm, to, "", content, sign, alias_id=alias_id, sub_id=sub_id)
     if c:
         from . import chaosletter
         messaging.set_original(mid, to if true_to != to else 0, text if content != text else None)
         chaosletter.attach(c["log_id"], mid, c, to_shown=shown)        # 公告里写化名 / 收件人，不写化名背后是谁
-    lim, used = messaging.daily_limit("sms"), messaging.day_count(role["id"], "sms")
+    lim, used = messaging.daily_limit("sms", sub_id), messaging.day_count(role["id"], "sms", sub_id)
+    word = (smskinds.get(sub_id) or {}).get("name", "") if sub_id else ""
     tail = f"（今天 {used}/{lim}）" if lim > 0 else ""
     if await messaging.deliver(mid, send_fn):
         from . import sendmsg
         await sendmsg.after_delivered(mid, send_fn)
-        return True, f"已送达「{shown}」。{tail}"
+        return True, f"{word}已送达「{shown}」。{tail}"
     return True, f"「{shown}」那边暂时收不到，已记下，稍后会自动重试。"
 
 

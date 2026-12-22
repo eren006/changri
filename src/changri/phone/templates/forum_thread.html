@@ -16,6 +16,7 @@
     <article class="fm-floor" id="f1">
       <div class="fm-top"><span class="fm-no">1 楼</span><b class="fm-sign">{{ post.sign }}</b><span class="fm-time">{{ post.time }}</span></div>
       <div class="fm-body">{{ post.text }}</div>
+      {% if post.pics %}<div class="fm-imgs n{{ post.pics|length }}">{% for i in post.pics %}<a href="{{ url_for('forum_image', image_id=i) }}" data-view><img src="{{ url_for('forum_image', image_id=i) }}" alt="帖子里的图，点开看大图" loading="lazy"></a>{% endfor %}</div>{% endif %}
       {{ votes(1, post.up, post.down) }}
     </article>
     {% for f in floors %}
@@ -47,6 +48,10 @@
     .fm-sign{font-weight:600}
     .fm-time{margin-left:auto;color:var(--muted);font-size:12px}
     .fm-body{margin-top:4px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}
+    .fm-imgs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}
+    .fm-imgs.n1{display:block}.fm-imgs.n2{grid-template-columns:1fr 1fr}
+    .fm-imgs a{display:block}.fm-imgs img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;display:block}
+    .fm-imgs.n1 img{width:auto;max-width:100%;max-height:360px;aspect-ratio:auto}
     .fm-q{margin:6px 0 0;padding:6px 10px;border-left:3px solid var(--line);color:var(--muted);font-size:14px}
     .fm-votes{display:flex;align-items:center;gap:4px;margin-top:6px}
       .fm-ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round;flex:none}

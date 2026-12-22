@@ -35,7 +35,7 @@ def _events(c) -> list[dict]:
                        "WHERE m.error!='已撤回' AND m.status!='failed' ORDER BY m.id"):
         num, label = _day_of(m["day"])
         out.append({"type": m["kind"], "ts": m["created_ts"], "day_num": num, "day_label": label,
-                    "frm": m["sign"] or m["fn"], "to": m["tn"], "title": m["title"], "content": m["content"]})
+                    "frm": m["sign"] or m["fn"], "to": m["tn"], "title": m["title"], "content": m["content"], "sub": m["sub"]})
     for m in c.execute("SELECT l.*, t.name AS tn FROM lovemails l JOIN roles t ON t.id=l.to_role_id WHERE l.status='sent' ORDER BY l.id"):
         num, label = _day_of(m["day"])
         out.append({"type": "lovemail", "ts": m["sent_ts"] or m["created_ts"], "day_num": num, "day_label": label,
@@ -65,7 +65,7 @@ def snapshot(season_id: int) -> dict:
             lines = [{"ts": ln["ts"], "name": ln["name"], "text": ln["text"], "rp": ln["is_rp"], "chars": ln["chars"]}
                      for ln in c.execute("SELECT ts, name, text, is_rp, chars FROM room_lines WHERE room_id=? ORDER BY ts, id", (r["id"],))]
             num, label = _day_label(r["day"], r["dkey"])
-            rooms.append({"id": r["id"], "kind": r["kind"], "day": r["day"], "start_hm": r["start_hm"], "end_hm": r["end_hm"], "place": r["place"],
+            rooms.append({"id": r["id"], "kind": r["kind"], "sub": r["sub"], "day": r["day"], "start_hm": r["start_hm"], "end_hm": r["end_hm"], "place": r["place"],
                           "status": r["status"], "created_ts": r["created_ts"], "ended_ts": r["ended_ts"], "day_num": num, "day_label": label,
                           "members": mem, "lines": lines})
         events = _events(c)
@@ -94,7 +94,7 @@ def get(season_id: int) -> dict | None:
     rooms = json.loads(gzip.decompress(r["rooms"]).decode("utf-8")) if r["rooms"] else []
     words = summary.get("terms") or {}
     for x in rooms:
-        x["kind_name"] = tr(x["kind"], words)                  # 那一季的叫法；kind 还是默认词，程序判断用
+        x["kind_name"] = x.get("sub") or tr(x["kind"], words)                  # 那一季的叫法；kind 还是默认词，程序判断用
     return {"created_ts": r["created_ts"], "summary": summary, "rooms": rooms}
 
 

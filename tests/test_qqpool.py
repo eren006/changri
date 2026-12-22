@@ -132,6 +132,25 @@ class Admin(unittest.TestCase):
         c.post("/qqlink/group/123456/delete", data={"_csrf": tok("/qqlink")})
         self.assertFalse(qqpool.in_pool("123456"))
 
+    def test_release_cleaning_qq_group(self):
+        """小号的群停在「等人退群」（小号掉线、被移出群就一直查不到人），后台能手动放回池。"""
+        from changri.core import pool
+        clear()
+        webusers.create_user("boss", "longenough1", "owner")
+        c = create_app().test_client()
+        tok = lambda p: re.search(r'name="_csrf" value="([^"]+)"', c.get(p).get_data(as_text=True)).group(1)
+        c.post("/login", data={"username": "boss", "password": "longenough1", "_csrf": tok("/login")})
+        qqpool.join_set("", "100001", "A组")
+        g = [x for x in pool.all_groups() if x["real_gid"] == "100001"][0]
+        r = c.post("/qqlink/sets/clean/100001", data={"_csrf": tok("/qqlink")}, follow_redirects=True)
+        self.assertIn("不用放回", r.get_data(as_text=True))                       # 空闲的群不用放回
+        pool.release(g["id"], "cleaning")
+        html = c.get("/qqlink?view=settings").get_data(as_text=True)
+        self.assertIn("人已退光，放回池", html)
+        r = c.post("/qqlink/sets/clean/100001", data={"_csrf": tok("/qqlink")}, follow_redirects=True)
+        self.assertIn("已放回群号池", r.get_data(as_text=True))
+        self.assertEqual(pool.get(g["id"])["state"], "free")
+
 
 if __name__ == "__main__":
     unittest.main()

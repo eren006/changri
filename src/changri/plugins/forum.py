@@ -1,5 +1,6 @@
 """论坛（官方扩展，可在「功能与设置」里开关，改了要重启）：发帖、回复、点赞点踩、查看、删帖删楼层。
-规则和数据在 core/forum.py；后台管理页是 /forum。开放时段用设置里的 window_forum。"""
+规则和数据在 core/forum.py；主帖带图（core/forumimages.py，平时关着）先发文字再单独发图；后台管理页是 /forum。开放时段用设置里的 window_forum。"""
+import asyncio
 import re
 
 import nonebot
@@ -8,11 +9,11 @@ from nonebot.adapters.qq import Bot, GroupMessageCreateEvent
 from nonebot.matcher import Matcher
 from nonebot.params import CommandArg
 
-from changri.core import admins, announce, forum, forumnotice, godmode, roles, windows
+from changri.core import admins, announce, forum, forumimages, forumnotice, godmode, roles, windows
 from changri.core.db import per_bot
 from changri.core.buttons import Btn
 from changri.core.dicecard import md_escape
-from changri.core.qqsend import _send_with_buttons, finish_usage, reply_buttons, send_to_group
+from changri.core.qqsend import MessageSegment, _send_with_buttons, download_images, finish_usage, reply_buttons, send_images_to_group, send_to_group
 from changri.core.textutil import parse_id
 
 nonebot.require("nonebot_plugin_apscheduler")
@@ -42,19 +43,28 @@ def _blocked(me, *texts: str) -> str:
     return "内容里有不能发送的词，请改一改再发。" if phonegate.blocked_hit(me["name"], "论坛", *texts) else ""
 
 
-async def _tell_announce(text: str, btns=None, md: str = "") -> None:
+def _image_count(event) -> int:
+    return sum(seg.type == "image" for seg in event.get_message())
+
+
+async def _tell_announce(text: str, btns=None, md: str = "", images=()) -> int:
     """播新帖：只发戏群（作者 2026-12-02 定；没设戏群就不播）。
-    btns：下面挂的按钮，有就整条发成 Markdown（几百字也一条发完）；发不了 Markdown 才退回图 / 文字。md：排好版的 Markdown。"""
+    btns：下面挂的按钮，有就整条发成 Markdown（几百字也一条发完）；发不了 Markdown 才退回图 / 文字。md：排好版的 Markdown。
+    images：主帖的图，文字发出去以后再一张张单独发（作者 2026-12-22 定）。返回有几张没发出来。"""
+    missed = 0
     for bot_id, gid in announce.broadcast_targets("forum"):
         bot = nonebot.get_bots().get(bot_id)
         if bot is None:
             continue
         try:
-            if btns and await _send_with_buttons(bot, gid, text, btns, long_md=True, md=md) is not None:
-                continue                                 # 一条 Markdown 装下全文 + 按钮
-            await send_to_group(bot, gid, text)          # 没有按钮权限：长的画成图，短的发文字
+            if not (btns and await _send_with_buttons(bot, gid, text, btns, long_md=True, md=md) is not None):   # 一条 Markdown 装下全文 + 按钮
+                await send_to_group(bot, gid, text)      # 没有按钮权限：长的画成图，短的发文字
         except Exception:  # noqa: BLE001 播报发不出去不影响发帖
-            pass
+            missed += len(images)                        # 文字都没发出去，光发图没头没尾
+            continue
+        if images:
+            missed += len(images) - await send_images_to_group(bot, gid, list(images))
+    return missed
 
 
 SEP = "\n\n***\n\n"          # Markdown 分隔线
@@ -81,7 +91,7 @@ up_cmd = _cmd("点赞")
 down_cmd = _cmd("点踩")
 up_floor = _cmd("点赞楼层")
 down_floor = _cmd("点踩楼层")
-view_cmd = _cmd("查看帖子", {"看帖"})
+view_cmd = _cmd("查看帖子", {"看帖", "看帖子"})
 forum_cmd = on_command("论坛", priority=10, block=True, force_whitespace=True)   # 「论坛」「论坛 001」；「论坛好热闹」这种聊天不算指令
 
 
@@ -91,9 +101,16 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     if not me:
         await post_cmd.finish(NEED_ROLE)
     t = args.extract_plain_text().strip()
-    if not t:
+    n_img = _image_count(event)
+    if n_img and not forumimages.enabled():
+        await post_cmd.finish(forumimages.OFF_MSG)
+    if n_img > forumimages.MAX:
+        await post_cmd.finish(forumimages.MANY_MSG)
+    if not t and not n_img:
         await finish_usage(post_cmd, "用法：发帖 内容（用角色名署名）\n想换个署名：发帖 署名：路人甲 内容\n想让谁看到：内容里写「@角色名」，对方的个人群会收到提醒\n例：发帖 今天天气真好！\n　　发帖 署名：路人甲 今天天气真好！", "发帖 ")
     sign, content = forum.split_sign(t, me["name"])
+    if not content and n_img:
+        content = forumimages.ONLY_PIC
     if not content:
         await post_cmd.finish("帖子内容不能为空。")
     if len(content) > 1000:
@@ -101,9 +118,18 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     closed = windows.check("forum") or godmode.check(me["id"], "forum") or forum.sign_problem(sign, me["id"]) or _blocked(me, sign, content)
     if closed:
         await post_cmd.finish(closed)
-    pid = forum.new_post(me["id"], sign, content)
-    await _tell_announce(*new_post_text(pid, sign, content))
-    await post_cmd.finish(f"✅ 已发帖，贴号 {forum.pid(pid)}。")
+    pics = []
+    if n_img:                                            # 当场下载（QQ 的图片链接会过期）；少一张都不发，免得玩家以为图带上了
+        raw = await download_images(event.get_message(), limit=forumimages.MAX, max_bytes=forumimages.MAX_FILE)
+        if len(raw) < n_img:
+            await post_cmd.finish("⚠️ 有图片没收到，或者图片太大了，这个帖子没有发出去。过一会儿再发一次，还不行就换一张图。")
+        pics, why = await asyncio.to_thread(forumimages.prepare, raw)      # 压图要一会儿，别卡住别人的消息
+        if why:
+            await post_cmd.finish(why)
+    pid = forum.new_post(me["id"], sign, content, pics)
+    missed = await _tell_announce(*new_post_text(pid, sign, content), images=[full for full, _ in pics])
+    await post_cmd.finish(f"✅ 已发帖，贴号 {forum.pid(pid)}" + (f"，带了 {len(pics)} 张图" if pics else "") + "。"
+                          + (f"\n有 {missed} 张图没能发到戏群里，发「看帖 {forum.pid(pid)}」可以再看一次。" if missed else ""))
 
 
 @reply_cmd.handle()
@@ -111,6 +137,8 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     me = _me(bot, event)
     if not me:
         await reply_cmd.finish(NEED_ROLE)
+    if _image_count(event):                              # 只有主帖能带图（作者 2026-12-22 定）；以前图悄悄丢掉、不告诉玩家
+        await reply_cmd.finish(forumimages.REPLY_MSG)
     p = args.extract_plain_text().split(None, 1)
     n = forum.parse_post_ref(p[0]) if p else None
     if not n or len(p) < 2:
@@ -196,7 +224,7 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     if not _is_admin(bot, event):
         await del_post.finish(NOT_ADMIN)
     n = forum.parse_post_ref(args.extract_plain_text())
-    await del_post.finish(f"✅ 已删除帖子 {forum.pid(n)}（连同回复和点赞）。" if n and forum.delete_post(n) else "用法：删帖 贴号（没有这个帖子也会提示这条）。")
+    await del_post.finish(f"✅ 已删除帖子 {forum.pid(n)}（连同图、回复和点赞）。" if n and forum.delete_post(n) else "用法：删帖 贴号（没有这个帖子也会提示这条）。")
 
 
 @del_floor.handle()
@@ -257,12 +285,12 @@ async def _(matcher: Matcher, args=CommandArg()):
         if not ps:
             await matcher.finish("论坛还没有帖子。发「发帖 内容」来发第一帖吧。")
         page = min(max(1, page), pages)
-        rows = []
+        rows, pics = [], forumimages.ids_by_post([p["id"] for p in ps])
         for p in ps:
             snip = p["content"].replace("\n", " ")
             snip = snip[:30] + ("…" if len(snip) > 30 else "")
             last = f"最后回复 {forum.when(p['last_ts'])}" if p["n"] else f"发于 {forum.when(p['created_ts'])}"
-            rows.append((forum.pid(p["id"]), p["sign"], snip, f"💬{p['n']}　👍{forum.tally('p%d' % p['id'])[0]}　{last}"))
+            rows.append((forum.pid(p["id"]), p["sign"], snip, f"💬{p['n']}　👍{forum.tally('p%d' % p['id'])[0]}　" + (f"🖼{len(pics[p['id']])}　" if p["id"] in pics else "") + last))
         pg = f"（第 {page}/{pages} 页）" if pages > 1 else ""
         foot = "看某个帖子发「看帖 贴号」" + (f"，翻页发「看帖 第{page + 1}页」" if page < pages else "")
         text = f"📰 论坛{pg}\n" + "\n".join(f"#{a}  {b}：{c}\n　　{d}" for a, b, c, d in rows) + "\n" + foot
@@ -295,6 +323,15 @@ async def _(matcher: Matcher, args=CommandArg()):
     if page < len(pages):
         btns.append(Btn("下一页", f"看帖 {n3} 第{page + 1}页", style="secondary"))
     await reply_buttons(matcher, text, btns, per_row=3, md=md)
+    missed = 0
+    for data in (forumimages.blobs(p["id"]) if page == 1 else []):         # 主帖的图跟在第 1 页后面单独发
+        try:
+            await matcher.send(MessageSegment.file_image(data))
+        except Exception as e:  # noqa: BLE001
+            nonebot.logger.warning(f"[论坛] 帖子 {n3} 的图没发出来：{e}")
+            missed += 1
+    if missed:
+        await matcher.finish(f"有 {missed} 张图没发出来，过一会儿再发一次「看帖 {n3}」试试。")
     await matcher.finish()
 
 

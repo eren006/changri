@@ -25,7 +25,9 @@ _QQ_RE = re.compile(r"\d{5,12}")
 
 
 def make_code(role_id: int, ttl: int = CODE_TTL) -> str:
-    code = "".join(secrets.choice(_CODE_CHARS) for _ in range(6))
+    code = ""
+    while not looks_like_code(code):                         # 全是数字的不要：会被当成 QQ 号，拿到的人用不了
+        code = "".join(secrets.choice(_CODE_CHARS) for _ in range(6))
     set_config(f"extra_code:{code}", json.dumps({"rid": int(role_id), "exp": int(time.time()) + ttl}))
     return code
 

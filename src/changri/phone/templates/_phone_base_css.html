@@ -6,7 +6,9 @@
   --line: #e3e3e8;
   --text: #111114;
   --muted: #65656e;
+  --mute: var(--muted);
   --mine: #6854bc;
+  --mine-ink: var(--mine);      /* 主色当字用（选中项、链接）：深色下换亮一档，按钮和气泡的底色还是 --mine */
   --mine-text: #ffffff;
   --theirs: #f0eff2;
   --theirs-text: #111114;
@@ -25,6 +27,7 @@
     --text: #f2f2f5;
     --muted: #a0a0aa;
     --mine: #6854bc;
+    --mine-ink: color-mix(in srgb, var(--mine) 50%, #fff);
     --theirs: #25252b;
     --theirs-text: #f2f2f5;
     --gift-bg: #29261e;
@@ -194,6 +197,16 @@ a { color: var(--link); text-decoration: none; }
 }
 .compose textarea:focus { outline: none; border-color: var(--mine); }
 .compose.gift-mode textarea { border-color: var(--gift-line); background: var(--gift-bg); color: var(--gift-text); }
+/* 选发哪种短信（加过种类才有） */
+.sms-pick { order: -1; flex-basis: 100%; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+.sms-pick::-webkit-scrollbar { display: none; }
+.sms-pick label { flex-shrink: 0; position: relative; cursor: pointer; }
+.sms-pick input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.sms-pick span { display: flex; align-items: center; gap: 6px; min-height: 44px; box-sizing: border-box; padding: 0 16px; border-radius: 22px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font-size: 14px; }
+.sms-pick small { font-size: 12px; opacity: .75; }
+.sms-pick input:checked + span { background: var(--mine); border-color: var(--mine); color: var(--mine-text); }
+.sms-pick input:focus-visible + span { outline: 2px solid var(--mine); outline-offset: 2px; }
+.compose.gift-mode .sms-pick { display: none; }
 /* 图鉴选择 */
 .gift-row { display: none; order: -1; flex-basis: 100%; gap: 6px; align-items: center; }
 .compose.gift-mode .gift-row { display: flex; }
@@ -659,7 +672,7 @@ a { color: var(--link); text-decoration: none; }
 .app-icon-scifi svg { stroke-linecap: square; stroke-linejoin: bevel; }
 .app-icon-medieval { border-radius: 13px 13px 29px 29px; border-width: 2px; }
 .app-icon-cloudpost { border-radius: 8px; border: 2px dashed color-mix(in srgb,var(--mine) 45%,var(--line)); outline: 1px solid var(--line); outline-offset: -6px; background: var(--bg); }
-.app-icon-medici { border-radius: 8px; border: 1px solid var(--medici-gold, var(--line)); outline: 1px solid var(--medici-gold, var(--line)); outline-offset: -5px; background: linear-gradient(145deg,var(--theirs),var(--bg)); color: var(--mine); }
+.app-icon-medici { border-radius: 8px; border: 1px solid var(--medici-gold, var(--line)); outline: 1px solid var(--medici-gold, var(--line)); outline-offset: -5px; background: linear-gradient(145deg,var(--theirs),var(--bg)); color: var(--mine-ink); }
 .app-icon-republic { border-radius: 10px; border: 3px double color-mix(in srgb,var(--mine) 40%,var(--line)); }
 .admin-app:active .app-icon { transform: scale(.96); }
 .admin-app:focus-visible,.admin-nav button:focus-visible { outline: 2px solid var(--mine); outline-offset: 4px; }
@@ -822,5 +835,9 @@ a { color: var(--link); text-decoration: none; }
 /* 小图标按钮：看起来不变，能点到的范围放大到 44×44（手指点得准） */
 .icon-btn { position: relative; }
 .icon-btn::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; }
-.pick-tab { min-height: 44px; }
+.pick-tab, .form-btn { min-height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
+.pick-tab:disabled, .form-btn:disabled { opacity: .5; cursor: default; }
+.form-btn { background: var(--mine); color: var(--mine-text); font-weight: 600; }
+.form-text { display: block; width: 100%; min-height: 104px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--text); font: inherit; font-size: 16px; line-height: 1.6; resize: vertical; }
+.form-text:focus-visible { outline: 2px solid var(--mine-ink); outline-offset: 1px; }
 </style>

@@ -3,7 +3,7 @@
 - 派送前可「撤回心动信 序号」，撤回会退回那封信算的那一天的次数；
 - 当天的信派送过以后再投的，算第二天（占第二天的次数、第二天派送）——作者定的：没赶上当天派送的都算后一天；
 - 收信人拉黑了寄信人：照短信的规矩，明着拉黑直接拒；静默拉黑看着跟投成功一样，信记成 held，派送时吞掉（不送、寄信人那边显示已送出）；
-- 不写署名就是「匿名」：一行写的「发送心动信 收信人 内容」和【】格式都一样（2026-11 起；以前一行写的会署真名，和选人卡片说的「不写就是匿名」对不上）。
+- 不写署名就是「匿名」：一行写的「发送心动信 收信人 内容」和一行一栏的格式都一样（2026-11 起；以前一行写的会署真名，和选人卡片说的「不写就是匿名」对不上）。
 - 没有可用群的收信人，信留在池里下次再派；
 - 可选「曝光」：派送时按概率把信公开到公告群。
 - 可以附 1 张图（lovemail_image_enabled 开着时，默认关）：只附图不写字也行。派送时整包文字先发，图按顺序跟在后面；
@@ -15,7 +15,7 @@ import re
 import time
 
 from . import blocks, season, windows
-from .textutil import CHUNK, chunk_text
+from .textutil import CHUNK, chunk_text, form_fields
 from .db import get_config, get_conn, get_int
 from .messaging import Send, push_to_role_ex
 
@@ -55,6 +55,17 @@ def next_key(key: str) -> str:
         return key
 
 
+def move_tomorrow(old_key: str, same_day: bool = False) -> None:
+    """换天之后调用（season._put_day）：派送以后投的信记的是 next_key(old_key)，而每次换天键尾的重置次数也会加一，
+    两边对不上，新的一天就不算这几封、能多投（作者 2026-12-22）。这里改记到真正的键上。
+    same_day：管理员重设成同一天（只是清零次数），这些信还是算明天的。"""
+    if _key_day(old_key) is None:                 # 没有进行中的季度，按自然日算：天数怎么改都不影响
+        return
+    new = next_key(today()) if same_day else today()
+    with get_conn() as c:
+        c.execute("UPDATE lovemails SET day=? WHERE day=?", (new, next_key(old_key)))
+
+
 def day_label(key: str) -> str:
     """给玩家看的那一天：S3D2.0 → D2；自然日原样。"""
     d = _key_day(key)
@@ -91,13 +102,10 @@ def today_limit() -> int:
 
 
 def parse_post(text: str) -> tuple[str, str, str]:
-    """解析投稿。支持旧格式【发送对象】【内容】【署名】（不写署名 =「匿名」），也支持「收信人 内容」（没有署名，也是「匿名」）。返回 (收信人, 内容, 署名)。"""
-    def tag(name: str) -> str:
-        m = re.search(rf"【{name}】\s*(.*?)(?=【|\Z)", text, re.S)
-        return m.group(1).strip() if m else ""
-
-    if "【" in text:
-        return tag("发送对象") or tag("收件人"), tag("内容"), tag("署名") or "匿名"
+    """解析投稿。支持一行一栏「发送对象：/内容：/署名：」（不写署名 =「匿名」；以前的【发送对象】写法照样认），也支持「收信人 内容」（没有署名，也是「匿名」）。返回 (收信人, 内容, 署名)。"""
+    f = form_fields(text, ("发送对象", "收件人", "内容", "署名"), late=("署名",))
+    if f is not None:
+        return f.get("发送对象") or f.get("收件人", ""), f.get("内容", ""), f.get("署名") or "匿名"
     parts = text.strip().split(None, 1)
     return (parts[0], parts[1].strip(), "匿名") if len(parts) == 2 else ("", "", "")
 

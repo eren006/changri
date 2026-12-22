@@ -1,0 +1,145 @@
+{#- 外观「波洛侦探」。_themes.html 的 theme_css() 引用 css()，js() 画线索板。素材在 static/poirot/：旧信、电报、礼帽、怀表、老街都是博物馆公开放弃版权的真照片，出处见那里的 SOURCES.txt。
+    1920 年代的旧纸色：泛黄的纸、棕、墨色，一点暗红。装饰都放在本来就空着的地方，不另外占页面高度（作者 12-22：不能为了装饰让页面变长）。 -#}
+{% macro css() %}
+{%- set pd = url_for('static', filename='poirot/') %}
+/* ---------- 波洛侦探 ---------- */
+:root[data-theme="poirot"]{
+  --paper:#ecdbb5; --surface:#faf0d6; --ink:#2a2017; --mute:#625038; --line:#d6bf8f; --soft:#e8d6ab;
+  --field:#87714a; --card-line:#d9c391; --shadow-sm:0 1px 3px 0 rgb(70 45 10 / .10),0 1px 2px -1px rgb(70 45 10 / .10);
+  --night:#2b1f15; --night-ink:#f1e3c4; --night-mute:#c0ab84; --night-line:rgb(226 190 122 / .24);
+  --dusk:#7a2420; --dusk-ink:#fdf3dc; --ok:#46592b; --warn:#7a4b08; --bad:#a02a1c;
+  --po-on:#6d4a1c; --po-brass:#9c7234; --po-string:#8e2f28; --po-note:#f5dc97; --po-tab:#d9bf86; --r:4px; --r-card:4px;
+  --rail-accent:#dcb56c; --rail-hover:rgb(241 227 196 / .06); --rail-active:rgb(220 181 108 / .14);
+  /* 1900 年代的老街照片钉在侧栏最底下，跟着菜单滚（local），摆在菜单项后面 */
+  --rail-bg:url({{ pd }}street.webp) center bottom / 100% auto no-repeat local, linear-gradient(180deg,#33251a 0%,#271b12 60%);
+  /* 百叶窗漏进来的光，很淡；底下是老纸的纤维 */
+  --page-bg:url({{ pd }}blinds.svg) right top / 900px auto no-repeat, url({{ pd }}paper.webp) 0 0 / 200px 200px, var(--paper);
+  --po-serif:"Songti SC","STSong","Noto Serif CJK SC","Source Han Serif SC","Noto Serif SC","SimSun",serif;
+}
+@media (prefers-color-scheme: dark){
+  :root[data-theme="poirot"]{
+    --paper:#1d150e; --surface:#2a1f15; --ink:#f3e6ca; --mute:#c3b08b; --line:#46351f; --soft:#362818;
+    --field:#97815a; --card-line:#4a3822; --shadow-sm:0 1px 3px 0 rgb(0 0 0 / .42),0 1px 2px -1px rgb(0 0 0 / .42);
+    --night:#150e08; --night-line:rgb(226 190 122 / .2);
+    --dusk:#e3ae58; --dusk-ink:#261703; --ok:#b3c47f; --warn:#edb65a; --bad:#ff9d86;
+    --po-on:#a8742a; --po-brass:#d3a457; --po-string:#c4574a; --po-note:#40301a; --po-tab:#52402a;
+    --rail-bg:url({{ pd }}street.webp) center bottom / 100% auto no-repeat local, linear-gradient(180deg,#1b120b 0%,#150e08 60%);
+    --page-bg:var(--paper);
+  }
+}
+@media (min-width:861px){:root[data-theme="poirot"] .rail{padding-bottom:128px}}
+@media (max-width:860px){:root[data-theme="poirot"] .msheet{background-size:min(100%,420px) auto,auto;padding-bottom:calc(150px + env(safe-area-inset-bottom))}}
+/* 标题和小标题用老报纸的宋体；标题上方一粗一细两道线 */
+:root[data-theme="poirot"] main :is(h1,h2),:root[data-theme="poirot"] .ios .label{font-family:var(--po-serif)}
+:root[data-theme="poirot"] main h1::before{content:"";display:block;width:132px;height:6px;margin:0 0 14px;border:solid var(--ink);border-width:2.500px 0 .8px;box-sizing:border-box;opacity:.82}
+/* 正文最宽 1080、侧栏 232：屏幕更宽时那桌旧物也贴到窗口右边。滚动条占宽的电脑上会多出十几像素，裁掉 */
+:root[data-theme="poirot"] body{overflow-x:clip}
+/* 标题右边：从页角伸进来的一桌旧信、电报、礼帽、放大镜和怀表（真旧物照片，出处见 static/poirot/SOURCES.txt） */
+:root[data-theme="poirot"] main::after{content:"";position:absolute;top:0;right:min(0px,calc(1312px - 100vw));width:460px;height:178px;pointer-events:none;background:url({{ pd }}desk.webp) right top/100% auto no-repeat}
+@media (max-width:1100px){:root[data-theme="poirot"] main::after{width:330px;height:128px}}
+@media (max-width:860px){
+  /* 手机上静物放进标题里靠右，长标题自己绕开，不压字 */
+  :root[data-theme="poirot"] main::after{display:none}
+  :root[data-theme="poirot"] main h1::before{float:right;width:82px;height:48px;margin:-8px -4px -8px 4px;border:0;opacity:1;background:url({{ pd }}desk.webp) right top/auto 100% no-repeat}
+}
+@media (prefers-color-scheme:dark){:root[data-theme="poirot"] main::after,:root[data-theme="poirot"] main h1::before{filter:brightness(.84)}}
+/* 右上角本来就有按钮、或者标题下面那行字特别长的页面：缩到它们上面，只露出下半截；单个角色页右边是换人的下拉框，就不放了 */
+:root[data-theme="poirot"] main:has(.rolehead,.mod-help,.lt-long)::after{width:300px;height:70px;background-position:right bottom}
+:root[data-theme="poirot"] main:has(.godhead)::after{display:none}
+@media (max-width:860px){:root[data-theme="poirot"] main .godhead h1::before{display:none}}
+/* 每一段之间：1920 年代的双线 */
+:root[data-theme="poirot"] main section:not(:first-of-type){border-top:3px double color-mix(in srgb,var(--po-brass) 60%,transparent)}
+/* ---- 线索板：框和卡片是钉在板上的纸片（方一点的角、纸的影子）。图钉、回形针、红线、小证物由下面的 js() 画在一层上面，
+   只占框的角和右边页边的空白，不改任何尺寸 ---- */
+:root[data-theme="poirot"] main :is(.card,.ext,.callout,.form,.hub a,.mn-card,.rule,.tester,.pg,.rc-box,details.fold,.ev,.nowcard,.grp,.steps>li,.na-copy,.stat){box-shadow:0 1px 0 rgb(60 45 15 / .10),0 7px 12px -7px rgb(40 28 8 / .38)}
+:root[data-theme="poirot"] .ios{--r:6px;--rs:6px}
+/* 小标题：案卷的索引标签，贴着下面的卡片（总高度跟原来一样） */
+:root[data-theme="poirot"] .ios :is(p,h2).label:not(.qk-t):is(:has(+.card,+.tiles),.mine-hd>*){width:fit-content;max-width:100%;margin:0 0 0 12px;padding:6px 18px 6px 14px;background:var(--po-tab);color:var(--ink);clip-path:polygon(7px 0,calc(100% - 9px) 0,100% 100%,0 100%)}
+:root[data-theme="poirot"] .ios .mine-hd{align-items:flex-end;margin-bottom:0}
+:root[data-theme="poirot"] .ios .label:is(:has(+.card),.mine-hd>*) .qk-n{color:inherit}
+/* 小图标的底色：旧印刷品的墨色，不要鲜亮的 */
+:root[data-theme="poirot"] .ios .ico.c-pink{background:#96525a}
+:root[data-theme="poirot"] .ios .ico.c-blue{background:#4a6274}
+:root[data-theme="poirot"] .ios .ico.c-green{background:#5b6b3e}
+:root[data-theme="poirot"] .ios .ico.c-orange{background:#a86a26}
+:root[data-theme="poirot"] .ios .ico.c-purple{background:#6a5268}
+:root[data-theme="poirot"] .ios .ico.c-red{background:#97352a}
+:root[data-theme="poirot"] .ios .ico.c-teal{background:#4b6a66}
+:root[data-theme="poirot"] .ios .ico.c-gray{background:#6f6350}
+:root[data-theme="poirot"] .ios .ico{border-radius:6px}
+/* 「需要处理」：一张便签 */
+:root[data-theme="poirot"] #todo>.card{background:var(--po-note);border-color:color-mix(in srgb,var(--po-brass) 45%,transparent)}
+/* 数字小卡片：索引卡，顶上一道红线 */
+:root[data-theme="poirot"] .ios .tile,:root[data-theme="poirot"] main .stat{border-top:2px solid var(--po-string)}
+/* 「官方」「核心」这类小标：盖章 */
+:root[data-theme="poirot"] .ui .kind{border-width:1.5px;border-radius:3px;transform:rotate(-2deg);font-weight:600;letter-spacing:.06em}
+:root[data-theme="poirot"] .ui .kind:not(.cur,.warn,.lock,.bad,.ok){color:var(--po-string);border-color:color-mix(in srgb,var(--po-string) 65%,transparent)}
+#clues{position:absolute;left:0;top:0;pointer-events:none;z-index:1;overflow:hidden}
+#clues .st{fill:none;stroke:var(--po-string);stroke-width:1.2;filter:drop-shadow(0 2px 1px rgb(20 10 5 / .28))}
+/* 开关：圆钮是放大镜照着的指纹，打开时底色变深棕 */
+:root[data-theme="poirot"] .sw i::after,:root[data-theme="poirot"] .sw button::after{background:url({{ pd }}knob.svg) center/contain no-repeat;box-shadow:0 1px 2px rgb(20 25 26 / .4);transition:transform .2s cubic-bezier(.22,1,.36,1)}
+:root[data-theme="poirot"] .sw i::after{width:18px;height:18px;left:2px;top:2px}
+:root[data-theme="poirot"] .sw button{background:var(--field)}
+:root[data-theme="poirot"] .sw input:checked~i,:root[data-theme="poirot"] .sw.on button{background:var(--po-on)}
+/* 登录页左边那块：百叶窗的光落在一桌旧信上，上半截本来就暗，给字 */
+:root[data-theme="poirot"] .side{background:url({{ pd }}login.webp) center bottom/cover no-repeat,#1c130c}
+@media (max-width:760px){:root[data-theme="poirot"] .side{background:linear-gradient(90deg,rgb(28 19 12 / .82),rgb(28 19 12 / .1) 75%),url({{ pd }}login.webp) center 78%/cover no-repeat,#1c130c}}
+:root[data-theme="poirot"] .side .horizon{visibility:hidden}
+:root[data-theme="poirot"] ::selection{background:rgb(199 154 69 / .32);color:inherit}
+:root[data-theme="poirot"]{scrollbar-color:#b8a67c transparent}
+:root[data-theme="poirot"] .rail{scrollbar-color:rgb(226 190 122 / .35) transparent}
+@media (prefers-reduced-motion:reduce){:root[data-theme="poirot"] .sw i::after,:root[data-theme="poirot"] .sw button::after{transition:none}}
+{% endmacro %}
+
+{% macro js() %}
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <radialGradient id="po-r" cx="35%" cy="30%" r="75%"><stop stop-color="#d98a78"/><stop offset=".35" stop-color="#94332a"/><stop offset="1" stop-color="#54150f"/></radialGradient>
+  <radialGradient id="po-b" cx="35%" cy="30%" r="75%"><stop stop-color="#fff0c4"/><stop offset=".4" stop-color="#d2a54e"/><stop offset="1" stop-color="#7d5a22"/></radialGradient>
+  <g id="po-pin"><ellipse cx="2" cy="4" rx="5.500" ry="4" fill="#1a0f06" opacity=".28"/><circle r="5.500" fill="url(#po-r)"/><circle r="2.600" cx="-.6" cy="-.8" fill="#c9705f" opacity=".6"/></g>
+  <g id="po-tack"><ellipse cx="1" cy="2.500" rx="4.500" ry="3.500" fill="#1a0f06" opacity=".28"/><circle r="4.200" fill="url(#po-b)"/></g>
+  <path id="po-clip" d="M0 13V-3a4 4 0 0 1 8 0v17a2.600 2.600 0 0 1-5.200 0V0" fill="none" stroke="#b5852f" stroke-width="1.600" stroke-linecap="round"/>
+  <!-- 小证物：钉在页边的旧照片、信封、电报 -->
+{%- for i in range(5) %}
+  <symbol id="po-e{{ i }}" viewBox="{{ i*120 }} 0 120 120"><image href="{{ url_for('static', filename='poirot/bits.webp') }}" width="600" height="120"/></symbol>
+{%- endfor %}
+</defs></svg>
+<script>
+/* 波洛侦探：线索板。给页面上的框钉上图钉、回形针，靠右的几个框用红线从页边牵起来，页边够宽时线上钉几张小证物。
+   全部画在一层 SVG 上，不接收点击，不改页面尺寸；红线只走框的右边角和页边空白，不压字。页面高度变了就重画。 */
+(function(){
+  var main = document.querySelector('main'), ui = main && main.querySelector('.ui'); if (!ui || !window.ResizeObserver) return;
+  var NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), due = 0;
+  svg.id = 'clues'; svg.setAttribute('aria-hidden', 'true'); main.appendChild(svg);
+  function add(tag, a){ var e = document.createElementNS(NS, tag); for (var k in a) e.setAttribute(k, a[k]); svg.appendChild(e); }
+  function use(id, x, y, more){ add('use', {href: '#' + id, transform: 'translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ')' + (more || '')}); }
+  function draw(){
+    due = 0; svg.textContent = '';
+    var m = main.getBoundingClientRect(), u = ui.getBoundingClientRect(), W = document.documentElement.clientWidth - m.left, right = u.right - m.left;
+    svg.setAttribute('width', W); svg.setAttribute('height', u.bottom - m.top);
+    var SEL = '.card,.ext,.callout,.form,.hub a,.mn-card,.rule,.tester,.pg,.rc-box,details.fold,.ev,.nowcard,.grp,.steps>li,.na-copy', pins = [], n = 0, room = Math.min(W - right, 130);
+    ui.querySelectorAll(SEL).forEach(function(b){
+      if (b.parentElement.closest(SEL + ',dialog,[role=dialog]') || b.matches('.tile') || (b.checkVisibility && !b.checkVisibility())) return;
+      var r = b.getBoundingClientRect(); if (r.width < 120 || r.height < 40) return;
+      var x = r.right - m.left, y = r.top - m.top;
+      if (b.matches('.form')) { use('po-clip', r.left - m.left + 18, y - 3); return; }          // 填东西的框只别一枚回形针
+      if (x > right - 4 && !b.matches('.hub a')) pins.push([x - 6, y + 5]);
+      else use(b.matches('.hub a') ? 'po-tack' : 'po-pin', x - 9, y + 6);
+    });
+    var far = room >= 44, k = room >= 100 ? 1.35 : .92, out = right + (far ? room / 2 + 2 : room * .5), ev = [], d = '';
+    for (var i = 0; i + 1 < pins.length; i++){
+      var a = pins[i], c = pins[i + 1], gap = c[1] - a[1], mid = a[1] + gap / 2;
+      if (gap < 24) continue;
+      var e = Math.min(gap / 2, 46);                 // 页边窄（手机）：红线先出到页边再往下走，不贴着字
+      d += 'M' + a[0] + ' ' + a[1] + (far ? 'L' + out + ' ' + mid : 'L' + out + ' ' + (a[1] + e) + 'V' + (c[1] - e)) + 'L' + c[0] + ' ' + c[1];
+      if (far && gap > 84) ev.push([out, mid]);
+    }
+    if (d) add('path', {'class': 'st', d: d});
+    ev.forEach(function(p, i){ add('use', {href: '#po-e' + i % 5, x: p[0] - 31 * k, y: p[1] - 7 * k, width: 62 * k, height: 62 * k}); use('po-tack', p[0], p[1]); });
+    pins.forEach(function(p){ use('po-pin', p[0], p[1]); });
+  }
+  function ask(){ if (!due) due = requestAnimationFrame(draw); }
+  new ResizeObserver(ask).observe(ui); addEventListener('resize', ask); addEventListener('load', ask);
+  ui.addEventListener('toggle', ask, true); ask();
+})();
+</script>
+{% endmacro %}

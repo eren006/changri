@@ -34,25 +34,39 @@ def cooldown_left(role_id: int, kind: str) -> int:
 RECALL_WINDOW = 120   # 官方接口只允许撤回 2 分钟内的消息
 
 
-def day_count(role_id: int, kind: str) -> int:
-    """今天（游戏天数，没有季度按自然日）已经发了几条；撤回的不算。"""
+def _reset_key(kind: str, sub_id: int) -> str:
+    """「重置今日次数」里这一种的键：默认的短信是 sms，加的种类是 sms:编号。"""
+    return f"{kind}:{sub_id}" if sub_id else kind
+
+
+def day_count(role_id: int, kind: str, sub_id: int = 0) -> int:
+    """今天（游戏天数，没有季度按自然日）已经发了几条；撤回的不算。sub_id：短信的种类（core/smskinds.py），各算各的，0 = 默认的短信。"""
     with get_conn() as conn:
-        n = conn.execute(f"SELECT COUNT(*) FROM messages WHERE from_role_id=? AND kind=? AND day=? AND error NOT IN ('已撤回', '{REFUSED}')",
-                         (role_id, kind, season.day_key())).fetchone()[0]
+        n = conn.execute(f"SELECT COUNT(*) FROM messages WHERE from_role_id=? AND kind=? AND sub_id=? AND day=? AND error NOT IN ('已撤回', '{REFUSED}')",
+                         (role_id, kind, sub_id, season.day_key())).fetchone()[0]
     from . import godmode
-    return max(0, n - godmode.offset(role_id, kind))
+    return max(0, n - godmode.offset(role_id, _reset_key(kind, sub_id)))
 
 
-def daily_limit(kind: str) -> int:
+def daily_limit(kind: str, sub_id: int = 0) -> int:
+    if sub_id:
+        from . import smskinds
+        return (smskinds.get(sub_id) or {}).get("n", 1)
     return get_int("sms_daily_limit" if kind == "sms" else "gift_daily_limit", 0)
 
 
-def queue_message(kind: str, from_id: int, to_id: int, title: str, content: str, sign: str = "", alias_id: int | None = None, photo: bool = False) -> int:
-    """alias_id：匿名对话的短信，入库时一起写上（分两步写的话，中间那一下会被当成真名短信显示出来）。photo：照片礼物（见 sendmsg.photo_gift）。"""
+def queue_message(kind: str, from_id: int, to_id: int, title: str, content: str, sign: str = "", alias_id: int | None = None, photo: bool = False,
+                  sub_id: int = 0) -> int:
+    """sub_id：短信的种类，名字一起记下来（以后改名、删掉，这条照样显示原来的）。
+    alias_id：匿名对话的短信，入库时一起写上（分两步写的话，中间那一下会被当成真名短信显示出来）。photo：照片礼物（见 sendmsg.photo_gift）。"""
+    sub = ""
+    if sub_id:
+        from . import smskinds
+        sub = (smskinds.get(sub_id) or {}).get("name", "")
     with get_conn() as conn:
         cur = conn.execute(
-            "INSERT INTO messages(kind, from_role_id, to_role_id, title, content, created_ts, day, sign, alias_id, photo) VALUES(?,?,?,?,?,?,?,?,?,?)",
-            (kind, from_id, to_id, title, content, int(time.time()), season.day_key(), sign, alias_id, int(photo)),
+            "INSERT INTO messages(kind, from_role_id, to_role_id, title, content, created_ts, day, sign, alias_id, photo, sub_id, sub) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+            (kind, from_id, to_id, title, content, int(time.time()), season.day_key(), sign, alias_id, int(photo), sub_id, sub),
         )
         return cur.lastrowid
 
@@ -113,13 +127,23 @@ def mark_recalled(msg_id: int) -> None:
         conn.execute("UPDATE messages SET status='failed', error='已撤回' WHERE id=?", (msg_id,))
 
 
-def render(kind: str, from_name: str, title: str, content: str) -> str:
+def render(kind: str, from_name: str, title: str, content: str, sub: str = "") -> str:
     from .qqface import to_text
     content = to_text(content)               # 发的时候已经换过；这里再兜一次（以前存进去的、别的入口进来的），不让玩家看到一串表情代码
+    if kind == "sms" and sub:
+        return f"📩 {from_name} 发来{sub}\n{content}"
     if kind == "sms":
         return f"📩 {from_name} 给你发来一条短信\n{content}"
     text = f"🎁 {from_name} 送了你「{title}」"
     return text + (f"\n留言：{content}" if content else "")
+
+
+def _reply_word(m) -> str:
+    """回这条用哪一种：来的是哪种就回哪种；那种今天不能用了，就换一种能用的。"""
+    from . import smskinds
+    names = [x["name"] for x in smskinds.open_kinds(m["to_role_id"] if "to_role_id" in m.keys() else None)]
+    was = (smskinds.get(m["sub_id"]) or {}).get("name", "短信") if m["kind"] == "sms" and "sub_id" in m.keys() and m["sub_id"] else "短信"
+    return was if was in names or not names else names[0]
 
 
 def reply_buttons(m) -> list:
@@ -127,6 +151,7 @@ def reply_buttons(m) -> list:
     匿名的（alias_id 不为空）按钮里只写匿名：收件人回「短信 黑猫」；收件人回过来的，化名主人用「黑猫短信 对方」接着匿名回。
     没登记成化名的匿名、自定义署名（误投的、升级前的）不挂：按钮里写的是真名，挂了就把匿名的人暴露了。"""
     from .buttons import Btn
+    word = _reply_word(m)
     if "alias_id" in m.keys() and m["alias_id"]:
         import re
 
@@ -135,13 +160,13 @@ def reply_buttons(m) -> list:
         if not a or a["blocked_by"] or re.search(r"[\s【】]|短信|送礼", a["alias"]):     # 这些写进指令会认错
             return []
         if aliases.side(a, m["to_role_id"]) == "owner":
-            return [Btn(f"用「{a['alias']}」回", f"{a['alias']}短信 {a['target_name']} ", enter=False)]
-        return [Btn("回短信", f"短信 {a['alias']} ", enter=False)]
+            return [Btn(f"用「{a['alias']}」回", f"{a['alias']}{word} {a['target_name']} ", enter=False)]
+        return [Btn(f"回{word}", f"{word} {a['alias']} ", enter=False)]
     name = m["from_name"]
     if (m["sign"] and m["sign"] != name) or not name:
         return []
     if m["kind"] == "sms":
-        return [Btn("回短信", f"短信 {name} ", enter=False)]
+        return [Btn(f"回{word}", f"{word} {name} ", enter=False)]
     return [Btn("回礼", f"送礼 {name} ", enter=False), Btn("回短信", f"短信 {name} ", enter=False, style="secondary")]
 
 
@@ -230,7 +255,7 @@ async def deliver(msg_id: int, send: Send, shown_to: int = 0) -> bool:
         return bool(m and m["status"] == "sent")
     from . import msgimages
     imgs = msgimages.blobs(msg_id)
-    text = render(m["kind"], m["sign"] or m["from_name"], m["title"], m["content"] or ("（图片）" if imgs else ""))
+    text = render(m["kind"], m["sign"] or m["from_name"], m["title"], m["content"] or ("（图片）" if imgs else ""), m["sub"])
     ok, info, bot_id, mid = await push_to_role_ex(m["to_role_id"], text, send, buttons=reply_buttons(m))
     if ok:
         img_ids = []

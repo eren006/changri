@@ -104,7 +104,7 @@ class V021(unittest.TestCase):
         self.assertTrue(rewards.save_rule(None, "抽卡奖", ["约会"], {}, fixed, [], 1, True)[0])
         rule = rewards.rules()[0]
         self.assertIn("抽取机会「春池」×2", rewards.describe_rewards(rule))
-        ok, got, err = rewards._grant(self.r["甲"]["id"], rule, 1)
+        ok, got, err, _ = rewards._grant(self.r["甲"]["id"], rule, 1, {})
         self.assertTrue(ok, err)
         self.assertIn("「春池」抽取机会 ×2", got[0])
         self.assertEqual(gacha.tickets(self.r["甲"]["id"])[0]["tickets"], 2)

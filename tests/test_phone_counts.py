@@ -63,10 +63,9 @@ class PhoneCounts(unittest.TestCase):
         for label in ("数量", "互动", "弧长", "本场统计"):
             self.assertIn(f">{label}</a>", html)
         html = self.c.get("/p/me/timeline?view=counts").get_data(as_text=True)
-        self.assertIn("我今天的数量", html); self.assertIn("全员今天", html)
+        self.assertIn("你今天还能做什么", html); self.assertIn("大家今天都在忙什么", html); self.assertIn("还能 4 次", html)
         html = self.c.get("/p/me/timeline?view=inter").get_data(as_text=True)
-        self.assertIn("往来短信", html)
-        self.assertIn("短信 发 <b>1</b> 收 <b>1</b>", html)                      # 甲给乙一条、乙给甲一条
+        self.assertIn("你找 TA", html); self.assertIn("短信 2 · 礼物 0", html)       # 甲给乙一条、乙给甲一条
         self.assertEqual(self.c.get("/p/me/timeline?view=arc").status_code, 200)
         html = self.c.get("/p/me/public").get_data(as_text=True)
         self.assertIn("pub-ticker", html); self.assertIn("短信 <b>", html)

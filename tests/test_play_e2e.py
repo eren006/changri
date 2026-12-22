@@ -213,7 +213,7 @@ class PlayE2E(unittest.TestCase):
         set_config("pool_auto_free", "1")                                                        # 这个设置只管小号的群
         self.assertEqual(pool.counts()["free"], 0)
         self.assertIn("只有管理员能用", self.say("放回备用群", member="M1", group="POOL0")[0])
-        self.assertIn("不是官方机器人的备用群", self.say("放回备用群 999999", member="ADMIN", group="ADM")[0])
+        self.assertIn("不是备用群", self.say("放回备用群 999999", member="ADMIN", group="ADM")[0])
         self.assertIn("已放回备用群", self.say("放回备用群", member="ADMIN", group="POOL0")[0])       # 管理员确认人退光了
         self.assertEqual(pool.counts()["free"], 1)
         self.assertIn("已经是空闲的备用群", self.say("放回备用群 1234560", member="ADMIN", group="ADM")[0])
@@ -303,9 +303,11 @@ class PlayE2E(unittest.TestCase):
             self.assertEqual(pool.counts()["waiting"], 0)
             st = lambda: [g for g in pool.all_groups() if g["real_gid"] == "100001"][0]["state"]      # noqa: E731
             self.assertEqual(st(), "cleaning")
-            members["100001"] = set()                                    # 人退光了
-            asyncio.run(play._sweep_cleaning())
+            asyncio.run(play._sweep_cleaning())                          # 人还在：不放回
+            self.assertEqual(st(), "cleaning")
+            self.assertIn("已放回备用群", self.say("放回备用群 100001", member="ADMIN", group="ADM")[0])   # 小号的群也能手动放回
             self.assertEqual(st(), "free")
+            members["100001"] = set()                                    # 人退光了
             out = self.say("约会 1400-1500 咖啡厅 乙")
             self.assertTrue(any("点下面的蓝色群号" in o and "100001" in o for o in out), out)
         finally:
@@ -569,6 +571,10 @@ class PlayE2E(unittest.TestCase):
             self.assertIsNotNone(rooms.room_of_group("B1", "qq:100001"))
             self.assertTrue(run("修改时间线 D1 1600-1700", "555555"))
             self.assertIn("申请把时间线改成", said[-1][1])
+            rid = rooms.room_of_group("B1", "qq:100001")["id"]
+            self.assertTrue(run(f"修改时间线 R{rid} D1 1630-1730", "555555"))         # 邀请上教的写法，带房间号
+            self.assertIn("16:30-17:30", said[-1][1])
+            self.assertFalse(run(f"修改时间线 R{rid + 9} D1 1630-1730", "555555"))     # 别的房间号：不管
             self.assertTrue(run("结束约会", "555555"))
         finally:
             qqmanager.room_say = orig

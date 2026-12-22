@@ -202,13 +202,13 @@
 </div>
 <style>
 /* 关系线页接进小手机的统一框架（原来是独立网页，不跟主题风格、深色、只读提示走）：颜色全部用小手机主题变量 */
-.rel-page { --card: var(--bg); --accent: var(--mine); --accent-text: var(--mine-text, #fff); --warn: var(--tag, #b42318); --ok: #1a7f4b;
+.rel-page { --card: var(--bg); --accent: var(--mine); --accent-ink: var(--mine-ink); --accent-text: var(--mine-text, #fff); --warn: var(--tag, #b42318); --ok: #1a7f4b;
   background: color-mix(in srgb, var(--theirs) 55%, var(--bg)); color: var(--text); font-size: 15px; line-height: 1.6; }
 @media (prefers-color-scheme: dark) { .rel-page { --card: color-mix(in srgb, var(--theirs) 80%, var(--bg)); --ok: #5fcf93; background: var(--bg); } }
-.rel-page a { color: var(--accent); }
+.rel-page a { color: var(--accent-ink); }
 .rel-page { background: var(--bg); color: var(--text); font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
        font-size: 15px; line-height: 1.6; -webkit-text-size-adjust: 100%; }
-.rel-page a { color: var(--accent); text-decoration: none; }
+.rel-page a { color: var(--accent-ink); text-decoration: none; }
 .rel-page .wrap { max-width: 720px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 40px); }
 .rel-page .top { display: flex; align-items: baseline; gap: 12px; margin-bottom: 14px; }
 .rel-page .top h1 { font-size: 20px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -228,6 +228,7 @@
 .rel-page .row .main .meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rel-page .tag { display: inline-block; font-size: 11px; padding: 0 7px; border-radius: 8px; background: var(--theirs); color: var(--muted); margin-left: 6px; vertical-align: 1px; }
 .rel-page .tag.red { background: var(--warn); color: #fff; }
+@media (prefers-color-scheme: dark) { .rel-page .tag.red { color: #2a120a; } }
 .rel-page .tag.ok { color: var(--ok); }
 .rel-page label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
 .rel-page input[type=text], .rel-page select, .rel-page textarea { width: 100%; font: inherit; font-size: 16px; /* iOS 小于 16px 会在聚焦时自动放大页面 */ color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; }
@@ -263,7 +264,7 @@
 .rel-page .item .who { font-size: 12.5px; color: var(--muted); margin-bottom: 3px; }
 .rel-page .item .body { white-space: pre-wrap; word-break: break-word; }
 .rel-page .item .acts { margin-top: 6px; display: flex; gap: 8px; }
-.rel-page .item.mine .who b { color: var(--accent); }
+.rel-page .item.mine .who b { color: var(--accent-ink); }
 .rel-page .gz-row { width: 100%; background: transparent; color: inherit; border-radius: 0; text-align: left; min-height: 48px; padding: 12px 0; }
 .rel-page .gz-row.off { opacity: .55; cursor: default; }
 .rel-page .gz-row .main { display: flex; flex-direction: column; }
@@ -272,9 +273,9 @@
 .rel-page .gz-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border-bottom: .5px solid var(--line); }
 .rel-page .gz-head b { font-size: 17px; }
 .rel-page .gz-body { padding: 14px 16px 18px; white-space: pre-wrap; word-break: break-word; overflow-y: auto; max-height: calc(80vh - 64px); line-height: 1.8; }
-.rel-page .time-label { display: inline-block; font-weight: 600; color: var(--accent); margin-right: 6px; }
+.rel-page .time-label { display: inline-block; font-weight: 600; color: var(--accent-ink); margin-right: 6px; }
 .rel-page details.edit { margin-top: 6px; }
-.rel-page details.edit summary { cursor: pointer; font-size: 12.5px; color: var(--accent); list-style: none; }
+.rel-page details.edit summary { cursor: pointer; font-size: 12.5px; color: var(--accent-ink); list-style: none; }
 .rel-page .empty { color: var(--muted); text-align: center; padding: 22px 0; }
 .rel-page .counter { text-align: right; font-size: 12px; color: var(--muted); }
 .rel-page .wrap { max-width: 720px; margin: 0 auto; padding: 12px 16px calc(env(safe-area-inset-bottom) + 40px); }

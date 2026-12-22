@@ -16,12 +16,76 @@
 .day-events{display:flex;gap:10px;flex-wrap:wrap;padding-top:10px;border-top:1px solid var(--border);font-size:11px;color:var(--muted)}
 .day-events b{color:var(--text)}
 .day-date{color:var(--muted);font-size:11px;margin-top:10px}
+.art{display:none}
+[data-theme^=skin-] .sum{background:none;border:0;border-radius:0;text-align:center;position:relative;padding:8px 0 26px;margin-bottom:12px}
+[data-theme^=skin-] .sum h1{font-family:var(--serif);font-size:clamp(26px,4.4vw,40px);line-height:1.3;font-weight:600;text-wrap:balance}
+[data-theme^=skin-] .sum .nums{justify-content:center;gap:14px 34px;font-size:13px}
+[data-theme^=skin-] .sum .nums b{font-family:var(--serif);font-size:26px;line-height:1.3;font-weight:600}
+[data-theme^=skin-] .sum .roles{border:0;padding:0;margin-top:20px}
+[data-theme^=skin-] .day-label{font-family:var(--serif);font-size:26px}
+[data-theme^=skin-] .day-card{border-radius:4px}
+[data-theme^=skin-] .page-title{border:0;padding:0;text-align:center}
+[data-theme^=skin-] .art{display:block;background-repeat:no-repeat;background-position:center;background-size:contain;pointer-events:none}
+[data-theme^=skin-] .page{position:relative}
+/* 蕾丝兔子：整条蓝布，标题写在蕾丝框里 */
+[data-theme=skin-lace] .sum{padding-top:0}
+[data-theme=skin-lace] .art.top{position:absolute;left:50%;top:-28px;width:100vw;margin-left:-50vw;height:var(--h);background-color:#33497a}
+[data-theme=skin-lace] .art.top::before{content:"";position:absolute;inset:0;margin:auto;width:min(100vw,calc(var(--h)*1.825));background:url(/p/static/review/lace-top.webp) center/100% 100%;-webkit-mask:linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent);mask:linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent)}
+[data-theme=skin-lace]{--h:min(54.8vw,430px)}
+[data-theme=skin-lace] .sum h1{position:relative;height:calc(var(--h) - 28px);margin:0 auto 26px;padding-bottom:28px;width:min(56vw,480px);display:flex;align-items:center;justify-content:center;color:#fbf3e2}
+[data-theme=skin-lace] .art.foot{height:min(20vw,150px);margin-top:44px;background-image:url(/p/static/review/lace-foot.webp);mix-blend-mode:multiply}
+/* 简单白蓝：没有花纹，标题下一道蓝线 */
+[data-theme=skin-plain] .art{display:none}
+[data-theme=skin-plain] .sum{text-align:left;padding:14px 0 24px;margin-bottom:26px;border-bottom:2px solid var(--accent)}
+[data-theme=skin-plain] .sum h1{font-weight:700}
+[data-theme=skin-plain] .sum .nums{justify-content:flex-start}
+[data-theme=skin-plain] .sum .nums b{color:var(--accent2)}
+[data-theme=skin-plain] .page-title{text-align:left}
+[data-theme=skin-plain] .day-card{border-radius:10px}
+/* 古董日历、鼠尾草花框：整幅花框，标题写在框里 */
+[data-theme=skin-antique],[data-theme=skin-sage]{--w:min(100vw - 28px,780px)}
+:is([data-theme=skin-antique],[data-theme=skin-sage]) .art.top{position:absolute;left:50%;top:0;width:var(--w);margin-left:calc(var(--w)/-2);height:calc(var(--w)*.5625)}
+:is([data-theme=skin-antique],[data-theme=skin-sage]) .sum h1{position:relative;height:calc(var(--w)*.5625);margin:0 auto 24px;width:min(64%,500px);display:flex;align-items:center;justify-content:center}
+:is([data-theme=skin-antique],[data-theme=skin-sage]) .sum{padding-top:0}
+[data-theme=skin-antique] .art.top{background-image:url(/p/static/review/antique-top.webp);border-radius:8px;box-shadow:0 2px 14px rgba(93,81,39,.22)}
+[data-theme=skin-antique] .sum h1{padding-top:calc(var(--w)*.05)}
+[data-theme=skin-sage]{--w:min(100vw,860px)}
+[data-theme=skin-sage] .art.top{background-image:url(/p/static/review/sage-top.webp);--m:linear-gradient(90deg,transparent,#000 3%,#000 97%,transparent),linear-gradient(transparent,#000 4%,#000 96%,transparent);-webkit-mask:var(--m);-webkit-mask-composite:source-in;mask:var(--m);mask-composite:intersect}
+[data-theme=skin-sage] .sum{margin-top:-20px}
+/* 旅行明信片：一张照片明信片 */
+[data-theme=skin-postcard] .art.top{width:min(100%,620px);aspect-ratio:800/427;margin:0 auto 26px;background-image:url(/p/static/review/postcard-top.webp);border-radius:10px;box-shadow:0 6px 22px rgba(52,69,62,.28);transform:rotate(-1.2deg)}
+/* 玫瑰花笺：上下各一道花饰 */
+[data-theme=skin-rose] .art.top{height:min(17.5vw,150px);margin-bottom:18px;background-image:url(/p/static/review/rose-top.webp);mix-blend-mode:multiply}
+[data-theme=skin-rose] .art.foot{height:min(16vw,136px);margin-top:44px;background-image:url(/p/static/review/rose-foot.webp);mix-blend-mode:multiply}
+/* 旧邮书信：左上邮票，右边邮戳，字靠右写 */
+[data-theme=skin-postal] .sum{min-height:min(48vw,300px);padding:30px 0 26px min(44%,430px);text-align:left}
+[data-theme=skin-postal] .sum .nums{justify-content:flex-start}
+[data-theme=skin-postal] .art.top{position:absolute;left:-12px;top:-14px;width:min(46%,410px);aspect-ratio:620/450;background-image:url(/p/static/review/postal-top.webp);mix-blend-mode:multiply}
+[data-theme=skin-postal] .page-title{text-align:left}
+/* 中式花笺：右边一枝白花 */
+[data-theme=skin-botanical]{--side:clamp(84px,22vw,300px)}
+[data-theme=skin-botanical] body{background:linear-gradient(var(--bg),var(--bg))}
+[data-theme=skin-botanical] .page{margin:0;max-width:none;padding-left:max(20px,calc((100vw - var(--side) - 1000px)/2));padding-right:calc(var(--side) + 14px)}
+[data-theme=skin-botanical] .art.top{position:fixed;right:0;top:52px;bottom:0;width:var(--side);background:url(/p/static/review/botanical-side.webp) right bottom/cover}
+[data-theme=skin-botanical] :is(.sum,.page-title){text-align:left}
+[data-theme=skin-botanical] .sum .nums{justify-content:flex-start}
+[data-theme=skin-botanical] .day-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr))}
+@media(max-width:600px){
+  [data-theme^=skin-] .sum .nums{gap:12px 24px}[data-theme^=skin-] .sum .nums b{font-size:22px}
+  
+  :is([data-theme=skin-antique],[data-theme=skin-sage]) .sum h1{font-size:21px;margin-bottom:18px}
+  [data-theme=skin-lace] .art.top{top:-16px}[data-theme=skin-lace] .sum h1{height:calc(var(--h) - 16px);padding-bottom:16px;font-size:21px}
+  [data-theme=skin-postal] .sum{padding:min(37vw,170px) 0 20px}[data-theme=skin-postal] .art.top{width:52%}
+}
+/* 标题写在花框里的三款：季的名字长就缩小，免得压到花边 */
+:is([data-theme=skin-antique],[data-theme=skin-sage],[data-theme=skin-lace]) .sum h1.long{font-size:clamp(14px,2.7vw,28px)}
 </style>
 {% endblock %}
 {% block body %}
 <div class="page">
   <div class="sum">
-    <h1>{{ name }} · 本季总结</h1>
+    <div class="art top" aria-hidden="true"></div>
+    <h1{% if name|length > 10 %} class="long"{% endif %}>{{ name }} · 本季总结</h1>
     <div class="nums">
       <div><b>{{ t.rooms }}</b>场次</div><div><b>{{ t.replies }}</b>戏文</div><div><b>{{ t.chars }}</b>字</div>
       {% if t.lovemail %}<div><b>{{ t.lovemail }}</b>心动信</div>{% endif %}
@@ -51,5 +115,6 @@
   {% else %}
   <div class="empty">本季还没有结束了的场次。</div>
   {% endif %}
+  <div class="art foot" aria-hidden="true"></div>
 </div>
 {% endblock %}

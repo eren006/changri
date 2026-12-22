@@ -1,6 +1,8 @@
 {#- 后台外观主题。base.html 和 auth.html 都在 <style> 里引用 theme_css()，<body> 末尾引用 theme_js()。
+    「自选颜色」（own）的样式不在这里，由 admin/owncolor.py 按挑的颜色算出来。
     主题只重新定义颜色变量（各页面都用变量，不用改），外加侧栏背景 --rail-bg、侧栏选中色 --rail-accent、页底纹理 --page-bg。
     选了主题就固定用这一套，不再跟着系统深色模式变；「默认」和「樱花」照旧跟随系统（樱花有浅色、深色两套）。对比度：正文/次要文字/强调色 ≥4.5:1，输入框边线 ≥3:1。 -#}
+{% import "_theme_poirot.html" as poirot %}
 {% macro theme_css() %}
 /* ---------- 睡莲：莫奈《睡莲》——侧栏是一片用半透明短色块罩出来的池水（tools/paint_lily.py 生成 static/lily-pond.webp）：
    上面是暖白的天光，往下转成水绿，右上角垂柳的倒影，一簇簇睡莲叶和粉白的花；（作者：睡莲不要流动的笔触，另想更莫奈的效果） ---------- */
@@ -360,6 +362,8 @@
 /* 新春的元宝、红包个头大，盖在字上挡视线（作者 2026-11-20 反馈）：压到内容后面，只在页面空白处飘，卡片、侧栏、字都在它上面 */
 #fortune{z-index:0}
 :root[data-theme="newyear"] .shell{position:relative;z-index:1}
+{{ poirot.css() }}
+{{ own_css }}
 {% endmacro %}
 
 {% macro theme_picker(current) %}
@@ -370,7 +374,9 @@
                 ("sakura", "樱花", "conic-gradient(#231c20 0 33%, #a8355a 0 66%, #f3c6d3 0)"),
                 ("xmas", "圣诞", "conic-gradient(#15301f 0 33%, #a3242f 0 66%, #e0b94f 0)"),
                 ("newyear", "新春", "conic-gradient(#7a1b20 0 33%, #c42a30 0 66%, #f0c860 0)"),
-                ("catdiary", "猫咪日记", "conic-gradient(#3d4456 0 30%, #b07a45 0 58%, #7d8ba3 0 82%, #e9849a 0)")] -%}
+                ("catdiary", "猫咪日记", "conic-gradient(#3d4456 0 30%, #b07a45 0 58%, #7d8ba3 0 82%, #e9849a 0)"),
+                ("poirot", "波洛侦探", "conic-gradient(#2b1f15 0 40%, #7a2420 0 60%, #e3c88f 0)"),
+                ("own", "自选颜色", "conic-gradient(#f3a6b8,#f2cf7a,#8fd0a8,#7fb2e5,#b79ae0,#f3a6b8)" if current != "own" else own_color)] -%}
 {%- set cur = (opts|selectattr(0, "equalto", current)|list or [opts[0]])[0] -%}
 {#- 平时折起来只占一行；点开在侧栏里列出所有主题（色块 + 名字），点一个就换 -#}
 <details class="themes">
@@ -635,6 +641,8 @@
   size(); requestAnimationFrame(draw);
 })();
 </script>
+{%- elif current == "poirot" %}
+{{ poirot.js() }}
 {%- elif current == "newyear" %}
 <canvas id="fortune" aria-hidden="true"></canvas>
 <script>

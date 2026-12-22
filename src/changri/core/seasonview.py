@@ -17,6 +17,10 @@ from .db import get_config, get_conn, set_config
 from .textutil import hm_text
 
 KIND_TAG = {"约会": "private", "心愿": "private", "踩点": "private", "官约": "official", "电话": "call", "前置电话": "call", "微信": "call"}
+# 开始页的皮肤：除了简单白蓝，花纹都取自季末海报的同名皮肤（图在 phone/static/review/，样式在 phone/templates/sv/）。id → (名字, 选单里的色点)
+SKINS = {"plain": ("简单白蓝", "#2563eb"),          # 没有花纹，只有白底和蓝色
+         "antique": ("古董日历", "#81703b"), "sage": ("鼠尾草花框", "#68774e"), "rose": ("玫瑰花笺", "#c98a93"), "botanical": ("中式花笺", "#697b56"),
+         "postal": ("旧邮书信", "#7d68a3"), "postcard": ("旅行明信片", "#4f7f86"), "lace": ("蕾丝兔子", "#2c4470")}
 NO_TIME = {"微信", "前置电话"}
 
 
@@ -36,6 +40,8 @@ def publish(season_id: int, new_link: bool = False) -> str:
         set_config(f"sv_tok:{old}", "")
     t = secrets.token_hex(16)
     set_config(f"sv_token:{season_id}", t)
+    if not old and get_config("sv_skin_last", ""):          # 新的一季先沿用上次选的皮肤；以前打开过的季度不动
+        set_config(f"sv_skin:{season_id}", get_config("sv_skin_last", ""))
     set_config(f"sv_tok:{t}", str(season_id))
     return t
 
@@ -74,6 +80,20 @@ def why_no_url() -> str:
     if not get_config("phone_base_url", ""):
         return "还没填小手机的访问网址（后台「小手机」页），生成不了链接。"
     return ""
+
+
+def skin(season_id: int) -> str:
+    """管理员给这一季选的皮肤 id；没选（原来的深色样子）返回空串。"""
+    s = get_config(f"sv_skin:{season_id}", "")
+    return s if s in SKINS else ""
+
+
+def set_skin(season_id: int, skin_id: str) -> str:
+    """换皮肤，返回皮肤的名字。记住这次选的，以后新的一季先用它。"""
+    s = skin_id if skin_id in SKINS else ""
+    set_config(f"sv_skin:{season_id}", s)
+    set_config("sv_skin_last", s)
+    return SKINS[s][0] if s else "原来的深色"
 
 
 def latest_ended() -> dict | None:

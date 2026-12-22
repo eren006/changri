@@ -109,6 +109,8 @@ def build(now: float | None = None) -> dict:
         add("auth", "bad", "AppID / AppSecret 不对，机器人连不上 QQ")
     if _safe(errlog.whitelist_issue, None):
         add("whitelist", "bad", "IP 白名单没加对，机器人回不了话")
+    if _safe(errlog.memory_tight, False):
+        add("mem", "warn", "服务器内存不够了，机器人和小手机可能会出错、打不开")
     for b in bots:
         who = f"「{b['label']}」" if many else ""
         if b["long"]:

@@ -1,0 +1,194 @@
+{# 一种一行、点开才展开的小类（叫法页的约会 / 电话小类、短信种类共用），限定条件收成小标签，点标签才出来改的格子。
+   用法：{% import "_kind_rows.html" as kr %} → {{ kr.css() }}；每行 {% call kr.row(...) %}这一页自己的开关{% endcall %}；{{ kr.add(...) }}；页尾 {{ kr.js(角色, 天数) }}
+   开关里面的格子写 data-no="…"（关着时）或 data-yes="…"（开着时），数字格子写 data-sum="每天 # 条"（data-zero：填 0 时），收起时那一行小字就会带上。
+   格子的名字：前缀 + 名字 + 后缀，限定条件存在隐藏格子里，后端用 core/limits.py 的 from_form(表单, 前缀, 后缀) 读。 #}
+{% macro css() %}<style>
+.ui .kr{border-top:1px solid var(--line)}
+.ui .kr .hd{display:flex;align-items:center;gap:10px;min-height:50px}
+.ui .kr .tg{flex:1;min-width:0;min-height:46px;display:flex;align-items:center;gap:10px;padding:0;border:0;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.ui .kr .tg b{font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:60%;flex:none}
+.ui .kr .tg small{flex:1;min-width:0;font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ui .kr .tg::after{content:"";flex:none;width:7px;height:7px;margin:-4px 4px 0;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:rotate(45deg)}
+.ui .kr.op .tg::after{transform:rotate(225deg);margin-top:4px}.ui .kr.off .tg b{color:var(--mute)}
+.ui .kr .bd{padding:0 0 12px}.ui .kr .bd[hidden],.ui .kr .ed[hidden]{display:none}
+.ui .kr .ln{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px}
+.ui .kr .ln.ln label{display:flex;align-items:center;gap:8px;margin:0;font-weight:400;font-size:14px;color:var(--ink);white-space:nowrap}
+.ui .kr .hd input.nm{display:none;flex:0 1 240px;min-width:0;width:auto;min-height:38px;margin:0;padding:6px 12px}.ui .kr.op .hd input.nm{display:block}.ui .kr.op .nm+.tg b{display:none}.ui .kr .tg{justify-content:flex-end}
+.ui .kr .ln .tool{margin-left:-6px;font-size:13px;color:var(--mute);text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+.ui .kr .ln .end{margin-left:auto;font-size:13px;color:var(--mute)}
+.ui .kr .tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.ui .kr .tags>span,.ui .kr .tags .ad,.ui .kr .pl button{display:inline-flex;align-items:center;min-height:32px;border:1px solid var(--line);border-radius:999px;background:none;color:var(--ink);font:inherit;font-size:13px;font-variant-numeric:tabular-nums}
+.ui .kr .tags>span{background:var(--soft)}.ui .kr .tags>span.on{border-color:var(--ok)}
+.ui .kr .tags span button{border:0;background:none;color:inherit;font:inherit;min-height:32px;padding:0 2px 0 12px;cursor:pointer}
+.ui .kr .tags span button.x{padding:0 11px 0 7px;color:var(--mute);font-size:16px}
+.ui .kr .tags .ad[hidden]{display:none}.ui .kr .tags .ad{padding:0 13px;cursor:pointer;border-color:var(--field)}
+.ui .kr .ed{margin-top:8px;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:14px}
+.ui .kr .pl{display:flex;flex-wrap:wrap;gap:6px}.ui .kr .pl button{padding:0 11px;min-width:42px;justify-content:center;cursor:pointer}
+.ui .kr .pl button[aria-pressed=true]{background:var(--ok);border-color:var(--ok);color:var(--surface);font-weight:600}
+.ui .kr .ed select{width:auto;min-height:36px;margin:0;padding:4px 8px}
+.ui .kr .st{display:inline-flex;align-items:center}.ui .kr .st button{width:36px;height:34px;border:1px solid var(--field);border-radius:8px;background:none;color:var(--ink);font-size:17px;cursor:pointer}
+.ui .kr .st b{min-width:54px;text-align:center;font-weight:600;font-variant-numeric:tabular-nums}
+.ui .kr button:focus-visible{outline:2px solid var(--dusk);outline-offset:1px}
+.ui .kr-how{display:inline-block;margin:0 0 6px;font-size:13px;color:var(--mute)}.ui .kr-how summary{cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.ui .kr-how ul{margin:6px 0 4px;padding-left:18px}.ui .kr-how li{margin:2px 0}
+.ui .kr-add{display:block;width:100%;min-height:44px;padding:0;text-align:left;border:0;border-top:1px solid var(--line);background:none;color:var(--ink);font:inherit;font-size:14px;cursor:pointer}
+.ui form.kr-dirty>.actions{position:sticky;bottom:0;z-index:5;margin:12px 0 0;padding:10px 0 calc(10px + env(safe-area-inset-bottom));background:var(--paper);border-top:1px solid var(--line)}
+@media (max-width:720px){.ui .kr .ln{gap:8px 14px}.ui .kr .ln .tool{padding:8px 0}.ui .kr .hd input.nm{flex:1 1 60%}.ui .kr.op .nm+.tg{flex:0 0 auto;min-width:32px}.ui .kr .ln .linkbtn{min-height:32px;padding:4px 0}
+ .ui .kr .tags>span,.ui .kr .tags .ad,.ui .kr .pl button,.ui .kr .tags span button{min-height:36px}.ui .kr .st button{width:42px;height:38px}}
+</style>{% endmacro %}
+
+{# pre / suf：格子名字的前后缀；title：不能改名、不能删的默认那一种显示的名字；key：有名字可改的那些行的编号（新加的是 n / new 开头）；
+   can：这一页能加哪几条限定；n：还有几场没结束（删的时候提醒）；unit：「场」「条」 #}
+{% macro row(pre, suf, x, can, title='', key='', n=0, max_len=8, unit='场', use='use', new='新的小类') %}
+<div class="kr" data-key="{{ key }}" data-n="{{ n }}" data-unit="{{ unit }}" data-new="{{ new }}">
+  <div class="hd">{% if not title %}<input class="nm" type="text" name="{{ pre }}name{{ suf }}" value="{{ x.name }}" maxlength="{{ max_len }}" placeholder="起个名字" autocomplete="off" aria-label="名字">{% endif %}<button class="tg" type="button" aria-expanded="false"><b>{{ title or x.name or new }}</b><small></small></button>
+    <span class="sw" title="能不能用"><input type="checkbox" name="{{ pre }}{{ use }}{{ suf }}" value="1" aria-label="{{ title or x.name or new }}：能不能用" data-use {{ 'checked' if x.use }}><i></i></span></div>
+  <div class="bd" hidden>
+    <div class="ln">{{ caller() }}
+      {% if title %}<span class="end">不能删</span>{% else %}<button class="linkbtn end" type="button" data-del="{{ key }}">删掉</button>{% endif %}</div>
+    <div class="tags"><button class="ad" type="button" aria-expanded="false">＋ 限定条件</button></div>
+    <div class="ed" hidden></div>
+    {% for k in can %}{% set v = x.lim.get(k, '') %}<input type="hidden" data-lim="{{ k }}" name="{{ pre }}{{ k }}{{ suf }}" value="{{ v|join(',') if k == 'roles' else v }}">{% endfor %}
+  </div>
+</div>{% endmacro %}
+
+{# 开关旁边指路：这个开关管的是哪件道具、在后台哪里。t 是 core/specials.py 的 where(物品码)。开新的一页，免得没保存的改动丢掉 #}
+{% macro tool(t) %}<a class="tool" target="_blank" rel="noopener" {% if t.state == 'off' %}href="{{ url_for('extensions_page', tab='aux') }}#x-rpg" title="「物品与商城」还没打开，玩家现在用不了{{ t.name }}。点这里去打开">去开{{ t.name }}
+{%- elif t.state == 'gone' %}href="{{ url_for('rpg_page', need=t.code) }}" title="物品库里没有{{ t.name }}，点这里去加">去加{{ t.name }}
+{%- else %}href="{{ url_for('rpg_page') }}#i-{{ t.code }}" title="看看{{ t.name }}这件道具">{{ t.name }}{% endif %}</a>{% endmacro %}
+
+{# 一整块的行、加号、删除：放在 <div data-kinds data-max=…> 里，里面要有 <template>（用 __N__ 占位的一行）和 <input type="hidden" data-gone name="…"> #}
+{% macro add(text) %}<button class="kr-add" type="button" data-add>＋ {{ text }}</button><span class="note" data-tip role="status"></span>{% endmacro %}
+
+{# say：这一页跟约会不一样的说法，如 {'unit': '条', 'hours': '几点到几点', 'total': '每人整季几条', 'again': '发新的'} #}
+{% macro js(roles, days, say={}) %}
+<script>
+(function () {
+  var ROLES = {{ roles|tojson }}, DAYS = {{ days|tojson }}, SHOW = 14, SAY = {{ say|tojson }}, U = SAY.unit || '次';
+  var LABEL = {days: '哪几天', hours: '戏里几点到几点', daily: '每人每天几次', total: '每人整季几次', minutes: '至少多久', people: '最多几个人', roles: '谁能用'};
+  Object.keys(LABEL).forEach(function (k) { if (SAY[k]) LABEL[k] = SAY[k]; });
+  var FIRST = {hours: '20:00-00:00', daily: '1', total: '3', minutes: '60', people: '2'}, RANGE = {daily: [1, 99], total: [1, 999], people: [2, 50]};
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; if (tag === 'button') e.type = 'button'; return e; }
+  function days(v) { var o = []; v.split('、').forEach(function (p) { var a = p.split('-'); if (a[0]) for (var i = +a[0]; i <= +(a[1] || a[0]); i++) o.push(i); }); return o; }
+  function pack(a) { a.sort(function (x, y) { return x - y; }); var o = [], i = 0; while (i < a.length) { var j = i; while (a[j + 1] === a[j] + 1) j++; o.push(i === j ? a[i] : a[i] + '-' + a[j]); i = j + 1; } return o.join('、'); }
+  function long(n) { var h = Math.floor(n / 60), m = n % 60; return (h ? h + ' 小时' : '') + (h && m ? ' ' : '') + (m ? m + ' 分钟' : ''); }
+  function ids(v) { return v ? v.split(',') : []; }
+  function text(k, v) {
+    if (!v) return '';
+    if (k === 'days') return v.split('、').map(function (p) { return 'D' + p.replace('-', '–D'); }).join('、');
+    if (k === 'hours') return v.replace('-', '–');
+    if (k === 'daily') return '每天 ' + v + ' ' + U;
+    if (k === 'total') return '整季 ' + v + ' ' + U;
+    if (k === 'minutes') return '至少 ' + long(+v);
+    if (k === 'people') return '最多 ' + v + ' 人';
+    var nm = ROLES.filter(function (r) { return ids(v).indexOf(String(r.id)) >= 0; }).map(function (r) { return r.name; });
+    return nm.length && nm.length < 3 && nm.length === ids(v).length ? '只给 ' + nm.join('、') : '只给 ' + ids(v).length + ' 个人';
+  }
+  function lims(row) { return [].slice.call(row.querySelectorAll('[data-lim]')); }
+  function box(row, k) { return row.querySelector('[data-lim="' + k + '"]'); }
+  function dirty(row) { var f = row.closest('form'); if (f) f.classList.add('kr-dirty'); }
+
+  function says(row) {
+    return [].slice.call(row.querySelectorAll('.ln [data-no], .ln [data-yes], .ln [data-sum]')).map(function (c) {
+      return c.dataset.sum ? (c.value === '0' && c.dataset.zero) || (c.value && c.dataset.sum.replace('#', c.value)) : c.checked ? c.dataset.yes : c.dataset.no;
+    }).filter(Boolean);
+  }
+
+  // 名字、小标签、收起时的一行小字，都照现在填的重画
+  function draw(row) {
+    var tags = row.querySelector('.tags'), ad = tags.querySelector('.ad'), at = row.dataset.at || '', use = row.querySelector('[data-use]').checked, sum = [];
+    [].slice.call(tags.querySelectorAll('span')).forEach(function (s) { s.remove(); });
+    lims(row).forEach(function (h) {
+      var k = h.dataset.lim, t = text(k, h.value);
+      if (t) sum.push(t);
+      if (!t && at !== k) return;
+      var s = el('span', at === k ? 'on' : ''), b = el('button', '', t || LABEL[k]), x = el('button', 'x', '×');
+      b.dataset.edit = k; b.setAttribute('aria-expanded', at === k); x.dataset.off = k; x.setAttribute('aria-label', '去掉：' + (t || LABEL[k]));
+      s.append(b, x); tags.insertBefore(s, ad);
+    });
+    ad.hidden = lims(row).every(function (h) { return h.value || at === h.dataset.lim; });
+    ad.setAttribute('aria-expanded', at === '+');
+    var nm = row.querySelector('.nm'), open = row.classList.contains('op'), n = +row.dataset.n;
+    if (nm) row.querySelector('.tg b').textContent = nm.value.trim() || row.dataset.new;
+    row.classList.toggle('off', !use);
+    row.querySelector('.tg small').textContent = (n ? ['还有 ' + n + ' ' + row.dataset.unit + '没结束'] : []).concat(open ? [] : !use ? ['停用了'] : says(row).concat(sum)).join(' · ');
+  }
+  function pills(list) { var p = el('div', 'pl'); list.forEach(function (o) { var b = el('button', '', o.t); b.dataset.pick = o.v; if (o.on != null) b.setAttribute('aria-pressed', !!o.on); p.append(b); }); return p; }
+  function times(which, v) {
+    var s = el('select'); s.dataset.time = which; s.setAttribute('aria-label', which ? '到几点' : '从几点');
+    var all = []; for (var i = 0; i < 48; i++) all.push(('0' + Math.floor(i / 2)).slice(-2) + (i % 2 ? ':30' : ':00'));
+    if (all.indexOf(v) < 0) all.push(v);
+    all.sort().forEach(function (t) { var o = el('option', '', t); o.value = t; o.selected = t === v; s.append(o); });
+    return s;
+  }
+  function edit(row, k) {                                   // 一次只开一个；k 是「+」就是挑要加哪一条
+    var ed = row.querySelector('.ed'), h = k && k !== '+' ? box(row, k) : null, v = h ? h.value : '';
+    row.dataset.at = k || ''; ed.textContent = ''; ed.hidden = !k;
+    if (k === '+') ed.append(pills(lims(row).filter(function (x) { return !x.value; }).map(function (x) { return {t: LABEL[x.dataset.lim], v: x.dataset.lim}; })));
+    else if (k === 'days') {
+      var on = days(v), top = Math.max(+row.dataset.days || Math.min(DAYS, SHOW), Math.max.apply(null, on.concat(0)) + 1), o = [];
+      for (var i = 0; i < top; i++) o.push({t: 'D' + i, v: i, on: on.indexOf(i) >= 0});
+      ed.append(pills(o));
+      var m = el('button', '', '更多天'); m.dataset.more = top + 7; ed.firstChild.append(m);
+    } else if (k === 'hours') {
+      ed.append(times(0, v.slice(0, 5)), el('span', '', v.slice(6) <= v.slice(0, 5) ? '到第二天' : '到'), times(1, v.slice(6)));
+    } else if (k === 'minutes') ed.append(pills([30, 60, 90, 120, 180, 240].concat([30, 60, 90, 120, 180, 240].indexOf(+v) < 0 ? [+v] : []).map(function (n) { return {t: long(n), v: n, on: n === +v}; })));
+    else if (k === 'roles') ed.append(ROLES.length ? pills(ROLES.map(function (r) { return {t: r.name, v: r.id, on: ids(v).indexOf(String(r.id)) >= 0}; })) : '还没有角色。');
+    else if (k) {
+      var st = el('span', 'st'), a = el('button', '', '−'), b = el('button', '', '＋'); a.dataset.step = -1; b.dataset.step = 1; a.setAttribute('aria-label', '少一点'); b.setAttribute('aria-label', '多一点');
+      st.append(a, el('b', '', v + (k === 'people' ? ' 人' : ' ' + U)), b); ed.append(LABEL[k].replace('几' + U, '最多').replace('几个人', '（算上发起的人）'), st);
+    }
+    draw(row);
+  }
+  function fold(row, open) { row.classList.toggle('op', open); row.querySelector('.bd').hidden = !open; row.querySelector('.tg').setAttribute('aria-expanded', open); edit(row, ''); }
+  function set(row, k, v) { box(row, k).value = v; dirty(row); edit(row, k); }
+
+  document.addEventListener('click', function (e) {
+    var go = e.target.closest('.kr .tool'), f = go && go.closest('form');      // 手机 App 里没有「新的一页」，会直接换走：有没保存的先问一声
+    if (f && /ChangriAdminApp/.test(navigator.userAgent) && f.classList.contains('kr-dirty') && !confirm('这一页还有没保存的改动，过去就没了。要留着就点「取消」，先点「全部保存」。')) e.preventDefault();
+    var b = e.target.closest('button'), row = b && b.closest('.kr'), at = row && row.dataset.at;
+    if (b && b.hasAttribute('data-add')) return more(b);
+    if (!row) return;
+    if (b.classList.contains('tg')) return fold(row, !row.classList.contains('op'));
+    if (b.classList.contains('ad')) return edit(row, at === '+' ? '' : '+');
+    if (b.dataset.edit) return edit(row, at === b.dataset.edit ? '' : b.dataset.edit);
+    if (b.dataset.off) { box(row, b.dataset.off).value = ''; dirty(row); return edit(row, ''); }
+    if (b.dataset.more) { row.dataset.days = b.dataset.more; return edit(row, 'days'); }
+    if (b.dataset.step) { var r = RANGE[at]; return set(row, at, Math.min(r[1], Math.max(r[0], +box(row, at).value + +b.dataset.step))); }
+    if (b.dataset.pick != null) {
+      var p = b.dataset.pick, l;
+      if (at === '+') return FIRST[p] ? set(row, p, FIRST[p]) : edit(row, p);
+      if (at === 'minutes') return set(row, at, p);
+      l = at === 'days' ? days(box(row, at).value).map(String) : ids(box(row, at).value);
+      l = l.indexOf(p) >= 0 ? l.filter(function (x) { return x !== p; }) : l.concat(p);
+      return set(row, at, at === 'days' ? pack(l.map(Number)) : l.join(','));
+    }
+    if (b.dataset.del != null) drop(row, b);
+  });
+  document.addEventListener('input', function (e) { var row = e.target.closest('.kr'); if (row && !e.target.dataset.time) { dirty(row); draw(row); } });
+  document.addEventListener('change', function (e) {
+    var row = e.target.closest('.kr'), w = e.target.dataset.time;
+    if (!row || !w) return;
+    var t = [].slice.call(row.querySelectorAll('[data-time]')).map(function (s) { return s.value; });
+    if (t[0] === t[1]) t[+!+w] = ('0' + (+t[+w].slice(0, 2) + (+w ? 23 : 1)) % 24).slice(-2) + t[+w].slice(2);      // 从和到一样就没有时间了，另一头挪开一小时
+    set(row, 'hours', t.join('-'));
+  });
+
+  var n = 0;
+  function more(b) {
+    var all = b.closest('[data-kinds]'), tip = all.querySelector('[data-tip]'), d = el('div');
+    if (all.querySelectorAll('.kr .nm').length >= +all.dataset.max) { tip.textContent = '最多加 ' + all.dataset.max + ' 个。'; return; }
+    d.innerHTML = all.querySelector('template').innerHTML.replace(/__N__/g, 'new' + (++n));
+    var row = d.querySelector('.kr'); b.before(row); fold(row, true); row.querySelector('.nm').focus(); dirty(row);
+    tip.textContent = '写好名字，点「全部保存」才生效。';
+  }
+  function drop(row, b) {
+    var all = row.closest('[data-kinds]'), left = +row.dataset.n, u = row.dataset.unit;
+    if (!/^\d+$/.test(b.dataset.del)) { row.remove(); all.querySelector('[data-tip]').textContent = ''; return; }      // 还没保存过的，直接拿掉
+    if (!confirm('删掉「' + row.querySelector('.nm').defaultValue + '」？' + (left ? '它还有 ' + left + ' ' + u + '没结束：照常聊、照常结束、照常复盘，' : '以前的照样显示这个名字，') + '只是不能再' + (SAY.again || '发起新的') + '。这一页别的改动也会一起保存。')) return;
+    all.querySelector('[data-gone]').value = b.dataset.del;
+    row.closest('form').submit();
+  }
+  document.querySelectorAll('.kr').forEach(function (row) { fold(row, row.dataset.key !== '' && !/^\d+$/.test(row.dataset.key)); });
+})();
+</script>{% endmacro %}

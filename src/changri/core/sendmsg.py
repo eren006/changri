@@ -1,6 +1,6 @@
 """发短信/送礼的规则，QQ 指令和小手机网页共用同一份：时段、长度、礼品店、每日上限、冷却、拉黑、投递。
 返回 (成功入队, 要告诉发件人的话)。「成功入队」= 记下了（包括静默拉黑、对方暂时收不到先记下重试）。"""
-from . import blocks, gifts, godmode, messaging, msgimages, windows
+from . import blocks, gifts, godmode, messaging, msgimages, smskinds, windows
 from .db import get_config, get_int
 
 KIND_NAME = {"sms": "短信", "gift": "礼物"}
@@ -20,9 +20,10 @@ def photo_gift(gift: str) -> tuple[str, str]:
     return gift or PHOTO_GIFT, ""
 
 
-def precheck(me, target, kind: str, gift: str, content: str, has_image: bool = False, photo: bool = False, skip_cooldown: bool = False) -> str:
-    """能发返回空串，否则返回原因（不会入队）。skip_cooldown：一次送给好几个人时，第二份起不看冷却（次数照扣）。"""
-    closed = windows.check("sms") or godmode.check(me["id"], kind)
+def precheck(me, target, kind: str, gift: str, content: str, has_image: bool = False, photo: bool = False, skip_cooldown: bool = False,
+             sub_id: int = 0) -> str:
+    """能发返回空串，否则返回原因（不会入队）。skip_cooldown：一次送给好几个人时，第二份起不看冷却（次数照扣）。sub_id：短信的种类（core/smskinds.py）。"""
+    closed = windows.check("sms") or godmode.check(me["id"], kind) or (smskinds.closed(sub_id, me["id"]) if kind == "sms" else "")
     if closed:
         return closed
     if target["id"] == me["id"]:
@@ -36,8 +37,10 @@ def precheck(me, target, kind: str, gift: str, content: str, has_image: bool = F
         return "要写送什么礼物。"
     if kind == "gift" and not photo and gifts.only_preset() and gift not in gifts.catalog():
         return "礼物要从礼品店里选，发「礼品店」看有什么。"
-    lim = messaging.daily_limit(kind)
-    used = messaging.day_count(me["id"], kind)
+    lim = messaging.daily_limit(kind, sub_id)
+    used = messaging.day_count(me["id"], kind, sub_id)
+    if lim > 0 and used >= lim and kind == "sms":
+        return smskinds.used_up(me["id"], sub_id, used, lim)
     if lim > 0 and used >= lim:
         return f"今天的{KIND_NAME[kind]}次数用完了（{used}/{lim}），天数更新后再发。"
     left = 0 if skip_cooldown else messaging.cooldown_left(me["id"], kind)
@@ -47,7 +50,7 @@ def precheck(me, target, kind: str, gift: str, content: str, has_image: bool = F
 
 
 async def send(me, target, kind: str, gift: str, content: str, sign: str, send_fn, images: list[bytes] | None = None, gift_by_name_ok: bool = False,
-               skip_cooldown: bool = False) -> tuple[bool, str]:
+               skip_cooldown: bool = False, sub_id: int = 0) -> tuple[bool, str]:
     from . import phonegate, qqface
     content = qqface.to_text(content)                        # 要赶在查字数、违禁词、混乱短信撕字之前
     # 暂停通讯 → 没有进行中的季度 → 违禁词（连礼物名、自定义落款一起查）。QQ 和小手机同一道闸；以前只有小手机查（作者 2026-11-28 要统一）
@@ -68,7 +71,7 @@ async def send(me, target, kind: str, gift: str, content: str, sign: str, send_f
         why = msgimages.check(data)
         if why:
             return False, why
-    bad = precheck(me, target, kind, gift, content, has_image=bool(images), photo=photo, skip_cooldown=skip_cooldown)
+    bad = precheck(me, target, kind, gift, content, has_image=bool(images), photo=photo, skip_cooldown=skip_cooldown, sub_id=sub_id)
     if bad:
         return False, bad
     sign = sign.strip() if sign and sign.strip() != me["name"] else ""
@@ -79,9 +82,9 @@ async def send(me, target, kind: str, gift: str, content: str, sign: str, send_f
         if not ok:
             return False, why
         sign = aliases.get(aid)["alias"]
-    lim = messaging.daily_limit(kind)
-    used = messaging.day_count(me["id"], kind)
-    chaos = _chaos(me, target, kind, content, sign)
+    lim = messaging.daily_limit(kind, sub_id)
+    used = messaging.day_count(me["id"], kind, sub_id)
+    chaos = _chaos(me, target, kind, content, sign) if smskinds.allows(sub_id, "chaos") else None
     original = content
     to_id = target["id"]
     if chaos:
@@ -94,7 +97,7 @@ async def send(me, target, kind: str, gift: str, content: str, sign: str, send_f
     if kind == "gift":
         lost, to_id = _gift_chaos(me, target)
     stray = bool(aid) and to_id != target["id"]               # 误投：第三个人不在这段匿名对话里
-    mid = messaging.queue_message(kind, me["id"], to_id, gift, content, sign, alias_id=None if stray else aid, photo=photo)
+    mid = messaging.queue_message(kind, me["id"], to_id, gift, content, sign, alias_id=None if stray else aid, photo=photo, sub_id=sub_id)
     if stray:
         from .db import get_conn
         with get_conn() as conn:
@@ -107,7 +110,7 @@ async def send(me, target, kind: str, gift: str, content: str, sign: str, send_f
         from . import chaosletter
         chaosletter.attach(chaos.get("log_id", 0), mid, chaos)
     tail = f"（今天 {used + 1}/{lim}）" if lim > 0 else ""
-    ok_text = f"已送达「{target['name']}」。{tail}发错了 2 分钟内可以撤回。"
+    ok_text = f"{(smskinds.get(sub_id) or {}).get('name', '') if sub_id else ''}已送达「{target['name']}」。{tail}发错了 2 分钟内可以撤回。"
     blk = blocks.get_block(to_id, me["id"])          # 看的是最后真正会收到的人有没有拉黑我（送错了人就看那个人）
     if blk:
         messaging.mark_blocked(mid, bool(blk["silent"]))
@@ -172,11 +175,12 @@ async def after_delivered(mid: int, send_fn) -> None:
     if not m or m["kind"] != "sms":
         return
     shown_from = m["sign"] or m["from_name"]
-    if not (m["alias_id"] or m["orig_alias"]):
+    if not (m["alias_id"] or m["orig_alias"]) and smskinds.allows(m["sub_id"], "tap"):
         from . import specials
         specials.on_sms(m["from_role_id"], m["to_role_id"], shown_from, m["to_name"], m["content"] or "")
     c = await _chaos_after(mid, send_fn)
-    await _public_drop(m, shown_from, c, send_fn)
+    if smskinds.allows(m["sub_id"], "drop"):
+        await _public_drop(m, shown_from, c, send_fn)
 
 
 async def _chaos_after(mid: int, send_fn) -> dict | None:
@@ -224,7 +228,7 @@ async def _public_drop(m, shown_from: str, chaos: dict | None, send_fn) -> None:
     if hide_sender("letter"):
         shown_from = "有人"
     body = (m["content"] or "").strip() or ("（一张图片）" if msgimages.blobs(m["id"]) else "")
-    line = f"📩 有一条短信掉了出来……\n{shown_from} 发给 {to}：\n「{body}」"
+    line = f"📩 {m['sub'] or '有一条短信'}掉了出来……\n{shown_from} 发给 {to}：\n「{body}」"
     for bot_id, gid in targets:
         try:
             await send_fn(bot_id, gid, line)
@@ -251,3 +255,8 @@ async def recall(m) -> None:
                 import logging
                 logging.getLogger(__name__).warning("[撤回] 图片没撤掉：%s", e)
     messaging.mark_recalled(m["id"])
+
+
+def word_of(m) -> str:
+    """这条叫什么：短信 / 小纸条 / 礼物。"""
+    return m["sub"] or KIND_NAME[m["kind"]]

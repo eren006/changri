@@ -8,6 +8,17 @@
 .ui .rc-diff{color:var(--warn);font-weight:600}
 .ui .rc-box{border:1px solid var(--card-line);border-radius:var(--r-card);background:var(--surface);padding:14px 16px;margin:0 0 22px;max-width:62ch}
 .ui .rc-box p{margin:0 0 10px}
+/* 手机上：左边类别和说明，右边直接填数字 */
+@media (max-width:720px){
+  .ui table.rc-table.rt:not(.mini) tr{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;align-items:center}
+  .ui table.rc-table.rt:not(.mini) tr:has(>th){display:none}
+  .ui table.rc-table.rt:not(.mini) td{grid-column:1;font-size:14px}
+  .ui table.rc-table.rt:not(.mini) td:last-child{grid-column:2;grid-row:1 / span 4}
+  .ui table.rc-table.rt:not(.mini) td:last-child::before{content:none}
+  .ui table.rc-table.rt:not(.mini) td.same{display:none}
+  .ui table.rc-table.rt:not(.mini) td.num::before{min-width:0;margin-right:6px}
+  .ui .rc-table input[type=number]{width:5em}
+}
 </style>
 <h1>改记录次数</h1>
 <p class="lede">群里「【第 N 次××记录】」公告里的数字，是按下面这张表数的。每天换天会自动从 0 重新数。<b>数字不对的时候</b>（比如换天以后接着前一天在数），可以在这里改回来。</p>
@@ -30,7 +41,7 @@
   {% for r in rows %}
   <tr><td>{{ r.emoji }} {{ r.label }}</td>
     <td class="num" data-label="现在数到">第 {{ r.count }} 次</td>
-    <td class="num" data-label="按{{ day }}的记录应该是">{% if r.real != r.count %}<span class="rc-diff">{{ r.real }} 次（对不上）</span>{% else %}{{ r.real }} 次{% endif %}</td>
+    <td class="num{{ ' same' if r.real == r.count }}" data-label="按{{ day }}的记录应该是">{% if r.real != r.count %}<span class="rc-diff">{{ r.real }} 次（对不上）</span>{% else %}{{ r.real }} 次{% endif %}</td>
     <td class="num" data-label="下一句公告">{% if r.next %}满 {{ r.next }} 次时发{% else %}<span class="muted">这一类不发</span>{% endif %}</td>
     <td data-label="改成"><input type="number" min="0" step="1" inputmode="numeric" name="n_{{ r.kind }}" value="{{ r.count }}"
         data-old="{{ r.count }}" data-real="{{ r.real }}" data-name="{{ r.label }}" aria-label="{{ r.label }}改成第几次"></td></tr>

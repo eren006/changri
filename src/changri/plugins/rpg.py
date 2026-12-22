@@ -53,7 +53,7 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
         if not item:
             await bag.finish("找不到这个物品。")
         effects = item["attr_effects"] or "{}"
-        await bag.finish(f"📦 [{item['code']}] {item['name']}\n类型：{'货币' if item['kind']=='currency' else '物品'}\n{specials.shown_desc(item['description']) or '（无描述）'}\n属性效果：{effects}")
+        await bag.finish(f"📦 {item['code']} · {item['name']}\n类型：{'货币' if item['kind']=='currency' else '物品'}\n{specials.shown_desc(item['description']) or '（无描述）'}\n属性效果：{effects}")
     inv = rpg.inventory(me["id"])
     if not inv:
         await bag.finish(f"📦 {me['name']}的背包是空的。")
@@ -62,7 +62,7 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     lines = [f"📦 {me['name']}的背包"]
     for x in inv:
         use_text = f"（每件 {x['remaining_uses']} 次）" if x["remaining_uses"] >= 0 else ""
-        lines.append(f"[{x['item_code']}] {x['name']}×{x['count']}{use_text}")
+        lines.append(f"{x['item_code']} · {x['name']}×{x['count']}{use_text}")
         if x["kind"] != "currency" and (d := " ".join(specials.shown_desc(x["description"]).split())):
             lines.append(f"　　{d[:39] + '…' if len(d) > 40 else d}")
     await reply_long(bag, "\n".join(lines))
@@ -75,7 +75,7 @@ async def _():
         await shop.finish("🏪 商城暂无上架物品。")
     # 购买按钮只填进输入框（后面可以补数量），玩家自己按发送
     await reply_buttons(shop, "🏪 商城\n" + "\n".join(
-        f"[{x['item_code']}] {x['name']} — {x['price']}{x['currency_name']}\n  {specials.shown_desc(x['description'])}" for x in rows) + "\n买东西发「购买 名字 [数量]」",
+        f"{x['item_code']} · {x['name']} — {x['price']}{x['currency_name']}\n  {specials.shown_desc(x['description'])}" for x in rows) + "\n买东西发「购买 名字 数量」（数量可以不写）",
         [Btn(f"{x['name']}", f"购买 {x['name']} ", enter=False) for x in rows], per_row=3)
     await shop.finish()
 
@@ -121,7 +121,7 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
         await give.finish(NEED_ROLE)
     parts = args.extract_plain_text().strip().split()
     if len(parts) < 2:
-        await give.finish("用法：赠送道具 角色名 物品名/码 [数量]\n货币也一样，例：转账 小明 金币 50")
+        await give.finish("用法：赠送道具 角色名 物品名或物品码 数量（数量可以不写）\n货币也一样，例：转账 小明 金币 50")
     target = roles.get_role_by_name(parts[0])
     if not target:
         await give.finish("找不到这个角色。")
@@ -147,10 +147,10 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
         if not rows:
             await exchange.finish("🔁 现在没有可以兑换的东西。")
         await exchange.finish("🔁 兑换表\n" + "\n".join(f"{x['id']}. {x['from_name']}×{x['from_n']} → {x['to_name']}×{x['to_n']}" for x in rows)
-                              + "\n用法：兑换 编号 [次数]")
+                              + "\n用法：兑换 编号 次数（次数可以不写）")
     n = parse_id(parts[0])
     if not n:
-        await exchange.finish("用法：兑换 编号 [次数]，例：兑换 2（发「兑换」看编号）")
+        await exchange.finish("用法：兑换 编号 次数（次数可以不写），例：兑换 2（发「兑换」看编号）")
     times = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 1
     ok, text = rpg.exchange(me["id"], n, times)
     await exchange.finish(("✅ " if ok else "❌ ") + text)
@@ -167,7 +167,7 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
         if not rows:
             await craft_cmd.finish("⚗️ 现在没有可以合成的东西。")
         await craft_cmd.finish("⚗️ 合成表\n" + "\n".join(f"{x['id']}. {x['name']}：" + "＋".join(f"{m['name']}×{m['n']}" for m in x["mats"]) + f" → {x['out_name']}×{x['out_n']}" for x in rows)
-                               + "\n用法：合成 编号或名字 [次数]")
+                               + "\n用法：合成 编号或名字 次数（次数可以不写）")
     times = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 1
     ok, text = rpg.craft(me["id"], parts[0], times)
     await craft_cmd.finish(("✅ " if ok else "❌ ") + text)

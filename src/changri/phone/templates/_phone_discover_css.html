@@ -10,6 +10,16 @@
   .list .disc-group a.row .app-icon { position: relative; width: 36px; height: 36px; min-width: 36px; border-radius: 10px; margin: 0; }
   .list .disc-group a.row .app-icon svg { width: 25px; height: 25px; }
   .list .disc-group a.row .name { flex: 1; font-size: 16px; font-weight: 500; }
+  /* 入口名字先占够位置，后面的预览（朋友圈最新一条）放不下就省略 */
+  .list .disc-group a.row .name:has(+ .detail) { flex: 0 0 auto; max-width: 60%; }
+  .list .disc-group a.row .detail { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  /* 不能点的一行（收到过的礼物）：名字长就换行，右边的数量不动 */
+  .list .disc-group div.row { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 14px; border-bottom: .5px solid var(--line); }
+  .list .disc-group div.row:last-child { border-bottom: 0; }
+  .list .disc-group div.row .app-icon { width: 36px; height: 36px; min-width: 36px; border-radius: 10px; margin: 0; }
+  .list .disc-group div.row .app-icon svg { width: 25px; height: 25px; }
+  .list .disc-group div.row .name { flex: 1; font-size: 16px; font-weight: 500; white-space: normal; overflow-wrap: anywhere; }
+  .list .disc-group div.row .detail { flex: none; }
   .list .disc-group a.row .chev { color: var(--muted); font-size: 22px; line-height: 1; }
   .daily-card .src { margin-top: 6px; font-size: 12px; color: var(--muted); text-align: right; }
   </style>

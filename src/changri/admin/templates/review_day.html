@@ -21,7 +21,7 @@
   {% if label == 'all' and (not cur or cur[-1] != e.day_label) %}{% set _ = cur.append(e.day_label) %}<div class="dayh">{{ e.day_label }}</div>{% endif %}
   <div class="ev">
     <div class="h">
-      <span class="tp">{{ {'room': e.kind, 'sms': '短信', 'gift': '礼物'}[e.type] if e.type == 'room' else {'sms': '短信', 'gift': '礼物'}[e.type] }}</span>
+      <span class="tp">{{ {'room': e.kind, 'sms': '短信', 'gift': '礼物'}[e.type] if e.type == 'room' else (e.sub or {'sms': '短信', 'gift': '礼物'}[e.type]) }}</span>
       <span class="tabular m">{{ e.ts|ts }}</span>{% if e.story %}<span class="m">故事里：{{ e.story }}</span>{% endif %}
       {% if e.type == 'room' %}
         <b><a href="{{ url_for('review_view', rid=e.id) }}">R{{ e.id }}　{{ e.who|join('、') }}</a></b><span class="m">{{ e.slot }}　{{ status_text[e.status] }}</span>

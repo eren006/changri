@@ -5,6 +5,7 @@
 - 自动天数：每天 23:59 加一天；档期（含补戏期）结束后自动关闭自动天数和心动信。
 - 「每天」的计数（心动信每天投稿上限）按 day_key() 分，天数一变计数就是新的；没有进行中的季度时退回自然日。
 """
+import datetime
 import re
 import time
 
@@ -20,22 +21,28 @@ def today(now: time.struct_time | None = None) -> str:
 
 # ---------- 日期 ----------
 
-def parse_range(text: str, base: str | None = None) -> tuple[str, str] | None:
-    """「1115-1120」→ ('YYYY-11-15', 'YYYY-11-20')；也认 2026-11-15~2026-11-20。结束早于开始就算跨年。"""
+def parse_range(text: str, base: str | None = None, near: str = "") -> tuple[str, str] | None:
+    """「1115-1120」→ ('YYYY-11-15', 'YYYY-11-20')；也认 2026-11-15~2026-11-20。结束早于开始就算跨年。
+    只写月日时年份这样定：给了 near（正在进行的那一季的开始日）取开始日离它最近的一年；没给取还没过完的最近一档
+    （12 月预订 0101-0110 是明年 1 月，不是已经过去的今年 1 月）。"""
     text = text.strip()
     m1 = re.fullmatch(r"(\d{2})(\d{2})\s*[-~到至]\s*(\d{2})(\d{2})", text)
     if m1:
-        y = int((base or today())[:4])
-        a = (y, int(m1[1]), int(m1[2]))
-        b = (y, int(m1[3]), int(m1[4]))
-        if b < a:
-            b = (y + 1, b[1], b[2])
-        try:
-            sa, sb = "%04d-%02d-%02d" % a, "%04d-%02d-%02d" % b
-            time.strptime(sa, "%Y-%m-%d"); time.strptime(sb, "%Y-%m-%d")
-        except ValueError:
+        base = base or today()
+        a, b = (int(m1[1]), int(m1[2])), (int(m1[3]), int(m1[4]))
+        picks = []
+        for y in range(int((near or base)[:4]) - 1, int((near or base)[:4]) + 2):
+            try:
+                picks.append((datetime.date(y, *a), datetime.date(y + (b < a), *b)))
+            except ValueError:                  # 没有这一天（1315、平年的 0229）
+                continue
+        if not picks:
             return None
-        return sa, sb
+        if near:
+            sa, sb = min(picks, key=lambda p: abs((p[0] - datetime.date.fromisoformat(near)).days))
+        else:
+            sa, sb = next((p for p in picks if p[1].isoformat() >= base), picks[-1])
+        return sa.isoformat(), sb.isoformat()
     m2 = re.fullmatch(r"(\d{4}-\d{2}-\d{2})\s*[~到至-]\s*(\d{4}-\d{2}-\d{2})", text)
     if m2 and m2[1] <= m2[2]:
         return m2[1], m2[2]
@@ -51,7 +58,6 @@ def parse_mmdd(text: str, base: str | None = None, after: str = "") -> str | Non
         y = int((after or base or today())[:4])
         d = "%04d-%s-%s" % (y, m[1], m[2])
         if after:
-            import datetime
             try:
                 if (datetime.date.fromisoformat(after) - datetime.date.fromisoformat(d)).days > 180:
                     d = "%04d-%s-%s" % (y + 1, m[1], m[2])
@@ -516,6 +522,7 @@ def wipe_preview() -> dict[str, int]:
              ("关系线", "SELECT COUNT(*) FROM relations"),
              ("房间（戏录已存档）", "SELECT COUNT(*) FROM rooms"),
              ("论坛帖子", "SELECT COUNT(*) FROM posts"),
+             ("论坛图片", "SELECT COUNT(*) FROM forum_images"),
              ("论坛回复", "SELECT COUNT(*) FROM replies"),
              ("信件", "SELECT COUNT(*) FROM letters"),
              ("心愿", "SELECT COUNT(*) FROM wishes"),
@@ -528,6 +535,17 @@ def wipe_preview() -> dict[str, int]:
             if n or label == "角色":
                 out[label] = n
     return out
+
+
+def loose_ends() -> dict[str, int]:
+    """收尾前还没了结的事：没写完的房间、还没到日子的官约、没派送的心动信、没确认的关系线。收尾会一起清掉，清之前先给管理员看。"""
+    from . import extensions, lovemail, rooms
+    with get_conn() as c:
+        rs = c.execute("SELECT * FROM rooms WHERE status='open'").fetchall()
+        rels = c.execute("SELECT COUNT(*) FROM relations WHERE confirmed=0").fetchone()[0]
+    planned = sum(1 for r in rs if rooms.is_deferred(r))
+    return {"rooms": len(rs) - planned, "planned": planned, "letters": len(lovemail.pool_all()) if extensions.is_enabled("lovemail") else 0,
+            "rels": rels if extensions.is_enabled("relations") else 0}
 
 
 def _archive(season_id: int) -> None:
@@ -566,7 +584,7 @@ def wipe() -> None:
     for k in ("masq_on", "masq_open_at", "masq_close_at"):                   # 舞会关掉，定好的开场/打烊也取消
         set_config(k, "0")
     with get_conn() as conn:
-        for t in ("tap_outbox", "item_taps", "letter_effects", "letters", "forum_notices", "votes", "replies", "posts", "wishes", "join_requests", "room_lines", "room_members", "rooms", "lovemails", "rel_details", "relations", "messages", "blocks", "entrance_images", "entrance", "bind_codes", "role_attrs", "role_groups", "roles",
+        for t in ("tap_outbox", "item_taps", "letter_effects", "letters", "forum_notices", "votes", "replies", "forum_images", "posts", "wishes", "join_requests", "room_lines", "room_members", "rooms", "lovemails", "rel_details", "relations", "messages", "blocks", "entrance_images", "entrance", "bind_codes", "role_attrs", "role_groups", "roles",
                   "public_feed", "phone_reacts", "masq_reacts", "masq_dance_msgs", "masq_invites", "masq_msgs", "masq_sched", "masq_members"):
             conn.execute(f"DELETE FROM {t}")
         conn.execute("DELETE FROM sqlite_sequence WHERE name='rooms'")        # 新季度的 R 号从 1 重新开始
@@ -574,7 +592,9 @@ def wipe() -> None:
         # 存在设置里、记着本季角色的小游戏和计划：上季没「结束晚餐」等的话，新季的入座表里还是上季的人
         conn.execute(f"DELETE FROM config WHERE key IN ({','.join('?' * len(SEASON_CONFIG_KEYS))})", SEASON_CONFIG_KEYS)
         conn.execute("DELETE FROM config WHERE key LIKE 'poke_at:%' OR key LIKE 'alarm_last:%'")
-    from . import milestone, terms
+    from . import datekinds, milestone, smskinds, terms
+    datekinds.reset()                                                         # 约会、电话的小类不带到下一季，只留默认的
+    smskinds.reset()                                                          # 加的短信种类（小纸条）也一样
     terms.reset()                                                             # 叫法换季回到默认词（档案里存了这一季的）
     milestone.reset()                                                         # 「第 N 次记录」的计数跟着季度清零
     from . import extdata
@@ -642,8 +662,11 @@ def set_day(n: int, now: str | None = None) -> None:
 
 
 def _put_day(n: int) -> None:
+    old_day, old_key = current_day(), day_key()
     set_config("game_day", str(n))
     set_config("day_epoch", str(int(get_config("day_epoch", "0")) + 1))   # 换新的计数键，当天的投稿次数等于清零
+    from . import lovemail
+    lovemail.move_tomorrow(old_key, same_day=old_day == n)                 # 昨晚派送后投的「算明天」的信，占新一天的次数
     from . import milestone
     milestone.new_day()                                                    # 「第 N 次记录」也每天从头数（照长日系统）
 

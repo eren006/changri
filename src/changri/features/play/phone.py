@@ -1,8 +1,17 @@
 """小手机 · 邀约与网页聊天室。由 changri.phone.app.create_phone_app 调用 register(app, ctx) 挂上路由（路由名不变）。"""
 import time
 from changri.core.terms import tr
-from changri.core import extensions, loopbridge, outage, phonecodes, rooms as rooms_core, season
+from changri.core import datekinds, extensions, loopbridge, outage, phonecodes, rooms as rooms_core, season
 from changri.core.db import get_config, get_conn
+
+
+def _kind_options(role_id: int) -> list[tuple[str, str]]:
+    """邀约页「类型」里的约会、电话：默认的，加上今天能用的小类。值是「约会」或「约会#编号」。"""
+    out = []
+    for k in datekinds.KEYS:
+        out += [(k, tr(k))] if not datekinds.closed(0, k, role_id) else []
+        out += [(f"{k}#{x['id']}", x["name"]) for x in datekinds.items(k) if datekinds.is_open(x, role_id)]
+    return out
 
 
 def _place_options(role_id: int) -> tuple[list[dict], bool]:
@@ -26,8 +35,8 @@ def register(app, ctx):
         from changri.plugins import play          # 依赖 NoneBot，真要发之前再导入（测试里替换下面三个 _room_* 函数）
         return play
 
-    def _room_start(kind, me, targets, time_text, place):
-        return loopbridge.run(_play().start_room(kind, me, targets, time_text, place), timeout=120)
+    def _room_start(kind, me, targets, time_text, place, sub=0):
+        return loopbridge.run(_play().start_room(kind, me, targets, time_text, place, sub=sub), timeout=120)
 
     def _room_join_notify(me, room, qid):
         return loopbridge.run(_play().notify_join_request(me, room, qid), timeout=60)
@@ -53,7 +62,7 @@ def register(app, ctx):
             others = c.execute("SELECT id, name FROM roles WHERE id!=? ORDER BY name", (role["id"],)).fetchall()
         place_opts, place_only = _place_options(role["id"])
         return page("appoint.html", role=role, mode="discover", others=others, rooms=[_room_row(r) for r in rooms_core.my_open(role["id"])],
-                    place_opts=place_opts, place_only=place_only, stakeout_on=rooms_core.stakeout_enabled(),
+                    place_opts=place_opts, place_only=place_only, kind_opts=_kind_options(role["id"]), stakeout_on=rooms_core.stakeout_enabled(),
                     reqs=rooms_core.pending_requests(role["id"]), today=season.current_day(),
                     chat_on=extensions.is_enabled("chatroom"), gc_on=extensions.is_enabled("groupchat") and not rooms_core.wechat_qq(), wx_qq=extensions.is_enabled("groupchat") and rooms_core.wechat_qq(), join_on=rooms_core.joinreq_enabled())
 
@@ -66,7 +75,8 @@ def register(app, ctx):
         if bad:
             return bad
         f = request.form
-        kind = f.get("kind", "")
+        kind, _, n = f.get("kind", "").partition("#")
+        sub = int(n) if kind in datekinds.KEYS and n.isdigit() else 0
         ids = [int(x) for x in f.getlist("to") if x.isdigit()]
         targets = [t for t in (phonecodes.role_by_id(i) for i in ids) if t]
         place = f.get("place", "").strip()
@@ -93,7 +103,7 @@ def register(app, ctx):
             flash(why)
             return redirect(url_for("appoint_page"))
         try:
-            ok, text, rid = _hook("start")(kind, role, targets, f.get("time", "").strip(), place if kind in ("约会", "踩点") else "")
+            ok, text, rid = _hook("start")(kind, role, targets, f.get("time", "").strip(), place if kind in ("约会", "踩点") else "", **({"sub": sub} if sub else {}))
         except Exception:  # noqa: BLE001
             import logging
             logging.getLogger(__name__).exception("[小手机] 发起失败")
@@ -208,6 +218,9 @@ def register(app, ctx):
         if bad:
             return bad
         r = _room_open(role, rid)
+        if why := rooms_core.early_end_why(r):
+            flash(why)
+            return redirect(url_for("room_page", rid=rid))
         if r["status"] == "open":
             try:
                 _hook("end")(rid)

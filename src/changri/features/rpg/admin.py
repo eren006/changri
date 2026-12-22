@@ -1,6 +1,6 @@
 """设置平台 · 物品、属性、地点与商城。由 changri.admin.create_app 调用 register(app, login_required) 挂上路由（路由名不变，模板里的 url_for 照常用）。"""
 from flask import flash, redirect, render_template, request, url_for
-from changri.core import rpg as rpg_core, unilib
+from changri.core import rpg as rpg_core, specials, unilib
 from changri.core.db import get_conn
 
 
@@ -21,9 +21,18 @@ def register(app, login_required):
                 eff = {}
             x["chips"] = [{"text": f"{k} {v:+d}" if isinstance(v, int) else f"{k} {v}", "dir": "up" if isinstance(v, int) and v > 0 else "down" if isinstance(v, int) and v < 0 else ""} for k, v in eff.items()]
             x["eff_text"] = " ".join(f"{k}{v:+d}" if isinstance(v, int) else f"{k}{v}" for k, v in eff.items())
-        return render_template("rpg.html", items=items, plain_items=[x for x in items if x["kind"] != "currency"],
+        need = request.args.get("need", "")                          # 从别的页面点过来找某件自带道具，它却被删掉了：给个按钮加回来
+        need = specials.where(need) if need in specials.CODES else None
+        return render_template("rpg.html", need=need if need and need["state"] == "gone" else None, items=items, plain_items=[x for x in items if x["kind"] != "currency"],
                                currencies=[x for x in items if x["kind"] == "currency"], shop=rpg_core.listings(), roles=_role_rows(), exchanges=rpg_core.exchanges(), recipes=rpg_core.recipes(),
                                uni=unilib.items(), uni_cand=unilib.candidates(), uni_max=unilib.MAX_ITEMS)
+
+    @app.post("/rpg/special/<code>")
+    @login_required
+    def rpg_special_back(code):
+        made = specials.ensure(force=True, only=code) if code in specials.CODES else []
+        flash(f"「{made[0]}」加回物品库了" if made else "物品库里已经有这件道具了")
+        return redirect(url_for("rpg_page") + (f"#i-{code}" if made else ""))
 
     @app.route("/attrs")
     @login_required

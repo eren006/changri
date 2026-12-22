@@ -60,7 +60,7 @@ def names(raw: str) -> str:
         elif t.isdigit():
             n = int(t)
         else:
-            return "格式：/name [中|英|日] [数量] [男|女]，例：/name 日 3 女"
+            return "格式：/name 日 3 女\n前面写 中、英 或 日，中间写要几个，后面写 男 或 女；哪样都可以不写"
     if not 1 <= n <= MAX_NAMES:
         return f"一次最多 {MAX_NAMES} 个。"
     seen: list[str] = []

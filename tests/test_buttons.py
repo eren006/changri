@@ -321,9 +321,9 @@ class ButtonsE2E(unittest.TestCase):
         text, btns = self.say("好友列表 乙", member="M1", group="G1")[0]
         self.assertIn("乙", text)
         got = {b[0]: (b[1], b[2]) for b in btns}
-        self.assertEqual(got["短信"], ("【短信】\n对象：乙\n内容：", False))
-        self.assertEqual(got["送礼"], ("【送礼】\n对象：乙\n礼物：\n留言：", False))
-        self.assertEqual(got["心动信"], ("发送心动信\n【发送对象】乙\n【内容】\n【署名】", False))
+        self.assertEqual(got["短信"], ("短信\n对象：乙\n内容：", False))
+        self.assertEqual(got["送礼"], ("送礼\n对象：乙\n礼物：\n留言：", False))
+        self.assertEqual(got["心动信"], ("发送心动信\n发送对象：乙\n内容：\n署名：", False))
         self.assertEqual(got["约会"], ("约会 时间 地点 乙", False))
         self.assertEqual(got["电话"], ("电话 时间 乙", False))
         self.assertEqual(got["拉线"], ("拉线 乙 ", False))                               # 还没有关系线
@@ -455,15 +455,15 @@ class ButtonsE2E(unittest.TestCase):
         """只发「短信」「送礼」「心动信」「拉线」：选人卡片，点名字把对象填好；写了一半给用法 + 填入输入框。"""
         set_config("ext:relations", "1"); set_config("ext:lovemail", "1")
         _t, btns = self.say("短信", member="M1", group="G1")[0]
-        self.assertIn(("乙", "【短信】\n对象：乙\n内容：", False), btns)
+        self.assertIn(("乙", "短信\n对象：乙\n内容：", False), btns)
         self.assertNotIn("甲", [b[0] for b in btns])
         _t, btns = self.say("送礼", member="M1", group="G1")[0]
-        self.assertIn(("乙", "【送礼】\n对象：乙\n礼物：\n留言：", False), btns)
+        self.assertIn(("乙", "送礼\n对象：乙\n礼物：\n留言：", False), btns)
         text, btns = self.say("短信 乙", member="M1", group="G1")[0]                   # 写了一半
         self.assertIn("短信 收信人 内容", text)
-        self.assertEqual(btns, [("填入输入框", "【短信】\n对象：乙\n内容：", False)])
+        self.assertEqual(btns, [("填入输入框", "短信\n对象：乙\n内容：", False)])
         _t, btns = self.say("心动信", member="M1", group="G1")[0]
-        self.assertIn(("乙", "发送心动信\n【发送对象】乙\n【内容】\n【署名】", False), btns)
+        self.assertIn(("乙", "发送心动信\n发送对象：乙\n内容：\n署名：", False), btns)
         _t, btns = self.say("拉线", member="M1", group="G1")[0]
         self.assertIn(("乙", "拉线 乙 ", False), btns)
         text, btns = self.say("拉线 乙", member="M1", group="G1")[0]                    # 没写内容
@@ -479,7 +479,7 @@ class ButtonsE2E(unittest.TestCase):
         text = self.say("心动信 乙 晚安", member="M1", group="G1")[0][0]
         self.assertIn("署名：匿名", text)
         self.assertNotIn("署名：甲", text)
-        text = self.say("发送心动信\n【发送对象】乙\n【内容】早\n【署名】小风", member="M1", group="G1")[0][0]
+        text = self.say("发送心动信\n发送对象：乙\n内容：早\n署名：小风", member="M1", group="G1")[0][0]
         self.assertIn("署名：小风", text)
 
     def test_relation_detail_next(self):
@@ -551,7 +551,7 @@ class ButtonsE2E(unittest.TestCase):
         self.assertIn("短信", labels)
         self.assertIn("心动信", labels)
         self.assertNotIn("踩点", labels)
-        self.assertIn(("短信", "【短信】\n对象：\n内容：", False), out[0][1])      # 点了 = 空白格式填进输入框，不发出
+        self.assertIn(("短信", "短信\n对象：\n内容：", False), out[0][1])      # 点了 = 空白格式填进输入框，不发出
         self.assertIn(("撤回", "格式撤回", True), out[0][1])                        # 撤回没有可填的：点了看说明
         set_config("ext:lovemail", "0")
         labels = [b[0] for b in self.say("格式")[0][1]]
@@ -574,7 +574,7 @@ class ButtonsE2E(unittest.TestCase):
         self.assertEqual((f["kind"], f["to"], f["content"], f["bad"]), ("sms", "乙", "你好", False))
         f = forms.match_social(formats.fill("送礼").replace("对象：", "对象：乙").replace("礼物：", "礼物：玫瑰"))
         self.assertEqual((f["kind"], f["to"], f["gift"], f["bad"]), ("gift", "乙", "玫瑰", False))
-        body = formats.fill("心动信").split("\n", 1)[1].replace("【发送对象】", "【发送对象】乙").replace("【内容】", "【内容】晚安")
+        body = formats.fill("心动信").split("\n", 1)[1].replace("发送对象：", "发送对象：乙").replace("内容：", "内容：晚安")
         self.assertEqual(lovemail.parse_post(body), ("乙", "晚安", "匿名"))
 
     def test_button_message_with_at_bot_still_works(self):
@@ -733,7 +733,7 @@ class ButtonsE2E(unittest.TestCase):
         """按钮发不出去（关了 / QQ 拒收）：选人卡片改发纯文字，列出名字和照抄的格式，不说「点」。"""
         set_config("ext:lovemail", "1")
         set_config("qq_buttons", "0")
-        for cmd, want in (("短信", "【短信】"), ("心动信", "【发送对象】"), ("约会", "约会 时间 地点 对方"), ("电话", "电话 时间 对方")):
+        for cmd, want in (("短信", "短信"), ("心动信", "发送对象："), ("约会", "约会 时间 地点 对方"), ("电话", "电话 时间 对方")):
             out = self.say(cmd, member="M1", group="G1")
             text = "\n".join(o[0] for o in out)
             self.assertTrue(all(o[1] == [] for o in out), out)
@@ -745,7 +745,7 @@ class ButtonsE2E(unittest.TestCase):
         self.bot.reject = True                                                 # QQ 拒收 Markdown：也退回同样的纯文字
         text = "\n".join(o[0] for o in self.say("送礼", member="M1", group="G1"))
         self.assertIn("乙、丙", text)
-        self.assertIn("【送礼】", text)
+        self.assertIn("送礼", text)
         self.assertNotIn("点名字", text)
 
     def test_card_capacity_from_layout(self):

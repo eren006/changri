@@ -7,7 +7,7 @@
 <section>
   <h2>当前数值</h2>
   {% if attrs %}
-  <div class="tablewrap"><table class="rt">
+  <div class="tablewrap"><table class="rt mini">
     <tr><th>属性</th><th>数值</th>{% if card.rule == 'coc' %}<th>半值</th><th>五分之一</th>{% else %}<th>调整值</th>{% endif %}<th></th></tr>
     {% for n, v in attrs %}
     <tr><td>{{ n }}</td><td class="tabular">{{ v }}</td>

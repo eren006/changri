@@ -1,25 +1,48 @@
 {% extends "base.html" %}
 {% block title %}叫法{% endblock %}
 {% block body %}
+{% import "_kind_rows.html" as kr %}{{ kr.css() }}
 <style>
 .ui .terms .t{display:grid;grid-template-columns:88px minmax(0,220px) minmax(0,1fr);gap:4px 16px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
 .ui .terms .t label{margin:0;font-weight:600;color:var(--ink);font-size:inherit}
 .ui .terms .t input{width:100%}
 .ui .terms .warn{grid-column:2/-1;color:var(--warn);font-size:13px}.ui .terms .warn[hidden]{display:none}
 .ui .terms .cmds{color:var(--mute);font-size:13px;overflow-wrap:anywhere}
+.ui .terms .subs{grid-column:1/-1;margin:6px 0 2px;padding:12px 16px 4px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.ui .terms .subs h2{display:inline-block;margin:0 10px 6px 0;font-size:15px}
 @media (max-width:720px){.ui .terms .t{grid-template-columns:64px minmax(0,1fr)}.ui .terms .cmds{grid-column:1/-1}.ui .terms .warn{grid-column:1/-1}}
 </style>
 <h1>叫法</h1>
 <p class="lede">把「约会」「电话」这些词换成你们自己的。玩家用的指令，和玩家看到的通知、公告、按钮、群名、小手机、复盘一起变；后台照旧写原来的词。</p>
 <section>
   <form class="terms" method="post" action="{{ url_for('terms_save') }}">{{ csrf() }}
+    {% macro sub(g, x) %}{% set k = '_' ~ x.key %}{% set p = g.pre ~ 'sub_' %}
+      {% call kr.row(p, k, x, can, key=x.key, n=x.open, max_len=max_len) %}
+        <label>播报 <span class="sw"><input type="checkbox" name="{{ p }}on{{ k }}" value="1" data-no="不播报" {{ 'checked' if x.on }}><i></i></span></label>
+        {% if g.tap %}<label>能被窃听 <span class="sw"><input type="checkbox" name="{{ p }}tap{{ k }}" value="1" data-no="不能窃听" {{ 'checked' if x.tap }}><i></i></span></label> {{ kr.tool(tap_item) }}{% endif %}
+        <input type="hidden" name="{{ g.pre }}sub" value="{{ x.key }}"><input type="hidden" name="{{ p }}seen{{ k }}" value="{{ x.open }}">
+      {% endcall %}{% endmacro %}
     {% for r in rows %}
     <div class="t"><label for="t{{ loop.index }}">{{ r.word }}</label>
       <input id="t{{ loop.index }}" type="text" name="{{ r.word }}" value="{{ r.value }}" maxlength="{{ max_len }}" placeholder="{{ r.word }}" autocomplete="off" aria-describedby="c{{ loop.index }}">
       <div class="cmds" id="c{{ loop.index }}" data-word="{{ r.word }}" data-cmds="{{ r.cmds|join(' ') }}">指令：{{ r.cmds|join('、') }}</div>
-      <div class="warn" role="status" hidden>超过 3 个字：QQ 按钮上可能显示不全，群名也会变短。</div></div>
+      <div class="warn" role="status" hidden>超过 3 个字：QQ 按钮上可能显示不全，群名也会变短。</div>
+      {% if r.word in kinds %}{% set g = kinds[r.word] %}<div class="subs" data-kinds data-max="{{ max_subs }}"><h2>{{ r.word }}的小类</h2>
+        <details class="kr-how"><summary>怎么用</summary><ul>
+          <li>给{{ r.word }}多起几个名字，玩家发「{{ g.eg }}」就能用。</li>
+          <li>次数、时间线跟{{ r.word }}一起算；第几次、播不播报各算各的。</li>
+          <li>停用、删掉不影响已经约好的。换季时小类会清空。</li></ul></details>
+        {% call kr.row(g.pre ~ 'base_', '', g.base, can, title=r.word ~ '（默认）') %}
+          <label>播报 <span class="sw"><input type="checkbox" name="{{ g.pre }}base_on" value="1" data-no="不播报" {{ 'checked' if g.base.on }}><i></i></span></label>
+          {% if g.tap %}<label>能被窃听 <span class="sw"><input type="checkbox" name="{{ g.pre }}base_tap" value="1" data-no="不能窃听" {{ 'checked' if g.base.tap }}><i></i></span></label> {{ kr.tool(tap_item) }}{% endif %}
+          <input type="hidden" name="{{ g.pre }}base_row" value="1"><input type="hidden" name="{{ g.pre }}base_on_was" value="{{ g.base.on_was }}">
+        {% endcall %}
+        {% for x in g.rows %}{{ sub(g, x) }}{% endfor %}
+        <template>{{ sub(g, {'key': '__N__', 'name': '', 'on': true, 'use': true, 'tap': true, 'lim': {}, 'open': 0}) }}</template>
+        {{ kr.add('加一个小类') }}
+        <input type="hidden" name="{{ g.pre }}sub_del" data-gone value=""></div>{% endif %}</div>
     {% endfor %}
-    <p class="note">留空就是原来的词。只能用汉字、字母、数字，最多 {{ max_len }} 个字，不能跟别的指令、自定义回复、角色名重复。原来的词一直能用。收尾换季时全部回到默认，往季复盘保留当季的叫法。前置电话不受影响；「微信」的叫法也用在小手机的多人群聊上。</p>
+    <p class="note">留空就是原来的词，原来的词一直能用。最多 {{ max_len }} 个字，不能跟别的指令、角色名重复。换季时全部回到默认，往季复盘不变。</p>
     <div class="actions"><button class="btn" type="submit">全部保存</button></div>
   </form>
   {% if changed %}<form method="post" action="{{ url_for('terms_reset') }}" onsubmit="return confirm('七个词全部换回默认？')" style="margin-top:12px">{{ csrf() }}<button class="linkbtn" type="submit">全部换回默认</button></form>{% endif %}
@@ -36,4 +59,5 @@ document.querySelectorAll('.terms .t').forEach(function (t) {
   i.addEventListener('input', show); show();
 });
 </script>
+{{ kr.js(roles, days) }}
 {% endblock %}

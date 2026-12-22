@@ -32,7 +32,7 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
         await start_cmd.finish("❌ 这条指令只有管理员能用。")
     p = args.extract_plain_text().split()
     if not p or not p[0].isdigit():
-        await start_cmd.finish("用法：开始晚餐 座位数 [风格]\n风格：" + "、".join(dinner.MENUS) + "、无菜\n例：开始晚餐 5 现代西餐")
+        await start_cmd.finish("用法：开始晚餐 座位数 风格（风格可以不写）\n风格：" + "、".join(dinner.MENUS) + "、无菜\n例：开始晚餐 5 现代西餐")
     ok, msg = dinner.start(int(p[0]), p[1] if len(p) > 1 else "现代中餐", bot.self_id, event.group_openid)
     if not ok:
         await start_cmd.finish("❌ " + msg)
@@ -120,7 +120,7 @@ hunt_rank_reset = _cmd("重置狩猎排行")
 hunt_skip = _cmd("跳过狩猎", {"狩猎跳过"})
 hunt_end = _cmd("结束狩猎", {"结束围猎"})
 
-HUNT_HELP = ("用法：开始狩猎 [轮流] [边长 4-7] [猎物名]\n不写「轮流」就是并发：每轮先侦查、再开火，大家同时出手。"
+HUNT_HELP = ("用法：开始狩猎 轮流 边长 猎物名（只发「开始狩猎」也行，三样都可以不写）\n例：开始狩猎 轮流 5 白鹿\n边长写 4 到 7。不写「轮流」就是并发：每轮先侦查、再开火，大家同时出手。"
              "边长不写按入座人数定。要先「开始晚餐」并让大家入座。")
 
 

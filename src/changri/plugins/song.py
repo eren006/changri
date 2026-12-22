@@ -17,11 +17,11 @@ from changri.core.qqsend import finish_usage
 from changri.plugins.play import NEED_ROLE, _cmd, _me
 
 USAGE = ("🎵 点歌\n"
-         "① 先把网易云 / QQ 音乐的歌分享到群里，回复那张卡片发：点歌 [给 某人] [寄语]\n"
-         "② 直接搜：点歌 歌名 [歌手] [给 某人] [寄语]\n"
+         "① 先把网易云 / QQ 音乐的歌分享到群里，回复那张卡片发：点歌 给 某人 寄语（只发「点歌」也行）\n"
+         "② 直接搜：点歌 歌名 歌手 给 某人 寄语（除了歌名都可以不写）\n"
          "例：点歌 晴天 周杰伦 给 张三 生日快乐\n"
          "例：点歌 网易 起风了 给大家\n"
-         "③ B 站：分享 → 复制链接，发：点歌 链接 [给 某人] [寄语]（或写 BV 号）\n"
+         "③ B 站：分享 → 复制链接，发：点歌 链接 给 某人 寄语（后面的可以不写；或写 BV 号）\n"
          "回复卡片时也认：点歌 点歌人：小林 留言：送给你 送给：张三\n"
          "不写点歌人就是匿名，戏群里只写「有人」。")
 
@@ -79,7 +79,7 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     if not bili and not card and not req["keyword"]:
         q = song.quoted_text(event)
         if "哔哩哔哩" in q or "bilibili" in q.lower():
-            await pick.finish("📺 B 站分享到 QQ 的小程序卡片里读不到视频链接。\n请在 B 站点「分享 → 复制链接」，然后发：点歌 粘贴的链接 [给 某人] [寄语]\n也可以直接写 BV 号：点歌 BV1xxxxxxxxx")
+            await pick.finish("📺 B 站分享到 QQ 的小程序卡片里读不到视频链接。\n请在 B 站点「分享 → 复制链接」，然后发：点歌 粘贴的链接 给 某人 寄语（后面的可以不写）\n也可以直接写 BV 号：点歌 BV1xxxxxxxxx")
         await finish_usage(pick, USAGE, "点歌 ")
     bad = song.limit_reached(me["id"])
     if bad:

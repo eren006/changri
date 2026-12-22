@@ -2,8 +2,8 @@
 开放时段（windows）、上帝模式（godmode）、违禁词和暂停通讯（_gate）。署名随便写，真实角色只有后台看得到。"""
 import re
 
-from changri.core import forum, godmode, loopbridge, windows
-from flask import abort, flash, redirect, request, url_for
+from changri.core import forum, forumimages, godmode, loopbridge, windows
+from flask import abort, flash, make_response, redirect, request, url_for
 
 MAX_LEN = forum.MAX_LEN
 
@@ -15,7 +15,9 @@ def register(app, ctx):
         """新帖跟群里一样往戏群播全文（带按钮）；发不出去不影响发帖。"""
         try:
             from changri.plugins import forum as forum_plugin
-            loopbridge.run(forum_plugin._tell_announce(*forum_plugin.new_post_text(n, sign, content)), timeout=20)
+            pics = forumimages.blobs(n)
+            loopbridge.run(forum_plugin._tell_announce(*forum_plugin.new_post_text(n, sign, content), images=pics),
+                           timeout=6 if pics else 20)      # 图一张张发要好几秒：等一会儿就先让玩家看到帖子，剩下的在后面接着发
         except Exception:  # noqa: BLE001
             pass
 
@@ -34,14 +36,27 @@ def register(app, ctx):
         role, bad = need_login()
         if bad:
             return bad
-        posts = []
-        for p in forum.list_posts(50):
+        posts, rows = [], forum.list_posts(50)
+        pics = forumimages.ids_by_post([p["id"] for p in rows])
+        for p in rows:
             up, down = forum.tally(f"p{p['id']}")
-            posts.append({"id": p["id"], "no": forum.pid(p["id"]), "sign": p["sign"], "text": p["content"], "n": p["n"],
+            posts.append({"id": p["id"], "no": forum.pid(p["id"]), "sign": p["sign"], "text": p["content"], "n": p["n"], "pics": pics.get(p["id"], []),
                           "up": up, "down": down,
                           "time": f"最后回复 · {forum.when(p['last_ts'])}" if p["n"] else forum.when(p["created_ts"])})   # 作者 2026-12-03 要
         return page("forum.html", role=role, mode="discover", posts=posts, closed=_closed(role), max_len=MAX_LEN,
-                    last_sign=forum.last_sign(role["id"]))
+                    last_sign=forum.last_sign(role["id"]), images_ok=forumimages.enabled(), max_images=forumimages.MAX)
+
+    @app.route("/p/me/forum/img/<int:image_id>")
+    def forum_image(image_id: int):
+        _ext_or_404("forum")
+        role, bad = need_login()
+        data = None if bad else forumimages.image(image_id, request.args.get("s") == "thumb")
+        if not data:
+            abort(404)
+        resp = make_response(data)
+        resp.headers["Content-Type"] = "image/jpeg"
+        resp.headers["Cache-Control"] = "private, max-age=86400"
+        return resp
 
     @app.post("/p/me/forum/new")
     def forum_new():
@@ -52,6 +67,9 @@ def register(app, ctx):
         back = redirect(url_for("forum_page"))
         content = request.form.get("content", "").strip()
         sign = _sign(request.form.get("sign", ""), role)
+        files = [d for d in (f.read(forumimages.MAX_FILE + 1) for f in request.files.getlist("images") if f and f.filename) if d]
+        if not content and files:
+            content = forumimages.ONLY_PIC
         if not content:
             flash("写点内容再发")
             return back
@@ -62,7 +80,11 @@ def register(app, ctx):
         if why:
             flash(why)
             return back
-        n = forum.new_post(role["id"], sign, content)
+        pics, why = forumimages.prepare(files)
+        if why:
+            flash(why)
+            return back
+        n = forum.new_post(role["id"], sign, content, pics)
         app.config["FORUM_ANNOUNCE"](n, sign, content)
         flash(f"已发帖，贴号 {forum.pid(n)}")
         return redirect(url_for("forum_thread", post_id=n))
@@ -84,7 +106,8 @@ def register(app, ctx):
             floors.append({"floor": r["floor"], "sign": r["sign"], "quote": r["quote"], "text": r["content"], "up": fu, "down": fd,
                            "time": _fmt(r["created_ts"])})
         return page("forum_thread.html", role=role, mode="forum", post={"id": p["id"], "no": forum.pid(p["id"]), "sign": p["sign"],
-                    "text": p["content"], "up": up, "down": down, "time": _fmt(p["created_ts"])}, floors=floors,
+                    "text": p["content"], "up": up, "down": down, "time": _fmt(p["created_ts"]),
+                    "pics": forumimages.ids_by_post([post_id]).get(post_id, [])}, floors=floors,
                     closed=_closed(role), max_len=MAX_LEN, last_sign=forum.last_sign(role["id"]), quote=request.args.get("quote", type=int) or 0)
 
     @app.post("/p/me/forum/<int:post_id>/reply")

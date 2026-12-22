@@ -5,6 +5,9 @@
 <h1>物品与商城</h1>
 <p class="lede">物品可以是普通物品，也可以是「货币」。商城用货币类物品标价。物品带的属性效果在「属性」页定义过的名字才能用。</p>
 
+{% if need %}<div class="needbox">物品库里没有「{{ need.name }}」，之前被删掉了。加回来以后，用法和原来一样。
+  <form method="post" action="{{ url_for('rpg_special_back', code=need.code) }}" style="margin-top:8px">{{ csrf() }}<button class="btn sm" type="submit">把「{{ need.name }}」加回来</button></form></div>{% endif %}
+<style>.rpg .needbox{padding:14px 16px;border:1px solid var(--warn);border-radius:12px;margin:0 0 20px}.rpg tr:target{outline:2px solid var(--ok);outline-offset:-1px}.rpg tr[id]{scroll-margin-top:80px}</style>
 <section>
   <div class="sec-head"><h2>物品库<span class="n">{{ items|length }} 件</span></h2>
     <span class="btns">
@@ -37,7 +40,7 @@
     <thead><tr><th>物品</th><th>类型</th><th>属性效果</th><th>使用 / 赠送</th><th></th></tr></thead>
     <tbody>
     {% for x in items %}
-    <tr>
+    <tr id="i-{{ x.code }}">
       <td class="nm"><b>{{ x.name }}<span class="kind m-only {{ 'cur' if x.kind == 'currency' }}">{{ '货币' if x.kind == 'currency' else '物品' }}</span></b><code>{{ x.code }}</code>{% if x.description %}<div class="muted">{{ x.description }}</div>{% endif %}</td>
       <td class="kc"><span class="kind {{ 'cur' if x.kind == 'currency' }}">{{ '货币' if x.kind == 'currency' else '物品' }}</span></td>
       <td class="{{ '' if x.chips else 'none' }}">{% for c in x.chips %}<span class="chip {{ c.dir }}">{{ c.text }}</span>{% else %}<span class="muted">—</span>{% endfor %}</td>
@@ -74,7 +77,7 @@
   </div>
 </section>
 
-<section>
+<section id="recipes">
   <div class="sec-head"><h2>合成<span class="n">{{ recipes|length }} 个配方</span></h2>
     {% if items|length > 1 %}
     <details class="panel"><summary class="btn">{{ ic.plus() }}新建配方</summary>
@@ -87,7 +90,7 @@
           <div><label for="r-out">合成出</label><select id="r-out" name="out_item">{% for x in items %}<option value="{{ x.code }}">{{ x.name }}</option>{% endfor %}</select></div>
           <div><label for="r-on">得到几个</label><input type="number" min="1" id="r-on" name="out_n" value="1" required></div>
         </div>
-        <p class="note">玩家发「合成」看配方，「合成 编号或名字 [次数]」自己合；材料不够什么都不扣。</p>
+        <p class="note">玩家发「合成」看配方，「合成 编号或名字 次数」自己合（次数可以不写）；材料不够什么都不扣。</p>
         <div class="actions"><button class="btn" type="submit">保存</button><button class="btn ghost" type="button" onclick="this.closest('details').open=false">取消</button></div>
       </form>
     </details>
@@ -101,7 +104,7 @@
   </div>
 </section>
 
-<section>
+<section id="exchanges">
   <div class="sec-head"><h2>兑换<span class="n">{{ exchanges|length }} 条</span></h2>
     {% if items|length > 1 %}
     <details class="panel"><summary class="btn">{{ ic.plus() }}新建兑换</summary>
@@ -112,7 +115,7 @@
           <div><label for="e-to">换成什么</label><select id="e-to" name="to_item">{% for x in items %}<option value="{{ x.code }}">{{ x.name }}</option>{% endfor %}</select></div>
           <div><label for="e-tn">得到几个</label><input type="number" min="1" id="e-tn" name="to_n" value="1" required></div>
         </div>
-        <p class="note">货币和物品都行，比如「100 金币 换 1 银币」「3 张碎片 换 1 件玩偶」。玩家发「兑换」看列表，「兑换 编号 [次数]」自己换。</p>
+        <p class="note">货币和物品都行，比如「100 金币 换 1 银币」「3 张碎片 换 1 件玩偶」。玩家发「兑换」看列表，「兑换 编号 次数」自己换（次数可以不写）。</p>
         <div class="actions"><button class="btn" type="submit">保存</button><button class="btn ghost" type="button" onclick="this.closest('details').open=false">取消</button></div>
       </form>
     </details>

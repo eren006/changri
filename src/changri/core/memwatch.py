@@ -25,6 +25,13 @@ def is_low(m: dict | None) -> bool:
     return m.get("commit_avail") is not None and m["commit_avail"] < COMMIT_LOW_MB
 
 
+def is_fine(m: dict | None) -> bool:
+    """明显松了：剩下的是「快用光」那条线的两倍以上。拿不到数字不算。"""
+    if not m or not m.get("total") or m.get("avail", 0) < 2 * max(LOW_MIN_MB, m["total"] * LOW_PCT):
+        return False
+    return m.get("commit_avail") is None or m["commit_avail"] >= 2 * COMMIT_LOW_MB
+
+
 def release_memory() -> None:
     """把用完的内存还给系统。Linux（glibc）用 malloc_trim，Windows 用 _heapmin；别的系统、拿不到这个函数就算了。"""
     import ctypes

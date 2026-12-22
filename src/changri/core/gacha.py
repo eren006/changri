@@ -324,7 +324,7 @@ def pool_text(key: str = "") -> str:
             return "现在没有开放的抽取池。"
         return "🎰 抽取池\n" + "\n".join(f"{p['id']}. {p['name']}（" + (f"数量池，还剩 {p['stock_left']} 份" if p["mode"] == "stock" else f"{len(p['prizes'])} 种奖品")
                                          + (f"，{p['pity_n']} 抽保底" if p["pity_n"] else "") + "）" + (f"\n   {p['note']}" if p["note"] else "") for p in ps) \
-            + "\n\n看奖品：查看池子 编号或名字；抽：抽取 [池子] [次数]\n通用次数哪个池子都能用，先用池子自己的次数，不够再用通用的。"
+            + "\n\n看奖品：查看池子 编号或名字；抽：抽取 池子 次数（都可以不写）\n通用次数哪个池子都能用，先用池子自己的次数，不够再用通用的。"
     pool, err = find_pool(key)
     if not pool:
         return err

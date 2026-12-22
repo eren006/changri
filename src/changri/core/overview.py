@@ -1,8 +1,10 @@
 """时间线和「我的待回」的内容。QQ 指令和小手机网页共用这一份，两边看到的永远一样。"""
+import re
+
 from . import pending, rooms, storycal
 from .db import get_conn
 from .textutil import hm_text
-from changri.core.terms import tr
+from changri.core.terms import room_kind, tr
 
 
 def slot_text(r) -> str:
@@ -60,7 +62,7 @@ def timeline_days(role_id: int) -> list[dict]:
         if not out or out[-1]["day"] != r["day"]:
             out.append({"day": r["day"], "items": [], "story": _story_span(r["day"])})
         others = "、".join(m["name"] for m in rooms.members(r["id"]) if m["role_id"] != role_id)
-        out[-1]["items"].append({"time": f"{hm_text(r['start_hm'], r['end_hm'])}", "kind": tr(r["kind"]), "place": r["place"] or "", "others": others,
+        out[-1]["items"].append({"time": f"{hm_text(r['start_hm'], r['end_hm'])}", "kind": room_kind(r), "place": r["place"] or "", "others": others,
                                  "room": r["id"], "status": {"open": "进行中", "ended": "已结束"}.get(r["status"], r["status"]),
                                  "story": storycal.label_for_slot(r["day"], r["start_hm"])})
     return out
@@ -76,16 +78,23 @@ def todo_items(role, lingering: list | None = None, now: float | None = None) ->
 
 
 def todo_entries(role, lingering: list | None = None, now: float | None = None) -> list[tuple[str, str]]:
+    """[(key, 群里发的那一行字)]，顺序见 todo_rows。"""
+    return [(k, t) for k, t, _card in todo_rows(role, lingering, now)]
+
+
+def todo_rows(role, lingering: list | None = None, now: float | None = None) -> list[tuple[str, str, dict]]:
     """「我的待回」（照老系统的顺序）：先是轮到你回的场次（超过「最长弧长」的标 🔴 置顶，写清上一句是谁说的、等了多久），
     再是其他进行中的房间、要你处理的改时间/加入申请、已结束还没退的 QQ 小号群（lingering，由调用方异步查好传进来），
-    最后是各扩展注册的（关系线、心动信）。"""
+    最后是各扩展注册的（关系线、心动信）。
+    每条是 (key, 群里发的那一行字, 小手机卡片)。卡片把同样的内容分开放：tag 标签、tone 标签颜色（live 要你动 / over 超时 / off 不急）、
+    title 什么事、room、day、hm、place、note 一句说明、gid 群号；扩展没有给卡片的，就只有 note（原来那行字去掉开头的表情）。"""
     import time as _time
 
-    from . import arclen
+    from . import arclen, pool as pool_core
     now = now or _time.time()
     lim_h = arclen.max_hours()
-    turn: list[tuple[bool, float, str, str]] = []
-    items: list[tuple[str, str]] = []
+    turn: list[tuple[bool, float, str, str, dict]] = []
+    items: list[tuple[str, str, dict]] = []
     with get_conn() as c:
         open_rooms = c.execute("SELECT r.*, m.entered_ts, m.agree FROM rooms r JOIN room_members m ON m.room_id=r.id "
                                "WHERE m.role_id=? AND r.status='open' ORDER BY r.id", (role["id"],)).fetchall()
@@ -96,31 +105,51 @@ def todo_entries(role, lingering: list | None = None, now: float | None = None) 
             last = c.execute("SELECT role_id, ts FROM room_lines WHERE room_id=? AND role_id IS NOT NULL AND is_rp=1 ORDER BY ts DESC, id DESC LIMIT 1",
                              (r["id"],)).fetchone()             # 只看戏文，闲聊不算回复（跟弧长一个口径）
             since = arclen.waiting(c, r["id"])[0].get(role["id"])     # 两人房从对方说第一句起算，多人房从别人最近一句起算
-            head = f"R{r['id']} {tr(r['kind'])}（{slot_text(r)}）"
+            head = f"R{r['id']} {room_kind(r)}（{slot_text(r)}）"
+            others = "、".join(m["name"] for m in rooms.members(r["id"]) if m["role_id"] != role["id"])
+            card = {"title": room_kind(r), "room": r["id"], "place": r["place"] or "", "face": others.split("、")[0], **_card_time(r)}
+            join = {} if r["entered_ts"] or not r["pool_id"] else {"gid": (pool_core.get(r["pool_id"]) or {"real_gid": ""})["real_gid"] or "", "join": True}
             if rooms.is_deferred(r):                                                      # 提前排的官约：还没到那天
-                items.append((f"d:{r['id']}", f"{head}：管理员提前排的，D{r['day']} {rooms.defer_open_hm(r)} 左右发群号和邀请"))
+                items.append((f"d:{r['id']}", f"{head}：管理员提前排的，D{r['day']} {rooms.defer_open_hm(r)} 左右发群号和邀请",
+                              card | {"tag": "还没到", "tone": "off", "note": f"管理员提前排的，D{r['day']} {rooms.defer_open_hm(r)} 左右发群号和邀请"}))
             elif not r["pool_id"] and not rooms.web_mode() and r["kind"] != "微信":     # 微信本来就不分 QQ 群
-                items.append((f"g:{r['id']}", f"{head}：备用群池没有空群，还在等群"))
+                items.append((f"g:{r['id']}", f"{head}：备用群池没有空群，还在等群", card | {"tag": "等空群", "tone": "off", "note": "现在没有空的群，排到了会通知你"}))
             elif last and last["role_id"] != role["id"]:
                 wait = now - (since or last["ts"])
                 over = bool(lim_h and wait > lim_h * 3600)
                 tail = "" if r["entered_ts"] else f"\n　⚠️ 你好像还没进这个群，{group_line(r)}"
                 turn.append((over, wait, f"t:{r['id']}:{last['ts']}",
-                             f"{'🔴 已超时' if over else '⏳'} {head}：轮到你回（{names.get(last['role_id'], '对方')} 说完到现在 {fmt_wait(wait)}）{tail}"))
+                             f"{'🔴 已超时' if over else '⏳'} {head}：轮到你回（{names.get(last['role_id'], '对方')} 说完到现在 {fmt_wait(wait)}）{tail}",
+                             card | join | {"tag": "已超时" if over else "轮到你", "tone": "over" if over else "live", "face": names.get(last["role_id"], ""),
+                                            "note": f"{names.get(last['role_id'], '对方')} 说完到现在 {fmt_wait(wait)}"}))
             elif not r["entered_ts"] and r["pool_id"]:
-                items.append((f"e:{r['id']}", f"{head}：你还没进群发言，{group_line(r)}"))
+                items.append((f"e:{r['id']}", f"{head}：你还没进群发言，{group_line(r)}",
+                              card | join | {"tag": "还没进群", "tone": "live", "note": f"和 {others}" if others else ""}))
             elif last:
-                others = "、".join(m["name"] for m in rooms.members(r["id"]) if m["role_id"] != role["id"]) or "对方"
-                items.append((f"w:{r['id']}:{last['ts']}", f"{head}：你说完了，等 {others} 回（已经等了 {fmt_wait(now - last['ts'])}）"))
+                items.append((f"w:{r['id']}:{last['ts']}", f"{head}：你说完了，等 {others or '对方'} 回（已经等了 {fmt_wait(now - last['ts'])}）",
+                              card | {"tag": "等对方", "tone": "off", "note": f"你说完 {fmt_wait(now - last['ts'])}了，等 {others or '对方'} 回"}))
             else:
-                items.append((f"n:{r['id']}", f"{head}：进行中，还没有人说话，聊完记得「结束{tr(r['kind'])}」"))
+                items.append((f"n:{r['id']}", f"{head}：进行中，还没有人说话，聊完记得「结束{room_kind(r)}」",
+                              card | {"tag": "进行中", "tone": "off", "note": "还没有人说话"}))
             if r["pending_change"] and not r["agree"]:
-                items.append((f"c:{r['id']}:{r['pending_change']}", f"R{r['id']} 有人想改时间线，同意就发「同意时间线 R{r['id']}」（在那个房间群里可以不带房间号），不同意不用理"))
+                items.append((f"c:{r['id']}:{r['pending_change']}", f"R{r['id']} 有人想改时间线，同意就发「同意时间线 R{r['id']}」（在那个房间群里可以不带房间号），不同意不用理",
+                              card | {"tag": "改时间", "tone": "live", "note": f"有人想改时间。同意就在群里发「同意时间线 R{r['id']}」，不同意不用理"}))
     for q in rooms.pending_requests(role["id"]):
-        items.append((f"j:{q['id']}", f"{q['applicant']} 想加入 R{q['room_id']}，发「同意加入 {q['id']}」或「拒绝加入 {q['id']}」"))
+        items.append((f"j:{q['id']}", f"{q['applicant']} 想加入 R{q['room_id']}，发「同意加入 {q['id']}」或「拒绝加入 {q['id']}」",
+                      {"title": f"{q['applicant']} 想加入", "face": q["applicant"], "room": q["room_id"], "tag": "等你点头", "tone": "live", "note": "在「邀约」里同意或拒绝", "goto": "appoint"}))
     turn.sort(key=lambda x: (not x[0], -x[1]))
     linger = [x if isinstance(x, tuple) else (f"l:{x}", x) for x in (lingering or [])]
-    return [(t[2], t[3]) for t in turn] + items + linger + pending.collect_entries(role)
+    rest = [(x[0], x[1], x[2] if len(x) > 2 else {"note": _LEAD.sub("", x[1])}) for x in linger + pending.collect_entries(role)]
+    return [t[2:] for t in turn] + items + rest
+
+
+_LEAD = re.compile(r"^[^\w「（]+")          # 群里那行字开头的表情
+
+
+def _card_time(r) -> dict:
+    if r["kind"] in rooms.NO_TIMELINE or r["day"] is None:
+        return {"day": "", "hm": ""}
+    return {"day": f"D{r['day']}", "hm": hm_text(r["start_hm"], r["end_hm"]), "story": storycal.label_for_slot(r["day"], r["start_hm"])}
 
 
 LINGER_DAYS = 7
@@ -155,7 +184,8 @@ async def lingering(role, now: float | None = None) -> list[tuple[str, str]]:
         except Exception:  # noqa: BLE001 查不到就不报，别让「我的待回」整个出错
             members = None
         if members and qqs & members:
-            out.append((f"l:{r['id']}", f"🚶 R{r['id']} {tr(r['kind'])}（{slot_text(r)}）已经结束，你好像还没退群：群号 {g['real_gid']}"))
+            out.append((f"l:{r['id']}", f"🚶 R{r['id']} {room_kind(r)}（{slot_text(r)}）已经结束，你好像还没退群：群号 {g['real_gid']}",
+                        {"title": room_kind(r), "room": r["id"], "place": r["place"] or "", **_card_time(r), "tag": "记得退群", "tone": "off", "note": "已经结束了，你好像还在群里", "gid": g["real_gid"]}))
     return out
 
 
@@ -177,11 +207,13 @@ def day_totals() -> dict[str, int]:
 def my_counts(role_id: int) -> tuple[list[tuple[str, int, int]], list[tuple[str, int]]]:
     """「我的数量」：自己今天各类用了几次（名字、已用、上限，上限 0 = 不限）和全员今天的总数。
     QQ 指令「我的数量」和小手机好友列表顶上共用这一份。"""
-    from . import extensions, messaging, wishes
+    from . import extensions, messaging, smskinds, wishes
     from .db import get_int
     mine: list[tuple[str, int, int]] = []
-    for k, label in (("sms", "短信"), ("gift", "送礼")):
-        mine.append((label, messaging.day_count(role_id, k), messaging.daily_limit(k)))
+    mine.append(("短信", messaging.day_count(role_id, "sms"), messaging.daily_limit("sms")))
+    mine += [(x["name"], messaging.day_count(role_id, "sms", x["id"]), x["n"]) for x in smskinds.items()
+             if x["use"] and role_id in x["lim"].get("roles", [role_id])]
+    mine.append(("送礼", messaging.day_count(role_id, "gift"), messaging.daily_limit("gift")))
     for k in ("约会", "电话", "微信") + (("踩点",) if rooms.stakeout_enabled() else ()):
         mine.append((tr(k), rooms.day_count(role_id, k), rooms.daily_limit(k)))
     wish_on = extensions.is_enabled("wishes")

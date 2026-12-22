@@ -234,11 +234,11 @@ class Letters(unittest.TestCase):
         text, btns, plain = L.pick_card(self.r["甲"]["id"])
         self.assertIn("选一个人", text)
         cmds = {label: cmd for label, cmd, _ in btns}
-        self.assertEqual(cmds["乙"], "发送信件\n【收件人】乙\n【内容】\n【日期】\n【附件】\n【署名】")
+        self.assertEqual(cmds["乙"], "发送信件\n收件人：乙\n内容：\n日期：\n附件：\n署名：")
         self.assertNotIn("甲", cmds)                                            # 不含自己
         self.assertTrue(all(not send for label, _, send in btns if label != "帮助"))   # 点名字只填进输入框
         self.assertIn("可以写给：", plain)
-        p = L.parse(cmds["乙"].replace("【内容】", "【内容】你好"))
+        p = L.parse(cmds["乙"].split("\n", 1)[1].replace("内容：", "内容：你好"))
         self.assertEqual((p["to"], p["content"], p["sign"]), ("乙", "你好", ""))                       # 署名空着就用本名
 
     def test_cost_for_wish_and_date(self):

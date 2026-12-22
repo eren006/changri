@@ -1,17 +1,48 @@
 {% extends 'base.html' %}
 {% block title %}我的待回 · {{ brand }}{% endblock %}
+{% macro item(key, x, off) %}
+{% set hm = (x.hm or '').split('-', 1) %}
+<li><div class="tl-item{{ (' ' ~ x.tone) if x.tone in ('live', 'over') and not off }}">
+  {% if x.day %}<span class="tl-when"><b>{{ hm[0] }}</b><span>{{ x.day }}</span></span>{% endif %}
+  <div class="tl-what">
+    <span class="tl-top"><b>{{ x.title or '待办' }}</b><small>{% if x.room %}R{{ x.room }}{% endif %}{% if x.story %} · {{ x.story }}{% endif %}</small>{% if x.tag %}<span class="tl-chip{{ {'over': ' over', 'live': ''}.get(x.tone, ' off') if not off else ' off' }}">{{ x.tag }}</span>{% endif %}</span>
+    {% if x.place %}<span class="tl-place">{{ x.place }}</span>{% endif %}
+    {% if x.note %}<span class="tl-who td-who">{% if x.face %}<span class="avatar st-av" data-name="{{ x.face }}" aria-hidden="true">{{ x.face[:1] }}</span>{% endif %}<span>{{ x.note }}</span></span>{% endif %}
+    {% if x.join or x.gid %}<div class="td-box">{% if x.gid %}{{ '你还没进群，申请加这个群：' if x.join else '要退的群：' }}
+      <div class="td-gid"><b>{{ x.gid }}</b><button type="button" class="td-btn link" data-copy="{{ x.gid }}" aria-label="复制群号 {{ x.gid }}">复制群号</button></div>{% else %}你还没进群，群号管理员还没填，找管理员要一下。{% endif %}</div>{% endif %}
+    <div class="td-acts">
+      {% if x.goto == 'appoint' %}<a class="td-btn" href="{{ url_for('appoint_page') }}">去处理</a>
+      {% elif x.goto == 'rel' and x.other %}<a class="td-btn" href="{{ url_for('rel_line', other=x.other) }}">打开关系线</a>
+      {% elif x.goto == 'lovemail' %}<a class="td-btn" href="{{ url_for('lovemail_page') }}">打开心动信箱</a>
+      {% elif x.room and chat_on and x.tone in ('live', 'over') %}<a class="td-btn" href="{{ url_for('room_page', rid=x.room) }}">看这一场</a>{% endif %}
+      <form method="post" action="{{ url_for('todo_dismiss') }}"><input type="hidden" name="_csrf" value="{{ csrf() }}"><input type="hidden" name="key" value="{{ key }}">{% if off %}<input type="hidden" name="action" value="restore">{% endif %}<button type="submit" class="td-btn quiet">{{ '恢复提醒' if off else '暂不提醒' }}</button></form>
+    </div>
+  </div>
+</div></li>
+{% endmacro %}
 {% block body %}
   <header class="bar"><a class="back" href="{{ url_for('discover') }}">发现</a><div class="title">我的待回</div></header>
   <div class="scroll list">
-    {% for key, x in items %}<div style="padding:13px 20px;border-bottom:1px solid var(--line);line-height:1.6;white-space:pre-line">{{ x }}
-      <form method="post" action="{{ url_for('todo_dismiss') }}" style="margin-top:6px"><input type="hidden" name="_csrf" value="{{ csrf() }}"><input type="hidden" name="key" value="{{ key }}"><button type="submit" class="pick-tab" style="font-size:13px">暂不提醒</button></form>
-    </div>{% endfor %}
-    {% if items %}<p style="padding:12px 20px;color:var(--mute);font-size:13px">加入申请、{{ tr('约会') }}可以到「发现 → 邀约」处理；其他事回 QQ 群里用指令处理。「暂不提醒」只是不在小手机上提醒，不算已回复，群里「我的待回」照旧列出；对方再回一轮又会提醒。</p>
-    {% elif not folded %}<div class="empty">没有要回的事。</div>{% endif %}
-    {% if folded %}<details style="padding:12px 20px"><summary style="color:var(--mute)">已暂不提醒（{{ folded|length }}）</summary>
-      {% for key, x in folded %}<div style="padding:10px 0;border-bottom:1px solid var(--line);line-height:1.6;color:var(--mute);white-space:pre-line">{{ x }}
-        <form method="post" action="{{ url_for('todo_dismiss') }}" style="margin-top:6px"><input type="hidden" name="_csrf" value="{{ csrf() }}"><input type="hidden" name="key" value="{{ key }}"><input type="hidden" name="action" value="restore"><button type="submit" class="pick-tab" style="font-size:13px">恢复提醒</button></form>
-      </div>{% endfor %}
-    </details>{% endif %}
+    {% include '_tl_css.html' %}
+    <section class="tl-sec tl-days">
+      {% set mine = items|selectattr('2.tone', 'in', ('live', 'over'))|list %}{% set rest = items|rejectattr('2.tone', 'in', ('live', 'over'))|list %}
+      {% if mine %}<div class="tl-day"><b>等你处理</b><small>{{ mine|length }} 件</small></div>
+      <ul class="tl-list">{% for key, _t, x in mine %}{{ item(key, x, false) }}{% endfor %}</ul>{% endif %}
+      {% if rest %}<div class="tl-day"><b>不急，知道就好</b><small>{{ rest|length }} 件</small></div>
+      <ul class="tl-list">{% for key, _t, x in rest %}{{ item(key, x, false) }}{% endfor %}</ul>{% endif %}
+      {% if not items and not folded %}<div class="empty">没有要回的事。</div>{% endif %}
+      {% if folded %}<details class="td-fold"><summary>已暂不提醒（{{ folded|length }}）</summary>
+        <ul class="tl-list">{% for key, _t, x in folded %}{{ item(key, x, true) }}{% endfor %}</ul></details>{% endif %}
+      {% if items %}<p class="tl-note">「暂不提醒」只是小手机上先不提醒，不算已经回复；群里「我的待回」还会列出来，对方再回一轮也会重新提醒。</p>{% endif %}
+    </section>
   </div>
+  <script>
+  document.querySelectorAll('[data-copy]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      function say(t) { b.textContent = t; setTimeout(function () { b.textContent = '复制群号'; }, 1800); }
+      if (!navigator.clipboard) return say('长按群号复制');
+      navigator.clipboard.writeText(b.dataset.copy).then(function () { say('已复制'); }, function () { say('长按群号复制'); });
+    });
+  });
+  </script>
 {% endblock %}

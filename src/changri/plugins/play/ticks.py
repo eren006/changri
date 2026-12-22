@@ -20,7 +20,7 @@ from .timeline import _decline, _propose_in_room, _vote_result, old_reject_hint
 
 nonebot.require("nonebot_plugin_apscheduler")
 from nonebot_plugin_apscheduler import scheduler  # noqa: E402
-from changri.core.terms import to_base, tr
+from changri.core.terms import to_base, room_kind, tr
 
 
 # ================= 定时：过期结束、给还没分到群的房间补群 =================
@@ -77,7 +77,7 @@ async def _tick_assign() -> None:
             await _report_official_missed(room, await _send_official_invites(rid))
             continue
         for m in rooms.members(rid):
-            await _push(m["role_id"], f"🔔 R{rid} {tr(room['kind'])}有空群了。\n{_slot(room)}" + _qq_hint(m["role_id"], room))
+            await _push(m["role_id"], f"🔔 R{rid} {room_kind(room)}有空群了。\n{_slot(room)}" + _qq_hint(m["role_id"], room))
             await _push_group(m["role_id"], room)
         await _announce_in_room(rid)
 
@@ -118,21 +118,21 @@ async def _receipt_all_here(room) -> None:
     if gi and gi[1].startswith(pool.QQ_PREFIX):
         qqs = [q for m in mem for q in extra_accounts.at_qqs(m["role_id"])]      # 默认 @ 主号；后台角色页可改成 @ 某个额外账号
         names = "、".join(m["name"] for m in mem)
-        text = (f"✅ 人都到齐了：R{room['id']} {tr(room['kind'])}\n时间地点：{_slot(room)}\n参与者：{names}\n"
-                f"聊完了，直接在这个群里发「结束{tr(room['kind'])}」就行。")
+        text = (f"✅ 人都到齐了：R{room['id']} {room_kind(room)}\n时间地点：{_slot(room)}\n参与者：{names}\n"
+                f"聊完了，直接在这个群里发「结束{room_kind(room)}」就行。")
         err = await qqmanager.room_say(current_bot(), gi[1][len(pool.QQ_PREFIX):], text, qqs)
         if not err:
             return
         logger.warning(f"[房间] R{room['id']} 群里发人齐提示失败，改发各人自己的群：{err}")
     elif gi:                                          # 官方机器人的房间群：由它在群里说（要群主开了「主动在群聊内发言」）
         names = "、".join(m["name"] for m in mem)
-        text = (f"✅ 人都到齐了：R{room['id']} {tr(room['kind'])}\n时间地点：{_slot(room)}\n参与者：{names}\n"
-                f"聊完了，直接在这个群里发「结束{tr(room['kind'])}」就行。")
+        text = (f"✅ 人都到齐了：R{room['id']} {room_kind(room)}\n时间地点：{_slot(room)}\n参与者：{names}\n"
+                f"聊完了，直接在这个群里发「结束{room_kind(room)}」就行。")
         if await _to_group(gi[0], gi[1], text):
             return
         logger.warning(f"[房间] R{room['id']} 官方机器人在群里发人齐提示失败，改发各人自己的群")
     for m in mem:
-        await _push(m["role_id"], f"✅ R{room['id']} {tr(room['kind'])}：人都到齐了。\n{_slot(room)}\n聊完了发「结束{tr(room['kind'])} R{room['id']}」。")
+        await _push(m["role_id"], f"✅ R{room['id']} {room_kind(room)}：人都到齐了。\n{_slot(room)}\n聊完了发「结束{room_kind(room)} R{room['id']}」。")
 
 
 async def _check_presence(only_gid: str = "") -> None:
@@ -171,6 +171,8 @@ async def _listen_cmd(app_id, msg) -> bool:
         return False
     cmd, arg = m.group(1), m.group(2).strip()
     rid = _room_arg(arg) if re.fullmatch(r"[Rr]\d+", arg) else None
+    if not rid and (lead := re.match(r"[Rr](\d+)\s+(?=\S)", arg)):          # 「修改时间线 R12 D1 新时间」：邀请上就是这么教的
+        rid, arg = int(lead[1]), arg[lead.end():]
     if rid and rid != room["id"]:
         return False
     say = lambda t: _to_group(app_id, pool.QQ_PREFIX + msg.group_id, t)       # noqa: E731
@@ -192,7 +194,7 @@ async def _listen_cmd(app_id, msg) -> bool:
             day = int(p.pop(0)[1:])
         hm = rooms.parse_hm(p[0], day) if p else None
         if not hm:
-            await say(f"用法：修改时间线 [D几] 时间\n例：修改时间线 D1 {storycal.example_time()}")
+            await say(f"用法：修改时间线 D几 时间（D几 可以不写）\n例：修改时间线 D1 {storycal.example_time()}")
             return True
         ok, why = rooms.propose_change(room["id"], me["id"], day, *hm)
         others = [x for x in rooms.members(room["id"]) if x["role_id"] != me["id"]]
@@ -215,7 +217,7 @@ def _not_member_text(room, mine: set) -> str:
         return "认不出你是谁：请先在自己的个人群里发「/绑定QQ 你的QQ号」，绑定后才能在这里用。"
     names = "、".join(f"「{roles.get_role(x)['name']}」" for x in sorted(mine) if roles.get_role(x))
     who = "、".join(r["name"] for r in (roles.get_role(x["role_id"]) for x in rooms.members(room["id"])) if r)
-    k = tr(room["kind"])
+    k = room_kind(room)
     return (f"你的 QQ 已经绑好了，认到的是{names or '你的角色'}，但这场{k}的人是 {who}，你不在里面，所以这里的指令你用不了。\n"
             f"要结束这场，请让 {who} 自己发「结束{k}」；管理员要替大家结束的话，先在自己的个人群发「认管理员 码」认成管理员，再到这里发「结束{k}」。")
 

@@ -2,6 +2,7 @@
 import re
 import secrets
 import time
+import unicodedata
 
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -12,15 +13,28 @@ NAME_RE = re.compile(r"[0-9A-Za-z_\-一-鿿]{2,20}")
 PASSWORD_MIN = 8
 _DUMMY = generate_password_hash("dummy-password-for-timing")
 RESET_FLAG = DATA_DIR / ".owner_reset"     # 命令行重设了主账号密码：正在跑的后台看到它就清掉登录锁（锁只在后台进程的内存里）
+# 系统随机给的密码只用这些字：去掉了容易看错的 0/o、1/l/i，也去掉了「-」「_」。
+# 以前用 token_urlsafe，密码里常带「-」，双击复制时只选中「-」前后的一半，粘贴进去就是「密码不对」。
+_PW_CHARS = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
 
 def validate(username: str, password: str) -> str:
     """返回错误提示，没问题返回空串。"""
     if not NAME_RE.fullmatch(username):
         return "账号要 2 到 20 个字，只能用汉字、字母、数字、下划线和短横线。"
-    if len(password) < PASSWORD_MIN:
+    if len(_half(password)) < PASSWORD_MIN:
         return f"密码至少 {PASSWORD_MIN} 位。"
     return ""
+
+
+def _half(password: str) -> str:
+    """全角换半角（ａｂｃ１２３！→ abc123!）、去掉前后空格。中文输入法开着打的、从备忘录粘贴的密码常是全角，
+    设密码时和登录时一边全角一边半角，就会一直「密码不对」。设密码和登录两边都过一遍这个，就对得上。"""
+    return unicodedata.normalize("NFKC", password).strip()
+
+
+def new_password(n: int = 12) -> str:
+    return "".join(secrets.choice(_PW_CHARS) for _ in range(n))
 
 
 def count() -> int:
@@ -33,7 +47,7 @@ def create_user(username: str, password: str, role: str = "admin", note: str = "
     err = validate(username, password)
     if err:
         return False, err
-    hashed = generate_password_hash(password)      # 算得慢，放在锁外面
+    hashed = generate_password_hash(_half(password))      # 算得慢，放在锁外面
     with get_conn() as conn:
         conn.execute("BEGIN IMMEDIATE")            # 先占住写锁再查重：两个请求同时来（连点提交）也只有一个能建成
         if conn.execute("SELECT 1 FROM web_users WHERE username=?", (username,)).fetchone():
@@ -52,7 +66,7 @@ def generate_admin(note: str = "") -> tuple[str, str]:
             username = f"admin{secrets.randbelow(10000):04d}"
             if not conn.execute("SELECT 1 FROM web_users WHERE username=?", (username,)).fetchone():
                 break
-    password = secrets.token_urlsafe(9)
+    password = new_password()
     ok, err = create_user(username, password, "admin", note)
     if not ok:
         raise RuntimeError(err)
@@ -64,7 +78,7 @@ def reset_password(user_id: int) -> str | None:
     user = get_user(user_id)
     if not user:
         return None
-    password = secrets.token_urlsafe(9)
+    password = new_password()
     with get_conn() as conn:
         conn.execute("UPDATE web_users SET password_hash=?, session_ver=session_ver+1 WHERE id=?", (generate_password_hash(password), user_id))
     return password
@@ -89,7 +103,7 @@ def reset_owner() -> tuple[str, str] | None:
         row = conn.execute("SELECT id, username FROM web_users WHERE role='owner'").fetchone()
         if not row:
             return None
-        password = secrets.token_urlsafe(9)
+        password = new_password()
         conn.execute("UPDATE web_users SET password_hash=?, disabled=0, session_ver=session_ver+1 WHERE id=?", (generate_password_hash(password), row["id"]))
     try:
         RESET_FLAG.parent.mkdir(parents=True, exist_ok=True)
@@ -119,11 +133,21 @@ def set_disabled(user_id: int, disabled: bool) -> tuple[bool, str]:
     return True, ""
 
 
+def _matches(hashed: str, password: str) -> bool:
+    """先按原样比（这次改之前设的密码，库里存的是原样），不对再按全角换半角、去掉前后空格后比。"""
+    if check_password_hash(hashed, password):
+        return True
+    half = _half(password)
+    return half != password and check_password_hash(hashed, half)
+
+
 def verify(username: str, password: str):
-    """账号或密码不对都返回 None；账号不存在时也做一次哈希比较，避免从耗时看出账号是否存在。"""
+    """账号或密码不对都返回 None；账号不存在时也做一次哈希比较，避免从耗时看出账号是否存在。
+    账号名本来就不分大小写（表里是 COLLATE NOCASE），这里再全角换半角、去掉前后空格。"""
+    username = unicodedata.normalize("NFKC", username).strip()
     with get_conn() as conn:
         row = conn.execute("SELECT * FROM web_users WHERE username=?", (username,)).fetchone()
-        ok = check_password_hash(row["password_hash"] if row else _DUMMY, password)
+        ok = _matches(row["password_hash"] if row else _DUMMY, password)
         if not row or not ok:
             return None
         conn.execute("UPDATE web_users SET last_login_ts=? WHERE id=?", (int(time.time()), row["id"]))
@@ -142,12 +166,12 @@ def list_users() -> list:
 
 def change_password(user_id: int, old: str, new: str) -> tuple[bool, str]:
     user = get_user(user_id)
-    if not user or not check_password_hash(user["password_hash"], old):
+    if not user or not _matches(user["password_hash"], old):
         return False, "原密码不对。"
-    if len(new) < PASSWORD_MIN:
-        return False, f"新密码至少 {PASSWORD_MIN} 位。"
+    if len(_half(new)) < PASSWORD_MIN:
+        return False, f"新密码至少 {PASSWORD_MIN} 位（前后的空格不算）。"
     with get_conn() as conn:
-        conn.execute("UPDATE web_users SET password_hash=?, session_ver=session_ver+1 WHERE id=?", (generate_password_hash(new), user_id))
+        conn.execute("UPDATE web_users SET password_hash=?, session_ver=session_ver+1 WHERE id=?", (generate_password_hash(_half(new)), user_id))
     return True, ""
 
 

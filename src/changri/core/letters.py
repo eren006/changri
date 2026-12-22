@@ -1,7 +1,7 @@
 """写信综（个性化模块，默认关）：正式信件 + 写信币赏金 + 望远镜 / 羽毛笔。照搬老长日系统的「长日写信综」。
 部分规则改编自「长日将尽」CC BY-NC-SA 作品。
 
-- 发送信件：【收件人】【内容】必填，【日期】【附件】【署名】选填（署名默认是自己的角色名）。每天封数、冷却、
+- 发送信件：一行一栏，收件人、内容必填，日期、附件、署名选填；以前教的【收件人】写法照样认（署名默认是自己的角色名）。每天封数、冷却、
   赏金（每封给几个写信币）、拿赏金的最低字数在设置「写信综」里。「今天」按季度天数算（season.day_key）。
 - 望远镜：用在某人身上，TA 寄出的下一封信抄一份给你。羽毛笔：用在某人身上，TA 的下一封信先截到你手里，
   你「羽毛笔修改 序号 新内容」改完才发出去（寄给你自己的信不截）。两种都有时，先用的先生效。
@@ -18,9 +18,11 @@ import time
 
 from . import rpg, season
 from .db import get_conn, get_int
+from .textutil import form_fields
 
 COIN, TELESCOPE, QUILL = "写信币", "望远镜", "羽毛笔"
-TAG_RE = r"【{tag}】([\s\S]*?)(?=【|$)"
+LABELS = ("收件人", "发送对象", "内容", "日期", "附件", "署名")
+LATE = ("日期", "附件", "署名")          # 格式里排在正文后面的
 
 
 def ensure_items() -> None:
@@ -38,16 +40,12 @@ def settings() -> dict:
 
 
 def parse(text: str) -> dict:
-    def tag(*names):
-        for n in names:
-            m = re.search(TAG_RE.format(tag=n), text)
-            if m:
-                return m.group(1).strip()
-        return ""
-    return {"to": tag("收件人", "发送对象"), "content": tag("内容"), "date": tag("日期"), "attachment": tag("附件"), "sign": tag("署名")}
+    f = form_fields(text, LABELS, LATE) or {}
+    return {"to": f.get("收件人") or f.get("发送对象", ""), "content": f.get("内容", ""), "date": f.get("日期", ""),
+            "attachment": f.get("附件", ""), "sign": f.get("署名", "")}
 
 
-FILL = "发送信件\n【收件人】{name}\n【内容】\n【日期】\n【附件】\n【署名】"      # 【日期】不写就用寄出那天（作者 2026-12-02 要求填进格式）
+FILL = "发送信件\n收件人：{name}\n内容：\n日期：\n附件：\n署名："      # 日期不写就用寄出那天（作者 2026-12-02 要求填进格式）
 
 
 def pick_card(me_id: int) -> tuple[str, list[tuple[str, str, bool]], str]:
@@ -64,7 +62,7 @@ def pick_card(me_id: int) -> tuple[str, list[tuple[str, str, bool]], str]:
     return "\n".join(lines), btns, plain
 
 
-TEMPLATE = "发送信件\n【收件人】小明\n【内容】亲爱的小明，今天天气真好……\n【日期】2026年4月28日（选填）\n【附件】随信附上一片银杏叶（选填）\n【署名】小红（选填）"
+TEMPLATE = "发送信件\n收件人：小明\n内容：亲爱的小明，今天天气真好……\n日期：2026年4月28日（选填）\n附件：随信附上一片银杏叶（选填）\n署名：小红（选填）"
 
 
 def day_count(role_id: int) -> int:
@@ -122,7 +120,7 @@ def norm_code(code: str) -> str:
 
 def reply_cmd(code: str) -> str:
     """「回信」按钮填进输入框的：跟写信一样的格式（作者 2026-12-02：回信也是信，不是短信）。"""
-    return f"回信 {code}\n【内容】\n【日期】\n【附件】\n【署名】"
+    return f"回信 {code}\n内容：\n日期：\n附件：\n署名："
 
 
 def reply_hint(code: str) -> str:
@@ -137,7 +135,7 @@ def _first_sentence(text: str, cap: int = 30) -> str:
 
 
 def _letter_date(r) -> str:
-    """那封信的日期：写信人自己写的【日期】优先；没写就用寄出那天（季度里是 D几，季度外是几月几日）。"""
+    """那封信的日期：写信人自己写的日期优先；没写就用寄出那天（季度里是 D几，季度外是几月几日）。"""
     if r["date_tag"]:
         return r["date_tag"]
     m = re.match(r"S\d+D(\d+)\.", r["day"] or "")
@@ -200,15 +198,18 @@ def default_reply_sign(me, orig) -> str:
 
 
 def parse_reply(text: str) -> tuple[str, dict]:
-    """「回信 暗号 内容」或「回信 暗号」后面跟【内容】【署名】【日期】【附件】。返回 (暗号, parse 的结果)。"""
+    """「回信 暗号 内容」或「回信 暗号」后面一行一栏跟 内容：/日期：/附件：/署名：（【内容】这样的老写法也认）。返回 (暗号, parse 的结果)。"""
     text = (text or "").strip()
     m = re.match(r"[#＃]?([A-Za-z0-9]{3,8})(?![A-Za-z0-9])\s*", text)
     if not m:
         return "", parse("")
     rest = text[m.end():]
     p = parse(rest)
-    if not re.search(r"【内容】", rest):
-        p["content"] = re.split(r"【(?:署名|日期|附件)】", rest, maxsplit=1)[0].strip()      # 老写法「回信 暗号 内容」后面也能接【附件】【署名】【日期】（作者 2026-12-02）
+    if not p["content"] and form_fields(rest, ("内容",)) is None:      # 「回信 暗号 内容」一句话写完的
+        cut = re.search(r"【(?:署名|日期|附件)】", rest) or re.search(r"^[ \t　]*(?:附件|署名)[ \t　]*[:：]", rest, re.M)
+        p["content"] = (rest[:cut.start()] if cut else rest).strip()      # 后面也能接附件、署名（作者 2026-12-02）；「日期：」不接，多半是正文
+        if cut:
+            p.update({k: v for k, v in parse(rest[cut.start():]).items() if k in ("date", "attachment", "sign")})
     return m.group(1), p
 
 

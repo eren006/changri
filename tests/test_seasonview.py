@@ -19,7 +19,7 @@ class SeasonView(unittest.TestCase):
     def setUp(self):
         init_db()
         with get_conn() as c:
-            for t in ("season_archives", "seasons", "room_lines", "room_members", "rooms", "messages", "lovemails", "role_groups", "roles", "config"):
+            for t in ("season_archives", "seasons", "room_lines", "room_members", "rooms", "messages", "lovemails", "role_groups", "roles", "web_users", "config"):
                 c.execute(f"DELETE FROM {t}")
         set_config("phone_enabled", "1")
         set_config("ext:phone", "1")
@@ -97,6 +97,55 @@ class SeasonView(unittest.TestCase):
         new = "/v/" + seasonview.publish(self.sid, new_link=True)
         self.assertEqual(self.c.get(root).status_code, 404)                              # 换链接：旧的失效
         self.assertEqual(self.c.get(new).status_code, 200)
+
+    def test_skins(self):
+        root = "/v/" + seasonview.token_of(self.sid)
+        self.assertNotIn('<html lang="zh" data-theme', self.c.get(root).get_data(as_text=True))       # 没选：原来的样子
+        self.assertEqual(seasonview.set_skin(self.sid, "lace"), "蕾丝兔子")
+        for p in ("", "/day/D2", f"/room/{self.rid}", "/events", "/role/乙"):
+            self.assertIn('<html lang="zh" data-theme="skin-lace">', self.c.get(root + p).get_data(as_text=True))
+        seasonview.publish(self.sid + 1)
+        self.assertEqual(seasonview.skin(self.sid + 1), "lace")                                      # 新的一季沿用上次选的
+        seasonview.set_skin(self.sid, "乱写的")
+        self.assertEqual(seasonview.skin(self.sid), "")
+        self.assertEqual(seasonview.skin(self.sid + 1), "lace")                                      # 换一季的，不动别的季
+
+    def test_long_name_shrinks(self):
+        root = "/v/" + seasonview.token_of(self.sid)
+        self.assertNotIn('class="long"', self.c.get(root).get_data(as_text=True))
+        with get_conn() as c:
+            c.execute("UPDATE seasons SET name='长日将尽的最后一个夏天第十二季'")
+        self.assertIn('class="long"', self.c.get(root).get_data(as_text=True))
+
+    def test_skin_images_and_styles_exist(self):
+        import re
+        from changri.phone import app as phone_app
+        tpl = Path(phone_app.HERE) / "templates" / "sv"
+        home, base = (tpl / "home.html").read_text(encoding="utf-8"), (tpl / "base.html").read_text(encoding="utf-8")
+        for k in seasonview.SKINS:
+            self.assertIn(f"[data-theme=skin-{k}]", home)
+            self.assertIn(f"[data-theme=skin-{k}]{{--bg", base)
+        for f in re.findall(r"url\((/p/static/review/[^)]+)\)", home):
+            r = self.c.get(f)
+            self.assertEqual(r.status_code, 200, f)
+            r.close()
+
+    def test_admin_changes_skin(self):
+        import re
+        from changri.admin import create_app
+        from changri.core import webusers
+        webusers.create_user("boss", "longenough1", role="owner")
+        c = create_app().test_client()
+
+        def token(path):
+            return re.search(r'name="_csrf" value="([0-9a-f]+)"', c.get(path).get_data(as_text=True)).group(1)
+        c.post("/login", data={"username": "boss", "password": "longenough1", "_csrf": token("/login")})
+        page = f"/season/{self.sid}"
+        self.assertIn("原来的深色（正在用）", c.get(page).get_data(as_text=True))
+        html = c.post(page + "/view", data={"act": "skin", "skin": "rose", "_csrf": token(page)}, follow_redirects=True).get_data(as_text=True)
+        self.assertIn("皮肤换成「玫瑰花笺」", html)
+        self.assertIn("玫瑰花笺（正在用）", html)
+        self.assertEqual(seasonview.skin(self.sid), "rose")
 
     def test_zip_all_txt(self):
         import io

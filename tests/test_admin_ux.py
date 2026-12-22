@@ -52,6 +52,29 @@ class AdminUx(unittest.TestCase):
         h = self.c.get("/?pick=1").get_data(as_text=True)    # 不在某个机器人里：不写
         self.assertNotIn('class="mtitle mt2"', h)
 
+    def test_every_page_opens_inside_a_bot(self):
+        """不用带参数的后台页面，点进某个机器人以后都要打得开（左边菜单只有这时候才画）。"""
+        bad, seen = [], 0
+        for r in self.app.url_map.iter_rules():
+            if "GET" not in r.methods or r.arguments or r.endpoint in ("static", "logout") or r.rule.startswith("/https"):    # /https 会去外网查地址
+                continue
+            seen += 1
+            code = self.c.get("/b/111111" + r.rule).status_code
+            if code >= 500:
+                bad.append((r.rule, code))
+        self.assertEqual(bad, [])
+        self.assertGreater(seen, 40)
+
+    def test_terms_page_inside_a_bot(self):
+        """「叫法」页：左边菜单和页面自己的内容撞过名，打不开；没存上、原样再显示一遍时也要打得开。"""
+        url = "/b/111111/terms"
+        r = self.c.get(url)
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("约会（默认）", r.get_data(as_text=True))
+        r = self.c.post(url, data={"约会": "电话", "_csrf": self._csrf(url)})
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("没有保存", r.get_data(as_text=True))
+
     def test_copy_helper_is_the_only_clipboard_code(self):
         h = self.c.get("/b/111111/decks").get_data(as_text=True)
         self.assertIn("window.copyText=", h)

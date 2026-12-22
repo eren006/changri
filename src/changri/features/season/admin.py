@@ -109,12 +109,12 @@ def register(app, login_required):
         return render_template("season_view.html", s=s, arc=arc, players=players, poster_idx=poster_idx, counts=arc["summary"].get("counts", {}) if arc else {},
                                has_letters=any(p.get("letter_sent") or p.get("letter_recv") for p in players),
                                rooms=arc["rooms"] if arc else [], sv_on=seasonview.is_published(season_id), sv_url=seasonview.url(season_id),
-                               sv_why=seasonview.why_no_url())
+                               sv_why=seasonview.why_no_url(), sv_skin=seasonview.skin(season_id), sv_skins=seasonview.SKINS)
 
     @app.post("/season/<int:season_id>/view")
     @login_required
     def season_view_toggle(season_id):
-        """复盘网页：打开 / 关闭 / 换链接 / 发到后台群。"""
+        """复盘网页：打开 / 关闭 / 换链接 / 换皮肤 / 发到后台群。"""
         from changri.core import announce, seasonview
         _past_or_404(season_id)
         act = request.form.get("act", "")
@@ -124,6 +124,8 @@ def register(app, login_required):
         elif act in ("on", "new"):
             seasonview.publish(season_id, new_link=(act == "new"))
             flash("已换新链接，旧链接失效。" if act == "new" else "复盘网页已打开。")
+        elif act == "skin":
+            flash(f"复盘网页的皮肤换成「{seasonview.set_skin(season_id, request.form.get('skin', ''))}」，已经打开网页的人刷新一下就能看到。")
         elif act == "send":
             staff = announce.get_backstage()
             if not staff:

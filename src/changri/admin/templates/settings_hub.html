@@ -24,7 +24,18 @@
 .pick .mi{position:absolute;left:8px;top:50%;margin-top:-13px;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;color:#fff}
 .pick .mi svg{width:15px;height:15px}
 .bye{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
-@media (max-width:720px){.hub{grid-template-columns:1fr}}
+.own{margin:16px 0 14px;padding:20px 22px 16px;border:1px solid var(--card-line);border-radius:var(--r-card);background:var(--surface);box-shadow:var(--shadow-sm)}
+.own-h{margin:0 0 14px}.own-h span{display:block;color:var(--mute);font-size:13.5px;line-height:1.6}
+.own-l{display:grid;grid-template-columns:repeat(auto-fill,minmax(68px,1fr));gap:6px}
+.own-l button,.own-l .any{position:relative;display:block;margin:0;padding:8px 2px 6px;border:0;border-radius:12px;background:none;color:var(--ink);font:400 13px/1.5 var(--sans);text-align:center;cursor:pointer}
+.own-l :is(button,.any):hover{background:var(--soft)}
+.own-l i{display:block;width:40px;height:40px;margin:0 auto 6px;border-radius:50%;box-shadow:inset 0 0 0 1px rgb(0 0 0 / .12)}
+.own-l button[aria-pressed=true],.own-l .any.on{font-weight:700}
+.own-l button[aria-pressed=true] i,.own-l .any.on i{box-shadow:inset 0 0 0 1px rgb(0 0 0 / .12),0 0 0 3px var(--surface),0 0 0 5px var(--dusk)}
+.own-l .any i{background:conic-gradient(#f3a6b8,#f2cf7a,#8fd0a8,#7fb2e5,#b79ae0,#f3a6b8)}
+.own-l .any input{position:absolute;inset:0;width:100%!important;height:100%;min-height:0!important;padding:0!important;opacity:0;cursor:pointer}
+.own-l .any:focus-within{outline:2px solid var(--dusk);outline-offset:2px}
+@media (max-width:720px){.own{padding:16px 12px 12px}.own-h{padding:0 6px}.hub{grid-template-columns:1fr}}
 @media (prefers-reduced-motion: reduce){.hub a{transition:none}.hub a:hover{transform:none}}
 </style>
 {% endblock %}
@@ -97,7 +108,7 @@
   {% endfor %}
 </ul>
 
-<h2 class="hs">外观</h2>
+<h2 class="hs" id="look">外观</h2>
 {%- set opts = [("", "默认", "conic-gradient(#1d1f33 0 50%, #c43a63 0)"),
                 ("starry", "星夜", "conic-gradient(#18224a 0 40%, #2f4ea0 0 72%, #e8bd4f 0)"),
                 ("lily", "睡莲", "conic-gradient(#cfe0e0 0 40%, #4f6fa0 0 70%, #d58aa6 0)"),
@@ -105,11 +116,44 @@
                 ("sakura", "樱花", "conic-gradient(#231c20 0 33%, #a8355a 0 66%, #f3c6d3 0)"),
                 ("xmas", "圣诞", "conic-gradient(#15301f 0 33%, #a3242f 0 66%, #e0b94f 0)"),
                 ("newyear", "新春", "conic-gradient(#7a1b20 0 33%, #c42a30 0 66%, #f0c860 0)"),
-                ("catdiary", "猫咪日记", "conic-gradient(#3d4456 0 30%, #b07a45 0 58%, #7d8ba3 0 82%, #e9849a 0)")] %}
-<form class="pick" method="post" action="{{ url_for('theme_set') }}" aria-label="换外观">{{ csrf() }}
+                ("catdiary", "猫咪日记", "conic-gradient(#3d4456 0 30%, #b07a45 0 58%, #7d8ba3 0 82%, #e9849a 0)"),
+                ("poirot", "波洛侦探", "conic-gradient(#2b1f15 0 40%, #7a2420 0 60%, #e3c88f 0)"),
+                ("own", "自选颜色", "conic-gradient(#f3a6b8,#f2cf7a,#8fd0a8,#7fb2e5,#b79ae0,#f3a6b8)" if admin_theme != "own" else own_color)] %}
+<form class="pick" method="post" action="{{ url_for('theme_set') }}" aria-label="换外观">{{ csrf() }}<input type="hidden" name="at" value="look">
   {% for key, name, sw in opts %}<button type="submit" name="theme" value="{{ key }}" aria-pressed="{{ 'true' if admin_theme == key else 'false' }}"><span class="dot" style="--sw:{{ sw }}" aria-hidden="true"></span>{{ name }}</button>{% endfor %}
 </form>
-<p class="note" style="margin:0 0 44px">只换这台电脑（这个浏览器）上看到的颜色。</p>
+{% if admin_theme == 'own' %}
+<form class="own" id="own" method="post" action="{{ url_for('theme_set') }}" data-css="{{ root_url('theme_own_css') }}" aria-label="挑颜色">{{ csrf() }}<input type="hidden" name="at" value="look"><input type="hidden" name="theme" value="own">
+  <p class="own-h"><b>挑一个颜色</b><span>菜单、按钮、底色会自动配好，挑很浅、很深、很艳的都看得清字。</span></p>
+  <div class="own-l">
+    {% for name, c in swatches %}<button type="submit" name="color" value="{{ c }}" aria-pressed="{{ 'true' if c == own_color else 'false' }}"><i style="background:{{ c }}" aria-hidden="true"></i>{{ name }}</button>{% endfor %}
+    <label class="any{{ ' on' if own_color not in swatches|map(attribute=1)|list }}"><i aria-hidden="true"{% if own_color not in swatches|map(attribute=1)|list %} style="background:{{ own_color }}"{% endif %}></i>自己调<input type="color" value="{{ own_color }}" aria-label="自己调一个颜色"></label>
+  </div>
+</form>
+<script>
+/* 点「自己调」：边调边看，停手就记住，不用再点保存。颜色怎么配在服务器上算（admin/owncolor.py），这里只换样式 */
+(function(){
+  var f=document.getElementById('own'),c=f.querySelector('input[type=color]'),any=f.querySelector('.any'),st=null,want='',busy=false,t=0;
+  function look(){
+    if(busy)return;busy=true;var now=want;
+    fetch(f.dataset.css+'?c='+encodeURIComponent(now)).then(function(r){return r.ok?r.text():''}).then(function(s){
+      if(s){if(!st){st=document.createElement('style');document.body.appendChild(st)}st.textContent=s}
+    }).catch(function(){}).then(function(){busy=false;if(want!==now)look()});
+  }
+  function save(){
+    var d=new FormData(f);d.set('color',c.value);
+    fetch(f.action,{method:'POST',body:d,redirect:'manual'}).then(function(){document.documentElement.dataset.own=c.value}).catch(function(){});
+  }
+  c.addEventListener('input',function(){
+    want=c.value;any.classList.add('on');any.querySelector('i').style.background=want;
+    f.querySelectorAll('button').forEach(function(b){b.setAttribute('aria-pressed',String(b.value===want))});
+    var dot=document.querySelector('.pick button[value=own] .dot');if(dot)dot.style.setProperty('--sw',want);
+    look();clearTimeout(t);t=setTimeout(save,500);
+  });
+})();
+</script>
+{% endif %}
+<p class="note" style="margin:0 0 44px">只换这台设备（这个浏览器）上看到的样子。{% if admin_theme != 'own' %}想用自己喜欢的颜色，点「自选颜色」。手机上的后台只有「自选颜色」会跟着变。{% endif %}</p>
 
 <h2 class="hs">登录</h2>
 <form class="bye" method="post" action="{{ url_for('logout') }}">{{ csrf() }}<span>现在登录的是 <b>{{ me }}</b></span><button class="btn ghost" type="submit">退出登录</button></form>

@@ -11,7 +11,7 @@ def register(name: str, fn: Callable) -> None:
 
 
 def collect_entries(role) -> list[tuple[str, str]]:
-    """[(key, 文字)]。扩展可以返回字符串，也可以返回 (key, 文字)：key 给小手机「暂不提醒」认是不是同一次等待；
+    """[(key, 文字)]。扩展可以返回字符串，也可以返回 (key, 文字) 或 (key, 文字, 小手机卡片，见 overview.todo_rows)：key 给小手机「暂不提醒」认是不是同一次等待；
     只给字符串时按文字算 key（文字变了就当新的一条）。"""
     import hashlib
     from .extensions import module_allowed
@@ -21,14 +21,14 @@ def collect_entries(role) -> list[tuple[str, str]]:
             continue
         try:
             for x in list(fn(role) or []):
-                out.append(x if isinstance(x, tuple) else (f"p:{name}:" + hashlib.sha1(x.encode()).hexdigest()[:12], x))
+                out.append(tuple(x) if isinstance(x, tuple) else (f"p:{name}:" + hashlib.sha1(x.encode()).hexdigest()[:12], x))
         except Exception as e:  # noqa: BLE001 一个扩展出错不能拖垮整条指令
             out.append((f"err:{name}", f"（{name} 的待办读取失败：{str(e)[:40]}）"))
     return out
 
 
 def collect(role) -> list[str]:
-    return [t for _k, t in collect_entries(role)]
+    return [x[1] for x in collect_entries(role)]
 
 
 # ---------- 小手机「暂不提醒」 ----------

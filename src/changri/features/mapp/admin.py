@@ -8,7 +8,7 @@ from werkzeug.exceptions import BadRequestKeyError
 
 from changri.admin.remote import LOCAL, is_blocked_path
 from changri.core import adminpush, appstatus, httpsproxy, webusers, loopbridge, mapp, messaging, roles, rooms as rooms_core, season as season_core, terms
-from changri.features.mapp import pages as P
+from changri.features.mapp import more, myphone, pages as P, shop
 from changri.core.db import current_bot, list_bot_ids, set_config
 
 log = logging.getLogger("changri.admin")
@@ -24,21 +24,23 @@ e.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then
 
 # 「全部」页：按平时要找的东西分，不照左侧菜单抄。(组, [(页面, 名字)])
 PAGES = [
-    ("这一季", [("season_page", "季度与出场"), ("lovemail_page", "心动信"), ("relations_page", "公知、二表与关系线"), ("official_page", "官约"), ("reviews_page", "复盘与弧长"), ("collect_page", "收集"), ("terms_page", "叫法")]),
-    ("玩家", [("god_page", "角色"), ("rpg_attrs_page", "属性与货币"), ("phone_page", "小手机"), ("admins_page", "QQ 管理员")]),
-    ("房间和群", [("backup_pool_page", "备用群池"), ("qqlink_page", "QQ 小号与群号组"), ("msgmon_page", "消息监听")]),
-    ("玩法", [("extensions_page", "功能与设置"), ("forum_page", "论坛"), ("rpg_page", "物品与商城"), ("rpg_places_page", "地点"), ("rewards_page", "结戏奖励"), ("giftshop_page", "礼品店"), ("gacha_page", "抽取池"),
+    ("这一季", [("season_page", "季度与出场"), ("lovemail_page", "心动信"), ("relations_page", "公知、二表与关系线"), ("official_page", "官约"), ("reviews_page", "复盘与弧长"), ("collect_page", "收集"), ("terms_page", "叫法"), ("sms_kinds_page", "短信种类")]),
+    ("玩法", [("extensions_page", "功能与设置"), ("phone_page", "小手机"), ("forum_page", "论坛"), ("rpg_page", "物品与商城"), ("rpg_places_page", "地点"), ("rpg_attrs_page", "属性与货币"), ("rewards_page", "结戏奖励"), ("giftshop_page", "礼品店"), ("gacha_page", "抽取池"),
               ("sighting_page", "目击"), ("bottles_page", "漂流瓶"), ("precall_admin", "前置电话"), ("wishes_admin", "心愿"), ("autoreply_page", "自定义回复"), ("alarm_page", "群体闹钟"), ("images_page", "图片管理")]),
     ("跑团", [("trpg_page", "角色库"), ("trpglog_page", "日志"), ("decks_page", "牌堆"), ("longterm_page", "长期群")]),
-    ("机器人", [("update_page", "更新"), ("bots_page", "机器人接入"), ("accounts_page", "账号"), ("app_page", "登录的手机"), ("https_page", "HTTPS"), ("remote_page", "远程访问"), ("manual_page", "使用手册")]),
+    ("群和管理员", [("backup_pool_page", "备用群池"), ("qqlink_page", "QQ 小号与群号组"), ("msgmon_page", "消息监听"), ("admins_page", "QQ 管理员"), ("god_page", "角色")]),
+    ("机器人和服务器", [("update_page", "更新"), ("bots_page", "机器人接入"), ("accounts_page", "账号"), ("app_page", "登录的手机"), ("https_page", "HTTPS"), ("remote_page", "远程访问"), ("settings", "外观"), ("manual_page", "使用手册")]),
 ]
+# 「全部」页上不铺开图标的几组，点了才弹出来：tile = 在「玩法」最后占一个图标，row = 最下面一行
+TUCKED = {"跑团": "tile", "群和管理员": "row", "机器人和服务器": "row"}
+SHORT = {"season_page": "季度", "relations_page": "关系线", "reviews_page": "复盘", "extensions_page": "功能开关", "rpg_page": "物品商城", "rpg_attrs_page": "属性", "autoreply_page": "自动回复", "alarm_page": "闹钟", "images_page": "图片"}
 OWNER_ONLY = {"update_page", "https_page", "remote_page", "wizard"}
 
 
 def register(app, login_required):
     def page_url(ep: str, **kw) -> str:
         from changri.admin.common import GLOBAL_ENDPOINTS
-        u = url_for(ep, **kw)
+        u = url_for(ep, **kw) + ("#look" if ep == "settings" else "")        # 手机上从「外观」进来，直接到挑颜色那一段
         return u[len(request.script_root):] if ep in GLOBAL_ENDPOINTS else u
 
     # ---------- iPhone 一律要 HTTPS（作者 2026-11-30）：主屏幕、登录、以后的推送都靠它 ----------
@@ -91,12 +93,26 @@ def register(app, login_required):
     def m_home():
         return render_template("mapp.html", in_app=NEED_APP in request.headers.get("User-Agent", ""), has_bot=bool(list_bot_ids(False)))
 
+    def setup() -> dict | None:
+        """开季前清单（跟网页总览上的是同一份）：没在季度里、或者还在筹备期才给；开了季就收起来。go = App 里有这一页。"""
+        if season_core.phase() not in ("none", "prep"):
+            return None
+        from changri.admin import checklist
+        nat = {page_url(ep): go for ep, go in P.NATIVE.items() if ep in app.view_functions}
+        try:
+            cl = checklist.summary(page_url)
+        except Exception:  # noqa: BLE001  清单算不出来不能把首页弄挂
+            log.exception("手机首页：开季前清单算不出来")
+            return None
+        rows = [{"key": x["key"], "t": x["title"], "s": x["hint"], "done": bool(x["done"]), "manual": bool(x.get("manual")), "href": x["href"], "go": "settings" if x["key"] == "settings" else nat.get(x["href"], "")} for x in cl["rows"]]
+        return {"rows": rows, "done": cl["done"], "total": cl["total"]}
+
     @app.route("/m/data")
     @login_required
     def m_data():
         rs = mapp.rooms_open()
         st = appstatus.status()
-        return jsonify(today=mapp.today(), todos=mapp.todos(rs), rooms=rs, groups=mapp.groups(), bots=bots(), latest=st["latest"] if session.get("owner") and not request.environ.get("changri.remote") else "", owner=bool(session.get("owner")),
+        return jsonify(today=mapp.today(), setup=setup(), todos=mapp.todos(rs), rooms=rs, groups=mapp.groups(), bots=bots(), latest=st["latest"] if session.get("owner") and not request.environ.get("changri.remote") else "", owner=bool(session.get("owner")),
                        words={w: terms.tr(w) for w in terms.WORDS})
 
     @app.route("/m/people")
@@ -137,7 +153,7 @@ def register(app, login_required):
         off, owner = extensions.disabled_nav(), session.get("owner")
         if request.environ.get("changri.remote"):          # 从公网打不开的页面不列
             off = off | {ep for _t, items in PAGES for ep, _n in items if is_blocked_path(page_url(ep))}
-        groups = [{"title": t, "items": [{"id": ep, "name": n, "href": page_url(ep), "go": P.NATIVE.get(ep, "")} for ep, n in items
+        groups = [{"title": t, "tuck": TUCKED.get(t, ""), "items": [{"id": ep, "name": n, "short": SHORT.get(ep, n), "href": page_url(ep), "go": P.NATIVE.get(ep, "")} for ep, n in items
                                          if ep not in off and ep in app.view_functions and (owner or ep not in OWNER_ONLY)]} for t, items in PAGES]
         where = {f["key"]: c["id"] for c in manual._cards() for f in c["fields"]}
         tasks = []
@@ -191,7 +207,7 @@ def register(app, login_required):
             return guide(f"{role['name']} 还没有个人群", "建一个群，把机器人和 TA 都拉进去", "点下面拿认群码，发给 TA", "TA 在那个群里发出来，就绑好了", btn="拿认群码", act="bindcode", arg={"role": role["id"]})
         return guide(f"发不进 {role['name']} 的个人群", "看机器人还在不在那个群里，不在就重新拉进去", "让群主点机器人的头像，打开「允许机器人主动在群聊内发言」", "都没问题，过几分钟再发一次")
 
-    NEED_BOT = {"remind", "remind_all", "rel", "nag", "deliver", "say", "official"}
+    NEED_BOT = {"cancel", "remind", "remind_all", "rel", "nag", "deliver", "say", "official"}
 
     def bot_down():
         b = next((x for x in appstatus._bots() if x["id"] == current_bot()), None)
@@ -422,8 +438,10 @@ def register(app, login_required):
         v, why = P.check(x, f["v"])
         if v is None:
             return False, why
-        set_config(x["key"], v)
+        P.store(x["key"], v)
         x = P.field(x["key"])
+        if not x:                                # 刚好被别人删掉的约会小类
+            return False, "没有这一项"
         return True, f"{x['label']}：" + (("开" if x["on"] else "关") if x["kind"] == "bool" else x["show"])
 
     def do_ext(f):
@@ -628,7 +646,7 @@ def register(app, login_required):
         return True, "明天再提醒你"
 
     REMOTE_OFF = {"ext", "ext_restart"}         # 跟 remote.py 的 BLOCKED 一样：远程访问开着时，这些只能在服务器本机做
-    ACTS = {k[3:]: v for k, v in list(locals().items()) if k.startswith("do_")}
+    ACTS = {**{k[3:]: v for k, v in list(locals().items()) if k.startswith("do_")}, **more.ACTS, **shop.ACTS, **myphone.ACTS}
 
     @app.post("/m/do")
     @login_required

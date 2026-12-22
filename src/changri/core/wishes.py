@@ -9,7 +9,7 @@ import time
 from . import blocks, rooms, season, storycal, windows
 from .db import get_conn, get_int
 from .textutil import hm_text
-from changri.core.terms import tr
+from changri.core.terms import room_kind, tr
 
 
 EXPIRE = 24 * 3600
@@ -56,7 +56,7 @@ def taker_busy(w, role_id: int) -> bool:
 
 def broadcast_text(w) -> str:
     """挂心愿时发到公告群的那段（开了 wish_public_send 才发）。"""
-    return (f"🌠 新{tr('心愿')} [{w['id']}]\n{label(w)}\n📅 {w['start_hm']} ~ {w['end_hm']}（谁摘走，就约在摘的那天）\n📍 {w['place']}\n💌 {w['content']}\n"
+    return (f"🌠 新{tr('心愿')} · 编号 {w['id']}\n{label(w)}\n📅 {w['start_hm']} ~ {w['end_hm']}（谁摘走，就约在摘的那天）\n📍 {w['place']}\n💌 {w['content']}\n"
             f"✨ 摘取：摘{tr('心愿')} {w['id']}")
 
 
@@ -144,7 +144,7 @@ def post(poster_id: int, time_text: str, place: str, content: str, sign: str = "
         return False, closed_h
     hit = rooms.conflict(poster_id, day, hm[0], hm[1])          # 已有的约会（含已结束的）和自己别的心愿都算
     if hit:
-        return False, f"你在 {rooms.clash_when(hit, day)} 已经有安排了（{tr(hit['kind'])}）。"
+        return False, f"你在 {rooms.clash_when(hit, day)} 已经有安排了（{room_kind(hit)}）。"
     from . import letters                       # 写信综开着、设了「挂心愿要几个写信币」时先看够不够
     why = letters.check_cost(poster_id, "wish")
     if why:
@@ -204,7 +204,7 @@ def take(wish_id: int, taker_id: int) -> tuple[bool, str, int]:
         return False, closed_h, 0
     hit = rooms.conflict(taker_id, day, w["start_hm"], w["end_hm"], ignore_wish=wish_id)
     if hit:
-        return False, f"你在 {rooms.clash_when(hit, day)} 已经有安排了（{tr(hit['kind'])}），摘不了这条{tr('心愿')}。", 0
+        return False, f"你在 {rooms.clash_when(hit, day)} 已经有安排了（{room_kind(hit)}），摘不了这条{tr('心愿')}。", 0
     hit = rooms.conflict(w["poster_id"], day, w["start_hm"], w["end_hm"], locks=False, ignore_wish=wish_id)
     if hit:
         return False, f"挂这条{tr('心愿')}的人在 {rooms.clash_when(hit, day)} 已经有别的安排了，这条{tr('心愿')}暂时摘不了。", 0

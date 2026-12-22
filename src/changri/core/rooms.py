@@ -7,7 +7,7 @@ import time
 from . import blocks, pool, rpg, season, windows
 from .db import current_bot, get_conn, get_config, get_int
 from .textutil import hm_text, norm_time
-from changri.core.terms import tr
+from changri.core.terms import room_kind, tr
 
 ROOM_KINDS_GATED = ("约会", "电话", "微信")
 KINDS = {"约会": True, "电话": False, "官约": True, "微信": False, "心愿": True, "前置电话": False, "踩点": True}   # 值：是否需要地点
@@ -359,8 +359,9 @@ def open_wechat_with(role_ids) -> int:
 
 
 def create(kind: str, creator_id: int, target_ids: list[int], time_text: str, place: str = "", note: str = "",
-           official: bool = False, day: int | None = None, wish_id: int = 0, defer: bool = False) -> tuple[bool, str, int]:
+           official: bool = False, day: int | None = None, wish_id: int = 0, defer: bool = False, sub: int = 0) -> tuple[bool, str, int]:
     """发起一个房间。返回 (成功, 提示或房间号, room_id)。
+    sub：约会、电话的小类编号（core/datekinds.py），0 = 默认的；停用了、今天不开放的在这里拦。
     wish_id：摘心愿开的房间，传心愿编号——time_text 是挂心愿时已经换算好的「HH:MM-HH:MM」，直接用，不再按故事历重新解析；查时间撞时也不算这条心愿自己。
     成功时提示是「R房间号」；多人邀约里有人拉黑了发起人，会被悄悄剔掉，提示后面多一行「\n…」告诉发起人谁没加进来（对方设了静默的不提）。
     defer=True（提前排到以后几天的官约 / 官电）：先只占时间线，不领群、不计数，dkey 留空当「还没到那天」的记号；
@@ -377,6 +378,14 @@ def create(kind: str, creator_id: int, target_ids: list[int], time_text: str, pl
     closed = "" if official else windows.check("date")
     if closed:
         return False, closed, 0
+    from . import datekinds
+    has_subs = kind in datekinds.KEYS and not official          # 官电不归这里管：停用了电话，管理员照样能排
+    if has_subs:
+        closed = datekinds.closed(sub, kind, creator_id)
+        if closed:
+            return False, closed, 0
+    sub_row = datekinds.get(sub, kind) if has_subs and sub else None
+    sub_id, sub_name = (sub_row["id"], sub_row["name"]) if sub_row else (0, "")
     if time_text.strip() == "时间" or place.strip() == "地点":      # 选人卡片填进去的占位字（core/datepick.py）忘了换
         what = "、".join(x for x, bad in (("时间", time_text.strip() == "时间"), ("地点", place.strip() == "地点")) if bad)
         return False, f"「{what}」两个字还没换：把它换成真的{what}再发。", 0
@@ -408,6 +417,10 @@ def create(kind: str, creator_id: int, target_ids: list[int], time_text: str, pl
                 return False, bad.replace("🚫 ", "").replace("暂时关闭", "暂时关闭，不能参与"), 0
     if not ids and kind not in SOLO_KINDS:
         return False, "至少要有一位对象。", 0
+    if has_subs:                                    # 这一种自己的限定条件（core/limits.py）
+        closed = datekinds.refuse(sub_id, kind, creator_id, hm[0], hm[1], 1 + len(ids))
+        if closed:
+            return False, closed, 0
     if day is not None and day < 0:                 # D0 是档期第一天，合法（D0 挂的心愿、D0 发官约都会带 day=0）
         return False, "D几 不能是负数。", 0
     day = (day if day is not None else season.current_day()) if kind != "微信" else None      # 官约可以指定 D几（预排以后的天）
@@ -461,14 +474,15 @@ def create(kind: str, creator_id: int, target_ids: list[int], time_text: str, pl
             hit = conflict(rid, day, hm[0], hm[1], locks=not official, ignore_wish=wish_id)
             if hit:
                 if rid != creator_id and not official and hit["id"]:       # 对方真的有一场安排（不是管理员锁的时间）：记下来，好给对方留一句
-                    _missed[(current_bot(), creator_id)] = {"role_id": rid, "kind": kind, "day": day, "start_hm": hm[0], "end_hm": hm[1]}
+                    _missed[(current_bot(), creator_id)] = {"role_id": rid, "kind": kind, "day": day, "start_hm": hm[0], "end_hm": hm[1], "sub": sub_name}
                 # 官约由管理员发起，creator 只是名单上的第一个人：写「你」管理员会以为是自己撞了
                 who = "你" if rid == creator_id and not official else f"「{names.get(rid, '对方')}」"
+                what = room_kind(hit) if who == "你" else tr(hit["kind"])      # 别人的安排只写「约会」，不写是哪个小类：「秘密约会」不能泄密
                 tip = "" if official else free_hint([creator_id] + ids, day, kind)          # 官约是管理员排的，不给建议
-                return False, f"{who}在 {clash_when(hit, day)} 已经有安排（{tr(hit['kind'])}），时间撞了。{tip}", 0
+                return False, f"{who}在 {clash_when(hit, day)} 已经有安排（{what}），时间撞了。{tip}", 0
     with get_conn() as c:
-        cur = c.execute("INSERT INTO rooms(kind, creator_id, day, start_hm, end_hm, place, note, dkey, created_ts) VALUES(?,?,?,?,?,?,?,?,?)",
-                        (kind, creator_id, day, hm[0], hm[1], place, note, "" if defer else season.day_key(), int(time.time())))
+        cur = c.execute("INSERT INTO rooms(kind, creator_id, day, start_hm, end_hm, place, note, dkey, created_ts, sub, sub_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                        (kind, creator_id, day, hm[0], hm[1], place, note, "" if defer else season.day_key(), int(time.time()), sub_name, sub_id))
         rid_ = cur.lastrowid
         c.execute("INSERT INTO room_members(room_id, role_id, agree) VALUES(?,?,1)", (rid_, creator_id))
         for t in ids:
@@ -478,10 +492,10 @@ def create(kind: str, creator_id: int, target_ids: list[int], time_text: str, pl
             with get_conn() as c:
                 c.execute("DELETE FROM rooms WHERE id=?", (rid_,))                   # 成员、发言连带删除（外键级联）
             pool.note_exhausted(kind)                                                # 定时任务会提醒后台群
-            return False, f"备用群池暂时没有空闲的群，这次{tr(kind)}没能开成，请稍后再试，或联系管理员多准备几个备用群。", 0
+            return False, f"备用群池暂时没有空闲的群，这次{sub_name or tr(kind)}没能开成，请稍后再试，或联系管理员多准备几个备用群。", 0
     from . import milestone
     if not defer:                                                 # 提前排的到那天开房时再数
-        milestone.bump(kind)                                      # 「第 N 次记录」公告（数电话、约会、官约、心愿、微信）
+        milestone.bump(kind, sub=sub_id)                                      # 「第 N 次记录」公告（数电话、约会、官约、心愿、微信）
     try:                                                          # 目击系统（额外扩展）：关着就什么都不做
         from . import sighting
         sighting.detect(rid_)
@@ -504,6 +518,11 @@ def join_problem(r, role_id: int, by_applicant: bool = True) -> str:
     by_applicant=False：同意的人看到的话（同意时才发现加不进来），不写「你」，也不说是谁拉黑的。"""
     if is_official(r):
         return f"{tr('官约')} / {tr('官电')}由管理员安排人选，不能申请加入。"
+    if r["kind"] == "约会":
+        from . import datekinds
+        cap = datekinds.limits_of(r["sub_id"]).get("people")
+        if cap and len(members(r["id"])) >= cap:
+            return f"这场最多 {cap} 个人，已经满了，加不进来。"
     feat = JOIN_GOD_FEATURE.get(r["kind"])
     if feat:
         from . import godmode
@@ -692,6 +711,15 @@ def is_deferred(r) -> bool:
     return bool(r and r["status"] == "open" and not r["dkey"] and not r["pool_id"] and is_official(r))
 
 
+def early_end_why(r) -> str:
+    """还没到那天的官约 / 官电不能「结束」（参与者一个人发就整场没了，管理员也不知道）：返回给他看的话；能结束返回空。"""
+    if not is_deferred(r):
+        return ""
+    from .terms import room_kind, tr
+    return (f"R{r['id']} {room_kind(r)}还没到 D{r['day']}，现在不能结束。"
+            f"来不了请联系管理员；管理员要取消，发「取消{tr('官约')} R{r['id']}」。")
+
+
 def defer_open_hm(r) -> str:
     """这场在那天几点开房：8 点；官约本身开始得早，就提前 DEFER_LEAD_MIN 分钟（不早于 0 点）。时间不是钟点（故事历）的按 8 点。"""
     x = _minutes(r["start_hm"])
@@ -740,7 +768,8 @@ def propose_change(room_id: int, by_id: int, day: int, a: str, b: str) -> tuple[
         return False, "这个房间没有时间线可改。"
     if is_official(r):                                   # 作者定的：官约 / 官电的时间由管理员定，玩家不能改（也不能取消）
         return False, f"{tr('官电' if r['kind'] == '电话' else '官约')}的时间由管理员定，不能改。需要调整请联系管理员。"
-    bad = too_short(r["kind"], a, b) or blocked_hit(day, a, b)
+    from . import datekinds
+    bad = too_short(r["kind"], a, b) or datekinds.refuse_change(r, day, a, b) or blocked_hit(day, a, b)
     if bad:
         return False, bad
     for m in members(room_id):
@@ -803,7 +832,7 @@ def decline_check(room, role_id: int) -> str:
     if room["kind"] in NO_DECLINE_KINDS:
         return f"{tr(room['kind'])}不能拒绝；不想去了请「结束{tr(room['kind'])}」，或找管理员。"
     if started(room["id"]):
-        return f"这场戏已经开始写了，不能拒绝了；不想继续请「结束{tr(room['kind'])}」。"
+        return f"这场戏已经开始写了，不能拒绝了；不想继续请「结束{room_kind(room)}」。"
     return ""
 
 

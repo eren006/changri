@@ -15,7 +15,7 @@ from .db import get_config, get_conn, set_config
 REMIND_DAYS_QUOTA = (5, 3, 1)          # 额度到期前几天提醒客户
 REMIND_DAYS_ORDER = (5, 3, 1, 0)       # 工期 DDL 前几天（0 = 当天）催 owner
 CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"      # 去掉 0 O 1 I，免得抄错
-_HEAD = re.compile(r"^\s*【\s*([A-Za-z])\s*下单\s*】\s*$")
+_HEAD = re.compile(r"^\s*(?:【\s*([A-Za-z])\s*下单\s*】|([A-Za-z])\s*下单)\s*$")      # 以前格式里是【A下单】，照样认
 _NO = re.compile(r"\b([A-Za-z])\s*-\s*(\d{1,6})\b")
 _OPTIONAL = "选填"
 QQ_FIELD = "QQ号"                       # 下单格式里要有这一栏（私聊 owner 时显示）；认 QQ号 / QQ / qq 号
@@ -119,7 +119,7 @@ def sync_default_slots(bid: int) -> int:
 
 def order_format(b, sandan: bool = False) -> str:
     """点「获取格式」填进输入框的整段文字。"""
-    lines = [f"【{b['letter']}下单】"] + [ln for ln in (b["template"] or "").splitlines() if ln.strip()]
+    lines = [f"{b['letter']}下单"] + [ln for ln in (b["template"] or "").splitlines() if ln.strip()]
     if template_missing_qq(b["template"] or ""):
         lines.append(QQ_FIELD + "：")        # owner 的格式里漏了也补上：没有 QQ号 交不了单
     if sandan:
@@ -159,9 +159,11 @@ def parse_order(text: str) -> dict | None:
         mm = re.match(r"^\s*([^：:]+?)\s*[：:]\s*(.*)$", ln)
         if mm:
             values[mm.group(1)] = mm.group(2).strip()
+    if not m.group(1) and not values:
+        return None                      # 只说了一句「A下单」，下面一栏都没写：不是在交单
     code = values.pop("兑换码", "").strip().upper()
     qq = next((v for k, v in values.items() if _is_qq_key(k)), "")
-    return {"letter": m.group(1).upper(), "values": values, "code": code, "qq": re.sub(r"\D", "", qq)}
+    return {"letter": (m.group(1) or m.group(2)).upper(), "values": values, "code": code, "qq": re.sub(r"\D", "", qq)}
 
 
 def missing_fields(b, values: dict) -> list[str]:

@@ -1,0 +1,21 @@
+「波洛侦探」外观用到的旧物照片
+================================
+全部来自美国史密森尼学会的开放馆藏（Smithsonian Open Access），馆方标明 CC0：放弃版权，可以自由修改、发布，不要求署名。
+这里做过裁剪、抠图、调成旧纸色。
+
+desk.webp（标题右边那一桌）、login.webp（登录页）
+  手写信  Handwritten Letter from Eadweard Muybridge, 1887   国立美国历史博物馆  nmah_1883489   图 NMAH-AHB2018q007145
+  电报    Telegram to John Jordan, September 5, 1918          国立邮政博物馆      npm_1982.0157.727  图 NPM-1982_0157_727a
+  信封    WWI Officer's Mail Free Frank cover, 1918           国立邮政博物馆      npm_2010.2001.7    图 NPM-2010_2001_7
+  礼帽    Stetson hat                                         国立美国历史博物馆  nmah_2021771   图 NMAH-AHB2023q000409
+  放大镜  Magnifying Glass, late 19th century                 库珀休伊特设计博物馆 chndm_1957-100-14  图 CHSDM-75FD8E9D06982_1
+  怀表    Helen Keller's Watch, ca 1865                       国立美国历史博物馆  nmah_851873    图 NMAH-99-36645
+
+bits.webp（页边的小照片）
+  上面的礼帽、信封、电报、怀表，另加：
+  相机    Original Kodak Camera, Serial No. 540, 1888   国立美国历史博物馆  nmah_760118   图 NMAH-2006-7472
+
+street.webp（侧栏底部的老街）
+  照片    Photograph of letter carrier collecting mail, c. 1906   国立邮政博物馆  npm_A.2008-27   图 NPM-a.2008-27
+
+blinds.svg、paper.webp、knob.svg 是自己画、自己生成的，没有用别人的素材。

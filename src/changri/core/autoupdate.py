@@ -400,6 +400,9 @@ def failed_text(info: dict) -> str:
     to, frm = str(info.get("to", "")), str(info.get("from", ""))
     again = ("过一天会自动再试一次" if info.get("auto") and int(info.get("tries") or 1) < 2
              else "可以等作者发下一版，或者过会儿去后台「更新」页再点一次")
+    if not info.get("restored", True):                     # 更新前的备份不在，数据没动过
+        return (f"⚠️ 长日bot 刚才更新到 {to} 没成功，已经自动退回到 {frm}。更新前的那份备份没找到，所以数据没有动，还是现在的样子。\n"
+                f"请发几条指令试一下，要是用不了，到后台「更新」页看说明。{again}。")
     return (f"⚠️ 长日bot 刚才更新到 {to} 没成功，已经自动退回到 {frm}，现在照常能用，数据也恢复到了更新前。\n"
             f"更新后那几分钟里新写的内容可能没有保留，玩家要是发现少了，请他们再发一次。{again}。")
 

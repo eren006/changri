@@ -108,7 +108,7 @@
 .phone .song-search button { min-height: 44px; font-size: 15px; padding: 0 18px; }
 .phone .wish-submit-row, .phone .bottle-letter-foot { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .phone .wish-submit-row .wish-button, .phone .bottle-letter-foot button { width: 100%; }
-.phone .wish-card .wish-button:not(.wish-quiet) { background: color-mix(in srgb, var(--mine) 14%, transparent); color: var(--mine); min-height: 34px; padding: 0 16px; border-radius: 17px; font-size: 14px; }
+.phone .wish-card .wish-button:not(.wish-quiet) { background: color-mix(in srgb, var(--mine) 14%, transparent); color: var(--mine-ink); min-height: 34px; padding: 0 16px; border-radius: 17px; font-size: 14px; }
 .phone .wish-card .wish-quiet { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); min-height: 34px; padding: 0 16px; border-radius: 17px; font-size: 14px; }
 .phone button:not(:disabled):active, .phone .wish-copy:active { transform: scale(.97); }
 .phone .disc-group a.row:active, .phone #inbox a.row:active { background: color-mix(in srgb, var(--text) 7%, transparent); }
@@ -143,7 +143,7 @@
   border: .5px solid color-mix(in srgb, var(--text) 12%, transparent);
   box-shadow: 0 8px 30px rgba(0,0,0,.14), inset 0 1px 0 rgba(255,255,255,.35); }
 .phone:not([data-visual="cloudpost"]) .phone-nav a { color: var(--muted); }
-.phone:not([data-visual="cloudpost"]) .phone-nav a[aria-current] { background: color-mix(in srgb, var(--mine) 14%, transparent); color: var(--mine); }
+.phone:not([data-visual="cloudpost"]) .phone-nav a[aria-current] { background: color-mix(in srgb, var(--mine) 14%, transparent); color: var(--mine-ink); }
 .phone:not([data-visual="cloudpost"]) .phone-nav a.dock-plus { background: var(--mine); color: var(--mine-text); box-shadow: 0 0 0 6px color-mix(in srgb, var(--bg) 78%, transparent), 0 8px 20px color-mix(in srgb, var(--mine) 40%, transparent); }
 .phone:not([data-visual="cloudpost"]) .phone-nav a.unread span::after { box-shadow: 0 0 0 2px var(--bg); background: #ff453a; }
 .phone:not([data-visual="cloudpost"]):not([data-visual="medici"]) .shop-fab { background: color-mix(in srgb, var(--bg) 78%, transparent); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px); border: .5px solid color-mix(in srgb, var(--text) 12%, transparent); }
@@ -172,9 +172,9 @@
   background: var(--theirs); border: 0; border-radius: 10px; min-height: 36px; padding: 6px 10px; }
 
 /* 按钮：行内是淡色填充小胶囊，表单里的主按钮是整行实心 */
-.phone .ch-btn { border: 0; border-radius: 17px; background: color-mix(in srgb, var(--mine) 14%, transparent); color: var(--mine); font-weight: 600; padding: 0 16px; min-height: 34px; font-size: 14px; }
+.phone .ch-btn { border: 0; border-radius: 17px; background: color-mix(in srgb, var(--mine) 14%, transparent); color: var(--mine-ink); font-weight: 600; padding: 0 16px; min-height: 34px; font-size: 14px; }
 .phone .ch-give .ch-btn, .phone .urge-actions .ch-btn:first-child { background: var(--mine); color: var(--mine-text); min-height: 50px; border-radius: 14px; font-size: 17px; width: 100%; }
-.phone .urge-actions .ch-btn + .ch-btn { background: color-mix(in srgb, var(--mine) 14%, transparent); color: var(--mine); border: 0; min-height: 46px; border-radius: 14px; }
+.phone .urge-actions .ch-btn + .ch-btn { background: color-mix(in srgb, var(--mine) 14%, transparent); color: var(--mine-ink); border: 0; min-height: 46px; border-radius: 14px; }
 .phone .urge-actions .ch-btn:first-child { border: 0; }
 
 /* 表单控件：白色圆角块，不再是浏览器默认样子 */
@@ -207,7 +207,7 @@
 /* 催戏页：按时间勾选的一排小按钮、已催过的分隔和淡化 */
 .phone .urge-quick { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 14px var(--gutter, 18px) 0; }
 .phone .urge-quick span { flex: 1 1 100%; font-size: 12px; color: var(--muted); letter-spacing: .08em; }
-.phone .urge-quick button { background: color-mix(in srgb, var(--mine) 12%, transparent); color: var(--mine); border: 0; border-radius: 16px; min-height: 34px; padding: 0 12px; font-size: 13px; font-weight: 500; }
+.phone .urge-quick button { background: color-mix(in srgb, var(--mine) 12%, transparent); color: var(--mine-ink); border: 0; border-radius: 16px; min-height: 34px; padding: 0 12px; font-size: 13px; font-weight: 500; }
 .phone .urge-quick button:disabled { opacity: .35; }
 .phone .urge-divider { padding: 12px 0 6px; font-size: 12px; letter-spacing: .08em; color: var(--muted); border-bottom: .5px solid var(--line); }
 .phone .admin-urge .urge-card.is-urged { opacity: .6; }
@@ -227,7 +227,7 @@
 .phone .choices .choice i { border-color: color-mix(in srgb, var(--text) 18%, transparent); }
 .phone .admin-appearance .appearance-preview { background: var(--ios-group); border: 0; border-radius: 12px; margin: 14px var(--gutter, 18px) 0; }
 .phone .admin-appearance .choices, .phone .admin-appearance .ch-note { margin-left: calc(var(--gutter, 18px) + 4px); margin-right: calc(var(--gutter, 18px) + 4px); }
-.phone .admin-appearance .ch-note .quiet-button { color: var(--mine); }
+.phone .admin-appearance .ch-note .quiet-button { color: var(--mine-ink); }
 /* 角色列表、漂流瓶总览：白色圆角分组 */
 /* 角色列表：白色圆角分组。注意别动 .scroll 自己的 flex/overflow（动了就滑不动了）——圆角和白底画在每一行上，首尾两行各切一边的圆角 */
 .phone[data-mode="admin_index"] .admin-roles { padding: 14px var(--gutter, 18px) 112px; }
@@ -250,12 +250,12 @@
 .phone .shop-fab .phone-symbol { width: 24px; height: 24px; }
 .phone .sc-nocover .phone-symbol { width: 25px; height: 25px; color: var(--muted); }
 .phone .public-avatar .phone-symbol, .phone .song-avatar .phone-symbol { width: 23px; height: 23px; }
-.lm-arrived-ic .phone-symbol { width: 42px; height: 42px; color: var(--mine); }
+.lm-arrived-ic .phone-symbol { width: 42px; height: 42px; color: var(--mine-ink); }
 .phone .pf-cam .phone-symbol { width: 13px; height: 13px; }
 .phone .pf-row .tile { color: var(--muted); }
 .phone .compose .gift-toggle { filter: none; opacity: 1; color: var(--muted); }
 .phone .compose.gift-mode .gift-toggle { color: var(--gift-text); }
-.phone .save-message[aria-pressed="true"] .phone-symbol { fill: color-mix(in srgb, var(--mine) 18%, transparent); color: var(--mine); }
+.phone .save-message[aria-pressed="true"] .phone-symbol { fill: color-mix(in srgb, var(--mine) 18%, transparent); color: var(--mine-ink); }
 .phone .preset-open .phone-symbol { margin-right: 4px; }
 </style>
 

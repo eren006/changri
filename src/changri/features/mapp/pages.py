@@ -7,8 +7,8 @@ import time
 
 from flask import request, session, url_for
 
-from changri.core import extensions, terms
-from changri.core.db import get_config, get_conn
+from changri.core import datekinds, extensions, terms
+from changri.core.db import get_config, get_conn, set_config
 
 def _can_restart() -> bool:
     """能不能开关功能、重启：主账号，而且不是从「远程访问」的公网进来的。"""
@@ -39,6 +39,7 @@ SHORT = {
     "chaos_typo": "错字", "chaos_lose": "丢失后半截", "chaos_blackout": "涂黑", "chaos_reverse": "句子乱序", "chaos_sign": "落款写错", "chaos_mis": "误投给别人", "chaos_gift_lost": "礼物丢失", "chaos_gift_mis": "礼物送错人", "chaos_torn": "撕成两半",
     "dinner_poke_cooldown_min": "「戳你一下」冷却", "dinner_dessert_cooldown_sec": "「送甜点」冷却", "dinner_ihave_auto": "自动进下一轮", "dinner_ihave_wait_min": "每轮等多久", "dinner_paranoia_auto": "到点自动下一位", "dinner_paranoia_wait_min": "提问、回答各等多久", "dinner_callnum_auto": "到点自动叫下一位", "dinner_callnum_wait_min": "每人多久",
     **{f"announce_on_{k}": n for k, n in (("phone", "电话"), ("date", "约会"), ("official", "官约"), ("wish", "心愿"), ("sms", "短信"), ("gift", "礼物"), ("lovemail", "心动信"), ("relation", "关系线"), ("wechat", "微信"))},
+    "forum_image_enabled": "主帖可以带图", "forum_image_total_mb": "图片一共最多占",
     "forum_notify": "被 @、被回复时提醒", "forum_notify_like": "被点赞时提醒",
     "song_daily_limit": "每人每天最多", "song_card": "发图文卡片", "sighting_chance": "看见的概率", "sighting_daily_limit": "每人每天最多看见", "sighting_overlap_pct": "重叠多少才算撞见", "sighting_seen_mode": "对方收到的提示", "sighting_notify_seen": "通知被看见的人", "sighting_include_ended": "结束了的约会也算",
     "precall_max_picks": "每轮最多选", "precall_mutual": "互相选了才接通", "precall_group_mode": "翻谁的资料卡", "precall_anonymous": "选人时匿名", "precall_msg_limit": "每人最多说几句", "place_system_enabled": "只能用预设地点", "allow_private_rooms": "可以用「某某的房间」",
@@ -66,11 +67,11 @@ SECTS = {
 # 只有打开了前面那项才有用的：关着时这几行变淡
 NEEDS = {"gift_public_target": "gift_public_send", "gift_public_chance": "gift_public_send", "gift_hide_sender": "gift_public_send", "gift_hide_receiver": "gift_public_send", "letter_public_target": "letter_public_send", "letter_public_chance": "letter_public_send", "letter_hide_sender": "letter_public_send", "letter_hide_receiver": "letter_public_send",
          "lovemail_expose_chance": "lovemail_expose", "lovemail_expose_target": "lovemail_expose", "lovemail_hide_sender": "lovemail_expose", "lovemail_hide_receiver": "lovemail_expose", "room_expire_hours": "room_expire_enabled", "room_expire_warn_hours": "room_expire_enabled", "bind_nag_days": "bind_nag", "bind_nag_hm": "bind_nag",
-         "sheet_nag_hours": "sheet_nag", "sms_image_max_mb": "sms_image_enabled", "image_min_chars": "long_as_image", "season_poster_skin": "season_report",
+         "sheet_nag_hours": "sheet_nag", "sms_image_max_mb": "sms_image_enabled", "forum_image_total_mb": "forum_image_enabled", "image_min_chars": "long_as_image", "season_poster_skin": "season_report",
          **{f"gift_steal_{k}": "gift_steal_enabled" for k in ("cooldown_hours", "fail_pct", "take_pct", "find_pct", "min_owned")},
          **{f"dinner_{g}_wait_min": f"dinner_{g}_auto" for g in ("ihave", "paranoia", "callnum")}}
 PCT = {"sighting_chance", "sighting_overlap_pct", "room_redo_similarity"}
-UNITS = {"sms_daily_limit": "条", "msg_max_len": "字", "sms_image_max_mb": "MB", "gift_daily_limit": "次", "image_min_chars": "字", "block_undo_hours": "小时", "announce_frequency": "次", "arc_max_hours": "小时", "limit_约会": "次", "limit_电话": "次", "limit_微信": "次",
+UNITS = {"sms_daily_limit": "条", "msg_max_len": "字", "sms_image_max_mb": "MB", "forum_image_total_mb": "MB", "gift_daily_limit": "次", "image_min_chars": "字", "block_undo_hours": "小时", "announce_frequency": "次", "arc_max_hours": "小时", "limit_约会": "次", "limit_电话": "次", "limit_微信": "次",
          "phone_open_cap": "个", "date_open_cap": "个", "bind_nag_days": "天", "lovemail_default_limit": "封", "lovemail_max_len": "字", "rel_alert_hours": "小时", "max_detail_chars": "字", "max_detail_count": "段", "max_rel_total_chars": "字", "max_relationships_per_user": "条",
          "max_relationships_total": "条", "limit_踩点": "次", "wechat_max_groups": "个", "wish_max_concurrent": "条", "limit_挂心愿": "条", "limit_摘心愿": "条", "gift_shop_refresh_hours": "小时", "gift_steal_min_owned": "件", "bottle_daily_limit": "次",
          "dinner_ihave_wait_min": "分钟", "dinner_paranoia_wait_min": "分钟", "dinner_callnum_wait_min": "分钟", "song_daily_limit": "首", "sighting_daily_limit": "次", "precall_max_picks": "人", "precall_msg_limit": "句", "wl_daily_limit": "封", "wl_reward": "个", "wl_min_chars": "字", "wl_wish_cost": "个", "wl_date_cost": "个"}
@@ -80,9 +81,27 @@ TIMES = {"lovemail_delivery_time", "bind_nag_hm"}
 BLANK = {"brand_name": "默认", "contact_qq": "没填", "lovemail_day_limits": "没有", "daily_tip": "不发", "wechat_pool_set": "不限", "error_report_url": "不发"}
 
 
+def _sub_switch(key: str) -> tuple[str, dict] | None:
+    """key 是哪个小类的播报开关：(大类, 小类)；不是返回 None。"""
+    return next(((k, x) for s, k, x in datekinds.switches() if s == key), None)
+
+
+def store(key: str, v: str) -> None:
+    """存一个设置项（key 是 field 认得的）。"""
+    hit = _sub_switch(key)
+    if hit:
+        datekinds.set_on(hit[1]["id"], v == "1", hit[0])
+    else:
+        set_config(key, v)
+
+
 def field(key: str) -> dict | None:
     """一个设置项：现在的值、怎么改。没有这一项返回 None。"""
     from changri.admin.common import HIDDEN_FIELDS, SETTINGS, field_view
+    hit = _sub_switch(key)                                  # 约会、电话小类的播报开关：存在小类自己身上
+    if hit:
+        x = hit[1]
+        return {"key": key, "label": x["name"], "full": x["name"], "hint": "", "value": str(x["on"]), "default": "1", "unit": "", "kind": "bool", "on": bool(x["on"]), "off": not x["on"], "show": ""}
     if key not in SETTINGS or key in HIDDEN_FIELDS:
         return None
     label, default = SETTINGS[key]
@@ -257,6 +276,10 @@ def p_settings(arg: str) -> dict:
     for title, ks in SECTS.get(arg, []):
         ks = [k for k in ks.split() if k in keys]
         used.update(ks)
+        for own, kind in (("announce_on_date", "约会"), ("announce_on_phone", "电话")):
+            if own in ks:
+                i = ks.index(own) + 1
+                ks[i:i] = [s for s, k, _x in datekinds.switches() if k == kind]
         gs.append({"t": title, "rows": [row_of(field(k)) for k in ks]})
         if "announce_frequency" in ks:
             adv = [k for k in keys if k.startswith("announce_frequency_")]
@@ -425,10 +448,8 @@ def p_season(arg: str) -> dict:
         if n is not None and ph in ("playing", "over"):
             dock = {"t": f"进 D{n + 1}", "tap": "day"}
     elif last and season.role_count() and get_config("season_wiped", "1") == "0":
-        head = {"t": last["name"], "big": "已结束", "s": "核对完就可以收尾"}
-        pv = season.wipe_preview()
-        gs.append({"t": "收尾会清掉", "rows": [{"t": k, "v": str(v)} for k, v in pv.items() if v]})
-        dock = {"t": "收尾", "type": {"title": "收尾", "note": "角色和这一季的互动记录全部清空，找不回来。历史季度里的存档不受影响。", "word": "收尾", "act": "season_wipe", "ok": "清空"}}
+        head = {"t": last["name"], "big": "已结束", "s": "看一眼有没有漏的，存好再清空"}
+        dock = {"t": "去收尾", "go": "wrap"}
     elif booked:
         nxt = season.pick_booking() or booked[0]
         head = {"t": "还没开始", "big": nxt["name"], "s": _range(nxt)}
@@ -444,7 +465,7 @@ def p_season(arg: str) -> dict:
     gs.append({"t": "", "rows": [{"t": "季末报告", "v": "开" if get_config("season_report", "0") == "1" else "关", "go": "settings/base"}, {"t": "复盘网页里放什么", "go": "settings/season"}]})
     gs.append({"t": "以前的季度", "fold": len(past) > 4, "rows": [{"t": x["name"], "v": f"{x['start_date'][2:7]}", "href": url_for("season_view", season_id=x["id"])} for x in past]})
     if s:
-        gs.append({"t": "", "rows": [{"t": "结束这一季", "danger": True, "hold": {"title": f"结束「{s['name']}」？", "note": "心动信和自动换天会关掉。" + ("开着季末报告：会给每位玩家发一张海报。" if get_config("season_report", "0") == "1" else "") + "角色和记录还在，收尾时才清。", "label": "按住结束", "act": "season_end", "arg": {}}}]})
+        gs.append({"t": "", "rows": [{"t": "结束这一季、收尾", "go": "wrap"}]})
     return {"title": "季度", "help": guide("season"), "head": head, "groups": [g for g in gs if _full(g)], "dock": dock}
 
 
@@ -485,7 +506,7 @@ def p_official(arg: str) -> dict:
     who = lambda r: " × ".join(m["name"] for m in rooms.members(r["id"]))  # noqa: E731
     return {"title": terms.tr("官约"), "help": "管理员直接排的场：占一个备用群，通知每位参与者。时间撞了会拒绝。", "groups": [g for g in [
         {"t": "进行中", "rows": [{"t": who(r), "s": f"R{r['id']} · {slot_text(r)}", "tap": "room", "id": r["id"]} for r in live]},
-        {"t": "排好了，还没到那天", "note": "要取消：到群里取消，或者等那天开了再结束。", "rows": [{"t": who(r), "s": f"R{r['id']} · {slot_text(r)}"} for r in wait]},
+        {"t": "排好了，还没到那天", "note": "点一下可以取消。", "rows": [{"t": who(r), "s": f"R{r['id']} · {slot_text(r)}", "hold": {"title": f"取消 R{r['id']}？", "note": f"{who(r)}，{slot_text(r)}。会告诉参与的人，时间线上也拿掉。", "label": "按住取消这一场", "act": "cancel", "arg": {"room": r["id"]}}} for r in wait]},
         {"t": "以前的", "fold": True, "rows": [{"t": who(r), "s": f"R{r['id']} · {slot_text(r)}", "href": url_for("review_view", rid=r["id"]) if r["status"] == "ended" else ""} for r in old]}] if _full(g)],
         "empty": "" if rs else "还没有排过。\n发起以后占一个备用群，通知每位参与者。", "dock": {"t": "发起一场", "tap": "official"} if season.phase() == "playing" else {"t": "季度进行中才能发起", "off": True}}
 
@@ -498,28 +519,40 @@ def p_person(arg: str) -> dict:
     if not r:
         return {}
     d, p = mapp.person(r["id"]), charprofile.get(r["id"])
-    with get_conn() as c:
-        closed = {x["feature"] for x in c.execute("SELECT feature FROM role_perms WHERE role_id=?", (r["id"],))}
     ed = lambda k, t, v, **m: {"t": t, "v": v or "没填", "edit": {"kind": "text", "label": t, "value": str(v or ""), "key": f"{r['id']}/{k}", "act": "profile", "hint": "", **m}}  # noqa: E731
-    used = [x for x in d["counts"] if x["n"]]
-    gs = [{"t": "", "tiles": [["给东西", "gift", "give1"], ["改数值", "dial", "attr1"], ["发句话", "say", "say1"], ["登录码", "phone", "code"]], "rows": []}]
+    gs = [{"t": "", "tiles": [["给东西", "gift", "give1"], ["改数值", "dial", "attr1"], ["发句话", "say", "say1"], ["登录码", "phone", "code"],
+                             ["锁时间", "lock", "go1", {"n": f"locks/{r['id']}"}], ["关系线", "link", "go1", {"n": f"lines/{r['id']}"}], ["功能", "sw", "go1", {"n": f"perms/{r['id']}"}], ["次数清零", "shuffle", "zero", {"id": r["id"]}]], "rows": []}]
     if not d["group"]:
         gs.append({"t": "", "rows": [], "warn": "还没有个人群，发不了消息给 TA。", "fix": {"t": "拿认群码", "act": "bindcode", "arg": {"role": r["id"]}}})
-    gs += [{"t": "待回", "rows": [{"t": x, "wrap": True} for x in d["todo"]]},
-           {"t": "今天", "mini": [[x["k"], f"{x['n']}/{x['max']}" if x["max"] else str(x["n"])] for x in d["counts"]], "rows": ([{"t": "今天的次数清零", "hold": {"title": f"把 {r['name']} 今天的次数清零？", "note": "只影响今天。", "label": "按住清零", "act": "reset", "arg": {"role": r["id"]}}}] if used else [])},
+    turn = {x["id"] for x in mapp.rooms_open() if r["id"] in x["wait_ids"]}
+    room_no = lambda x: next((int(n) for n in re.findall(r"R(\d+)", x)[:1]), 0)  # noqa: E731
+    gs += [{"t": "待回", "rows": [{"t": x, "wrap": True, **({"btn": {"t": "提醒", "act": "remind", "arg": {"room": room_no(x)}}} if room_no(x) in turn and "轮到你" in x else {})} for x in d["todo"]]},
+           {"t": "今天", "mini": [[x["k"], f"{x['n']}/{x['max']}" if x["max"] else str(x["n"])] for x in d["counts"]], "rows": []},
            {"t": "数值，点一下改", "rows": [], "nums": [{"t": x["k"], "v": str(x["v"]), "edit": {"kind": "number", "label": x["k"], "value": str(x["v"]), "key": f"{r['id']}/{x['k']}", "act": "attr_set", "hint": "", "unit": "", "zero": "", "blank": "", "frac": False, "neg": True}} for x in d["attrs"]]},
-           {"t": "背包", "rows": [], "tags": [{"t": f"{b['name']} ×{b['n']}"} for b in d["bag"]]},
-           {"t": "档案", "rows": [ed("名字", "名字", r["name"]), ed("简称", "简称", p["short"], hint="数字、字母、汉字，最多 10 个。"), {"t": "性别", "v": p["gender"], "edit": {"kind": "choice", "label": "性别", "value": p["gender"], "options": [["女", "女"], ["男", "男"]], "key": f"{r['id']}/性别", "act": "profile", "hint": ""}},
+           {"t": "背包，点一下收回或改数量", "rows": [], "tags": [{"t": f"{b['name']} ×{b['n']}", "tap": 1, "edit": {"kind": "number", "label": b["name"], "value": str(b["n"]), "key": f"{r['id']}/{b['code']}", "act": "bag", "hint": f"{r['name']} 有几个，直接改成这个数。不会通知 TA。", "unit": "个", "zero": "全部收回", "blank": "", "frac": False}} for b in d["bag"]]},
+           {"t": "档案", "fold": True, "rows": [ed("名字", "名字", r["name"]), ed("简称", "简称", p["short"], hint="数字、字母、汉字，最多 10 个。"), {"t": "性别", "v": p["gender"], "edit": {"kind": "choice", "label": "性别", "value": p["gender"], "options": [["女", "女"], ["男", "男"]], "key": f"{r['id']}/性别", "act": "profile", "hint": ""}},
                                  ed("年龄", "年龄", p["age"], num=True), ed("皮相", "皮相", p["look"]), ed("签名", "签名", p["bio"], kind="long")]},
-           {"t": "TA 能用的功能", "fold": True, "rows": [{"t": n, "sw": k not in closed, "act": "perm", "arg": {"role": r["id"], "k": k}} for k, n in godmode.shown_features().items()]},
            {"t": "", "rows": [{"t": "QQ", "v": "、".join(roles.qqs_of_role(r["id"])) or "没绑", "edit": {"kind": "text", "label": "绑一个 QQ", "value": "", "key": str(r["id"]), "act": "bindqq", "hint": "替 TA 补绑。", "num": True}},
-                              {"t": "时间锁定、关系线、删角色", "href": url_for("god_page", role=r["id"])}]}]
+                              {"t": "删掉这个" + ("NPC" if d["npc"] else "角色"), "danger": True, "type": {"title": f"删掉「{r['name']}」？", "note": terms.tr("TA 的短信、关系线、背包、朋友圈、时间线会全部删掉，TA 发起的约会整场删除，找不回来。"), "word": r["name"], "act": "erase", "arg": {"role": r["id"]}, "ok": "彻底删掉", "back": True}}]}]
     return {"title": r["name"], "back": "people", "person": d, "head": {"av": r["name"], "t": ("NPC · " if d["npc"] else "") + d["line"], "big": r["name"]}, "groups": [g for g in gs if _full(g)]}
 
 
-PAGES = {k[2:]: v for k, v in list(globals().items()) if k.startswith("p_")}
+def p_perms(arg: str) -> dict:
+    from changri.core import godmode, roles
+    r = roles.get_role(int(arg)) if arg.isdigit() else None
+    if not r:
+        return {}
+    with get_conn() as c:
+        closed = {x["feature"] for x in c.execute("SELECT feature FROM role_perms WHERE role_id=?", (r["id"],))}
+    return {"title": f"{r['name']} 能用的功能", "back": f"person/{r['id']}", "groups": [{"t": "", "rows": [{"t": n, "sw": k not in closed, "act": "perm", "arg": {"role": r["id"], "k": k}} for k, n in godmode.shown_features().items()], "note": "关掉以后只有 TA 不能用。"}]}
+
+
+from . import more, myphone, shop  # noqa: E402  里面要用到这个文件的 field、row_of，放在最后
+
+PAGES = {k[2:]: v for m in (globals(), vars(more), vars(shop), vars(myphone)) for k, v in list(m.items()) if k.startswith("p_")}
 # 网页端的页面 → App 里的页面：图标面板、搜索、待办都走这里，没有的才打开网页
-NATIVE = {"extensions_page": "settings", "relations_page": "relations", "backup_pool_page": "pool", "season_page": "season", "lovemail_page": "lovemail", "official_page": "official"}
+NATIVE = {"extensions_page": "settings", "relations_page": "relations", "backup_pool_page": "pool", "season_page": "season", "lovemail_page": "lovemail", "official_page": "official",
+          "rpg_page": "items", "rpg_places_page": "places", "gacha_page": "gacha", "phone_page": "phone"}
 
 
 # ---------- 搜索 ----------

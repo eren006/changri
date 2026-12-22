@@ -267,7 +267,7 @@
   <div class="sec-head keep"><h2>已有的安排<span class="n">{{ timeline|length }}</span></h2></div>
   <div class="rowlist">{% for r in timeline %}
     <div class="row"><div class="nm"><b class="tabular">D{{ r.day }} {{ r.start_hm }}–{{ next_day(r.start_hm, r.end_hm) }}{{ r.end_hm }}</b>
-      <div class="muted">{{ r.kind }}{{ ' · ' ~ r.place if r.place }} · R{{ r.id }}{{ ' · 已结束' if r.status == 'ended' }}</div></div>
+      <div class="muted">{{ r.sub or r.kind }}{{ ' · ' ~ r.place if r.place }} · R{{ r.id }}{{ ' · 已结束' if r.status == 'ended' }}</div></div>
       <div class="acts"><form method="post" action="{{ url_for('god_slot_delete', role_id=role.id, room_id=r.id) }}" onsubmit="return confirm('删除这个时段？这场房间里所有人的时间线和复盘记录都会一起删掉，不能撤销。')">{{ csrf() }}<input type="hidden" name="tab" value="time"><button class="linkbtn">删除</button></form></div></div>
   {% else %}<p class="empty">还没有约会安排。</p>{% endfor %}</div>
 </section>
@@ -292,7 +292,7 @@
 {% elif tab == 'count' %}
 <p class="note" style="margin-top:0">今天已经用掉的次数。玩家用完了、你想多给几次，就清零（只影响今天，明天照旧）。</p>
 <div class="stats">
-  {% for k, label in god.RESET_KINDS.items() %}
+  {% for k, label in god.reset_kinds().items() %}
   <form method="post" action="{{ url_for('god_reset', role_id=role.id) }}" class="stat">{{ csrf() }}<input type="hidden" name="tab" value="count"><input type="hidden" name="kind" value="{{ k }}">
     <b>{{ counts[k] }}</b><span>{{ label }}</span>{% if counts[k] %}<button class="linkbtn" type="submit">清零</button>{% endif %}</form>
   {% endfor %}

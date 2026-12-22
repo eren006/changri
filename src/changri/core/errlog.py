@@ -555,10 +555,11 @@ def note_user_ext(ext_id: str, text: str = "", trace: str = "", now: float | Non
 # 内存快用光（还没出错）时 core/memwatch.py 也用同一个来源提前提醒。
 MEM_SOURCE = "服务器内存不够"
 MEM_QUIET = 6 * 3600
-MEM_HOW = ("怎么办：1. 服务器上还开着别的程序（别的机器人、挂着 QQ 的程序、网站、游戏服之类）的话，把用不到的关掉；"
-           "用 LLBot 挂着 QQ 小号的，在 LLBot 的设置里打开「无头模式」（不弹 QQ 窗口，只在后台跑），能省下不少内存；"
-           "2. 把长日bot 关掉再重新打开，内存会腾出来一些；"
-           "3. 这条提醒经常出现的话，到你买服务器的地方（比如腾讯云、阿里云的控制台）把服务器的内存升级大一点，Windows 服务器建议 4G 起。")
+MEM_STEPS = ("服务器上还开着别的程序（别的机器人、挂着 QQ 的程序、网站、游戏服之类）的话，把用不到的关掉；"
+             "用 LLBot 挂着 QQ 小号的，在 LLBot 的设置里打开「无头模式」（不弹 QQ 窗口，只在后台跑），能省下不少内存",
+             "把长日bot 关掉再重新打开，内存会腾出来一些",
+             "这条提醒经常出现的话，到你买服务器的地方（比如腾讯云、阿里云的控制台）把服务器的内存升级大一点，Windows 服务器建议 4G 起")
+MEM_HOW = "怎么办：" + "；".join(f"{i}. {x}" for i, x in enumerate(MEM_STEPS, 1)) + "。"
 _MEM_LAST = re.compile(r"^(?:builtins\.)?MemoryError\b")
 
 
@@ -585,6 +586,19 @@ def mem_status_text() -> str:
 
 def _mem_noted_since(ts: float) -> bool:
     return any(r.get("kind") == "config" and r.get("source") == MEM_SOURCE and r.get("ts", 0) > ts for r in read_all())
+
+
+def memory_tight(now: float | None = None) -> bool:
+    """内存不够的提醒现在还算不算数（手机后台用，core/appstatus.py）：刚记过半小时内一直算；之后看这台机器，明显松了就不算，
+    没松或者看不出来的，算到下一次该记的时候（多留 10 分钟，免得一直紧着却在两条之间说「恢复了」）。"""
+    now = now or time.time()
+    if not _mem_noted_since(now - MEM_QUIET - 600):
+        return False
+    if _mem_noted_since(now - 1800):
+        return True
+    from ..platform import meminfo
+    from . import memwatch
+    return not memwatch.is_fine(meminfo.machine())
 
 
 def note_memory(text: str = "", trace: str = "", now: float | None = None) -> bool:

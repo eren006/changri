@@ -74,7 +74,7 @@
 
 <section>
   <h2>自动更新</h2>
-  <p>落后太多时，机器人会在没人写戏的时段自己更新。更新前后都会检查：设置平台、小手机能不能打开，数据库能不能读，机器人有没有全连上，定时任务在不在，有没有一下冒出很多报错。有一项不对就自动回到原来的版本。</p>
+  <p>落后太多时，在没人写戏的时段自己更新；更新完有一项不对，就回到原来的版本。</p>
   {% if auto.last %}<p class="note"><span class="dot ok"></span>上次自动更新：{{ auto.last.ts|datetimefmt }} 从 {{ auto.last.from }} 更新到 {{ auto.last.to }}。</p>{% endif %}
   {% if auto.decision %}<p class="note">现在这个新版本：{{ ('没人写戏时就会自动更新' if '重要更新' in auto.decision[1] else '空闲时段会自动更新') if auto.decision[0] else '不会自动更新' }}（{{ auto.decision[1] }}）。</p>{% endif %}
   {% if not auto.installed %}<p class="note">现在是直接从源码运行的（开发环境），不会自动更新。</p>{% endif %}
@@ -83,9 +83,11 @@
     <div class="row">
       <div><label for="au-b">落后几个版本就更新</label><input id="au-b" type="number" name="auto_update_behind" min="1" max="50" value="{{ auto.behind }}" inputmode="numeric"></div>
       <div><label for="au-d">或者最早没装的版本发布满几天</label><input id="au-d" type="number" name="auto_update_days" min="1" max="365" value="{{ auto.days }}" inputmode="numeric"></div>
-      <div><label for="au-w">只在这个时段更新</label><input id="au-w" type="text" name="window" value="{{ auto.window }}" placeholder="04:00-06:00"></div>
+      <div><label for="au-w">只在这个时段更新：从</label><input id="au-w" type="time" name="win_from" value="{{ auto.window.split('-')[0] }}" required></div>
+      <div><label for="au-w2">到</label><input id="au-w2" type="time" name="win_to" value="{{ auto.window.split('-')[1] }}" required></div>
     </div>
-    <p class="note">半小时内有人在房间里写戏、心动信派送前后半小时，都会等到下一次。作者标了「重要」的版本不等落后几个、也不等上面的时段，半小时没人写戏就更新；标了「要手动更新」的版本不会自动装。点过「这次先不更新」的版本也不会自动装。</p>
+    <details class="plain"><summary>什么时候更新、怎么检查</summary>
+      <ul class="note"><li>半小时内有人在写戏，或者正好在心动信派送前后半小时，会等到下一次。</li><li>标了「重要」的版本不看落后几个、也不看时段，半小时没人写戏就更新。</li><li>标了「要手动更新」的，和点过「这次先不更新」的，不会自动装。</li><li>更新前后都会查：设置平台和小手机能不能打开、数据能不能读、机器人有没有连上、定时的事还在不在、有没有突然冒出很多报错。</li></ul></details>
     <button class="btn" type="submit">保存</button>
   </form>
 </section>

@@ -2,11 +2,12 @@
 {% block title %}论坛{% endblock %}
 {% block body %}
 <h1>论坛</h1>
-<p class="lede">玩家发的帖子。署名是玩家自己写的，括号里是真实角色，只有这里看得到。删除帖子会连回复和点赞一起删；删楼层会保留楼号，内容换成「该楼层已被删除」。</p>
+<p class="lede">玩家发的帖子。署名是玩家自己写的，括号里是真实角色，只有这里看得到。删除帖子会连图、回复和点赞一起删；删楼层会保留楼号，内容换成「该楼层已被删除」。</p>
 {% for p in posts %}
 <section>
   <h2>{{ pid(p.id) }}　{{ p.sign }} <span class="tag">（{{ p.real_name }}）</span></h2>
   <p style="white-space:pre-wrap">{{ p.content }}</p>
+  {% if pics.get(p.id) %}<div style="display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px">{% for i in pics[p.id] %}<a href="{{ url_for('images_raw', src='forum', img_id=i) }}" target="_blank" rel="noopener"><img src="{{ url_for('images_raw', src='forum', img_id=i) }}" alt="帖子里的图，点开看大图" loading="lazy" style="width:110px;height:110px;object-fit:cover;border-radius:10px;display:block"></a>{% endfor %}</div>{% endif %}
   <form method="post" action="{{ url_for('forum_delete_post', post_id=p.id) }}" onsubmit="return confirm('删除这个帖子和它的全部回复？')">{{ csrf() }}<button class="linkbtn">删除整帖</button></form>
   {% for x in by_post.get(p.id, []) %}
   <div style="margin:10px 0 0 18px;padding-left:12px;border-left:2px solid var(--line)">

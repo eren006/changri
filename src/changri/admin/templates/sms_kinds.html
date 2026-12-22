@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}短信种类{% endblock %}
+{% block body %}
+{% import "_kind_rows.html" as kr %}{{ kr.css() }}
+<style>
+.ui .smsk{max-width:760px;padding:4px 16px 0;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.ui .smsk .kr:first-of-type{border-top:0}
+.ui .smsk .ln input[type=number]{width:76px;min-height:36px;margin:0;padding:4px 8px;text-align:center}
+.ui .smsk .bd{padding-top:6px}
+.ui .smsk .ln .sws{order:2;flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px}
+.ui .smsk .ln .pair{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px 14px}
+</style>
+<h1>短信种类</h1>
+<p class="lede">在短信之外再加几种，比如「小纸条」，等于每天多给大家几条。</p>
+<details class="kr-how"><summary>怎么用</summary><ul>
+  <li>玩家发「小纸条 对方 内容」，或者在小手机输入框上面点一下换着发。</li>
+  <li>每天几条各算各的：短信 10 条、小纸条 5 条，一天就能发 15 条。</li>
+  <li>短信会不会混乱、掉到群里、被道具偷看，照原来的设置。新加的这三样平时都关着，要哪个开哪个。</li>
+  <li>停用、改名、删掉不影响已经发出去的。换季时加的种类会清空。</li></ul></details>
+<section>
+  <form method="post" action="{{ url_for('sms_kinds_save') }}">{{ csrf() }}
+    {% macro sub(x) %}{% set k = '_' ~ x.key %}
+      {% call kr.row('sub_', k, x, can, key=x.key, unit='条', new='新的种类') %}
+        <label>每人每天 <input type="number" name="sub_n{{ k }}" value="{{ x.n }}" min="1" max="{{ max_n }}" inputmode="numeric" required data-sum="每天 # 条"> 条</label>
+        <span class="sws">
+          <span class="pair"><label>会混乱 <span class="sw"><input type="checkbox" name="sub_chaos{{ k }}" value="1" data-yes="会混乱" {{ 'checked' if x.chaos }}><i></i></span></label>
+            {% if not chaos_on %}<a class="tool" target="_blank" rel="noopener" href="{{ url_for('extensions_page', tab='aux') }}#x-chaos_letter" title="「混乱短信」还没打开，开了这个也不会混乱。点这里去打开">去开混乱短信</a>{% endif %}</span>
+          <span class="pair"><label>会掉到群里 <span class="sw"><input type="checkbox" name="sub_drop{{ k }}" value="1" data-yes="会掉到群里" {{ 'checked' if x.drop }}><i></i></span></label>
+            {% if not drop_on %}<a class="tool" target="_blank" rel="noopener" href="{{ url_for('extensions_page') }}#x-social" title="「短信公开掉落」还没打开，开了这个也不会掉。点这里去打开">去开公开掉落</a>{% endif %}</span>
+          <span class="pair"><label>能被道具偷看 <span class="sw"><input type="checkbox" name="sub_tap{{ k }}" value="1" data-yes="能被偷看" {{ 'checked' if x.tap }}><i></i></span></label>
+            {% for t in spy %}{{ kr.tool(t) }}{% endfor %}</span>
+        </span>
+        <input type="hidden" name="sub" value="{{ x.key }}">
+      {% endcall %}{% endmacro %}
+    <div class="smsk" data-kinds data-max="{{ max_kinds }}">
+      {% call kr.row('base_', '', base, can, title='短信（默认）') %}
+        <label>每人每天 <input type="number" name="base_n" value="{{ base.n }}" min="0" max="{{ max_n }}" inputmode="numeric" required data-sum="每天 # 条" data-zero="不限条数"> 条</label><span class="note" style="margin:0">0 就是不限</span>
+        <input type="hidden" name="base_n_was" value="{{ base.n_was }}">
+      {% endcall %}
+      {% for x in rows %}{{ sub(x) }}{% endfor %}
+      <template>{{ sub({'key': '__N__', 'name': '', 'n': 5, 'use': true, 'lim': {}}) }}</template>
+      {{ kr.add('加一种短信') }}
+      <input type="hidden" name="sub_del" data-gone value="">
+    </div>
+    <p class="note">名字最多 6 个字，不能跟别的指令、叫法、角色名重复。</p>
+    <div class="actions"><button class="btn" type="submit">全部保存</button></div>
+  </form>
+</section>
+{{ kr.js(players, days, say) }}
+{% endblock %}

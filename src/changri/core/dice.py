@@ -431,7 +431,7 @@ def rd(text: str, who: str = "") -> str:
 # ======================== rt：难度骰（自定面数 + 成功线） ========================
 # /rt 12 7 = 掷 D12，≤7 成功。面数越大越难：同样成功线 7，D12 约 58%，D16 约 44%。
 
-HELP_RT_USAGE = ("用法：/rt 面数 成功线 [原因]，例如 /rt 12 7、/rt 16 7 撬锁。掷出的点数 ≤ 成功线算成功。\n"
+HELP_RT_USAGE = ("用法：/rt 面数 成功线 原因（原因可以不写），例如 /rt 12 7、/rt 16 7 撬锁。掷出的点数 ≤ 成功线算成功。\n"
                  "成功线也可以写技能名，取角色卡上的数值：/rt 12 侦查")
 
 
@@ -545,7 +545,7 @@ def roll_d100(extra: int) -> tuple[int, str]:
     return chosen, f"（{kind} {abs(extra)} 颗：{'、'.join(map(str, values))} 里取{'小' if extra > 0 else '大'}的 {chosen}）"
 
 
-COC_USAGE = ("格式：/ra [b奖励/p惩罚] [困难|极难] [技能名] 数值\n例：/ra 侦查 70、/ra b2 困难 射击 60、/rb 70、/rp 45\n"
+COC_USAGE = ("格式：/ra 技能名 数值（两个写一个也行）\n奖励骰写 b、惩罚骰写 p，困难、极难也写在技能名前面\n例：/ra 侦查 70、/ra b2 困难 射击 60、/rb 70、/rp 45\n"
              "也可以直接写角色属性名，例如 /ra 力量（先 /录属性 力量60）")
 
 
@@ -737,7 +737,7 @@ def sanity_usable(raw: str) -> bool:
 def coc_sanity(raw: str, lookup: Lookup, house: str = DEFAULT_HOUSE) -> str:
     m = re.match(r"^(\S+?)/(\S+?)(?:\s+(\d{1,3}))?$", raw.strip())
     if not m:
-        return "格式：/sc 成功损失/失败损失 [当前理智]\n例：/sc 1/1d6 60；不写理智就取你角色的 SAN（先 /录属性 SAN60）"
+        return "格式：/sc 成功损失/失败损失 当前理智\n例：/sc 1/1d6 60；不写理智就取你角色的 SAN（先 /录属性 SAN60）"
     note, from_card, who = "", False, ""
     if m.group(3):
         san = int(m.group(3))
@@ -789,7 +789,7 @@ def coc_growth(raw: str, lookup: Lookup | None = None) -> str:
         label, from_card = text, True
         value = min(value, 100)
     else:
-        return "格式：/en [技能名] 当前数值\n例：/en 侦查 55；也可以只写技能名 /en 侦查，取你角色的数值，成长后自动记上"
+        return "格式：/en 技能名 当前数值\n例：/en 侦查 55；也可以只写技能名 /en 侦查，取你角色的数值，成长后自动记上"
     roll = random.randint(1, 100)
     prefix = f"{label} " if label else ""
     if roll > value or roll > 95:
@@ -863,7 +863,7 @@ def coc_stats(raw: str) -> str:
 # 没有奖励/惩罚骰和困难等级，用 ±20、±40 修正。属性检定 = 属性×5。
 
 DG_STATS = ("力量", "体质", "敏捷", "智力", "意志", "魅力")
-DG_USAGE = "格式：/ra 技能名 [数值] [+20/-20]\n例：/ra 搜索 50、/ra 枪械+20、/ra 力量（属性自动×5）"
+DG_USAGE = "格式：/ra 技能名 数值（数值可以不写；要加减就在后面写 +20 或 -20）\n例：/ra 搜索 50、/ra 枪械+20、/ra 力量（属性自动×5）"
 
 
 def judge_dg(roll: int, target: int) -> str:
@@ -917,7 +917,7 @@ def dg_sanity(raw: str, lookup: Lookup) -> str:
     """/sc 成功损失/失败损失 [理智]：大成功损失取最小，大失败取最大。"""
     m = re.match(r"^(\S+?)/(\S+?)(?:\s+(\d{1,3}))?$", raw.strip())
     if not m:
-        return "格式：/sc 成功损失/失败损失 [当前理智]\n例：/sc 0/1d4 60、/sc 1/1d6；不写理智就取你角色卡的理智"
+        return "格式：/sc 成功损失/失败损失 当前理智\n例：/sc 0/1d4 60、/sc 1/1d6；不写理智就取你角色卡的理智"
     note, from_card, who = "", False, ""
     if m.group(3):
         san = int(m.group(3))
@@ -1286,7 +1286,7 @@ def rf(raw: str, rng: random.Random | None = None) -> str:
 
 
 def dnd_attack(raw: str) -> str:
-    usage = "格式：/at [名字] +命中 AC 伤害 [优势|劣势]\n例：/at 长剑 +5 15 1d8+3"
+    usage = "格式：/at 名字 +命中 AC 伤害（名字可以不写；有优势、劣势就写在最后）\n例：/at 长剑 +5 15 1d8+3"
     mod, ac, dmg, labels = 0, None, None, []
     has_adv = has_dis = False
     for t in _split_glued_mods(raw):
@@ -1393,7 +1393,7 @@ HELP_CARD = (
     "/st 力量60 敏捷70　录属性；/st 生命-3　增减；/st　看卡（含上限、DB）\n"
     "/st del 力量、/st clr　删一项 / 清空\n"
     "/st 生命-3 @某人　管理员（KP）改别人的卡；/st @某人　看 TA 的卡\n"
-    "/pc new 名字 [coc|dnd|dg]　多建一张；/pc list；/pc 切换 名字；/pc del 名字\n"
+    "/pc new 名字 coc　多建一张（规则写 coc、dnd 或 dg，可以不写）；/pc list；/pc 切换 名字；/pc del 名字\n"
     "/nn 名字　设你在 log 里显示的名字\n"
     "/en list　看成长标记；/en+ 侦查、/en- 侦查　手动加减；/en clr　清空\n"
     "/认人　换了个群卡对不上？在原来的群发「认人」拿码，5 分钟内到新群发「认人 码」（有恋综角色的不用认）"
@@ -1410,8 +1410,8 @@ HELP_LOG = (
     "【跑团 log】跑团模式的群里用\n"
     "/log new 名字　开始记；/log off 暂停；/log on 继续；/log on 名字　接着记以前的\n"
     "/log end　结束（给网页链接）；/log halt　强制停止（不给链接）\n"
-    "/log list；/log stat [名字]；/log get 名字；/log export 名字；/log del 名字\n"
-    "换群接着记：/log code [名字] 拿续接码，到新群发 /log 续接 码（整场 log 搬过去，链接不变）\n"
+    "/log list；/log stat 名字（名字可以不写）；/log get 名字；/log export 名字；/log del 名字\n"
+    "换群接着记：/log code 名字 拿续接码（名字可以不写），到新群发 /log 续接 码（整场 log 搬过去，链接不变）\n"
     "/说 台词　记一条角色发言（开了自动听取就不用）；/ob　切换旁观\n"
     "括号开头的话默认不记"
 )

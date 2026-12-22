@@ -3,7 +3,7 @@
 群里能用的：
 - 绑定 绑定码        —— 工作群 / 客户群（客户本人发）/ 散单群 / owner
 - 下单 [字母]        —— 客户群、散单群：给业务按钮和「获取格式」
-- 【A下单】…         —— 提交下单格式（必须有「QQ号：数字」）
+- A下单（换行）…     —— 提交下单格式（必须有「QQ号：数字」）
 - 图片 + 单号 / 回复图片写单号 —— 补图，转到工作群
 - 已上传所有图 单号   —— 锁定上传
 - 补充 单号 内容      —— 下单后补充需求（也认「补充需求」），接在下单内容后面，转到工作群
@@ -207,7 +207,7 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
 
 
 def _is_order_text(event: Event) -> bool:
-    return _in_order_group(event) and _text(event).startswith("【") and pd.parse_order(_text(event)) is not None
+    return _in_order_group(event) and pd.parse_order(_text(event)) is not None
 
 
 submit = on_message(rule=_is_order_text, priority=9, block=True)

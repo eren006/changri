@@ -210,6 +210,22 @@ class TickTests(Base):
         self.assertEqual(lovemail.next_key("S3D2.0"), "S3D3.0"); self.assertEqual(lovemail.day_label("S3D2.0"), "D2")
         self.assertEqual(lovemail.next_key("2026-12-31"), "2027-01-01")
 
+    def test_tomorrow_mails_use_next_day_quota(self):
+        """派送后投的「算明天」的信，换天以后占新一天的次数；管理员把天数重设成同一天，仍然算明天的。"""
+        from changri.core import season
+        self._season(day="1")
+        season.set_day(2)
+        set_config("lovemail_default_limit", "2")
+        set_config("lovemail_last_run_key", lovemail.today())
+        self.assertTrue(lovemail.add_mail(self.a, self.b, "匿名", "明天的")[0])
+        season.set_day(2)
+        self.assertEqual(lovemail.day_count(self.a), 0)
+        season.set_day(3)
+        self.assertEqual(lovemail.day_count(self.a), 1)
+        self.assertEqual(lovemail.day_label(lovemail.my_pool(self.a)[0]["day"]), "D3")
+        self.assertTrue(lovemail.add_mail(self.a, self.b, "匿名", "今天的")[0])
+        self.assertFalse(lovemail.add_mail(self.a, self.b, "匿名", "多投的")[0])
+
     def test_notice10_skipped_when_closed(self):
         """今天不收信（上限 0）时，10 分钟预告不发「抓紧投递」。"""
         set_config("lovemail_default_limit", "0")

@@ -155,6 +155,8 @@ SECTIONS = [
         "bottle_daily_limit": ("每人每天最多扔瓶/回信几次（0 = 不限）", "3"),
     }),
     ("论坛", {
+        "forum_image_enabled": ("主帖可以带图（1 开 / 0 关；平时关着。打开以后，玩家发新帖可以配图，最多 3 张；回帖不能带图。群里先发文字，再单独发图。关掉以后，已经发出来的图还在，只是新帖不能再带图）", "0"),
+        "forum_image_total_mb": ("论坛的图一共最多占多少 MB（满了就不能再发图，到「图片管理 → 论坛」清理旧图就能腾出来）", "300"),
         "forum_notify": ("被 @、被回复时提醒本人（1 开 / 0 关；论坛里有人 @ 了玩家、回了玩家的帖子或引用了玩家的楼层，就在玩家自己的个人群提醒一声。@ 写对方的角色名或简称，比如「@波菲里奥」；自己回自己不提醒；提醒里只写对方的署名，不写真名）", "1"),
         "forum_notify_like": ("被点赞时提醒本人（1 开 / 0 关；帖子或楼层被赞了，在本人的个人群提醒一声。5 分钟内收到的赞合成一条发，不刷屏；不说是谁点的，点踩不提醒）", "1"),
     }),
@@ -498,7 +500,7 @@ def _dashboard() -> dict:
 
 
 # 不属于任何一个机器人的页面（账号、更新、远程访问、机器人清单、登录）；其余页面都在 /b/<AppID>/ 下
-GLOBAL_ENDPOINTS = {"theme_set", "wizard", "bots_erase", "login", "logout", "setup", "static", "bots_page", "bots_add", "bots_test", "bots_secret", "bots_toggle", "bots_delete",
+GLOBAL_ENDPOINTS = {"theme_set", "theme_own_css", "wizard", "bots_erase", "login", "logout", "setup", "static", "bots_page", "bots_add", "bots_test", "bots_secret", "bots_toggle", "bots_delete",
                     "accounts_page", "accounts_generate", "accounts_reset", "accounts_disable", "accounts_password", "accounts_delete", "app_manifest", "ios_page", "ios_status", "app_page", "app_pair", "app_push_del", "admin_sw", "app_revoke", "app_signout", "app_status",
                     "update_page", "update_check", "update_skip", "update_apply", "update_auto_seen", "autostart_install", "remote_page", "remote_save", "dashboard",
                     "https_page", "https_status", "https_enable", "https_disable"}
@@ -585,6 +587,12 @@ def announce_grid(items: list[dict]) -> dict:
     from changri.core.terms import tr
     names = {f"announce_on_{v}": k for k, v in milestone.KIND_KEYS.items()}
     emoji = {k: e for k, (e, _) in milestone.LABELS.items()}
+    from changri.core import datekinds
+    boxes = []
+    for f in items:
+        boxes.append({**f, "label": f"{emoji.get(names[f['key']], '')} {f['label'].split('：', 1)[-1]}"})
+        boxes += [{"key": key, "label": f"{emoji[k]} {x['name']}", "checked": bool(x["on"])} for key, k, x in datekinds.switches() if k == names[f["key"]]]
+    more = "小类的开关不会自动变，你关了就一直关着。" if len(boxes) > len(items) else ""
     p = season.phase()
     prep = "、".join(tr("关系线" if k == "拉线" else k) for k in milestone.PREP_ON)
     if p == "prep":
@@ -596,8 +604,8 @@ def announce_grid(items: list[dict]) -> dict:
         state = f"还没有进行中的季度：开季时会先只开{prep}，到 D0 自动全部打开"
     return {"key": items[0]["key"], "kind": "grid", "label": "数量公告：哪些要播报", "state": state,
             "hint": "每一类单独开关。关着的那类照样计数，只是不往群里发「【第 N 次××记录】」，定时汇总里也不写它。"
-                    f"新季度开始时只开{prep}，到了 D0 正式开始那天自动全部打开；中间随时可以自己点。",
-            "boxes": [{**f, "label": f"{emoji.get(names[f['key']], '')} {f['label'].split('：', 1)[-1]}"} for f in items]}
+                    f"新季度开始时只开{prep}，到了 D0 正式开始那天自动全部打开；中间随时可以自己点。" + more,
+            "boxes": boxes}
 
 
 def combine_sentences(fields: list[dict]) -> list[dict]:

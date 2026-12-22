@@ -50,7 +50,7 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
         await send_card(send_letter, *letters.pick_card(me["id"]))
     p = letters.parse(text)
     if not p["to"]:
-        await send_letter.finish("⚠️ 要写【收件人】。照这个格式发：\n" + letters.TEMPLATE)
+        await send_letter.finish("⚠️ 要写「收件人：」加对方的名字。照这个格式发：\n" + letters.TEMPLATE)
     to = roles.get_role_by_name(p["to"])
     if not to:
         await finish_unknown(send_letter, event, [p["to"]], f"⚠️ 找不到角色「{p['to']}」。")

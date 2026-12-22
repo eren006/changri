@@ -6,6 +6,8 @@
 .ui .pl th,.ui .pl td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
 .ui .pl th:first-child,.ui .pl td:first-child{text-align:left}
 .ui .tblwrap{overflow-x:auto}
+main,.ui,.ui section{min-width:0}
+.ui p a{overflow-wrap:anywhere}
 </style>
 <p><a href="{{ url_for('season_page') }}">← 季度与出场</a></p>
 <h1>{{ s.name }}</h1>
@@ -37,6 +39,13 @@
     {% if sv_on %}<button class="btn sm" name="act" value="send">发到后台群</button><button class="btn sm ghost" name="act" value="new" onclick="return confirm('换新链接？旧链接会打不开。')">换链接</button><button class="btn sm ghost" name="act" value="off">关闭</button>
     {% else %}<button class="btn sm" name="act" value="on">打开复盘网页</button>{% endif %}
   </form>
+  {% if sv_on %}
+  <h3 style="margin-top:22px">皮肤</h3>
+  <p class="note">点一款就换好，大家打开链接先看到你选的这款。看的人想换，可以点网页右下角的 🎨，只改他们自己看到的。以后新的一季会先用你这次选的。</p>
+  <form method="post" action="{{ url_for('season_view_toggle', season_id=s.id) }}" class="btns" style="justify-content:flex-start;margin-top:12px">{{ csrf() }}<input type="hidden" name="act" value="skin">
+    {% for k, v in [('', ('原来的深色', '#8b7cf6'))] + sv_skins.items()|list %}<button class="btn sm{% if k != sv_skin %} ghost{% endif %}" name="skin" value="{{ k }}"{% if k == sv_skin %} aria-pressed="true"{% endif %}><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:{{ v[1] }};margin-right:7px"></span>{{ v[0] }}{% if k == sv_skin %}（正在用）{% endif %}</button>{% endfor %}
+  </form>
+  {% endif %}
 </section>
 
 <section>
@@ -54,7 +63,7 @@
 <section>
   <div class="sec-head keep"><h2>房间复盘<span class="n">{{ rooms|length }} 场</span></h2></div>
   <div class="rowlist">
-    {% for r in rooms %}<div class="row"><div class="nm"><b><a href="{{ url_for('season_room', season_id=s.id, rid=r.id) }}">R{{ r.id }} {{ r.kind }}</a></b>
+    {% for r in rooms %}<div class="row"><div class="nm"><b><a href="{{ url_for('season_room', season_id=s.id, rid=r.id) }}">R{{ r.id }} {{ r.sub or r.kind }}</a></b>
       <div class="muted">{% if r.day is not none %}D{{ r.day }} · {% endif %}{{ r.members|join('、') }}{% if r.place %} · {{ r.place }}{% endif %}</div></div>
       <div class="muted tabular">{{ r.lines|length }} 条发言</div></div>
     {% else %}<p class="empty">这一季没有房间记录。</p>{% endfor %}

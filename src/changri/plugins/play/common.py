@@ -1,7 +1,7 @@
 """公用的：常量、找角色、往个人群 / 房间群推消息、邀请文案。"""
 
 import re
-from changri.core.terms import tr
+from changri.core.terms import room_kind, tr
 
 import nonebot
 from nonebot import logger, on_command
@@ -102,9 +102,10 @@ WECHAT_REVIEW_TIP = "💬 微信随便聊：不记弧长、不算字数，也没
 def _room_text(room, who_from: str = "") -> str:
     """通知的第一条：@ 本人 + 类型、时间地点、参与者 + 须知（跟长日系统一样）。群号另发第二条（_push_group）。"""
     mem = "、".join(m["name"] for m in rooms.members(room["id"]))
-    head = f"💌 {who_from} 向你发起了{tr(room['kind'])}" if who_from else f"💌 {tr(room['kind'])}"
+    head = f"💌 {who_from} 向你发起了{room_kind(room)}" if who_from else f"💌 {room_kind(room)}"
     tips = [tr(WECHAT_REVIEW_TIP if rooms.wechat_review() else WECHAT_TIP) if room["kind"] == "微信" else RP_FORMAT_TIP + (tr(PHONE_COLON_TIP) if room["kind"] in roomlog.COLON_KINDS else "")]
     gi = rooms.group_info(room)
+    date = room_kind(room) if room["kind"] == "约会" else tr("约会")
     if gi and not gi[1].startswith(pool.QQ_PREFIX):                     # 官方机器人的群：它查不了群成员，要说过话才算到场
         tips.append("到场 ➜ 进群后随便说一句，才算到场")
     if rooms.is_official(room):                                          # 官约 / 官电：玩家改不了时间，也不能拒（rooms.decline_check）
@@ -112,8 +113,8 @@ def _room_text(room, who_from: str = "") -> str:
     elif room["kind"] in rooms.NO_DECLINE_KINDS:                         # 心愿这类也不能拒，只写改时间
         tips.append(f"修改时间 ➜ 修改时间线 R{room['id']} D{room['day']} 新时间（个人群里也能发）")
     elif room["kind"] not in rooms.NO_TIMELINE:
-        tips += [f"修改时间 ➜ 修改时间线 R{room['id']} D{room['day']} 新时间（个人群里也能发）", f"不想参加 ➜ 拒绝{tr('约会')} R{room['id']}（只能在开始写戏之前；整场取消，所有人的时间线都拿掉）"]
-    tips.append(f"结束互动 ➜ 在{tr('约会')}群里直接发「结束{tr(room['kind'])}」")
+        tips += [f"修改时间 ➜ 修改时间线 R{room['id']} D{room['day']} 新时间（个人群里也能发）", f"不想参加 ➜ 拒绝{date} R{room['id']}（只能在开始写戏之前；整场取消，所有人的时间线都拿掉）"]
+    tips.append(f"结束互动 ➜ 在{date}群里直接发「结束{room_kind(room)}」")
     return f"{head}\n{_slot(room)}\n参与者：{mem}\n房间号 R{room['id']}\n\n" + "\n".join(tips)
 
 
@@ -157,4 +158,4 @@ async def _announce_in_room(room_id: int) -> None:
     if gi[1].startswith(pool.QQ_PREFIX):                                 # 房间群：只改群名，不发言
         await qqmanager.room_rename(gi[0], pool.get(r["pool_id"]), qqpool.room_name(r, [m["name"] for m in rooms.members(room_id)]))
         return
-    await _to_group(gi[0], gi[1], f"📌 R{room_id} {tr(r['kind'])}\n{_slot(r)}\n参与者：{mem}\n参与者请进群后在这里聊；聊完发「结束{tr(r['kind'])}」。群里没有的人，进群后随便说一句就算到场。")
+    await _to_group(gi[0], gi[1], f"📌 R{room_id} {room_kind(r)}\n{_slot(r)}\n参与者：{mem}\n参与者请进群后在这里聊；聊完发「结束{room_kind(r)}」。群里没有的人，进群后随便说一句就算到场。")

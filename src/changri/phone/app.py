@@ -12,7 +12,7 @@ from types import SimpleNamespace
 from flask import Flask, abort, flash, g, jsonify, make_response, redirect, render_template, request, session, url_for
 
 from changri.core import specials
-from changri.core import precall, announce, song as song_core, games, masquerade, moments, publicfeed, profiles, bottle, collect, extensions, gacha, lovemail, relations, roles as roles_core, rooms as rooms_core, rpg, sheets, wishes, trpgexport, trpglog, trpgrender, blocks, gifts, loopbridge, messaging, msgimages, phonecodes, phonegate, season, sendmsg
+from changri.core import precall, announce, song as song_core, games, masquerade, moments, publicfeed, profiles, bottle, collect, extensions, gacha, lovemail, relations, roles as roles_core, rooms as rooms_core, rpg, sheets, wishes, trpgexport, trpglog, trpgrender, blocks, gifts, loopbridge, messaging, msgimages, phonecodes, phonegate, season, sendmsg, smskinds
 from changri.core.db import get_conn, get_config, get_int, set_config
 from changri.core.lockstore import FailStore
 from changri.phone.themes import PHONE_THEMES, phone_theme, team_theme
@@ -153,6 +153,9 @@ def create_phone_app(secret_key: str) -> Flask:
         for kind in ("sms", "gift"):
             lim = messaging.daily_limit(kind)
             out[kind] = (messaging.day_count(role["id"], kind), lim) if lim > 0 else None
+        kinds = smskinds.left(role["id"]) if smskinds.items() else []           # 加了短信种类（小纸条）：每种各剩几条，输入框上面也按这个选
+        out["kinds"] = [x for x in kinds if x["id"]]
+        out["pick"] = kinds
         return out
 
     def _send_fn():
@@ -195,7 +198,7 @@ def create_phone_app(secret_key: str) -> Flask:
             ctx.setdefault("my_remarks", profiles.remark_map(role["id"]))
         if role is not None and "outage_rooms" not in ctx:                # 拉群 QQ 号掉线：页顶提示到小手机上接着写
             from changri.core import outage
-            ctx["outage_rooms"] = [{"id": r["id"], "kind": r["kind"]} for r in outage.rooms_down_for(role["id"])]
+            ctx["outage_rooms"] = [{"id": r["id"], "kind": r["kind"], "sub": r["sub"]} for r in outage.rooms_down_for(role["id"])]
         if role is not None and "app_update" not in ctx:                       # 1.3 以前的团专属 App 自己不会查更新：页顶给一条
             from changri.core import appupdate
             ua = request.headers.get("User-Agent", "")
@@ -655,7 +658,7 @@ def create_phone_app(secret_key: str) -> Flask:
         pics = msgimages.ids_by_msg([m["id"] for m in msgs])
         with get_conn() as c:
             favs = {r[0] for r in c.execute("SELECT message_id FROM phone_favs WHERE role_id=?", (rid,))}
-        items = [{"id": m["id"], "fav": m["id"] in favs, "mine": m["from_role_id"] == rid, "kind": m["kind"], "title": m["title"], "text": phoneview.text_of(m, rid), "imgs": pics.get(m["id"], []),
+        items = [{"id": m["id"], "fav": m["id"] in favs, "mine": m["from_role_id"] == rid, "kind": m["kind"], "title": m["title"], "text": phoneview.text_of(m, rid), "imgs": pics.get(m["id"], []), "sub": m["sub"],
                   "time": time.strftime("%m-%d %H:%M", time.localtime(m["created_ts"]))} for m in msgs]
         blk = blocks.get_block(role["id"], other)
         d = session.get("msg_draft") or {}
@@ -671,10 +674,18 @@ def create_phone_app(secret_key: str) -> Flask:
 
     # ---------- 特别的会话：署名、点歌台、偷盗记录、匿名对话（照老系统） ----------
 
+    def _sub_id() -> int:
+        """选的是哪种短信（core/smskinds.py），记住给下次用；没有这一栏（没加过种类、旧页面）就是默认的短信。送礼不看。"""
+        v = request.form.get("sub", "")
+        n = int(v) if v.isdigit() and len(v) < 9 else 0
+        if v and request.form.get("kind") != "gift":
+            session["sms_sub"] = n
+        return n
+
     def _bubbles(msgs, rid):
         pics = msgimages.ids_by_msg([m["id"] for m in msgs])
         from changri.core.phoneview import text_of
-        return [{"id": m["id"], "mine": m["from_role_id"] == rid, "kind": m["kind"], "title": m["title"], "text": text_of(m, rid), "imgs": pics.get(m["id"], []),
+        return [{"id": m["id"], "mine": m["from_role_id"] == rid, "kind": m["kind"], "title": m["title"], "text": text_of(m, rid), "imgs": pics.get(m["id"], []), "sub": m["sub"],
                  "time": time.strftime("%m-%d %H:%M", time.localtime(m["created_ts"]))} for m in msgs]
 
     @app.route("/p/me/s/<path:sign>")
@@ -763,7 +774,7 @@ def create_phone_app(secret_key: str) -> Flask:
         if why:
             flash(why)
             return redirect(url_for("alias_thread", alias_id=alias_id))
-        ok, msg = loopbridge.run(aliases.send(role, alias_id, text, _send_fn()))
+        ok, msg = loopbridge.run(aliases.send(role, alias_id, text, _send_fn(), sub_id=_sub_id()))
         if not ok:
             flash(msg)
         else:
@@ -847,7 +858,7 @@ def create_phone_app(secret_key: str) -> Flask:
         # 暂停通讯、没开季、违禁词在 sendmsg.send 里查（QQ 和小手机同一道闸）
         sign = request.form.get("sign", "").strip() if get_config("allow_custom_sign", "0") == "1" else ""
         try:
-            ok, msg = loopbridge.run(sendmsg.send(role, target, kind, gift, text, sign, _send_fn(), images, gift_by_name_ok=True))
+            ok, msg = loopbridge.run(sendmsg.send(role, target, kind, gift, text, sign, _send_fn(), images, gift_by_name_ok=True, sub_id=_sub_id()))
         except Exception as e:  # noqa: BLE001
             ok, msg = False, loopbridge.friendly_error(e, "发送失败")
         flash(msg)
@@ -883,7 +894,7 @@ def create_phone_app(secret_key: str) -> Flask:
         except Exception as e:  # noqa: BLE001
             flash(loopbridge.friendly_error(e, "撤回失败（可能已超过 2 分钟）"))
             return back
-        flash(f"已撤回发给「{m['to_name']}」的{sendmsg.KIND_NAME[m['kind']]}，今天的次数已返还。")
+        flash(f"已撤回发给「{m['to_name']}」的{sendmsg.word_of(m)}，今天的次数已返还。")
         return back
 
     @app.post("/p/me/block")
@@ -1024,10 +1035,10 @@ def create_phone_app(secret_key: str) -> Flask:
         from changri.core import overview
         view = request.args.get("view", "")
         view = view if view in ("counts", "inter", "arc", "stats") else "timeline"
-        report, extra = "", {}
+        extra = {}
         if view == "stats":
             from changri.core import mystats
-            report = mystats.build(role["id"])
+            extra = {"data": mystats.page(role["id"])}
         elif view == "counts":                       # 数量：和 QQ「我的数量」、好友列表顶上同一份
             mine, totals = overview.my_counts(role["id"])
             extra = {"mine": mine, "totals": totals, "day_label": season.day_label() if season.running() else "今天"}
@@ -1035,8 +1046,8 @@ def create_phone_app(secret_key: str) -> Flask:
             extra = {"inter": overview.interactions(role["id"])}
         elif view == "arc":                          # 弧长：和群里「我的弧长」同一份
             from changri.core import arclen
-            report = arclen.report(role["id"])
-        return page("timeline.html", role=role, mode="discover", view=view, report=report, days=overview.timeline_days(role["id"]) if view == "timeline" else [],
+            extra = {"data": arclen.report_data(role["id"])}
+        return page("timeline.html", role=role, mode="discover", view=view, days=overview.timeline_days(role["id"]) if view == "timeline" else [], today=season.current_day(),
                     chat_on=extensions.is_enabled("chatroom") or extensions.is_enabled("groupchat"), **extra)
 
     def _snip(text: str, q: str):
@@ -1171,8 +1182,8 @@ def create_phone_app(secret_key: str) -> Flask:
             linger = []
         from changri.core import pending as pending_core
         off = pending_core.dismissed(role["id"])
-        entries = overview.todo_entries(role, linger)
-        return page("todo.html", role=role, mode="discover", items=[e for e in entries if e[0] not in off],
+        entries = overview.todo_rows(role, linger)
+        return page("todo.html", role=role, mode="discover", chat_on=extensions.is_enabled("chatroom") or extensions.is_enabled("groupchat"), items=[e for e in entries if e[0] not in off],
                     folded=[e for e in entries if e[0] in off])
 
     @app.post("/p/me/todo/dismiss")
@@ -1208,7 +1219,7 @@ def create_phone_app(secret_key: str) -> Flask:
 
     def _room_row(r) -> dict:
         from changri.core.overview import slot_text
-        return {"id": r["id"], "kind": r["kind"], "slot": slot_text(r), "who": "、".join(m["name"] for m in rooms_core.members(r["id"])),
+        return {"id": r["id"], "kind": r["kind"], "sub": r["sub"], "slot": slot_text(r), "who": "、".join(m["name"] for m in rooms_core.members(r["id"])),
                 "web": not r["pool_id"] and r["status"] == "open", "grp": rooms_core.group_info(r), "gid": rooms_core.real_gid(r)}
 
     # ---------- 管理员手机：设置平台发一枚一次性令牌进来，不另设密码；能切到任意角色、看所有房间的戏录、开关暂停通讯 ----------

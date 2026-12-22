@@ -20,7 +20,7 @@ import re
 
 from . import roomlog, rooms
 from .dicecard import md_escape
-from changri.core.terms import tr
+from changri.core.terms import room_kind, tr
 
 PART = 4000
 PART_SMALL = 1800          # 比这还短的被拒，就不是长度的问题了，不再拆
@@ -97,7 +97,7 @@ def parts(room_id: int) -> list[list[Seg]]:
         return []
     from .overview import slot_text
     who = "、".join(m["name"] for m in rooms.members(room_id))
-    meta = f"{tr(room['kind'])} R{room_id}" + ("" if room["kind"] in rooms.NO_TIMELINE else f"　{slot_text(room)}")
+    meta = f"{room_kind(room)} R{room_id}" + ("" if room["kind"] in rooms.NO_TIMELINE else f"　{slot_text(room)}")
     segs = [("", f"## {md_escape(who)}\n{md_escape(meta)}")]
     segs += [(x["name"], b) for x in rp if (b := _body(roomlog.body_of(x["name"], x["text"])))]
     st = "　".join(f"{md_escape(s['name'])} {s['chars'] or 0} 字" for s in roomlog.stats(room_id) if s["rp"])

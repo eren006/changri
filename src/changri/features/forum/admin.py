@@ -1,6 +1,6 @@
 """设置平台 · 论坛。由 changri.admin.create_app 调用 register(app, login_required) 挂上路由（路由名不变，模板里的 url_for 照常用）。"""
 from flask import flash, redirect, render_template, url_for
-from changri.core import forum as forum_core
+from changri.core import forum as forum_core, forumimages
 from changri.core.db import get_conn
 
 
@@ -15,7 +15,7 @@ def register(app, login_required):
         by_post: dict[int, list] = {}
         for x in replies:
             by_post.setdefault(x["post_id"], []).append(x)
-        return render_template("forum.html", posts=posts, by_post=by_post, pid=forum_core.pid)
+        return render_template("forum.html", posts=posts, by_post=by_post, pics=forumimages.ids_by_post([p["id"] for p in posts]), pid=forum_core.pid)
 
     @app.post("/forum/<int:post_id>/delete")
     @login_required

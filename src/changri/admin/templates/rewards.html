@@ -80,7 +80,7 @@
   <p class="note">只看已经结束的房间。数据来自房间群里的戏文记录；记录不准（比如有人没说在群里）可以手动调整，然后点「补发奖励」。已经发过的不会重复发，之前发失败的会重试。</p>
   {% if rooms %}
   <form method="get" class="fields"><div><label for="rm">选一场</label>
-    <select id="rm" name="room" onchange="this.form.submit()">{% for x in rooms %}<option value="{{ x.id }}" {{ 'selected' if x.id == sel }}>R{{ x.id }} {{ x.kind }}{% if x.day %} · 第 {{ x.day }} 天{% endif %}</option>{% endfor %}</select></div></form>
+    <select id="rm" name="room" onchange="this.form.submit()">{% for x in rooms %}<option value="{{ x.id }}" {{ 'selected' if x.id == sel }}>R{{ x.id }} {{ x.sub or x.kind }}{% if x.day %} · 第 {{ x.day }} 天{% endif %}</option>{% endfor %}</select></div></form>
   <div class="rowlist">
   {% for s in status %}
     <div class="row"><div class="nm"><b>{{ s.name }}</b>{% if s.adjusted %} <span class="tag">手动调整过</span>{% endif %}

@@ -13,6 +13,8 @@ section{border-top:0!important;padding:8px 0 28px!important}
 .btn.ghost,.ui details.panel>summary.ghost{background:var(--soft)!important;border-color:transparent!important;font-weight:500!important}
 .btn.sm{min-height:40px!important;padding:4px 16px!important;font-size:15px!important}
 .btn:active,.ui details.panel>summary:active{transform:scale(.97)!important}
-input[type=text],input[type=password],input[type=number],input[type=search],input[type=url],input[type=date],input:not([type]),select,textarea{border-color:var(--line)!important;border-radius:16px!important;min-height:50px!important;font-size:16px!important;padding:10px 16px!important}
+input[type=text],input[type=password],input[type=number],input[type=search],input[type=url],input[type=date],input[type=time],input:not([type]),select,textarea{border-color:var(--line)!important;border-radius:16px!important;min-height:50px!important;font-size:16px!important;padding:10px 16px!important}
 label{font-size:15px}
 .flash{border-left:0;border-radius:16px;background:var(--soft);margin:0 0 18px}.flash.bad{border:0}
+.lede-b{display:block;margin:-6px 0 8px auto;min-height:44px;padding:0 8px;border:0;background:none;color:var(--dusk);font:inherit;font-size:15px}
+.lede[hidden]{display:none!important}

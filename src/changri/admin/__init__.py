@@ -9,17 +9,17 @@ from flask import Flask, Response, abort, flash, g, redirect, render_template, r
 from functools import wraps
 from markupsafe import Markup
 from changri import config as _config
-from changri.core import terms
+from changri.core import datekinds, smskinds, terms
 from changri.core import botconf, extensions as ext_core, loopbridge, netcheck, pool as pool_core, qqmanager as qqmanager_core, roles as roles_core, roomnotify as roomnotify_core, rooms as rooms_core, season as season_core, setupcode, updater, webusers
 from changri.core import notices as author_notices
 from changri.core.db import LEGACY_SINGLE, DB_PATH, current_bot, enter_bot, get_config, get_conn, init_db, leave_bot, list_bot_ids, set_config, use_bot
-from changri.admin import checklist  # noqa: E402
+from changri.admin import checklist, owncolor  # noqa: E402
 from changri.admin.common import GLOBAL_ENDPOINTS, HIDDEN_FIELDS, card_groups, group_card, LOCK_AFTER, LOCK_SECONDS, SECTIONS, SETTINGS, _bot_cards, _bot_label, _bot_status, _csrf_token, _dashboard, _fails, _secret_key, combine_sentences, field_view, log
 from changri.core.textutil import hm_text, next_day_mark
 
 THEME_COOKIE = "admin_theme"
 REMEMBER_DAYS = 30       # 手机 App 的登录页勾了「保持登录」：多少天没打开过才要重新登录。网页端的登录不受影响
-THEMES = {"starry", "lily", "ballet", "xmas", "sakura", "newyear", "catdiary"}          # 样式在 templates/_themes.html；空 = 默认
+THEMES = {"starry", "lily", "ballet", "xmas", "sakura", "newyear", "catdiary", "poirot", owncolor.KEY}          # 样式在 templates/_themes.html（自选颜色那款在 owncolor.py 里算）；空 = 默认
 
 
 def create_app() -> Flask:
@@ -134,20 +134,31 @@ def create_app() -> Flask:
 
     @app.post("/theme")
     def theme_set():
-        """后台外观（星夜 / 睡莲 / 芭蕾 / 圣诞 / 樱花 / 新春 / 默认）：记在这个浏览器的 cookie 里，回到刚才的页面。"""
+        """后台外观（星夜 / 睡莲 / 芭蕾 / 圣诞 / 樱花 / 新春 / 猫咪日记 / 自选颜色 / 默认）：记在这个浏览器的 cookie 里，回到刚才的页面。"""
         theme = request.form.get("theme", "")
-        resp = redirect(_back_here("/"))
+        color = owncolor.parse(request.form.get("color"))
+        first = theme == owncolor.KEY and not color and not request.cookies.get(owncolor.COOKIE)      # 第一次选「自选颜色」：带到设置页挑颜色
+        resp = redirect(url_for("settings") + "#look" if first else _back_here("/") + ("#look" if request.form.get("at") == "look" else ""))
+        if theme == owncolor.KEY and color:
+            resp.set_cookie(owncolor.COOKIE, color, max_age=365 * 86400, path="/", samesite="Lax", httponly=True)
         if theme in THEMES:
             resp.set_cookie(THEME_COOKIE, theme, max_age=365 * 86400, path="/", samesite="Lax", httponly=True)
         else:
             resp.delete_cookie(THEME_COOKIE, path="/")
         return resp
 
+    @app.route("/theme/own.css")
+    @login_required
+    def theme_own_css():
+        """「自选颜色」边挑边看：把这个颜色算出来的样式给页面，不保存。"""
+        return Response(owncolor.css(request.args.get("c", "")), mimetype="text/css", headers={"Cache-Control": "private, max-age=600"})
+
     @app.context_processor
     def inject():
         in_bot = bool(request.script_root)
         theme = request.cookies.get(THEME_COOKIE, "")
-        ctx = {"admin_theme": theme if theme in THEMES else "", "me": session.get("name", ""), "is_owner": bool(session.get("owner")), "disabled_nav": ext_core.disabled_nav(),
+        own = owncolor.parse(request.cookies.get(owncolor.COOKIE)) or owncolor.DEFAULT
+        ctx = {"admin_theme": theme if theme in THEMES else "", "own_color": own, "own_css": Markup(owncolor.css(own)) if theme == owncolor.KEY else "", "own_paper": owncolor.papers(own) if theme == owncolor.KEY else ("", ""), "me": session.get("name", ""), "is_owner": bool(session.get("owner")), "disabled_nav": ext_core.disabled_nav(),
                "in_bot": in_bot, "bot_id": request.environ.get("changri.bot", ""), "bots": [], "bot_label": "",
                "root_url": lambda ep, **kw: url_for(ep, **kw)[len(request.script_root):], "update_dot": "", "author_notices": [], "auto_note": None, "autostart_need": None}
         if session.get("uid") and in_bot:            # 模式圆钮：当前是哪个模式、点一下换成哪个
@@ -170,7 +181,7 @@ def create_app() -> Flask:
             if (in_bot or LEGACY_SINGLE) and ep and ep != "dashboard" and not ep.startswith("longterm") and request.method == "GET":   # 长期群没有季度，用不上开季清单
                 try:                                  # 开季前清单的浮窗：全做完就不显示（总览上的卡片还在）
                     cl = checklist.summary(url_for)
-                    ctx["checklist_float"] = cl if cl["done"] < cl["total"] else None
+                    ctx["checklist_float"] = cl if cl["done"] < cl["total"] and season_core.phase() not in ("playing", "over") else None      # 开季以后收起来，不再一直挂着
                 except Exception:  # noqa: BLE001  清单算不出来不能把页面弄挂
                     pass
             if session.get("owner"):                  # 「更新」页只有主账号能开，小红点也只给主账号看
@@ -257,7 +268,8 @@ def create_app() -> Flask:
                 n = _fails.get(k, (0, 0.0))[0] + 1
                 lock = 0 if n % LOCK_AFTER else (86400 if n >= 3 * LOCK_AFTER else 3600 if n >= 2 * LOCK_AFTER else LOCK_SECONDS)
                 _fails[k] = (n, now + lock if lock else 0.0)
-            flash("账号或密码不对。", "error")
+            flash("账号或密码不对。请看看账号名有没有打错，密码大小写要一样。"
+                  "主账号忘了密码，可以点下面「忘了密码？」照着在服务器上重设，屏幕上会写出账号和新密码。", "error")
         return render_template(page)
 
     def _stray_login(err):
@@ -366,7 +378,7 @@ def create_app() -> Flask:
         serious = [e for e in err_rows if e.get("kind") != "notice"]       # 提醒不让总览变红
         errors = (serious + [e for e in err_rows if e.get("kind") == "notice"])[:50]
         errors.sort(key=lambda e: e.get("ts", 0), reverse=True)
-        return render_template("dashboard.html", d=_dashboard(), errors=errors, err_serious=len(serious),
+        return render_template("dashboard.html", phase=season_core.phase(), d=_dashboard(), errors=errors, err_serious=len(serious),
                                err_notices=len(err_rows) - len(serious), err_url=errlog.report_url(), err_contact=errlog.contact_qq(),
                                cal=season_core.month_grid(request.args.get("cal", "")), cal_line=season_core.upcoming_line(),
                                live_rooms=live_rooms, quick_groups=quick.groups(url_for), waiting_rooms=sum(1 for r in live_rooms if not r["grp"]),
@@ -442,10 +454,10 @@ def create_app() -> Flask:
         if request.form.get("how") == "real":
             new = milestone.real_today()
         else:
-            new = {k: request.form.get(f"n_{k}", "") for k in milestone.LABELS}
+            new = {k: request.form.get(f"n_{k}", "") for k in milestone.all_kinds()}
         changed = milestone.set_counts(new)
         if changed:
-            flash("已改好：" + "，".join(f"{milestone.tr(milestone.LABELS[k][1])} {a} → {b}" for k, (a, b) in changed.items())
+            flash("已改好：" + "，".join(f"{milestone.label_of(k)[1]} {a} → {b}" for k, (a, b) in changed.items())
                   + "。之后的公告接着新的数字往下数。")
         else:
             flash("数字跟原来一样，没有改动。")
@@ -526,11 +538,11 @@ def create_app() -> Flask:
 
     @app.after_request
     def app_skin(resp):
-        """手机 App 里打开的后台页面：末尾加一张皮肤样式表。只认 App 的 User-Agent，浏览器里的网页端一个字节都不变。"""
+        """手机 App 里打开的后台页面：末尾加一张皮肤样式表，再加一小段把开头大段说明收起来的脚本。只认 App 的 User-Agent，浏览器里的网页端一个字节都不变。"""
         if "ChangriAdminApp/" in request.headers.get("User-Agent", "") and resp.mimetype == "text/html" and resp.status_code == 200 and not resp.direct_passthrough and not resp.is_streamed:
             body = resp.get_data(as_text=True)
             if 'class="shell"' in body and "</head>" in body:
-                resp.set_data(body.replace("</head>", '<link rel="stylesheet" href="/static/app/skin.css?v=1"></head>', 1))
+                resp.set_data(body.replace("</head>", '<link rel="stylesheet" href="/static/app/skin.css?v=2"></head>', 1).replace("</body>", '<script src="/static/app/skin.js?v=1"></script></body>', 1))
         return resp
 
     @app.after_request
@@ -563,7 +575,7 @@ def create_app() -> Flask:
         """齿轮「设置」页：原来左边菜单里「通用」「全部机器人共用」两组、外观、默认模式、退出都收在这里（作者 2026-12-11 定）。"""
         from changri.admin import modes
         avail = modes.available(ext_core.disabled_nav()) if request.script_root else []
-        return render_template("settings_hub.html", mode_names=modes.NAMES, mode_avail=avail,
+        return render_template("settings_hub.html", swatches=owncolor.SWATCHES, mode_names=modes.NAMES, mode_avail=avail,
                                mode_default=modes.default_mode(avail) if avail else "love")
 
     @app.post("/admin-mode/default")
@@ -620,6 +632,10 @@ def create_app() -> Flask:
             # 只存改过的：页面开着的时候，别人（或手机 App）改了同一张卡的别的项，不能拿旧值盖回去
             if key in request.form and (key not in was or flat(request.form[key]) != flat(was[key])):
                 set_config(key, request.form[key].strip())
+        if "announce_on_date" in keys:       # 「哪些要播报」格子里的约会、电话小类：开关存在小类自己身上
+            for key, kind, x in datekinds.switches():
+                if key in request.form and (key not in was or flat(request.form[key]) != flat(was[key])):
+                    datekinds.set_on(x["id"], request.form[key].strip() == "1", kind)
         flash(f"「{group}」的设置已保存，机器人马上按新设置运行")
         return redirect(_back_here(url_for("extensions_page")))
 
@@ -808,9 +824,9 @@ def create_app() -> Flask:
             v = request.form.get(key, "").strip()
             if v.isdigit() and lo <= int(v) <= hi:
                 set_config(key, v)
-        win = request.form.get("window", "").strip()
+        win = "-".join(x for x in (request.form.get("win_from", "").strip(), request.form.get("win_to", "").strip()) if x)
         if win and not autoupdate.parse_window(win):
-            flash("时段的格式不对，要写成 04:00-06:00 这样，其他已保存", "error")
+            flash("更新时段要选两个不一样的时间，其他已保存", "error")
         else:
             if win:
                 set_config("auto_update_window", autoupdate.window_text(autoupdate.parse_window(win)))
@@ -960,6 +976,8 @@ def create_app() -> Flask:
                 set_config(key, default)
                 n += 1
         if mode == "reset":
+            datekinds.reset(keep_old=True)
+            smskinds.reset(keep_old=True)
             terms.reset()                  # 叫法单独一页，不在 SETTINGS 里
             ext_core.reset_personal()      # 个性化模块每次重置都回到关闭
         what = "、".join(made) if made else "基础内容都在"

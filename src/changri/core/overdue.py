@@ -12,7 +12,7 @@ import time
 
 from . import arclen, rooms
 from .db import get_config, get_conn, set_config
-from changri.core.terms import tr
+from changri.core.terms import room_kind
 
 PHONE_KINDS = {"电话", "前置电话"}
 SKIP_KINDS = {"踩点", "微信"}        # 微信不记弧长，也就没有「轮到谁回」
@@ -74,7 +74,7 @@ def due(now: float | None = None) -> list[dict]:
     with get_conn() as c:
         npcs = {r["id"] for r in c.execute("SELECT id FROM roles WHERE is_npc=1")}
         names = {r["id"]: r["name"] for r in c.execute("SELECT id, name FROM roles")}
-        for room in c.execute("SELECT id, kind, creator_id, pool_id, created_ts FROM rooms WHERE status='open' AND " + rooms.NOT_DEFERRED + " ORDER BY id").fetchall():
+        for room in c.execute("SELECT id, kind, sub, creator_id, pool_id, created_ts FROM rooms WHERE status='open' AND " + rooms.NOT_DEFERRED + " ORDER BY id").fetchall():
             if room["kind"] in SKIP_KINDS:
                 continue
             lim = limit_hours(room["kind"])
@@ -91,7 +91,7 @@ def due(now: float | None = None) -> list[dict]:
                     continue
                 if now - start < lim * 3600 or sent.get(f"{room['id']}:{rid}") == start:
                     continue
-                out.append({"room_id": room["id"], "kind": room["kind"], "role_id": rid, "since": start,
+                out.append({"room_id": room["id"], "kind": room["kind"], "sub": room["sub"], "role_id": rid, "since": start,
                             "hours": (now - start) / 3600,
                             "others": [names[m] for m in members if m != rid and m in names]})
     return out
@@ -112,7 +112,7 @@ def text_for(items: list[dict]) -> str:
     """一个人的提醒正文（items 都是同一个人的）。"""
     def room(it):
         who = "、".join(it["others"]) or "大家"
-        return f"R{it['room_id']} {tr(it['kind'])}（和 {who}）"
+        return f"R{it['room_id']} {room_kind(it)}（和 {who}）"
     if len(items) == 1:
         it = items[0]
         return f"⏰ 你已经 {arclen.fmt(it['hours'])}没有回复 {room(it)}的群了，有空记得回一下哦。"

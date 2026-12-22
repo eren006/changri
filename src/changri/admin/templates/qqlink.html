@@ -121,6 +121,7 @@
       <div>{% if g.moved %}<span class="kind">归官方机器人</span>
         <form method="post" action="{{ url_for('qqlink_to_qq', gid=g.real_gid) }}" style="display:inline" onsubmit="return confirm('把这个群交回小号管？会先查小号在不在群里。')">{{ csrf() }}<button class="btn sm ghost">转回小号群</button></form>
         {% else %}<span class="kind {{ {'free': 'ok', 'cleaning': 'warn'}.get(g.state, '') }}">{{ {'free': '空闲', 'occupied': '占用中', 'cleaning': '等人退群'}.get(g.state, g.state) }}</span>
+        {% if g.state == 'cleaning' %}<form method="post" action="{{ url_for('qqlink_sets_clean', gid=g.real_gid) }}" style="display:inline" onsubmit="return confirm('确认群里上一场的人都退光了？放回以后这个群会分给下一场。')">{{ csrf() }}<button class="btn sm">人已退光，放回池</button></form>{% endif %}
         {% if g.official_id and g.state == 'free' %}<form method="post" action="{{ url_for('qqlink_to_official', gid=g.real_gid) }}" style="display:inline" onsubmit="return confirm('把这个群交给官方机器人管？小号会先把群名改成空闲名。')">{{ csrf() }}<button class="btn sm ghost">转到官方备用群</button></form>{% endif %}{% endif %}</div>
       <form method="post" action="{{ url_for('qqlink_sets_remove', gid=g.real_gid) }}" onsubmit="return confirm('把这个群移出群号组？')">{{ csrf() }}<button class="linkbtn">移出</button></form></div>
     {% endfor %}

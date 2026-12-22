@@ -106,6 +106,15 @@ class OfficialE2E(unittest.TestCase):
         asyncio.new_event_loop().run_until_complete(coro)
         return SENT[before:]
 
+    def test_deferred_official_cannot_be_ended_by_player(self):
+        """还没到那天的官约：参与者发「结束官约」要告诉他不行，房间还在；管理员「取消官约」照常。"""
+        self.say("发起官约 D3 2000-2100 后山 甲/乙")
+        out = self.say("结束官约 R1", member="M0", group="P0")
+        self.assertIn("还没到 D3", "".join(out))
+        self.assertEqual(rooms.get(1)["status"], "open")
+        self.say("取消官约 R1")
+        self.assertEqual(rooms.get(1)["status"], "cancelled")
+
     # ---------- ① 邀请的说法 ----------
     def test_official_invite_has_no_change_or_refuse_lines(self):
         out = self.say("发起官约 1400-1500 后山 甲/乙")

@@ -108,8 +108,13 @@ def main(argv: list[str] | None = None) -> int:
             print("还没有主账号：直接打开设置平台，按首次设置建一个就行。")
             return 1
         name, password = res
-        print(f"主账号 {name} 的密码已重设为：{password}")
-        print("旧密码已经失效。用这个密码登录设置平台后，到「账号」页改成你自己记得住的密码。")
+        print("主账号的密码已经重设好了。登录时这样填：")
+        print()
+        print(f"    账号：  {name}")
+        print(f"    密码：  {password}")
+        print()
+        print("复制时只选中账号、密码那几个字，前后不要带空格；复制不了就照着一个字一个字打，大小写要一样。")
+        print("旧密码已经失效。登录设置平台后，到「账号」页改成你自己记得住的密码。")
         print("之前输错太多次被锁住的，现在也可以直接登录了。")
         return 0
     if a.cmd == "migrate-legacy":

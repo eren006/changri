@@ -501,8 +501,8 @@ class SocialE2E(unittest.TestCase):
         self.assertFalse(any("还没绑 QQ" in o for o in self.say("我的数量")))       # 绑好了
 
     def test_format_templates(self):
-        self.assertIn("【短信】", self.say("格式短信")[0])
-        self.assertIn("【送礼】", self.say("格式送礼")[0])
+        self.assertIn("\n短信\n对象：", self.say("格式短信")[0])
+        self.assertIn("\n送礼\n对象：", self.say("格式送礼")[0])
         self.assertIn("撤回", self.say("格式撤回")[0])
         self.assertIn("格式短信", self.say("格式")[0])
 

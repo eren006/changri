@@ -1,0 +1,9 @@
+{# 输入框上面选发哪种短信（core/smskinds.py）：没加过种类就什么都不出。默认选上次用的；那种没了、发完了就换第一种还能发的。 #}
+{% if status and status.pick and (status.kinds or status.pick|length > 1) %}
+{% set ok = status.pick|rejectattr('left', 'equalto', 0)|list %}
+{% set ids = ok|map(attribute='id')|list %}
+{% set cur = session.sms_sub if session.sms_sub in ids else (ids[0] if ids else status.pick[0].id) %}
+<div class="sms-pick" role="radiogroup" aria-label="发哪种">
+  {% for k in status.pick %}<label><input type="radio" name="sub" value="{{ k.id }}" data-name="{{ k.name }}"{{ ' checked' if k.id == cur }}><span>{{ k.name }}{% if k.left is not none %}<small>{{ '还剩 ' ~ k.left if k.left else '发完了' }}</small>{% endif %}</span></label>{% endfor %}
+</div>
+{% endif %}

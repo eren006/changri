@@ -1,6 +1,6 @@
 """结戏奖励：房间正常结束时，按每人这一场的数据（戏文段数、总字数、平均每段字数、本场时长）匹配规则，发奖励。
 奖励 = 固定的（物品/货币/属性）+ 可选的权重随机池（抽几次）。物品和货币都是「物品与商城」里的物品。
-每场每人每条规则只发一次；发失败的留着，后台可以补发。管理员可以改某人某场的段数和字数（调整场次），再补发。"""
+每场每人每条规则只发一次；没发成的留着，后台可以补发（一条规则里已经发到的那几样不会重复发）。管理员可以改某人某场的段数和字数（调整场次），再补发。"""
 import json
 import random
 import time
@@ -149,10 +149,14 @@ def _pool_name(ref: str) -> str:
     return p["name"] if p else f"池子 {ref}"
 
 
+def _item_name(ref: str) -> str:
+    """物品的名字（规则里存的是编号）；物品已经删了就只能写编号。"""
+    it = rpg.find_item(ref)
+    return it["name"] if it else ref
+
+
 def describe_rewards(rule: dict) -> str:
-    def nm(ref):
-        it = rpg.find_item(ref)
-        return it["name"] if it else ref
+    nm = _item_name
     bits = []
     for f in rule["fixed"]:
         base = (f"{f['ref']} {f['n']:+d}" if f["type"] == "attr" else
@@ -231,27 +235,44 @@ def _take_stock(rule_id: int, ref: str, delta: int) -> bool:
     return False
 
 
-def _grant(role_id: int, rule: dict, room_id: int) -> tuple[bool, list[str], str]:
-    """发一条规则的奖励。返回 (是否全部成功, 给玩家看的奖励清单, 失败原因)。每行按自己的概率各抽一次；限量的发完为止。"""
+def _fixed_key(f: dict) -> str:
+    return f"{f['type']}:{f['ref']}:{f['n']}:{f.get('p', 100)}"
+
+
+def _grant(role_id: int, rule: dict, room_id: int, done: dict) -> tuple[bool, list[str], str, dict]:
+    """发一条规则的奖励。返回 (是否全部成功, 给玩家看的奖励清单, 失败原因, 处理到哪了)。每行按自己的概率各抽一次；限量的发完为止。
+    done：上次没全发成时处理到哪了，{"fixed": [已经发了 / 没抽中的行], "taken": 限量拿了几样, "pool": 限量这块完了没有}；
+    补发时跳过这些，只发没发成的，不重复发，没抽中的也不再抽一次。"""
     got, errs = [], []
+    before, fixed_done = list(done.get("fixed") or []), []
+    taken = int(done.get("taken") or 0)
     detail = f"结戏奖励 R{room_id}「{rule['name']}」"
     for f in rule["fixed"]:
+        key = _fixed_key(f)
+        if key in before:                                          # 一行对一行地划掉：同样的奖励写了两行，不会当成一行
+            before.remove(key)
+            fixed_done.append(key)
+            continue
         if random.random() * 100 >= f.get("p", 100):
+            fixed_done.append(key)
             continue
         if f["type"] == "attr":
             cur = attrs.get_attr(role_id, f["ref"]) or 0
             ok, info = attrs.set_attrs(role_id, [(f["ref"], cur + f["n"])])
-            (got if ok else errs).append(f"{f['ref']} {f['n']:+d}" if ok else info)
+            text = f"{f['ref']} {f['n']:+d}"
         elif f["type"] == "gacha":                                 # 给抽取机会：发到「抽取池」里那个池子的次数上
             from . import gacha
             ok, info = gacha.grant(role_id, f["ref"], f["n"])
-            (got if ok else errs).append(f"「{_pool_name(f['ref'])}」抽取机会 ×{f['n']}（发「抽取」使用）" if ok else info)
+            text = f"「{_pool_name(f['ref'])}」抽取机会 ×{f['n']}（发「抽取」使用）"
         else:
             ok, info = rpg.adjust(role_id, f["ref"], f["n"], detail)
-            (got if ok else errs).append(f"{f['ref']} ×{f['n']}" if ok else info)
-    taken = 0
-    pool = list(rule["pool"])
+            text = f"{_item_name(f['ref'])} ×{f['n']}"
+        (got if ok else errs).append(text if ok else info)
+        if ok:
+            fixed_done.append(key)
+    pool = [] if done.get("pool") else list(rule["pool"])
     random.shuffle(pool)                                           # 每人拿的顺序随机，免得总是排前面的先抢光
+    pool_ok = True
     for e in pool:
         if taken >= rule["pool_draws"]:
             break
@@ -260,11 +281,12 @@ def _grant(role_id: int, rule: dict, room_id: int) -> tuple[bool, list[str], str
         ok, info = rpg.adjust(role_id, e["ref"], e["n"], detail + "（限量）")
         if ok:
             taken += 1
-            got.append(f"{e['ref']} ×{e['n']}")
+            got.append(f"{_item_name(e['ref'])} ×{e['n']}")
         else:
+            pool_ok = False
             _take_stock(rule["id"], e["ref"], +1)
             errs.append(info)
-    return not errs, got, "；".join(errs)
+    return not errs, got, "；".join(errs), {"fixed": fixed_done, "taken": taken, "pool": pool_ok or taken >= rule["pool_draws"]}
 
 
 def settle(room_id: int, only_role: int | None = None) -> dict[int, list[str]]:
@@ -284,14 +306,18 @@ def settle(room_id: int, only_role: int | None = None) -> dict[int, list[str]]:
             if not matches(rule, room["kind"], m):
                 continue
             with get_conn() as c:
-                done = c.execute("SELECT ok FROM reward_log WHERE room_id=? AND role_id=? AND rule_id=?", (room_id, rid, rule["id"])).fetchone()
+                done = c.execute("SELECT ok, done FROM reward_log WHERE room_id=? AND role_id=? AND rule_id=?", (room_id, rid, rule["id"])).fetchone()
             if done and done["ok"]:
                 continue
-            ok, got, err = _grant(rid, rule, room_id)
+            last = json.loads(done["done"] or "{}") if done else {}
+            ok, got, err, state = _grant(rid, rule, room_id, last)
+            state["got"] = last.get("got", []) + got      # 后台「已发」里把分几次发的都列出来
+            all_got = "、".join(state["got"])
             with get_conn() as c:
-                c.execute("INSERT INTO reward_log(room_id,role_id,rule_id,rule_name,ok,detail,ts) VALUES(?,?,?,?,?,?,?) "
-                          "ON CONFLICT(room_id,role_id,rule_id) DO UPDATE SET ok=excluded.ok, detail=excluded.detail, ts=excluded.ts",
-                          (room_id, rid, rule["id"], rule["name"], int(ok), "、".join(got) if ok else err, int(time.time())))
+                c.execute("INSERT INTO reward_log(room_id,role_id,rule_id,rule_name,ok,detail,ts,done) VALUES(?,?,?,?,?,?,?,?) "
+                          "ON CONFLICT(room_id,role_id,rule_id) DO UPDATE SET ok=excluded.ok, detail=excluded.detail, ts=excluded.ts, done=excluded.done",
+                          (room_id, rid, rule["id"], rule["name"], int(ok), all_got if ok else err + (f"（已经发到：{all_got}，补发时不会重复发）" if all_got else ""),
+                           int(time.time()), json.dumps(state, ensure_ascii=False)))
             if got:
                 notes.setdefault(rid, []).append(f"「{rule['name']}」：" + "、".join(got))
     return notes
@@ -316,7 +342,7 @@ def room_status(room_id: int) -> list[dict]:
 
 def recent_rooms(limit: int = 30) -> list[dict]:
     with get_conn() as c:
-        rows = c.execute("SELECT id, kind, day, status, ended_ts FROM rooms WHERE status='ended' ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+        rows = c.execute("SELECT id, kind, sub, day, status, ended_ts FROM rooms WHERE status='ended' ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
     return [dict(r) for r in rows]
 
 

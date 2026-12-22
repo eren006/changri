@@ -1,5 +1,5 @@
 {% import "_themes.html" as th with context %}{% import "_modes.html" as md %}<!doctype html>
-<html lang="zh-CN"{% if admin_theme %} data-theme="{{ admin_theme }}"{% endif %}>
+<html lang="zh-CN"{% if admin_theme %} data-theme="{{ admin_theme }}"{% endif %}{% if admin_theme == 'own' %} data-own="{{ own_color }}"{% endif %}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -148,7 +148,7 @@ tr:last-child td{border-bottom:0}
 .ui .btns details.panel[open]{order:2}
 .ui .form{border:1px solid var(--card-line);background:var(--surface);border-radius:var(--r-card);box-shadow:var(--shadow-sm);padding:28px 32px;margin:16px 0 28px}
 .ui .form .fields{max-width:none}
-.ui input[type=number],.ui input[type=search],.ui input[type=url],.ui input[type=date]{width:100%;padding:11px 14px;border:1px solid var(--field);border-radius:6px;background:var(--surface);color:var(--ink);font:inherit}
+.ui input[type=number],.ui input[type=search],.ui input[type=url],.ui input[type=date],.ui input[type=time]{width:100%;padding:11px 14px;border:1px solid var(--field);border-radius:6px;background:var(--surface);color:var(--ink);font:inherit}
 .ui textarea{line-height:1.6;resize:vertical}
 .ui .check{display:flex;align-items:center;gap:10px;margin:0;color:var(--ink);font-size:14px;cursor:pointer}
 .ui .check .sw{margin:0}
@@ -220,7 +220,8 @@ tr:last-child td{border-bottom:0}
 .ios code.cd{font:600 14px ui-monospace,Menlo,monospace;letter-spacing:.06em;background:var(--soft);padding:3px 9px;border-radius:8px}
 
 @media (max-width:860px){
-  .shell{grid-template-columns:1fr}
+  .shell{grid-template-columns:minmax(0,1fr)}      /* 标题、网址再长也不把整页撑宽 */
+  main{overflow-wrap:break-word}
   /* 顶栏：吸顶、半透明，左边品牌、中间当前页名、右边「菜单」 */
   .rail{position:sticky;top:0;z-index:20;height:auto;padding:0;display:block;overflow:visible;background:none}
   .mbar{display:flex;align-items:center;gap:12px;padding:6px 16px;padding-top:max(6px,env(safe-area-inset-top));min-height:56px;
@@ -230,7 +231,7 @@ tr:last-child td{border-bottom:0}
   .brand span{display:none}
   .mtitle{display:block;flex:1;min-width:0;text-align:center;font-weight:600;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   /* 有好几个机器人时，页名下面一行小字写当前是哪个机器人，点它打开菜单（里面能切换） */
-  .mtitle.mt2{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:44px;padding:0 4px;border:0;background:none;color:inherit;font:inherit;cursor:pointer;line-height:1.25}
+  .mtitle.mt2{display:flex;overflow:hidden;flex-direction:column;align-items:center;justify-content:center;min-height:44px;padding:0 4px;border:0;background:none;color:inherit;font:inherit;cursor:pointer;line-height:1.25}
   .mtitle.mt2 span{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .mtitle .mt-p{font-weight:600;font-size:15px}
   .mtitle .mt-b{font-weight:400;font-size:12px;color:var(--night-mute)}
@@ -263,8 +264,8 @@ tr:last-child td{border-bottom:0}
   .rail details.more summary{padding:12px 14px;margin:0}
   .btn{min-height:40px;padding:8px 16px;display:inline-flex;align-items:center;justify-content:center}
   .btn.sm{min-height:40px;padding:8px 14px;font-size:14px}
-  input[type=text],input[type=password],input[type=number],input[type=search],input[type=url],input[type=date],input:not([type]),select,textarea{font-size:16px;min-height:38px;padding:7px 12px}
-  .ui input[type=number],.ui input[type=search],.ui input[type=url],.ui input[type=date]{font-size:16px;min-height:38px;padding:6px 12px}
+  input[type=text],input[type=password],input[type=number],input[type=search],input[type=url],input[type=date],input[type=time],input:not([type]),select,textarea{font-size:16px;min-height:38px;padding:7px 12px}
+  .ui input[type=number],.ui input[type=search],.ui input[type=url],.ui input[type=date],.ui input[type=time]{font-size:16px;min-height:38px;padding:6px 12px}
   textarea{min-height:0}
   label{margin:0 0 5px}
   .ui .form{padding:18px 16px;margin:12px 0 22px}
@@ -290,20 +291,35 @@ tr:last-child td{border-bottom:0}
   .ui .rowlist>.row{flex-wrap:wrap;gap:8px 14px}
   .ui .rowlist .nm{flex:1 1 100%}
   .ui .rowlist .row form{margin-left:auto}
-  /* 表格 → 卡片。table.cards：卡片里不要列名（物品库这种，第一格就是标题）；table.rt：每格前面带上列名 */
+  /* 表格 → 卡片（table.mini 除外：只有几个数字的小表，手机上还是一人一行）。table.cards：卡片里不要列名（物品库这种，第一格就是标题）；table.rt：每格前面带上列名 */
   .ui .tablewrap{overflow:visible}
-  .ui table.cards,.ui table.cards tbody,.ui table.rt,.ui table.rt tbody{display:block}
-  .ui table.cards thead,.ui table.rt thead{display:none}
-  .ui table.cards tr,.ui table.rt tr{display:block;position:relative;border:1px solid var(--card-line);box-shadow:var(--shadow-sm);border-radius:var(--r-card);background:var(--surface);padding:16px 18px;margin:0 0 16px}
-  .ui table.cards td,.ui table.rt td{display:block;border:0;padding:5px 0}
-  .ui table.rt td[data-label]::before{content:attr(data-label);display:inline-block;min-width:4.5em;margin-right:10px;color:var(--mute);font-size:12.5px}
-  .ui table.rt tr:has(>th){display:none}
-  .ui table.rt td:empty,.ui table.cards td.kc,.ui table.cards td.none{display:none}
+  .ui table.cards,.ui table.cards tbody,.ui table.rt:not(.mini),.ui table.rt:not(.mini) tbody{display:block}
+  .ui table.cards thead,.ui table.rt:not(.mini) thead{display:none}
+  .ui table.cards tr,.ui table.rt:not(.mini) tr{display:block;position:relative;border:1px solid var(--card-line);box-shadow:var(--shadow-sm);border-radius:var(--r-card);background:var(--surface);padding:16px 18px;margin:0 0 16px}
+  .ui table.cards td,.ui table.rt:not(.mini) td{display:block;border:0;padding:5px 0}
+  .ui table.rt:not(.mini) td[data-label]::before{content:attr(data-label);display:inline-block;min-width:4.5em;margin-right:10px;color:var(--mute);font-size:12.5px}
+  .ui table.rt:not(.mini) tr:has(>th){display:none}
+  .ui table.rt:not(.mini) td:empty,.ui table.cards td.kc,.ui table.cards td.none{display:none}
   .ui .m-only{display:inline-block;margin-left:8px;font-weight:400;vertical-align:1px}
   .ui table.cards td.nm{padding-right:84px}
-  .ui table.cards td.act,.ui table.rt td.act{position:absolute;top:8px;right:10px;padding:0;text-align:left}
+  .ui table.cards tr:has(td.act .btn ~ form,td.act .btn ~ .btn) td.nm{padding-right:148px}      /* 右上角有两个按钮（编辑、删除） */
+  .ui table.cards td.act,.ui table.rt:not(.mini) td.act{position:absolute;top:8px;right:10px;padding:0;text-align:left}
   .ui table.cards td.act .btn{width:auto;min-height:40px;padding:6px 14px}
+  /* 第一格当标题，不用再写「谁」「群」；卡片收紧一点 */
+  .ui table.rt:not(.mini) tr{padding:12px 16px;margin-bottom:10px}
+  .ui table.rt:not(.mini) td{padding:3px 0}
+  .ui table.rt:not(.mini) td:first-child:not(.empty){font-weight:600;font-size:15.5px}
+  .ui table.rt:not(.mini) td:first-child[data-label]::before{content:none}
+  .ui table.mini{width:100%;border-collapse:separate;border-spacing:0;border:1px solid var(--card-line);border-radius:var(--r-card);background:var(--surface);box-shadow:var(--shadow-sm)}
+  .ui table.mini th,.ui table.mini td{padding:12px 8px;border:0;white-space:nowrap}
+  .ui table.mini th{padding-bottom:4px;font-size:12.5px;font-weight:400;color:var(--mute)}
+  .ui table.mini tr:nth-child(n+3) td{border-top:1px solid var(--line)}
+  .ui table.mini :is(th,td):first-child{padding-left:16px;text-align:left;white-space:normal;overflow-wrap:anywhere}
+  .ui table.mini :is(th,td):last-child{padding-right:16px}
+  .ui table.mini td:first-child{font-weight:600}
+  .ui table.mini :is(th,td):not(:first-child){text-align:right}
 }
+.ui table.mini td.zero{color:color-mix(in srgb,var(--mute) 60%,transparent)}
 .copy-fail{display:block;margin:6px 0 0;color:var(--bad);font-size:13px;line-height:1.5}
 </style>
 <script>
@@ -481,7 +497,7 @@ button.ck-box:hover{border-color:var(--dusk);color:color-mix(in srgb,var(--dusk)
         ('', [('dashboard','总览'),('manual_page','使用手册')]),
         ('约会房间的群', [('backup_pool_page','备用群池'),('qqlink_page','QQ 小号与群号组')]),
         ('通用', [] if mode else [('noat_page','不用 @ 也能回'),('autoreply_page','自定义回复'),('dice_lines_page','个性化骰子'),('extensions_page','功能与设置'),('admins_page','QQ 管理员'),('images_page','图片管理'),('msgmon_page','消息监听'),('tools_page','小工具')]),
-        ('恋综', [('god_page','角色'),('season_page','季度与出场'),('lovemail_page','心动信'),('relations_page','公知、二表与关系线'),('collect_page','官约 · 收集 · 复盘'),('rpg_attrs_page','属性与货币'),('terms_page','叫法')]),
+        ('恋综', [('god_page','角色'),('season_page','季度与出场'),('lovemail_page','心动信'),('relations_page','公知、二表与关系线'),('collect_page','官约 · 收集 · 复盘'),('rpg_attrs_page','属性与货币'),('terms_page','叫法'),('sms_kinds_page','短信种类')]),
         ('跑团', [('trpg_page','角色库'),('trpglog_page','日志'),('decks_page','牌堆')]),
         ('长期群', [('longterm_page','长期群')] if 'longterm_page' not in disabled_nav else []),
       ] if in_bot else [] %}
@@ -507,11 +523,11 @@ button.ck-box:hover{border-color:var(--dusk);color:color-mix(in srgb,var(--dusk)
         {% endif %}
       </details>
       {# 附属功能：个性化模块的后台页面，只有打开了才显示（关着的不进「更多」） #}
-      {% set subs = [('paidan_page','排单','paidan_')] %}
-      {% if subs|rejectattr(0, 'in', disabled_nav)|list %}
+      {% set addon_nav = [('paidan_page','排单','paidan_')] %}
+      {% if addon_nav|rejectattr(0, 'in', disabled_nav)|list %}
       <div class="extra">
         <h3>附属功能</h3>
-        <ul>{% for ep, label, pre in subs if ep not in disabled_nav %}<li><a href="{{ url_for(ep) }}" {% if request.endpoint and request.endpoint.startswith(pre) %}aria-current="page"{% endif %}>{{ label }}</a></li>{% endfor %}</ul>
+        <ul>{% for ep, label, pre in addon_nav if ep not in disabled_nav %}<li><a href="{{ url_for(ep) }}" {% if request.endpoint and request.endpoint.startswith(pre) %}aria-current="page"{% endif %}>{{ label }}</a></li>{% endfor %}</ul>
       </div>
       {% endif %}
       {% endif %}

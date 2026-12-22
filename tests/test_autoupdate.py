@@ -429,15 +429,15 @@ class PageTests(Base):
     def test_update_page_shows_and_saves_settings(self):
         html = self.c.get("/update").get_data(as_text=True)
         self.assertIn("自动更新", html)
-        self.assertIn('value="04:00-06:00"', html)
+        self.assertIn('type="time" name="win_from" value="04:00"', html)
         tok = token(self.c, "/update")
-        html = self.c.post("/update/auto", data={"_csrf": tok, "auto_update_behind": "5", "auto_update_days": "7", "window": "3:00-5:30"},
+        html = self.c.post("/update/auto", data={"_csrf": tok, "auto_update_behind": "5", "auto_update_days": "7", "win_from": "03:00", "win_to": "05:30"},
                            follow_redirects=True).get_data(as_text=True)
         self.assertIn("已保存", html)
         self.assertFalse(autoupdate.enabled())                       # 没勾开关 = 关
         self.assertEqual((autoupdate.behind_limit(), autoupdate.days_limit(), autoupdate.window_text()), (5, 7, "03:00-05:30"))
-        html = self.c.post("/update/auto", data={"_csrf": tok, "on": "1", "window": "早上"}, follow_redirects=True).get_data(as_text=True)
-        self.assertIn("格式不对", html)
+        html = self.c.post("/update/auto", data={"_csrf": tok, "on": "1", "win_from": "03:00", "win_to": "03:00"}, follow_redirects=True).get_data(as_text=True)
+        self.assertIn("两个不一样的时间", html)
         self.assertTrue(autoupdate.enabled())
         self.assertEqual(autoupdate.window_text(), "03:00-05:30")
 

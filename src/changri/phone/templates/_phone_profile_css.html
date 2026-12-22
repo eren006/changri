@@ -20,13 +20,14 @@
   .pf-row .chev { color: var(--muted); font-size: 22px; line-height: 1; }
   .yc-box { padding: 14px 16px; }
   .yc-head { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; margin-bottom: 6px; }
-  .yc-ok { padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 500; background: color-mix(in srgb, var(--mine) 14%, var(--bg)); color: var(--mine); }
+  .yc-ok { padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 500; background: color-mix(in srgb, var(--mine) 14%, var(--bg)); color: var(--mine-ink); }
   .yc-note { margin: 0 0 10px; font-size: 13px; line-height: 1.7; color: var(--muted); }
-  .yc-note a { color: var(--mine); }
+  .yc-note a { color: var(--mine-ink); }
   .yc-note code { font-size: 12px; padding: 1px 5px; border-radius: 6px; background: var(--theirs); color: var(--theirs-text); }
   .yc-form { display: flex; gap: 8px; margin-bottom: 8px; }
   .yc-form input { flex: 1; min-width: 0; height: 40px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); font: inherit; font-size: 16px; }
   .yc-more { margin-bottom: 8px; font-size: 14px; }
-  .yc-more summary { cursor: pointer; color: var(--mine); margin-bottom: 8px; }
+  .yc-more summary { cursor: pointer; color: var(--mine-ink); margin-bottom: 8px; }
   .pf-out { justify-content: center; color: #c0392b; font-size: 16px; font-weight: 500; }
+  @media (prefers-color-scheme: dark) { .pf-out { color: #ff8b7d; } }
   </style>

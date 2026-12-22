@@ -9,7 +9,7 @@ import time
 from . import rooms, season, storycal
 from .db import get_config, get_conn, set_config
 from .textutil import hm_text
-from changri.core.terms import chat_name, tr
+from changri.core.terms import chat_name, room_kind, tr
 
 # 功能 → 给玩家看的名字。官约是管理员发起的，不在里面。
 # 「微信」这种房间现在只有小手机的多人群聊会建（群里的「微信」指令已经改成去小手机），所以对外叫「多人群聊」；键名不改，库里存的还是「微信」。
@@ -143,8 +143,10 @@ def offset(role_id: int, kind: str) -> int:
 
 
 def _counters():
-    from . import lovemail, messaging, wishes
-    return {"sms": ("短信", lambda r: messaging.day_count(r, "sms")), "gift": ("礼物", lambda r: messaging.day_count(r, "gift")),
+    from . import lovemail, messaging, smskinds, wishes
+    return {"sms": ("短信", lambda r: messaging.day_count(r, "sms")),
+            **{f"sms:{x['id']}": (x["name"], lambda r, i=x["id"]: messaging.day_count(r, "sms", i)) for x in smskinds.items()},
+            "gift": ("礼物", lambda r: messaging.day_count(r, "gift")),
             "lovemail": ("心动信", lovemail.day_count),
             "约会": ("约会", lambda r: rooms.day_count(r, "约会")), "电话": ("电话", lambda r: rooms.day_count(r, "电话")), "微信": ("微信", lambda r: rooms.day_count(r, "微信")),
             "wish_post": ("挂心愿", lambda r: wishes.day_count(r, "post")), "wish_take": ("摘心愿", lambda r: wishes.day_count(r, "take"))}
@@ -153,12 +155,18 @@ def _counters():
 RESET_KINDS = {"sms": "短信", "gift": "礼物", "lovemail": "心动信", "约会": "约会", "电话": "电话", "微信": "微信", "wish_post": "挂心愿", "wish_take": "摘心愿"}
 
 
+def reset_kinds() -> dict[str, str]:
+    """「重置今日次数」页上列的：固定的几样，短信后面接着加的种类（小纸条）。"""
+    return {k: RESET_KINDS.get(k, name) for k, (name, _) in _counters().items()}
+
+
 def today_counts(role_id: int) -> dict[str, int]:
     return {k: fn(role_id) for k, (_, fn) in _counters().items()}
 
 
 def reset_today(role_id: int, kinds: list[str] | None = None) -> int:
     """把今天已经用掉的次数清零（只影响今天，明天照旧）。kinds 不给 = 全部。返回清掉的项数。"""
+    from . import datekinds
     done = 0
     for k, (_, fn) in _counters().items():
         if kinds and k not in kinds:
@@ -168,8 +176,17 @@ def reset_today(role_id: int, kinds: list[str] | None = None) -> int:
             continue
         with get_conn() as c:
             c.execute("INSERT INTO count_resets(role_id,kind,dkey,n) VALUES(?,?,?,?) ON CONFLICT(role_id,kind,dkey) DO UPDATE SET n=n+excluded.n", (role_id, k, season.day_key(), used))
+            for sub in _sub_ids(k):                          # 每一种约会、电话自己的「每人每天最多几次」也一起清
+                n = datekinds.used(role_id, sub, k)
+                if n:
+                    c.execute("INSERT INTO count_resets(role_id,kind,dkey,n) VALUES(?,?,?,?) ON CONFLICT(role_id,kind,dkey) DO UPDATE SET n=n+excluded.n", (role_id, f"{k}#{sub}", season.day_key(), n))
         done += 1
     return done
+
+
+def _sub_ids(kind: str) -> list[int]:
+    from . import datekinds
+    return [0, *(x["id"] for x in datekinds.items(kind))] if kind in datekinds.KEYS else []
 
 
 # ---------- 关系线 ----------
@@ -199,4 +216,5 @@ def delete_slot(role_id: int, room_id: int) -> tuple[bool, str]:
         for t in ("room_lines", "room_members"):
             c.execute(f"DELETE FROM {t} WHERE room_id=?", (room_id,))
         c.execute("DELETE FROM rooms WHERE id=?", (room_id,))
-    return True, f"已删除 D{r['day']} {hm_text(r['start_hm'], r['end_hm'])} 的{tr(r['kind'])}（共 {n} 人的时间线和这场的复盘记录一起没了）"
+    when = f"D{r['day']} {hm_text(r['start_hm'], r['end_hm'])} 的" if r["day"] is not None else f" R{room_id} "      # 微信没有天数和时间
+    return True, f"已删除{' ' if r['day'] is not None else ''}{when}{room_kind(r)}（共 {n} 人的时间线和这场的复盘记录一起没了）"

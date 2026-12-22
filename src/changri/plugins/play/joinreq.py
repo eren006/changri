@@ -36,7 +36,7 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
         await join_cmd.finish(NEED_ROLE)
     p = args.extract_plain_text().split()
     if not p:
-        await finish_usage(join_cmd, "用法：申请加入 对方名 [开始时间]\n例：申请加入 张三 14:00", "申请加入 ")
+        await finish_usage(join_cmd, "用法：申请加入 对方名 开始时间（开始时间可以不写）\n例：申请加入 张三 14:00", "申请加入 ")
     target = roles.get_role_by_name(p[0])
     if not target:
         await finish_unknown(join_cmd, event, [p[0]], f"❌ 找不到角色：{p[0]}。")

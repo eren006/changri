@@ -64,7 +64,7 @@ async def _(bot: Bot, event: GroupMessageCreateEvent):
     rows = alarm.mine(me["id"])
     if not rows:
         await mine_cmd.finish("加百列这里还没有你的提醒。\n发送「提醒 时间 内容」，我会记住的。")
-    lines = [f"[{r['id']}] {alarm.fmt(r['trigger_ts'])}{' 🔁' + alarm.repeat_label(r['repeat']) if r['repeat'] != 'none' else ''}\n　　{r['content']}" for r in rows]
+    lines = [f"{r['id']} 号 · {alarm.fmt(r['trigger_ts'])}{' 🔁' + alarm.repeat_label(r['repeat']) if r['repeat'] != 'none' else ''}\n　　{r['content']}" for r in rows]
     await mine_cmd.finish(f"🔔 加百列记住的事（{len(rows)} 条）\n" + "\n".join(lines) + "\n\n删除：发送「删除提醒 编号」")
 
 

@@ -91,6 +91,20 @@ def register(app, login_required):
         flash(err or "已移出群号组", "error" if err else "message")
         return redirect(url_for("qqlink_page"))
 
+    @app.post("/qqlink/sets/clean/<gid>")
+    @login_required
+    def qqlink_sets_clean(gid):
+        """小号的群停在「等人退群」：小号没连上、被移出群，就一直查不到人退没退。管理员确认退光了，点一下手动放回。"""
+        from changri.core import pool as pool_core
+        g = next((x for x in pool_core.all_groups() if x["bot_id"] == current_bot() and pool_core.is_qq_only(x)
+                  and x["real_gid"] == gid and not x["moved"]), None)
+        if not g or g["state"] != "cleaning":
+            flash(f"群 {gid} 现在不是「等人退群」，不用放回。", "error")
+        else:
+            pool_core.release(g["id"], "free")
+            flash(f"群 {gid} 已放回群号池，可以分给下一场了。")
+        return redirect(url_for("qqlink_page"))
+
     @app.post("/qqlink/auth")
     @login_required
     def qqlink_auth():

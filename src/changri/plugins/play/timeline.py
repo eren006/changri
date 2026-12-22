@@ -13,7 +13,7 @@ from changri.core.textutil import hm_text, join_time_range
 
 from .common import NEED_ROLE, _cmd, _is_admin, _me, _push
 from .finish import _finish_room, _room_arg, remove_room
-from changri.core.terms import tr
+from changri.core.terms import room_kind, tr
 from changri.core.namehint import finish_unknown
 
 
@@ -33,7 +33,7 @@ def _timeline_text(role, day: int | None = None) -> str:
             cur = r["day"]; lines.append(f"\nD{cur}" + ("（今天）" if cur == season.current_day() else ""))
         others = "、".join(m["name"] for m in rooms.members(r["id"]) if m["role_id"] != role["id"])
         st = {"open": "进行中", "ended": "已结束"}.get(r["status"], r["status"])
-        lines.append(f"  {hm_text(r['start_hm'], r['end_hm'])} {tr(r['kind'])}{' @' + r['place'] if r['place'] else ''} 与 {others}（R{r['id']} {st}）")
+        lines.append(f"  {hm_text(r['start_hm'], r['end_hm'])} {room_kind(r)}{' @' + r['place'] if r['place'] else ''}{' 与 ' + others if others else ''}（R{r['id']} {st}）")
     return "\n".join(lines)
 
 
@@ -161,10 +161,12 @@ chg = _cmd("修改时间线")
 
 
 def _when(room) -> str:
+    if room["day"] is None:                       # 微信没有天数和时间
+        return "不占时间线"
     return f"D{room['day']} {hm_text(room['start_hm'], room['end_hm'])}"
 
 
-CHG_USAGE = "用法：修改时间线 [R房间号] [D几] 时间（在房间群里发可以不写房间号；在个人群发要带上）\n例：修改时间线 R12 D1 {t}"
+CHG_USAGE = "用法：修改时间线 房间号 D几 时间（D几 可以不写；在房间群里发可以不写房间号；在个人群发要带上）\n例：修改时间线 R12 D1 {t}"
 
 
 @chg.handle()
@@ -200,7 +202,7 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
                             [Btn("同意时间线", "同意时间线")], per_row=2)
         await chg.finish()
     for m in others:                        # 在个人群发的：房间里的人看不到，推到他们各自的个人群
-        await _push(m["role_id"], f"📝 {me['name']} 申请把 R{r} {tr(room['kind'])}的时间线改成 {new}（原来 {old}）。\n"
+        await _push(m["role_id"], f"📝 {me['name']} 申请把 R{r} {room_kind(room)}的时间线改成 {new}（原来 {old}）。\n"
                                   f"同意发「同意时间线 R{r}」，全部同意后生效；不同意就不用理，时间不变。", buttons=vote_btns)
     await chg.finish(f"📝 已申请把 R{r} 的时间线从 {old} 改成 {new}，已通知" + "、".join(m["name"] for m in others) + "，全部同意后生效。\n"
                      f"在那之前时间线还是 {old}。")
@@ -231,7 +233,7 @@ async def _vote_result(room, me, agree: bool, in_room: bool) -> str:
         wait = [m["name"] for m in rooms.members(rid) if not m["agree"]]
         return f"已记下你同意改到 {new}。还在等：{'、'.join(wait)}。全部同意后生效。"
     for m in rooms.members(rid):
-        await _push(m["role_id"], f"✅ R{rid} {tr(room['kind'])}的时间线已从 {old} 改为 {new}，所有人的时间线都已更新。")
+        await _push(m["role_id"], f"✅ R{rid} {room_kind(room)}的时间线已从 {old} 改为 {new}，所有人的时间线都已更新。")
     r2 = rooms.get(rid)
     gi = rooms.group_info(r2) if r2 else None
     if gi and gi[1].startswith(pool.QQ_PREFIX):             # 房间群群名里带着时间，改了要跟着改

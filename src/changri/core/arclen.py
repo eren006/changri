@@ -4,7 +4,7 @@
 import time
 
 from .db import get_conn, get_config
-from changri.core.terms import tr
+from changri.core.terms import room_kind, tr
 
 
 def max_hours() -> float:
@@ -82,7 +82,7 @@ def stats(now: float | None = None) -> dict:
     with get_conn() as c:
         npcs = {r["id"] for r in c.execute("SELECT id FROM roles WHERE is_npc=1")}
         names = {r["id"]: r["name"] for r in c.execute("SELECT id, name FROM roles")}
-        for room in c.execute("SELECT id, kind, status, created_ts FROM rooms WHERE kind!='微信' ORDER BY id").fetchall():     # 微信不记弧长
+        for room in c.execute("SELECT id, kind, sub, status, created_ts FROM rooms WHERE kind!='微信' ORDER BY id").fetchall():     # 微信不记弧长
             mem = _members(c, room["id"])
             gaps, _since = walk(_room_lines(c, room["id"]), mem, npcs, win)
             for rid, h in gaps:
@@ -93,7 +93,7 @@ def stats(now: float | None = None) -> dict:
                 if who:
                     start = min(since[m] for m in who) if last is not None else room["created_ts"]
                     h = max(0, now - start) / 3600
-                    waits.append({"room_id": room["id"], "kind": room["kind"], "who": "、".join(names[m] for m in who), "hours": h,
+                    waits.append({"room_id": room["id"], "kind": room["sub"] or room["kind"], "who": "、".join(names[m] for m in who), "hours": h,
                                   "over": bool(lim and h > lim), "started": last is not None})
     out = []
     for rid, p in people.items():
@@ -107,19 +107,21 @@ def stats(now: float | None = None) -> dict:
             "over_people": sum(1 for p in out if p["over"]), "over_waits": sum(1 for w in waits if w["over"])}
 
 
-def report(role_id: int, now: float | None = None) -> str:
-    """「我的弧长」「查看弧长」：本人所有场次的平均回复耗时 + 每个进行中房间里双方回复次数、本场平均、现在轮到谁、等了多久。"""
+def report_data(role_id: int, now: float | None = None) -> dict:
+    """「我的弧长」的数字：本人所有场次的平均回复耗时 + 每个进行中房间里双方回复次数、本场平均、现在轮到谁、等了多久。
+    群里那段字（report）和小手机「弧长」页共用。没有这个角色返回空。"""
     now = now or time.time()
     win = main_window()
     with get_conn() as c:
         me = c.execute("SELECT name FROM roles WHERE id=?", (role_id,)).fetchone()
         if not me:
-            return ""
+            return {}
         npcs = {r["id"] for r in c.execute("SELECT id FROM roles WHERE is_npc=1")}
         names = {r["id"]: r["name"] for r in c.execute("SELECT id, name FROM roles")}
-        rooms = c.execute("SELECT r.id, r.kind, r.status, r.created_ts FROM rooms r JOIN room_members m ON m.room_id=r.id "
+        rooms = c.execute("SELECT r.id, r.kind, r.sub, r.status, r.created_ts FROM rooms r JOIN room_members m ON m.room_id=r.id "
                           "WHERE m.role_id=? AND r.status!='cancelled' AND r.kind!='微信' ORDER BY r.id", (role_id,)).fetchall()
         all_gaps, played, live = [], 0, []
+        lim_h = max_hours()
         for room in rooms:
             lines = _room_lines(c, room["id"])
             mem = _members(c, room["id"])
@@ -134,23 +136,36 @@ def report(role_id: int, now: float | None = None) -> str:
             since, last = waiting(c, room["id"], npcs)
             mine_turn = last is None or role_id in since
             start = since.get(role_id) if last is not None and role_id in since else (min(since.values()) if since else (lines[-1]["ts"] if lines else room["created_ts"]))
-            wait = fmt(max(0, now - start) / 3600)
-            mine = f"本人本场平均 {fmt(sum(g) / len(g))}（{len(g)} 次）" if g else "本人本场还没有计时的回复"
-            if len(others) == 1:
-                o = others[0]
-                turn = "你" if mine_turn else names.get(o, "?")
-                waitline = f"你还没回：{wait}" if mine_turn else f"{names.get(o, '?')}未回：{wait}"
-                live.append(f"R{room['id']} {tr(room['kind'])}：{me['name']}×{names.get(o, '?')} {cnt[role_id]}v{cnt[o]}（待{turn}），{mine}，{waitline}")
-            else:
-                state = f"你还没回：{wait}" if mine_turn else f"你说完了，等其他人回：{wait}"
-                live.append(f"R{room['id']} {tr(room['kind'])}：{len(mem)} 人场，本场你说了 {cnt[role_id]} 次，{mine}，{state}")
-    head = f"⏱️ 【{me['name']} 的弧长】\n"
-    if all_gaps:
-        head += f"总平均：{fmt(sum(all_gaps) / len(all_gaps))}（回复 {len(all_gaps)} 次，{played} 场，含已结束和进行中的）\n最慢一次：{fmt(max(all_gaps))}"
+            live.append({"room": room["id"], "kind": room_kind(room), "n": len(mem), "mine_turn": mine_turn, "started": last is not None,
+                         "counts": [(names.get(m, "?"), cnt[m], m == role_id) for m in [role_id] + others], "other": names.get(others[0], "?") if len(others) == 1 else "",
+                         "avg": fmt(sum(g) / len(g)) if g else "", "replies": len(g), "wait": fmt(max(0, now - start) / 3600),
+                         "pct": min(100, round((now - start) / 36 / lim_h)) if lim_h else 0, "late": bool(lim_h and now - start > lim_h * 3600)})
+    avg, lim = (sum(all_gaps) / len(all_gaps) if all_gaps else 0), max_hours()
+    return {"name": me["name"], "avg": fmt(avg) if all_gaps else "", "slowest": fmt(max(all_gaps)) if all_gaps else "", "replies": len(all_gaps),
+            "played": played, "limit": fmt(lim) if lim else "", "pct": min(100, round(avg / lim * 100)) if lim and all_gaps else 0, "over": bool(lim and all_gaps and avg > lim), "live": live}
+
+
+def report(role_id: int, now: float | None = None) -> str:
+    """「我的弧长」「查看弧长」在群里发的字。"""
+    d = report_data(role_id, now)
+    if not d:
+        return ""
+    live = []
+    for r in d["live"]:
+        mine = f"本人本场平均 {r['avg']}（{r['replies']} 次）" if r["avg"] else "本人本场还没有计时的回复"
+        if r["other"]:
+            turn = "你" if r["mine_turn"] else r["other"]
+            waitline = f"你还没回：{r['wait']}" if r["mine_turn"] else f"{r['other']}未回：{r['wait']}"
+            live.append(f"R{r['room']} {r['kind']}：{d['name']}×{r['other']} {r['counts'][0][1]}v{r['counts'][1][1]}（待{turn}），{mine}，{waitline}")
+        else:
+            state = f"你还没回：{r['wait']}" if r["mine_turn"] else f"你说完了，等其他人回：{r['wait']}"
+            live.append(f"R{r['room']} {r['kind']}：{r['n']} 人场，本场你说了 {r['counts'][0][1]} 次，{mine}，{state}")
+    head = f"⏱️ 【{d['name']} 的弧长】\n"
+    if d["avg"]:
+        head += f"总平均：{d['avg']}（回复 {d['replies']} 次，{d['played']} 场，含已结束和进行中的）\n最慢一次：{d['slowest']}"
     else:
         head += "还没有计时的回复（只算戏文：别人写完一段、你接着回的那一段才算；补戏期和档期结束后的不算）。"
-    lim = max_hours()
-    if lim and all_gaps and sum(all_gaps) / len(all_gaps) > lim:
-        head += f"\n⚠️ 平均已经超过最长弧长 {fmt(lim)}"
+    if d["over"]:
+        head += f"\n⚠️ 平均已经超过最长弧长 {d['limit']}"
     body = ("\n\n进行中的房间：\n" + "\n".join(live)) if live else "\n\n现在没有进行中的房间。"
     return head + body

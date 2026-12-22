@@ -40,7 +40,7 @@ class PaidanTests(unittest.TestCase):
         _, err = pd.save_business("A", "别的", 1, 1, "")
         self.assertIn("已经被", err)
         b = pd.business(self.a)
-        self.assertEqual(pd.order_format(b), "【A下单】\n名称：\n尺寸：\n备注（选填）：\nQQ号：")
+        self.assertEqual(pd.order_format(b), "A下单\n名称：\n尺寸：\n备注（选填）：\nQQ号：")
         self.assertTrue(pd.order_format(b, sandan=True).endswith("\n兑换码："))
         p = pd.parse_order("【a下单】\n名称：猫\n尺寸：\n备注（选填）：\n兑换码：abcd")
         self.assertEqual(p["letter"], "A")

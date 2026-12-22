@@ -433,10 +433,13 @@ def _body(p: _Painter, d: dict, x0: int, cw: int, y0: int) -> float:
         th = 150 + len(t_rows) * 40 + 30
         p.box(x0, y, cw, th)
         p.put("你最喜欢互动的时间", x0 + 28, y + 50, 24, t["sub"], bold=True)
-        p.put(text(d.get("peak_slot")) or "—", x0 + 28, y + 122, 60, t["ink"], face="serif", width=cw - 340)
+        sw = min(300, _serif(40).getlength(title) + 56)
+        slot, slot_w, size = text(d.get("peak_slot")) or "—", cw - 28 - sw - 28 - 24, 60      # 右边是印章
+        while size > 30 and _font(size, False, "serif").getlength(slot) > slot_w:             # 窄卡片放不下就缩小字号，时间段不能被截掉
+            size -= 2
+        p.put(slot, x0 + 28, y + 122, size, t["ink"], face="serif", width=slot_w)
         for i, r in enumerate(t_rows):
             p.put(r, x0 + 28, y + 172 + i * 40, 26, t["ink"])
-        sw = min(300, _serif(40).getlength(title) + 56)
         p.stamp(title, x0 + cw - 28 - sw / 2, y + 86, sw)
         y += th + 40
 

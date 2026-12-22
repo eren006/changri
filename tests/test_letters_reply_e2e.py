@@ -84,8 +84,8 @@ class ReplyE2E(unittest.TestCase):
         self.assertIn(f"回信 {code}", text)
         self.assertNotIn("甲", text)
 
-        self.assertEqual(btns[0].cmd, f"回信 {code}\n【内容】\n【日期】\n【附件】\n【署名】")    # 跟写信一样的格式（作者 2026-12-02）
-        reply = self.say(btns[0].cmd.replace("【内容】", "【内容】我也在看"), member="M2", group="P2")[0]
+        self.assertEqual(btns[0].cmd, f"回信 {code}\n内容：\n日期：\n附件：\n署名：")    # 跟写信一样的格式（作者 2026-12-02）
+        reply = self.say(btns[0].cmd.replace("内容：", "内容：我也在看"), member="M2", group="P2")[0]
         self.assertIn("回信已寄给「匿名」", reply)
         self.assertNotIn("甲", reply)
         rid, text, btns2 = PUSHED[-1]
@@ -99,7 +99,7 @@ class ReplyE2E(unittest.TestCase):
     def test_bare_command_gives_pick_card(self):
         out = "\n".join(self.say("发送信件"))
         self.assertTrue("写信 · 选一个人" in out or "可以写给：乙" in out, out)
-        self.assertNotIn("要写【收件人】", out)
+        self.assertNotIn("要写「收件人", out)
 
     def test_usage_and_unknown_code(self):
         self.assertIn("回信」按钮", self.say("回信")[0])

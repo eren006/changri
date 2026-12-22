@@ -158,6 +158,15 @@ class AdminTests(unittest.TestCase):
             self.assertNotIn(fx, html)
         for f in ("cats.svg", "paw.svg", "pawline.svg", "hero.svg", "doodles.svg", "rail.svg"):
             self.assertEqual(self.c.get(f"/static/catdiary/{f}").status_code, 200, f)
+        self.c.post("/theme", data={"theme": "poirot", "_csrf": tok})                  # 波洛侦探：深浅色两套，不飘东西；素材都在
+        html = self.c.get("/season").get_data(as_text=True)
+        self.assertIn('data-theme="poirot"', html)
+        self.assertIn('aria-label="波洛侦探" aria-pressed="true"', html)
+        self.assertIn("svg.id = 'clues'", html)                                       # 线索板：图钉和红线
+        self.assertIn('@media (prefers-color-scheme: dark){\n  :root[data-theme="poirot"]', html)
+        for f in ("desk.webp", "bits.webp", "street.webp", "paper.webp", "blinds.svg", "knob.svg", "login.webp"):
+            self.assertIn(f"poirot/{f}", html)
+            self.assertEqual(self.c.get(f"/static/poirot/{f}").status_code, 200, f)
         self.c.post("/theme", data={"theme": "starry", "_csrf": tok})                  # 星夜：页面上闪星星，别的都不飘
         html = self.c.get("/season").get_data(as_text=True)
         self.assertIn('data-theme="starry"', html)
@@ -430,7 +439,8 @@ class AdminTests(unittest.TestCase):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             self.assertEqual(cli.main(["reset-owner"]), 0)
-        pw = re.search(r"主账号 boss 的密码已重设为：(\S+)", out.getvalue()).group(1)
+        self.assertRegex(out.getvalue(), r"账号：\s+boss\n")
+        pw = re.search(r"密码：\s+(\S+)", out.getvalue()).group(1)
         self.assertIsNone(webusers.verify("boss", "longenough1"))
         self.assertIsNotNone(webusers.verify("helper", "longenough2"))           # 只动主账号
         r = self.c.post("/login", data={"username": "boss", "password": pw, "_csrf": token(self.c)})

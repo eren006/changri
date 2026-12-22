@@ -77,6 +77,24 @@ class RewardsTest(unittest.TestCase):
             c.execute("UPDATE reward_rules SET fixed=?", ('[{"type":"item","ref":"GOLD","n":2}]',))
         self.assertEqual(set(rewards.settle(1)), {self.ia})
 
+    def test_partial_failure_not_paid_twice(self):
+        """一条规则里一样发成了、一样没发成：补发只补没发成的；玩家看到的是物品名字，不是编号。"""
+        rpg.save_item("ITEM_009", "玫瑰")
+        rose, gone = {"type": "item", "ref": "ITEM_009", "n": 1, "p": 100}, {"type": "item", "ref": "NOPE", "n": 1, "p": 100}
+        self._rule(fixed=[rose, rose, gone], pool=[{"ref": "GOLD", "n": 3, "stock": 5, "p": 100}])
+        notes = rewards.settle(1)
+        self.assertEqual(notes[self.ia], ["「认真演」：玫瑰 ×1、玫瑰 ×1、金币 ×3"])
+        log = rewards.room_status(1)[0]["rules"][0]["log"]
+        self.assertEqual(log["ok"], 0)
+        self.assertIn("补发时不会重复发", log["detail"])
+        self.assertEqual(rewards.settle(1), {})                                                      # 还是发不成：也不重复发别的
+        rpg.save_item("NOPE", "戒指")
+        self.assertEqual(rewards.settle(1), {self.ia: ["「认真演」：戒指 ×1"]})
+        inv = {x["item_code"]: x["count"] for x in rpg.inventory(self.ia)}
+        self.assertEqual((inv["ITEM_009"], inv["GOLD"], inv["NOPE"]), (2, 3, 1))
+        log = rewards.room_status(1)[0]["rules"][0]["log"]
+        self.assertEqual((log["ok"], log["detail"]), (1, "玫瑰 ×1、玫瑰 ×1、金币 ×3、戒指 ×1"))
+
     def test_probability_and_limited_stock(self):
         self._rule(fixed=[{"type": "item", "ref": "GOLD", "n": 1, "p": 0}])                      # 0% 永远不发
         self.assertEqual(rewards.settle(1), {})

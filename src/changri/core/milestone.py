@@ -10,6 +10,7 @@
 计数照常走，切回「每满 N 次」也能接着数。
 
 每一类还有一个「播报」开关（announce_on_<英文名>，作者 2026-12-18 要的）：关着的那类照样计数，只是不往群里发。
+约会、电话的小类（core/datekinds.py）也各数各的：计数存在「约会#编号」「电话#编号」下，开关存在小类自己身上，不跟着下面的自动开关走。
 新季度开始（筹备期）时只开关系线，其他都关；进入 D0 时自动全部打开；中间管理员随时可以在后台点。"""
 import json
 from changri.core.terms import tr
@@ -37,6 +38,9 @@ def switch_key(kind: str) -> str:
 
 def announce_on(kind: str) -> bool:
     """这一类开没开播报。没设过的（老版本升上来、季度跑到一半）算开着，跟以前一样。"""
+    if "#" in kind:
+        x = _sub_of(kind)
+        return bool(x and x["on"])
     return kind not in KIND_KEYS or get_config(switch_key(kind), "1") != "0"
 
 
@@ -52,8 +56,39 @@ def switches_all_on() -> None:
         set_config(switch_key(kind), "1")
 
 
+def sub_key(sub: int, kind: str = "约会") -> str:
+    return f"{kind}#{sub}"
+
+
+def _sub_of(kind: str) -> dict | None:
+    """「约会#3」→ 那个小类；不是小类、已经删掉的返回 None。"""
+    from . import datekinds
+    head, _, n = kind.partition("#")
+    return datekinds.get(int(n), head) if head in datekinds.KEYS and n.isdigit() else None
+
+
+def label_of(kind: str) -> tuple[str, str] | None:
+    """(表情, 名字)，含小类；不认识返回 None。"""
+    if kind in LABELS:
+        return LABELS[kind][0], tr(LABELS[kind][1])
+    x = _sub_of(kind)
+    return (LABELS[kind.partition("#")[0]][0], x["name"]) if x else None
+
+
+def all_kinds() -> list[str]:
+    """所有在数的类别，小类排在自己的大类后面。"""
+    from . import datekinds
+    out = []
+    for k in LABELS:
+        out.append(k)
+        if k in datekinds.KEYS:
+            out += [sub_key(x["id"], k) for x in datekinds.items(k)]
+    return out
+
+
 def frequency(kind: str = "") -> int:
     """kind 这一类的公告频率：单独填过就用单独的（0 = 这一类不发），没填就用总频率。"""
+    kind = kind.partition("#")[0]            # 小类跟大类用同一个频率
     if kind in KIND_KEYS:
         own = get_config(f"announce_frequency_{KIND_KEYS[kind]}", "").strip()
         if own.lstrip("-").isdigit():
@@ -73,10 +108,14 @@ def counts() -> dict:
     return _load(COUNTS, {})
 
 
-def bump(kind: str, n: int = 1) -> str:
+def bump(kind: str, n: int = 1, sub: int = 0) -> str:
     """kind 这类互动又发生了 n 次。正好跨过频率的整数倍就排一条公告（一次跨过好几个只报最后一个），返回排进去的那句话（没有返回空串）。
-    频率是 0 时照样计数，只是不发：中途打开也能接着数。"""
-    if kind not in LABELS or n <= 0:
+    频率是 0 时照样计数，只是不发：中途打开也能接着数。
+    sub：约会、电话的小类编号，各数各的，不算进默认的里。"""
+    if sub:
+        kind = sub_key(sub, kind)
+    named = label_of(kind)
+    if not named or n <= 0:
         return ""
     c = counts()
     old = int(c.get(kind, 0))
@@ -86,8 +125,7 @@ def bump(kind: str, n: int = 1) -> str:
     f = frequency(kind)
     if mode() == "digest" or not f or new // f == old // f or not announce_on(kind):
         return ""
-    emoji, label = LABELS[kind]
-    text = f"{emoji} 【第{new // f * f}次{tr(label)}记录】"
+    text = f"{named[0]} 【第{new // f * f}次{named[1]}记录】"
     set_config(OUTBOX, json.dumps(_load(OUTBOX, []) + [text], ensure_ascii=False))
     return text
 
@@ -118,7 +156,7 @@ def set_counts(new: dict) -> dict:
     c = counts()
     changed = {}
     for kind, v in new.items():
-        if kind not in LABELS:
+        if not label_of(kind):
             continue
         try:
             n = max(0, int(str(v).strip()))
@@ -161,16 +199,22 @@ def real_today() -> dict:
             out[name] = c.execute("SELECT COUNT(*) FROM messages WHERE kind=? AND day=? AND error NOT LIKE '被拉黑%'", (kind, key)).fetchone()[0]
         out["心动信"] = c.execute("SELECT COUNT(*) FROM lovemails WHERE status='sent' AND sent_ts>=?", (since,)).fetchone()[0]
         out["拉线"] = c.execute("SELECT COUNT(*) FROM rel_details WHERE created_ts>=?", (since,)).fetchone()[0]
-    return {k: out[k] for k in LABELS}
+    from . import datekinds
+    for k in datekinds.KEYS:
+        subs = datekinds.today_counts(cancelled=True, kind=k)
+        out[k] -= sum(subs.values())                         # 小类单独数
+        out.update({sub_key(x["id"], k): subs.get(x["id"], 0) for x in datekinds.items(k)})
+    return {k: out[k] for k in all_kinds()}
 
 
 def overview_rows() -> list[dict]:
     """后台「改记录次数」页每一行：类别、现在数到几、按今天记录该是几、下一句公告在第几次发。"""
     c, real = counts(), real_today()
     rows = []
-    for kind, (emoji, label) in LABELS.items():
+    for kind in all_kinds():
+        emoji, label = label_of(kind)
         cur, f = int(c.get(kind, 0)), frequency(kind)
-        rows.append({"kind": kind, "emoji": emoji, "label": tr(label), "count": cur, "real": real[kind],
+        rows.append({"kind": kind, "emoji": emoji, "label": label, "count": cur, "real": real[kind],
                      "next": (cur // f + 1) * f if f else 0})
     return rows
 
@@ -196,7 +240,17 @@ def digest_text(now: time.struct_time | None = None) -> str:
     now = now or time.localtime()
     t = overview.day_totals()
     order = [("约会", "💫"), ("电话", "☎️"), ("官约", "🏢"), ("踩点", "👣"), ("短信", "📮"), ("礼物", "🎁"), ("心愿", "🌠"), ("微信", "💬")]
-    parts = [f"{e} {tr(k)} {t.get(k, 0)}" for k, e in order if (k in t or k in ("约会", "电话", "短信", "礼物", "心愿")) and announce_on(k)]
+    from . import datekinds
+    subs = {k: datekinds.today_counts(kind=k) for k in datekinds.KEYS}
+    for k, n in subs.items():
+        if n:
+            t[k] = t.get(k, 0) - sum(n.values())              # 小类单独列；关了播报的小类整个不写，也不算进大类里
+    parts = []
+    for k, e in order:
+        if (k in t or k in ("约会", "电话", "短信", "礼物", "心愿")) and announce_on(k):
+            parts.append(f"{e} {tr(k)} {t.get(k, 0)}")
+        if k in subs:
+            parts += [f"{e} {x['name']} {subs[k].get(x['id'], 0)}" for x in datekinds.items(k) if x["on"]]
     if not parts:                       # 播报开关全关着：这次不发
         return ""
     day = season.day_label() if season.running() else "今天"

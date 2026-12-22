@@ -1,6 +1,6 @@
 """设置平台 · 图片管理。由 changri.admin.create_app 调用 register(app, login_required) 挂上路由（路由名不变，模板里的 url_for 照常用）。"""
 from flask import abort, flash, make_response, redirect, render_template, request, url_for
-from changri.core import imagemgr as imagemgr_core, msgimages as msgimages_core
+from changri.core import forumimages as forumimages_core, imagemgr as imagemgr_core, msgimages as msgimages_core
 from changri.core.db import get_config, set_config
 
 
@@ -15,7 +15,7 @@ def register(app, login_required):
         per = 48
         rows = imagemgr_core.listing(src, per + 1, (page - 1) * per)
         return render_template("images.html", src=src, sources=imagemgr_core.SOURCES, counts=imagemgr_core.counts(), sizes=imagemgr_core.sizes(),
-                               rows=rows[:per], page=page, more=len(rows) > per, mom_quota=get_config("moment_image_quota", "20"), mom_mb=get_config("moment_total_mb", "300"), sms_on=msgimages_core.enabled(), mail_on=msgimages_core.mail_enabled(), max_mb=msgimages_core.max_bytes() // 1024 // 1024)
+                               rows=rows[:per], page=page, more=len(rows) > per, mom_quota=get_config("moment_image_quota", "20"), mom_mb=get_config("moment_total_mb", "300"), sms_on=msgimages_core.enabled(), mail_on=msgimages_core.mail_enabled(), forum_on=forumimages_core.enabled(), max_mb=msgimages_core.max_bytes() // 1024 // 1024)
 
     @app.route("/images/<src>/<int:img_id>/raw")
     @login_required
@@ -59,6 +59,8 @@ def register(app, login_required):
             n = msgimages_core.delete_older_than(days)
         elif src == "lovemail" and days and days > 0:
             n = msgimages_core.mail_delete_older_than(days)          # 还没派送的信的图不删
+        elif src == "forum" and days and days > 0:
+            n = forumimages_core.delete_older_than(days)
         else:
             flash("要写清楚清理几天前的，或者选「全部删除」", "error")
             return redirect(url_for("images_page", src=src))

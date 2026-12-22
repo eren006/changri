@@ -69,7 +69,7 @@ async def _(event: GroupMessageCreateEvent, args=CommandArg()):
         if not images:
             await post_mail.finish(f"⚠️ 图片没下载下来，或者超过了 {msgimages.max_bytes() // 1024 // 1024} MB，这封信没有投出去，换一张再试试。")
         img_note = "\n🖼 附了一张图，派送时一起送到。"
-    if not text.strip() and not images:                  # 只发「心动信」：选人卡片，点名字填好【发送对象】，署名空着（匿名）
+    if not text.strip() and not images:                  # 只发「心动信」：选人卡片，点名字填好「发送对象」，署名空着（匿名）
         from changri.core import datepick
         await send_card(post_mail, *datepick.form_card("心动信", me["id"]))
     receiver, content, signature = lovemail.parse_post(text)
@@ -77,12 +77,12 @@ async def _(event: GroupMessageCreateEvent, args=CommandArg()):
         receiver = text.strip()
     if not receiver:
         await finish_usage(post_mail, "⚠️ 要写清楚寄给谁。简单写法（署名是「匿名」）：发送心动信 角色名 想说的话\n"
-                                      "想写署名用这种：\n发送心动信\n【发送对象】角色名\n【内容】想说的话\n【署名】自定义昵称（不写就是「匿名」）",
-                           "发送心动信\n【发送对象】\n【内容】\n【署名】")
+                                      "想写署名用这种：\n发送心动信\n发送对象：角色名\n内容：想说的话\n署名：自定义昵称（不写就是「匿名」）",
+                           "发送心动信\n发送对象：\n内容：\n署名：")
     target = roles.get_role_by_name(receiver)
     if not target:
         await finish_unknown(post_mail, event, [receiver], f"⚠️ 找不到叫「{receiver}」的角色，核对一下名字。")
-    signature = signature or "匿名"                 # 不写署名就是匿名（一行写的和【】格式、选人卡片都一样）
+    signature = signature or "匿名"                 # 不写署名就是匿名（一行写的、一行一栏的、选人卡片都一样）
     ok, msg, left = lovemail.add_mail(me["id"], target["id"], signature, content, images)
     if not ok:
         await post_mail.finish(msg)
@@ -90,7 +90,7 @@ async def _(event: GroupMessageCreateEvent, args=CommandArg()):
     await post_mail.finish(
         f"💌 心动信已成功投递至「{target['name']}」的信箱！\n📝 署名：{signature}{img_note}\n"
         + (f"{msg}\n📅 明天剩余次数：{left}/{lovemail.limit_for(lovemail.post_key())}" if msg else f"📅 今日剩余次数：{left}/{limit}")
-        + "\n✨ 提示：派送前你仍可以使用「撤回心动信」取消本次投递。" + season.prep_note("还没派送的心动信"))
+        + "\n✨ 提示：派送前想取消，发「撤回心动信」就行。" + season.prep_note("还没派送的心动信"))
 
 
 my_mails = _cmd("我的心动信")
@@ -121,7 +121,14 @@ async def _(event: GroupMessageCreateEvent, args=CommandArg()):
     parts = _name_args(args)
     n = parse_id(parts[0]) if parts else None
     if not n:
-        await revoke_mail.finish("⚠️ 序号不对，要写信的序号，例如：撤回心动信 1")
+        mine = lovemail.my_pool(me["id"])
+        if not mine:
+            await revoke_mail.finish("📭 你没有还没派送的心动信，不用撤回。")
+        if parts or len(mine) > 1:               # 有好几封：列出来让 TA 挑，不替 TA 猜
+            await revoke_mail.finish("你有这些还没派送的信，想撤回哪一封，就在后面写上它前面的数字：\n"
+                                     + "\n".join(f"{i}. 给「{m['to_name']}」：{lovemail.shown_content(m['content'])[:20]}" for i, m in enumerate(mine, 1))
+                                     + "\n例：撤回心动信 1")
+        n = 1
     _, msg = lovemail.revoke(me["id"], n)
     await revoke_mail.finish(msg)
 
@@ -215,7 +222,9 @@ def _pending_mail(role) -> list[str]:
         return []
     n = lovemail.day_count(role["id"])
     mine = len(lovemail.my_pool(role["id"]))
-    return [f"心动信：今天你已投 {n} 封，投递池里还有 {mine} 封没派送（我的心动信）"] if (n or mine) else []
+    text = f"心动信：今天你已投 {n} 封，投递池里还有 {mine} 封没派送（我的心动信）"
+    return [(f"p:心动信:{n}:{mine}", text, {"title": "心动信", "tag": "等派送", "tone": "off", "goto": "lovemail",
+                                         "note": f"今天投了 {n} 封，还有 {mine} 封没派送"})] if (n or mine) else []
 
 
 pending.register("心动信", _pending_mail)

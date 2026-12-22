@@ -29,6 +29,30 @@ def hm_text(a: str, b: str) -> str:
     return f"{a}-{next_day_mark(a, b)}{b}"
 
 
+def form_fields(text: str, labels: tuple[str, ...], late: tuple[str, ...] = ()) -> dict[str, str] | None:
+    """玩家照格式一行一栏填的：「收件人：乙 / 内容：…」→ {"收件人": "乙", "内容": "…"}。以前教的写法【收件人】乙 也一直认。
+    第一个字就得是栏目名（或带【栏目名】），不然返回 None，当成一句话写完的那种。
+    正文里碰巧也有「日期：…」这样开头的行：同一栏写了两次时取第一次；late 里的栏目（排在正文后面的）取最后一次，多出来的都留在正文里。"""
+    import re
+    names = "|".join(map(re.escape, labels))
+    old = list(re.finditer(rf"【({names})】", text))
+    if old:
+        out: dict[str, str] = {}
+        for m in old:                                        # 旧写法：到下一个【为止
+            out.setdefault(m[1], re.split("【", text[m.end():], maxsplit=1)[0].strip())
+        return out
+    marks = list(re.finditer(rf"^[ \t　]*({names})[ \t　]*[:：]", text, re.M))
+    if not marks or text[:marks[0].start()].strip():
+        return None
+    pick = {}
+    for m in marks:
+        if m[1] in late or m[1] not in pick:
+            pick[m[1]] = m
+    marks = sorted(pick.values(), key=lambda m: m.start())
+    ends = [m.start() for m in marks[1:]] + [len(text)]
+    return {m[1]: text[m.end():e].strip() for m, e in zip(marks, ends)}
+
+
 _WIDE = str.maketrans("０１２３４５６７８９ＡＢＣＤＥＦＧＨＩＪＫＬＭＮＯＰＱＲＳＴＵＶＷＸＹＺａｂｃｄｅｆｇｈｉｊｋｌｍｎｏｐｑｒｓｔｕｖｗｘｙｚ",
                       "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz")
 _BRACKETS = ("[]", "【】", "()", "（）", "「」", "<>", "《》")

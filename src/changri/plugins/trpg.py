@@ -269,7 +269,7 @@ async def _(event: GroupMessageCreateEvent, args=CommandArg()):
         return
     if sub in ("new", "新建", "建"):
         if len(parts) < 2:
-            await pc_cmd.finish("格式：/pc new 名字 [coc|dnd|dg]（不写就跟这个群的规则）")
+            await pc_cmd.finish("格式：/pc new 名字 coc（规则写 coc、dnd 或 dg，不写就跟这个群的规则）")
         rule = trpg.dice.RULE_NAMES.get(parts[2].lower(), "") if len(parts) > 2 else ""
         card, err = trpg.new_card(pid, parts[1], rule or _dice_rule(event))
         if not card:
@@ -288,7 +288,7 @@ async def _(event: GroupMessageCreateEvent, args=CommandArg()):
             await pc_cmd.finish("没有这张卡。看 /pc list。")
         trpg.delete_card(card["id"])
         await pc_cmd.finish(f"已删掉「{card['name']}」。")
-    await pc_cmd.finish("格式：/pc list　/pc new 名字 [coc|dnd|dg]　/pc 切换 名字　/pc del 名字")
+    await pc_cmd.finish("格式：/pc list　/pc new 名字　/pc 切换 名字　/pc del 名字")
 
 
 nn_cmd = _cmd("nn", {"改名"})

@@ -482,7 +482,7 @@ def _dg_en_one(event: MessageEvent, text: str):
     if m and m.group(1).strip():
         return dice.dg_improve(m.group(1).strip(), int(m.group(2)))
     if not text:
-        return "格式：/en 技能名 [当前数值]，绿色三角洲的成长是直接 +1D4"
+        return "格式：/en 技能名 当前数值（当前数值可以不写），绿色三角洲的成长是直接 +1D4"
     got = _lookup(event)(text)
     if isinstance(got, str):
         return got

@@ -232,7 +232,7 @@ class NoHardcoded(unittest.TestCase):
                 for n in ast.walk(fn):
                     if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in ok:
                         v = n.value
-                        if v in terms.WORDS or re.search(r"SELECT|WHERE|kind *(=|!=|IN|NOT IN)|^limit_|^约会,心愿$|私约 约会|^[看挂摘]心愿$|^微信（QQ 群）$|前置电话 滑卡|挂心愿 摘心愿 悬赏|小满", v):
+                        if v in terms.WORDS or re.search(r"SELECT|WHERE|kind *(=|!=|IN|NOT IN)|^limit_|^约会,心愿$|^约会#$|私约 约会|^[看挂摘]心愿$|^微信（QQ 群）$|前置电话 滑卡|挂心愿 摘心愿 悬赏|小满", v):
                             continue
                         if any(m[1] for m in terms._PAT.finditer(v)):
                             bad.append(f"{rel}:{n.lineno} {v[:50]}")

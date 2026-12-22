@@ -42,9 +42,12 @@ def _notice(fn: str, *a) -> None:
         logging.getLogger(__name__).warning("[论坛提醒] 记不下来：%s", e)
 
 
-def new_post(role_id: int, sign: str, content: str) -> int:
+def new_post(role_id: int, sign: str, content: str, pics=()) -> int:
+    """pics：forumimages.prepare 处理好的图，跟帖子一起存。"""
+    from . import forumimages
     with get_conn() as c:
         n = c.execute("INSERT INTO posts(role_id, sign, content, created_ts) VALUES(?,?,?,?)", (role_id, sign, content, int(time.time()))).lastrowid
+        forumimages.insert(c, n, role_id, pics)
     _notice("on_post", n, role_id, sign, content)              # 正文里 @ 了谁
     return n
 
@@ -178,6 +181,7 @@ def delete_post(post_id: int) -> bool:
         rids = [r["id"] for r in c.execute("SELECT id FROM replies WHERE post_id=?", (post_id,))]
         n = c.execute("DELETE FROM posts WHERE id=?", (post_id,)).rowcount
         c.execute("DELETE FROM votes WHERE ref=?", (f"p{post_id}",))
+        c.execute("DELETE FROM forum_images WHERE post_id=?", (post_id,))
         for rid in rids:
             c.execute("DELETE FROM votes WHERE ref=?", (f"r{rid}",))
     return n > 0

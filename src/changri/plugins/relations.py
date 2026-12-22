@@ -133,7 +133,7 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     await withdraw_rel.finish(f"✅ 撤回了这段：\n\"{res}\"")
 
 
-view_rel = _cmd("查看关系线")
+view_rel = _cmd("查看关系线", {"看关系线"})
 
 
 @view_rel.handle()
@@ -232,7 +232,9 @@ def _pending_rels(role) -> list[str]:
         if r["pending"]:
             w = waits.get(r["rel_id"])
             since = f"，已经等了 {fmt_wait(w['hours'] * 3600)}" if w else ""
-            out.append((f"rel:{r['rel_id']}:{r['count']}", f"🔗 关系线：「{r['other_name']}」回了你，轮到你回{since}（查看关系线 {r['other_name']}）"))
+            out.append((f"rel:{r['rel_id']}:{r['count']}", f"🔗 关系线：「{r['other_name']}」回了你，轮到你回{since}（查看关系线 {r['other_name']}）",
+                        {"title": f"和「{r['other_name']}」的关系线", "tag": "轮到你", "tone": "live", "goto": "rel", "other": r["other_name"], "face": r["other_name"],
+                         "note": f"对方回了你 {fmt_wait(w['hours'] * 3600)}了" if w else "对方回了你"}))
     return out
 
 
@@ -468,7 +470,7 @@ def _make_submit(kind: str):
 
 def _make_view(kind: str):
     label = sheets.KINDS[kind]
-    cmd = _cmd("查看" + label)
+    cmd = _cmd("查看" + label, {"看公知"} if kind == "gongzhi" else None)      # 「帮助」里的按钮叫「看公知」，照着打也要认
 
     @cmd.handle()
     async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):

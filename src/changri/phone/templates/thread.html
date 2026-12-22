@@ -30,7 +30,7 @@
   <div class="scroll" id="scroll">
     <div class="chat">
       {% for m in items %}
-      <div class="stamp">{{ m.time }}</div>
+      <div class="stamp">{{ m.time }}{% if m.sub %} · {{ m.sub }}{% endif %}</div>
       <div class="msg {{ 'mine' if m.mine else 'theirs' }}" id="m{{ m.id }}">
         <div class="avatar bav" data-name="{{ me if m.mine else other }}">{{ (me if m.mine else other)[:1] }}</div>
         {% if m.kind == 'gift' %}
@@ -56,6 +56,7 @@
     <input type="hidden" name="_csrf" value="{{ csrf() }}">
     <input type="hidden" name="to" value="{{ other_id }}">
     <input type="hidden" name="kind" id="kind" value="{{ 'gift' if draft_gift else 'sms' }}">
+    {% include '_sms_pick.html' %}
     <button class="icon gift-toggle" type="button" id="giftToggle" title="送礼物" aria-label="切换送礼物">{{ phone_symbol('gift') }}</button>
     <div class="stickers preset-panel" id="presetPanel" hidden>
       {% for g in items_catalog %}<button type="button" class="preset-item" data-name="{{ g }}"><b>{{ g }}</b></button>
@@ -90,7 +91,7 @@
       function ready() { return isGift() ? (!!gn.value.trim() || photoGift()) : (!!t.value.trim() || hasImg()); }
       function refresh() {
         t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 140) + 'px';
-        t.placeholder = isGift() ? '留言（可以不写）' : '短信';
+        var sk = f.querySelector('.sms-pick input:checked'); t.placeholder = isGift() ? '留言（可以不写）' : (sk ? sk.dataset.name : '短信');
         if (ipBtn) ipBtn.hidden = isGift() && !giftImgOk;
         if (photoGift() && [].some.call(pp.querySelectorAll('.preset-item'), function (x) { return x.dataset.name === gn.value; })) gn.value = '';   // 礼品店的礼物不能附图
         gn.readOnly = gnLocked && !photoGift();
@@ -98,6 +99,7 @@
         if (po) { po.hidden = photoGift(); if (photoGift()) { pp.hidden = true; po.setAttribute('aria-expanded', 'false'); } }
         f.classList.toggle('gift-mode', isGift()); b.disabled = !ready();
       }
+      f.querySelectorAll('.sms-pick input').forEach(function (x) { x.addEventListener('change', refresh); });
       t.addEventListener('input', refresh); gn.addEventListener('input', refresh);
       g.addEventListener('click', function () {
         k.value = isGift() ? 'sms' : 'gift';

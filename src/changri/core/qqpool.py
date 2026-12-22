@@ -374,7 +374,7 @@ def room_name(room, names, template: str = "") -> str:
     """房间占用时的群名。默认（auto）跟长日系统一样：类型 D几 时间 地点 人名，超长逐步缩短。
     也可以自己写模板，能用 {kind} {day} {time} {place} {names} {id}。"""
     tpl = template or get_config("qqlink_room_name", ROOM_NAME_AUTO)
-    kind, day = tr(KIND_IN_NAME.get(room["kind"], room["kind"])), (room["day"] if "day" in room.keys() else None)
+    kind, day = (room["sub"] if "sub" in room.keys() else "") or tr(KIND_IN_NAME.get(room["kind"], room["kind"])), (room["day"] if "day" in room.keys() else None)
     start = (room["start_hm"] if "start_hm" in room.keys() else "") or ""
     end = (room["end_hm"] if "end_hm" in room.keys() else "") or ""
     place = (room["place"] if "place" in room.keys() else "") or ""

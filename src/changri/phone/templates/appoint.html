@@ -21,7 +21,7 @@
 
     <div class="disc-label">进行中的{{ tr('约会') }}</div>
     {% for r in rooms %}
-    <a class="row" href="{{ url_for('room_page', rid=r.id) }}"><div class="body"><div class="top"><span class="name">R{{ r.id }} {{ kind_name(r.kind) }}</span><span class="recipient-arrow" aria-hidden="true">›</span></div>
+    <a class="row" href="{{ url_for('room_page', rid=r.id) }}"><div class="body"><div class="top"><span class="name">R{{ r.id }} {{ (r.sub or kind_name(r.kind)) }}</span><span class="recipient-arrow" aria-hidden="true">›</span></div>
       <div class="preview">{{ r.slot }} · {{ r.who }}{% if r.web %} · 网页聊天室{% endif %}</div></div></a>
     {% else %}<div class="empty" style="padding:16px 20px">现在没有进行中的{{ tr('约会') }}。</div>{% endfor %}
 
@@ -31,7 +31,7 @@
       <input type="hidden" name="_csrf" value="{{ csrf() }}">
       <label for="apKind">类型</label>
       <select id="apKind" name="kind">
-        <option value="约会">{{ tr('约会') }}</option><option value="电话">{{ tr('电话') }}</option>{% if stakeout_on %}<option value="踩点">{{ tr('踩点') }}</option>{% endif %}</select>
+        {% for v, n in kind_opts %}<option value="{{ v }}">{{ n }}</option>{% endfor %}{% if stakeout_on %}<option value="踩点">{{ tr('踩点') }}</option>{% endif %}</select>
       <div><label for="apTime">时间（游戏里的几点，今天 D{{ today or '—' }}）</label><input id="apTime" name="time" placeholder="1400-1500"></div>
       <div id="apPlaceBox"><label for="apPlace">地点<span id="apPlaceNeed" hidden>（{{ tr('踩点') }}要写）</span></label>
         {% if place_opts %}
@@ -51,7 +51,7 @@
       (function () {
         var kind = document.getElementById('apKind'), place = document.getElementById('apPlace'), own = document.getElementById('apPlaceOwn');
         function sync() {
-          var k = kind.value;
+          var k = kind.value.split('#')[0];   // 小类写成「约会#编号」
           document.getElementById('apPlaceBox').hidden = !(k === '约会' || k === '踩点');
           document.getElementById('apPlaceNeed').hidden = k !== '踩点';
           document.getElementById('apWhoBox').hidden = k === '踩点';

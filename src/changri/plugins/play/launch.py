@@ -6,7 +6,7 @@ import re
 from nonebot.adapters.qq import Bot, GroupMessageCreateEvent
 from nonebot.params import CommandArg
 
-from changri.core import messaging, roles, rooms, season, storycal
+from changri.core import datekinds, messaging, roles, rooms, season, storycal
 from changri.core.db import get_config, set_config
 from changri.core.overview import group_line as _group_line, slot_text as _slot
 from changri.core.buttons import CARD_PER_ROW, Btn
@@ -15,26 +15,28 @@ from changri.core.textutil import hm_text, join_time_range
 
 from .common import NEED_ROLE, NOT_ADMIN, _announce_in_room, _cmd, _invite, _is_admin, _me, _missed_line, _names, _push, _push_group, _qq_hint, _resolve, WECHAT_TIP, finish_with_gid
 from .finish import NO_GROUP_TEXT, _ensure_clean
-from changri.core.terms import chat_name, tr
+from changri.core.terms import chat_name, room_kind, tr
 from changri.core.namehint import finish_unknown
 
 
 # ================= 发起房间 =================
 
-async def start_room(kind: str, me, targets: list, time_text: str, place: str = "", note: str = "", split: bool = False) -> tuple[bool, str, int]:
+async def start_room(kind: str, me, targets: list, time_text: str, place: str = "", note: str = "", split: bool = False, sub: int = 0) -> tuple[bool, str, int]:
     """发起约会/电话/微信并通知对方（QQ 指令和网页小手机共用）。返回 (成功, 文字, 房间号)。
-    split：有群号时文字里不写，由调用方用 finish_with_gid 另发一条。"""
+    sub：约会、电话的小类编号（0 = 默认）。split：有群号时文字里不写，由调用方用 finish_with_gid 另发一条。"""
     from changri.core import letters                  # 写信综开着、设了「发起约会要几个写信币」：不够就不让发，开成了才扣
     why = letters.check_cost(me["id"], "date") if kind == "约会" else ""
     if why:
         return False, why, 0
-    ok, info, room_id = rooms.create(kind, me["id"], [t["id"] for t in targets], time_text, place, note)
+    label = (datekinds.get(sub, kind) or {}).get("name") if sub else ""
+    label = label or tr(kind)
+    ok, info, room_id = rooms.create(kind, me["id"], [t["id"] for t in targets], time_text, place, note, sub=sub)
     if room_id and not await _ensure_clean(room_id):
-        return False, NO_GROUP_TEXT.format(kind=tr(kind)), 0
+        return False, NO_GROUP_TEXT.format(kind=label), 0
     if not ok:
         miss = rooms.pop_missed(me["id"])              # 对方那个时间已经有安排：在对方个人群留一句，谁想约、什么时候、没约成
         if miss:
-            await _push(miss["role_id"], f"📅 {me['name']} 想在 D{miss['day']} {hm_text(miss['start_hm'], miss['end_hm'])} 约你（{tr(miss['kind'])}），"
+            await _push(miss["role_id"], f"📅 {me['name']} 想在 D{miss['day']} {hm_text(miss['start_hm'], miss['end_hm'])} 约你（{room_kind(miss)}），"
                                          "但这个时间你已经有安排了，没约成。")
         return False, info, 0
     room = rooms.get(room_id)
@@ -42,54 +44,59 @@ async def start_room(kind: str, me, targets: list, time_text: str, place: str = 
         await _invite(t["id"], room, me["name"])
     await _announce_in_room(room_id)
     refused = info.partition("\n")[2]           # 多人邀约里有人拉黑了你：create 在提示后面附了一行
-    paid = letters.pay(me["id"], "date", f"发起{tr('约会')} R{room_id}") if kind == "约会" else ""
+    paid = letters.pay(me["id"], "date", f"发起{label} R{room_id}") if kind == "约会" else ""
     refused = "\n".join(x for x in (refused, paid) if x)
     hint = _qq_hint(me["id"], room)
     if kind == "微信":
         hint = "\n" + tr(WECHAT_TIP) + hint
     where = "" if split and rooms.real_gid(room) else f"\n{_group_line(room)}"
     if kind in rooms.SOLO_KINDS:
-        return True, f"✅ {tr(kind)}已发起，房间号 R{room_id}（只有你一个人）。\n{_slot(room)}{where}\n聊完在群里发「结束{tr(kind)}」。" + hint, room_id
-    return True, f"✅ {tr(kind)}已发起，房间号 R{room_id}。\n{_slot(room)}{where}\n对方已收到通知。" + (f"\n{refused}" if refused else "") + hint, room_id
+        return True, f"✅ {label}已发起，房间号 R{room_id}（只有你一个人）。\n{_slot(room)}{where}\n聊完在群里发「结束{tr(kind)}」。" + hint, room_id
+    return True, f"✅ {label}已发起，房间号 R{room_id}。\n{_slot(room)}{where}\n对方已收到通知。" + (f"\n{refused}" if refused else "") + hint, room_id
 
 
 async def notify_join_request(me, room, qid: int) -> None:
     for m in rooms.members(room["id"]):
-        await _push(m["role_id"], f"🙋 {me['name']} 想加入 R{room['id']} {tr(room['kind'])}（{_slot(room)}）。\n同意发「同意加入 {qid}」，拒绝发「拒绝加入 {qid}」（「加入请求」可以看全部）。")
+        await _push(m["role_id"], f"🙋 {me['name']} 想加入 R{room['id']} {room_kind(room)}（{_slot(room)}）。\n同意发「同意加入 {qid}」，拒绝发「拒绝加入 {qid}」（「加入请求」可以看全部）。")
 
 
 async def notify_join_answer(me, q, accept: bool) -> None:
     room = rooms.get(q["room_id"])
     if accept:
-        await _push(q["role_id"], f"✅ {me['name']} 同意了你加入 R{room['id']} {tr(room['kind'])}。\n{_slot(room)}" + _qq_hint(q["role_id"], room))
+        await _push(q["role_id"], f"✅ {me['name']} 同意了你加入 R{room['id']} {room_kind(room)}。\n{_slot(room)}" + _qq_hint(q["role_id"], room))
         await _push_group(q["role_id"], room)
     else:
         await _push(q["role_id"], f"❌ 你加入 R{room['id']} 的申请被拒绝了。")
 
 
-async def _start_room(matcher, bot: Bot, event: GroupMessageCreateEvent, kind: str, time_text: str, place: str, names: list[str]):
+async def _start_room(matcher, bot: Bot, event: GroupMessageCreateEvent, kind: str, time_text: str, place: str, names: list[str], sub: int = 0):
     me = _me(bot, event)
     if not me:
         await matcher.finish(NEED_ROLE)
     if re.fullmatch(r"[Dd]\d+", time_text):          # 「约会 D2 1400-1500 …」：玩家只能约当天，不然后面的字整体错位，报成「找不到角色」
-        await matcher.finish(f"❌ {tr(kind)}只能约当天，前面不用写 {time_text.upper()}。\n"
+        await matcher.finish(f"❌ {_label(kind, sub)}只能约当天，前面不用写 {time_text.upper()}。\n"
                              f"想约到别的天：先约当天，再在房间里发「修改时间线 R房间号 {time_text.upper()} 新时间」，所有人同意后生效。")
     targets, missing = _resolve(names)
     if missing:
         await finish_unknown(matcher, event, missing, f"❌ 找不到角色：{missing}。")
-    ok, text, rid = await start_room(kind, me, targets, time_text, place, split=True)
+    ok, text, rid = await start_room(kind, me, targets, time_text, place, split=True, sub=sub)
     if not ok:
         await matcher.finish(f"❌ {text}")
     await finish_with_gid(matcher, text, rooms.get(rid))
 
 
-async def _pick(matcher, bot: Bot, event: GroupMessageCreateEvent, kind: str) -> None:
+def _label(kind: str, sub: int = 0) -> str:
+    x = datekinds.get(sub, kind) if sub else None
+    return x["name"] if x else tr(kind)
+
+
+async def _pick(matcher, bot: Bot, event: GroupMessageCreateEvent, kind: str, sub: int = 0) -> None:
     """「约会」「电话」后面什么都不写：选人卡片（core/datepick.py），点名字把指令填进输入框。没有角色就照旧给用法。"""
     from changri.core import datepick
     me = _me(bot, event)
     if not me:
         await matcher.finish(NEED_ROLE)
-    await _send_card(matcher, *datepick.card(kind, me["id"]))
+    await _send_card(matcher, *datepick.card(kind, me["id"], _label(kind, sub)))
 
 
 SECONDARY = ("自己写", "帮助", "别的地方", "换个人")
@@ -101,7 +108,7 @@ async def _send_card(matcher, text: str, items, plain: str = "") -> None:
     await matcher.finish()
 
 
-async def _pick_place(matcher, bot: Bot, event: GroupMessageCreateEvent, names_text: str) -> bool:
+async def _pick_place(matcher, bot: Bot, event: GroupMessageCreateEvent, names_text: str, sub: int = 0) -> bool:
     """「约会 张三」（选人卡片第一步点出来的）：对象都认得、又有预设地点，就回地点卡片，返回 True；否则 False，照旧给用法。"""
     from changri.core import charprofile, datepick
     me = _me(bot, event)
@@ -112,8 +119,14 @@ async def _pick_place(matcher, bot: Bot, event: GroupMessageCreateEvent, names_t
     if missing or not targets or not datepick.places_for(me["id"]):
         return False
     label = "、".join(charprofile.btn_name(t["name"], charprofile.get(t["id"])["short"]) for t in targets)
-    await _send_card(matcher, *datepick.place_card(me["id"], "/".join(t["name"] for t in targets), label))
+    await _send_card(matcher, *datepick.place_card(me["id"], "/".join(t["name"] for t in targets), label, _label("约会", sub)))
     return True
+
+
+def _first_text(event) -> str:
+    """消息开头那段文字的原文：认指令时小类的名字已经换成「约会」了（core/terms.install），是哪个小类要看这里。"""
+    msg = event.get_message()
+    return str(msg[0].data.get("text", "")) if msg and msg[0].is_text() else ""
 
 
 private = _cmd("约会", {"私约"})                 # 0.21 起私约改名约会，老叫法照样认
@@ -121,14 +134,20 @@ private = _cmd("约会", {"私约"})                 # 0.21 起私约改名约�
 
 @private.handle()
 async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
+    sub, why = datekinds.match(_first_text(event))
+    me = _me(bot, event)
+    why = why or datekinds.closed(sub, role_id=me["id"] if me else None)
+    if why:                                         # 停用了、今天不开放、已经删掉的小类：先说清楚，别让人填了半天才知道
+        await private.finish(f"❌ {why}")
     p = join_time_range(args.extract_plain_text()).split(None, 2)
     if not p:
-        await _pick(private, bot, event, "约会")
+        await _pick(private, bot, event, "约会", sub)
     if len(p) == 1:
-        await _pick_place(private, bot, event, p[0])
+        await _pick_place(private, bot, event, p[0], sub)
     if len(p) < 3:
-        await finish_usage(private, f"用法：{tr('约会')} 时间 地点 对方（多人用 / 隔开）\n例：{tr('约会')} {storycal.example_time()} 咖啡厅 张三/李四", f"{tr('约会')} ")
-    await _start_room(private, bot, event, "约会", p[0], p[1], _names(p[2]))
+        w = _label("约会", sub)
+        await finish_usage(private, f"用法：{w} 时间 地点 对方（多人用 / 隔开）\n例：{w} {storycal.example_time()} 咖啡厅 张三/李四", f"{w} ")
+    await _start_room(private, bot, event, "约会", p[0], p[1], _names(p[2]), sub)
 
 
 phone = _cmd("电话")
@@ -136,12 +155,18 @@ phone = _cmd("电话")
 
 @phone.handle()
 async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
+    sub, why = datekinds.match(_first_text(event), "电话")
+    me = _me(bot, event)
+    why = why or datekinds.closed(sub, "电话", me["id"] if me else None)
+    if why:
+        await phone.finish(f"❌ {why}")
     p = join_time_range(args.extract_plain_text()).split(None, 1)
     if not p:
-        await _pick(phone, bot, event, "电话")
+        await _pick(phone, bot, event, "电话", sub)
     if len(p) < 2:
-        await finish_usage(phone, f"用法：{tr('电话')} 时间 对方（多人用 / 隔开）\n例：{tr('电话')} {storycal.example_time()} 张三", f"{tr('电话')} ")
-    await _start_room(phone, bot, event, "电话", p[0], "", _names(p[1]))
+        w = _label("电话", sub)
+        await finish_usage(phone, f"用法：{w} 时间 对方（多人用 / 隔开）\n例：{w} {storycal.example_time()} 张三", f"{w} ")
+    await _start_room(phone, bot, event, "电话", p[0], "", _names(p[1]), sub)
 
 
 stakeout = _cmd("踩点")
@@ -253,9 +278,9 @@ async def launch_official(targets: list, time_text: str, place: str = "", day: i
     return ok, text, rid
 
 
-OFFICIAL_USAGE = ("用法：发起官约 [D几] 时间 [地点] 名字/名字（至少两人；地点可以不写，D几 不写就是今天）\n"
+OFFICIAL_USAGE = ("用法：发起官约 D几 时间 地点 名字/名字（至少两人；地点可以不写，D几 不写就是今天）\n"
                   f"例：发起官约 {storycal.example_time()} 后山 张三/李四\n例：发起官约 D3 {storycal.example_time()} 张三/李四（不写地点）")
-OFFICIAL_CALL_USAGE = "用法：发起官电 [D几] 时间 名字/名字（至少两人）\n例：发起官电 D2 2000-2100 张三/李四"
+OFFICIAL_CALL_USAGE = "用法：发起官电 D几 时间 名字/名字（至少两人；D几 不写就是今天）\n例：发起官电 D2 2000-2100 张三/李四"
 
 official = _cmd("发起官约")
 
@@ -315,13 +340,13 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     t = args.extract_plain_text().strip()
     if t in ("", "查看"):
         ps = _plans()
-        await plan_cmd.finish(f"📝 已计划的{tr('官约')}\n" + "\n".join(_plan_line(i + 1, p) for i, p in enumerate(ps)) + f"\n发「执行{tr('官约')}」一次性发起。" if ps else f"还没有计划的{tr('官约')}。写法：计划{tr('官约')} [D几] 时间 [地点] 名字/名字")
+        await plan_cmd.finish(f"📝 已计划的{tr('官约')}\n" + "\n".join(_plan_line(i + 1, p) for i, p in enumerate(ps)) + f"\n发「执行{tr('官约')}」一次性发起。" if ps else f"还没有计划的{tr('官约')}。写法：计划{tr('官约')} D几 时间 地点 名字/名字（D几、地点可以不写）")
     if t.startswith("清空"):
         set_config("official_plans", "[]")
         await plan_cmd.finish("✅ 已清空计划。")
     parsed = parse_official(t)
     if not parsed:
-        await plan_cmd.finish(f"用法：计划{tr('官约')} [D几] 时间 [地点] 名字/名字\n例：计划{tr('官约')} D2 {storycal.example_time()} 后山 张三/李四\n（先攒着，发「执行{tr('官约')}」一起发起；「计划{tr('官约')} 清空」清掉）")
+        await plan_cmd.finish(f"用法：计划{tr('官约')} D几 时间 地点 名字/名字（D几、地点可以不写）\n例：计划{tr('官约')} D2 {storycal.example_time()} 后山 张三/李四\n（先攒着，发「执行{tr('官约')}」一起发起；「计划{tr('官约')} 清空」清掉）")
     day, tm, place, names = parsed
     targets, missing = _resolve(names)
     if missing:

@@ -91,7 +91,7 @@ def rooms_open(now: float | None = None) -> list[dict]:
             hours = max(0.0, (now - start) / 3600) if wait else 0.0
             g = pool.get(r["pool_id"]) if r["pool_id"] else None
             end = r["created_ts"] + _limit_h(r) * 3600
-            out.append({"id": r["id"], "kind": "官电" if rooms.is_official(r) and r["kind"] == "电话" else r["kind"], "place": r["place"] or "", "slot": slot_text(r),
+            out.append({"id": r["id"], "kind": "官电" if rooms.is_official(r) and r["kind"] == "电话" else r["sub"] or r["kind"], "place": r["place"] or "", "slot": slot_text(r),
                         "who": [m["name"] for m in mem], "wait": [names[m] for m in wait], "wait_ids": wait, "started": last is not None,
                         "hours": round(hours, 2), "stuck": hours >= lim, "group": (g["real_gid"] if g else "") or "",
                         "left_h": round((end - now) / 3600, 1) if expire else None,
@@ -128,6 +128,8 @@ def todos(rooms_: list[dict], now: float | None = None) -> list[dict]:
         k, _, bot = i["key"].partition(":")
         if k in ("auth", "whitelist") or (bot == me and k in ("bot", "qq")):
             add(i["key"], i["text"], "点开看是哪一步断了、怎么修", "fix", "看怎么修", "bad")
+        elif k == "mem":
+            add("mem", "服务器内存不够了", "机器人和小手机可能会出错、打不开，点开看怎么腾出来", "fix", "看怎么办")
     g = groups()
     if g["cleaning"] and len(g["free"]) <= 2:
         add("pool", f"空闲的房间群只剩 {len(g['free'])} 个" if g["free"] else "没有空闲的房间群了", f"{len(g['cleaning'])} 个群在等人退，确认退光了就能放回去", "pool", "看看这几个群",
@@ -150,6 +152,9 @@ def todos(rooms_: list[dict], now: float | None = None) -> list[dict]:
         for x in relations.overdue(now)[:3]:
             other = x["b_name"] if x["waiting_on"] == x["a_name"] else x["a_name"]
             add(f"rel:{x['rel_id']}:{x['count']}", f"{x['waiting_on']} 的关系线 {round(x['hours'])} 小时没回", f"和 {other}", "rel", "提醒 TA", rel=x["rel_id"])
+    from . import season
+    if season.phase() == "ended" and season.role_count():
+        add("wrap", f"「{season.latest_ended()['name']}」结束了，还没收尾", "看一眼有没有漏的，存好以后再清空，才能开下一季", "go", "去收尾", go="wrap")
     hide = _snoozed(now)
     out = [t for t in out if t["key"] not in hide]
     out.sort(key=lambda t: t["level"] != "bad")
@@ -166,6 +171,12 @@ def _hm(text: str) -> float | None:
         return None
 
 
+def _days_to(date: str, now: float) -> int:
+    """从今天到 date 还有几天（今天 = 0，过了是负数）。"""
+    import datetime
+    return (datetime.date.fromisoformat(date) - datetime.date.fromtimestamp(now)).days
+
+
 def today(now: float | None = None) -> dict:
     from . import extensions, lovemail, overview, season
     now = time.time() if now is None else now
@@ -180,7 +191,9 @@ def today(now: float | None = None) -> dict:
         if season.advances_tonight(t):
             marks.append({"at": 23 + 59 / 60, "label": f"进 D{season.current_day() + 1}"})
     pool = lovemail.pool_all() if extensions.is_enabled("lovemail") else []
+    nxt = (season.pick_booking() or next(iter(season.booked()), None)) if season.phase() == "none" else s if season.phase() == "prep" else None
     return {"now": t.tm_hour + t.tm_min / 60, "season": s["name"] if s else "", "phase": season.phase(), "day": season.day_label() if s else "", "n": season.current_day(),
+            "next": {"name": nxt["name"], "start": nxt["start_date"], "days": _days_to(nxt["start_date"], now)} if nxt else None,
             "marks": marks, "totals": overview.day_totals(), "letters": len(pool), "letters_to": len({m["to_role_id"] for m in pool}),
             "mail_open": extensions.is_enabled("lovemail") and get_config("lovemail_enabled", "1") != "0"}
 
@@ -218,7 +231,7 @@ def person(role_id: int) -> dict | None:
             "qqs": len(roles.qqs_of_role(role_id)), "group": any(g["group_openid"] for g in roles.list_groups(role_id)),
             "counts": [{"k": k, "n": n, "max": m} for k, n, m in mine], "todo": overview.todo_items(r)[:8],
             "attrs": [{"k": k, "v": v} for k, v in attrs.list_attrs(role_id)], "rpg": rpg_on,
-            "bag": [{"name": x["name"], "n": x["count"]} for x in rpg.inventory(role_id)] if rpg_on else []}
+            "bag": [{"code": x["item_code"], "name": x["name"], "n": x["count"]} for x in rpg.inventory(role_id)] if rpg_on else []}
 
 
 def goods() -> list[dict]:
@@ -236,6 +249,10 @@ def diagnose(ip=None) -> dict:
     bot = next((b for b in appstatus._bots() if b["id"] == me), None)
     auth, wl = errlog.auth_issue(), errlog.whitelist_issue()
     steps, fix = [{"state": "ok", "title": "服务器开着", "text": "能打开这一页就说明连得上"}, {"state": "ok", "title": "长日bot 在运行", "text": ""}], []
+    tight = errlog.memory_tight()
+    if tight:
+        steps.append({"state": "bad", "title": "服务器内存不够", "text": errlog.mem_status_text()})
+        fix += [{"text": x + "。"} for x in errlog.MEM_STEPS]
     on = bool(bot and bot["online"])
     if not bot:
         steps.append({"state": "bad", "title": "这个机器人没有启用", "text": ""})
@@ -264,4 +281,5 @@ def diagnose(ip=None) -> dict:
         steps.append({"state": "ok" if ok else "bad", "title": "小手机" + ("开着" if ok else "没启动"), "text": ""})
         if not ok:
             fix.append({"text": "到「小手机」页看原因，多半是端口被占了。", "page": "phone_page", "label": "去小手机页"})
-    return {"ok": all(s["state"] == "ok" for s in steps), "steps": steps, "fix": fix}
+    broken = [s for s in steps if s["state"] != "ok"]
+    return {"ok": not broken, "title": "服务器内存不够" if tight and len(broken) == 1 else "", "steps": steps, "fix": fix}

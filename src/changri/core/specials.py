@@ -21,7 +21,7 @@ from .textutil import hm_text
 from changri.core.terms import tr
 
 SPECIALS = [
-    ("SPEC_001", "追踪器", "一枚微型追踪器：使用 追踪器 角色名 [钟点]，看 TA 那时在哪场约会、在哪、和谁。"),
+    ("SPEC_001", "追踪器", "一枚微型追踪器：使用 追踪器 角色名 钟点（钟点可以不写），看 TA 那时在哪场约会、在哪、和谁。"),
     ("SPEC_002", "万能钥匙", "能打开任何一扇锁住的门：使用 万能钥匙 地点名，直接拿到那个地点的钥匙。"),
     ("SPEC_003", "望远镜", "写信综：使用 望远镜 角色名，TA 寄出的下一封信抄一份给你。"),
     ("SPEC_004", "羽毛笔", "写信综：使用 羽毛笔 角色名，TA 的下一封信先送到你手里，改完才寄出去。"),
@@ -40,17 +40,27 @@ CODES = {code for code, _, _ in SPECIALS}
 rng = random.Random()
 
 
-def ensure(force: bool = False) -> list[str]:
-    """把特殊道具建进物品库。只自动建一次（之后管理员删了就是删了）；force 时缺的补回来。"""
+def ensure(force: bool = False, only: str = "") -> list[str]:
+    """把特殊道具建进物品库。只自动建一次（之后管理员删了就是删了）；force 时缺的补回来。only：只补这一件（物品码）。"""
     if not force and get_config("specials_seeded", "") == "1":
         return []
     set_config("specials_seeded", "1")          # 先记上：下面 find_item 会再进 seed_defaults → ensure，别绕圈
     made = []
     for code, name, desc in SPECIALS:
-        if not rpg.find_item(code) and not rpg.find_item(name):
+        if only in ("", code) and not rpg.find_item(code) and not rpg.find_item(name):
             if rpg.save_item(code, name, "item", desc, max_uses=1)[0]:
                 made.append(name)
     return made
+
+
+def where(code: str) -> dict:
+    """后台别的页面要指给管理员看这件道具在哪：state 是 ok（物品库里有）/ gone（被删了）/ off（「物品与商城」没打开，那一页打不开）。"""
+    from . import extensions
+    name = next(n for c, n, _ in SPECIALS if c == code)
+    if not extensions.is_enabled("rpg"):
+        return {"code": code, "name": name, "state": "off"}
+    x = rpg.find_item(code)
+    return {"code": code, "name": x["name"] if x else name, "state": "ok" if x else "gone"}
 
 
 def is_special(item) -> bool:
@@ -235,8 +245,9 @@ def on_room_line(room_id: int, role_id: int | None, name: str, text: str) -> Non
         return
     try:
         with get_conn() as c:
-            r = c.execute("SELECT kind FROM rooms WHERE id=?", (room_id,)).fetchone()
-        if r and r["kind"] == "电话":
+            r = c.execute("SELECT kind, sub_id, note FROM rooms WHERE id=?", (room_id,)).fetchone()
+        from . import datekinds
+        if r and r["kind"] == "电话" and (r["note"] == "官电" or datekinds.tappable(r["sub_id"])):      # 后台能让某一种电话听不到；抄出去的只写「电话」，不说是哪一种
             _fanout("phone", role_id, lambda tp: f"📡【窃听器】{name} 在{tr('电话')}里说：\n{blur(text, tp['blur'])}")
     except Exception:  # noqa: BLE001 抄录出错不能影响记发言
         pass

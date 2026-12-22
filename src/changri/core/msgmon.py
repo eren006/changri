@@ -69,7 +69,7 @@ def _pool_label(p) -> str:
     from . import rooms
     tag = p["label"] or p["real_gid"] or f"#{p['id']}"
     r = rooms.get(p["room_id"]) if p["room_id"] else None
-    return f"房间群 {tag}（R{r['id']} {r['kind']}）" if r and r["status"] == "open" else f"备用群 {tag}"
+    return f"房间群 {tag}（R{r['id']} {r['sub'] or r['kind']}）" if r and r["status"] == "open" else f"备用群 {tag}"
 
 
 def qq_group_label(gid: str) -> str:

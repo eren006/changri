@@ -113,7 +113,8 @@ class PaidanE2E(unittest.TestCase):
 
     def test_order_flow(self):
         out = self.say("下单")
-        self.assertIn("【A下单】\n名称：\nQQ号：", out[0])
+        self.assertIn("A下单\n名称：\nQQ号：", out[0])
+        self.assertNotIn("【", out[0])
         self.assertIn("QQ号", self.say("【A下单】\n名称：猫猫")[0])           # 没写 QQ 号交不了
         o = self.order()
         self.assertEqual(o["qq"], "123456789")

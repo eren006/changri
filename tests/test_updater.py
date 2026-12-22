@@ -282,6 +282,29 @@ class UpdaterTests(unittest.TestCase):
         self.assertEqual((failed["to"], failed["auto"]), ("0.2.0", True))
         self.assertIsNone(updater.rollback_now(self.data))                 # 没有待确认的更新：什么也不做
 
+    def test_backup_keeps_newest_by_time(self):
+        """0.23.10 按字排在 0.23.9 前面：按目录名排会把刚做的备份删掉。"""
+        from changri.platform import backup
+        bdir = self.data / "backups"
+        for i in range(5, 10):
+            (bdir / f"update_0.23.{i}_to_0.23.{i + 1}_202612{i:02d}_120000").mkdir(parents=True)
+        new = backup.make("update", "0.23.10_to_0.23.11", data_dir=self.data)
+        self.assertEqual(db_value(new / "changri.db"), "before")
+        left = sorted(d.name for d in bdir.iterdir())
+        self.assertEqual(len(left), backup.KEEP)
+        self.assertFalse(any(x.startswith("update_0.23.5_") for x in left))        # 删的是时间最早的那份
+
+    def test_rollback_without_backup_says_so(self):
+        """备份不在：退回旧版本，但不能说数据恢复了。"""
+        (self.data / "update_pending.json").write_text(json.dumps({"from": "0.1.0", "to": "0.2.0", "backup": str(self.data / "no"), "check_failed": "小手机打不开"}))
+        msg = updater.rollback_now(self.data)
+        self.assertIn("备份没找到", msg)
+        self.assertNotIn("恢复到了", msg)
+        from changri.core import autoupdate
+        failed = json.loads((self.data / "update_failed.json").read_text(encoding="utf-8"))
+        self.assertIn("数据没有动", autoupdate.failed_text(failed))
+        self.assertIn("恢复到了更新前", autoupdate.failed_text({**failed, "restored": True}))
+
     def test_rollback_counts_tries_per_version(self):
         """同一个版本第二次回滚记 tries=2，自动更新就不再试它；换了版本从 1 数起。"""
         miss = str(self.data / "no-backup")

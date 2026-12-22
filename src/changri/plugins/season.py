@@ -48,7 +48,7 @@ def _status_main() -> str:
     lines = [f"📆 「{s['name']}」{label}",
              f"档期：{s['start_date']} ~ {s['end_date']}" + (f"，补戏到 {s['supp_end']}" if s["supp_end"] else ""),
              f"自动天数：{'开' if get_config('auto_day') == '1' else '关'}；心动信：{'开' if get_config('lovemail_enabled', '1') != '0' else '关'}",
-             f"机器人的时钟：{time.strftime('%m-%d %H:%M')}（每天 23:59 按这个换天；不对的话看 data/config.toml 的 timezone）"]
+             f"机器人的时钟：{time.strftime('%m-%d %H:%M')}（每天 23:59 按这个换天。和北京时间对不上的话，把装机器人那台电脑的日期、时间调准，时区选北京，再重新打开机器人）"]
     from changri.core import npc as npc_core, storycal
     if storycal.now_label():
         lines.append(f"故事里：{storycal.now_label()}（{storycal.stage_line(season.current_day())}）")
@@ -66,7 +66,7 @@ async def _(event: GroupMessageCreateEvent, args=CommandArg()):
     if not _is_admin(event):
         await book_cmd.finish(NO)
     parts = args.extract_plain_text().split()
-    usage = "用法：预订季度 名字 MMDD-MMDD [补戏MMDD]\n例：预订季度 长日将尽 1115-1120 补戏1123"
+    usage = "用法：预订季度 名字 开始-结束 补戏日期（补戏可以不写）\n例：预订季度 长日将尽 1115-1120 补戏1123"
     if len(parts) < 2:
         await book_cmd.finish(usage)
     rng = season.parse_range(parts[1])
@@ -181,9 +181,10 @@ async def _(event: GroupMessageCreateEvent, args=CommandArg()):
     if not _is_admin(event):
         await sched_cmd.finish(NO)
     parts = args.extract_plain_text().split()
-    rng = season.parse_range(parts[0]) if parts else None
+    now = season.running()
+    rng = season.parse_range(parts[0], near=now["start_date"] if now else "") if parts else None
     if not rng:
-        await sched_cmd.finish("用法：修改档期 MMDD-MMDD [补戏MMDD]")
+        await sched_cmd.finish("用法：修改档期 开始-结束 补戏日期（补戏可以不写）\n例：修改档期 1115-1121 补戏1123")
     supp = season.parse_mmdd(parts[1], after=rng[0]) if len(parts) > 1 else ""
     if len(parts) > 1 and not supp:
         await sched_cmd.finish("❌ 补戏日期格式不对，写成 补戏1123。")

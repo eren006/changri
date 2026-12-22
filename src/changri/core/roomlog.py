@@ -4,7 +4,7 @@
 电话里可以不写名字，直接冒号开头：记在发言的人名下，存的时候补上名字（with_name）。
 只记正在进行的房间群；房间被清掉（季度收尾）时发言一起清掉，要留的话先在后台导出文本。"""
 import re
-from changri.core.terms import to_base, tr
+from changri.core.terms import to_base, room_kind, tr
 import time
 
 from . import pool, rooms, storycal
@@ -280,7 +280,7 @@ def export_text(room_id: int) -> str:
     if not room:
         return ""
     from .overview import slot_text
-    head = [f"R{room['id']} {tr(room['kind'])}　{slot_text(room)}", "参与者：" + "、".join(m["name"] for m in rooms.members(room_id)), ""]
+    head = [f"R{room['id']} {room_kind(room)}　{slot_text(room)}", "参与者：" + "、".join(m["name"] for m in rooms.members(room_id)), ""]
     body = []
     for ln in lines(room_id):
         t = time.strftime("%H:%M", time.localtime(ln["ts"]))
@@ -296,7 +296,7 @@ def review_text(room_id: int) -> str:
         return ""
     from .overview import slot_text
     st = stats(room_id)
-    head = f"📖 R{room['id']} {tr(room['kind'])} 复盘\n{slot_text(room)}\n" + "　".join(f"{x['name']} {x['chars'] or 0}字" for x in st if x["rp"])
+    head = f"📖 R{room['id']} {room_kind(room)} 复盘\n{slot_text(room)}\n" + "　".join(f"{x['name']} {x['chars'] or 0}字" for x in st if x["rp"])
     return head + "\n\n" + "\n".join(f"{x['name']}：{body_of(x['name'], x['text'])}" for x in rp)
 
 
@@ -344,7 +344,7 @@ def receipt_text(room_id: int) -> str:
     if not room or not st:
         return ""
     from .overview import slot_text
-    return (f"📊 R{room['id']} {tr(room['kind'])}已经结束\n{slot_text(room)}\n"
+    return (f"📊 R{room['id']} {room_kind(room)}已经结束\n{slot_text(room)}\n"
             + "　".join(f"{x['name']} {x['rp']}条/{x['chars'] or 0}字" for x in st)
             + f"\n\n查看复盘 ➜ 发「复盘 R{room['id']}」，要长图发「复盘 R{room['id']} 图片」" + _phone_hint())
 
@@ -374,7 +374,7 @@ def events(role: str = "", kind: str = "", q: str = "") -> list[dict]:
                 num, label = _day_of(r["dkey"])
                 if r["day"] is not None:                                   # 约好的是第几天，就算在第几天
                     num, label = r["day"], f"D{r['day']}"
-                out.append({"type": "room", "ts": r["created_ts"], "day": num, "day_label": label, "id": r["id"], "kind": r["kind"],
+                out.append({"type": "room", "ts": r["created_ts"], "day": num, "day_label": label, "id": r["id"], "kind": r["sub"] or r["kind"],
                             "story": ("" if r["kind"] in rooms.NO_TIMELINE else storycal.label_for_slot(num, r["start_hm"])),
                             "who": who, "slot": ("" if r["kind"] in rooms.NO_TIMELINE else f"{hm_text(r['start_hm'], r['end_hm'])}" + (f" @{r['place']}" if r["place"] else "")),
                             "status": r["status"], "lines": ls, "n": len(ls), "chars": sum(x["chars"] for x in ls)})
@@ -392,7 +392,7 @@ def events(role: str = "", kind: str = "", q: str = "") -> list[dict]:
                 num, label = _day_of(m["day"])
                 out.append({"type": m["kind"], "ts": m["created_ts"], "day": num, "day_label": label, "id": m["id"],
                             "story": storycal.label_for_ts(num, m["created_ts"]),
-                            "frm": m["sign"] or m["fn"], "to": m["tn"], "title": m["title"], "content": m["content"], "status": m["status"]})
+                            "frm": m["sign"] or m["fn"], "to": m["tn"], "title": m["title"], "content": m["content"], "status": m["status"], "sub": m["sub"]})
     out.sort(key=lambda e: (e["day"], e["ts"]))
     return out
 

@@ -1,12 +1,14 @@
 """服务器内存用光了（MemoryError）：记成「配置」只在本机后台提醒，不发给作者；6 小时内只记一条。
 起因：12-19 一台 Windows 装机在小手机打电话页打开数据库时撞上 MemoryError，被当成「出错」报给了作者。"""
-import os, sys, tempfile, unittest
+import os, sys, tempfile, time, unittest
 from pathlib import Path
+from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 os.environ["QQ_BOTS"] = "[]"
 os.environ["CHANGRI_DB_PATH"] = str(Path(tempfile.mkdtemp()) / "mem.db")
-from changri.core import errlog  # noqa: E402
+from changri.core import adminpush, appstatus, errlog, mapp  # noqa: E402
 from changri.core.db import init_db, set_config  # noqa: E402
+from changri.platform import meminfo  # noqa: E402
 
 TRACE = r'''Traceback (most recent call last):
   File "C:\x\versions\0.23.24\changri\core\db.py", line 38, in _connect
@@ -62,6 +64,58 @@ class MemoryErrors(unittest.TestCase):
             exc = type("X", (), {"type": ValueError, "value": e, "traceback": e.__traceback__})()
         errlog._loguru_sink(Msg("Exception on /p/me [GET]", exc))
         self.assertEqual([r["kind"] for r in errlog.read_all()], ["error"])
+
+
+class OnThePhone(unittest.TestCase):
+    """手机后台也要看得到（安卓 App 和 iPhone 的通知、首页「要你处理」、排查页都从 appstatus 来）。"""
+    LOW, FINE = {"total": 2048, "avail": 100}, {"total": 2048, "avail": 900}
+
+    def setUp(self):
+        init_db()
+        set_config("error_report_url", "")
+        errlog.clear()
+
+    def tight(self, ago, machine):
+        now = time.time()
+        errlog.clear()
+        errlog.note_low_memory(now - ago)
+        with mock.patch.object(meminfo, "machine", return_value=machine):
+            return errlog.memory_tight(now)
+
+    def test_when_it_counts(self):
+        self.assertFalse(errlog.memory_tight())
+        self.assertTrue(self.tight(60, self.FINE))                    # 刚记过：先算着
+        self.assertFalse(self.tight(3600, self.FINE))                 # 松了
+        self.assertTrue(self.tight(3600, self.LOW))
+        self.assertTrue(self.tight(3600, {"total": 2048, "avail": 200}))   # 刚过线一点，不来回跳
+        self.assertTrue(self.tight(3600, None))                       # 看不出来
+        self.assertTrue(self.tight(6 * 3600 + 300, self.LOW))         # 两条之间不断
+        self.assertFalse(self.tight(7 * 3600, self.LOW))
+
+    def test_pushed_once_then_recovers(self):
+        seen, now = {}, time.time()
+        adminpush.notes(seen, appstatus.build(), now)
+        errlog.note_low_memory()
+        st = appstatus.build()
+        self.assertEqual([i["key"] for i in st["issues"]], ["mem"])
+        out = adminpush.notes(seen, st, now + 120)
+        self.assertEqual(len(out), 1)
+        self.assertIn("内存不够", out[0][0])
+        self.assertEqual(adminpush.notes(seen, st, now + 7200), [])
+        errlog.clear()
+        self.assertIn("恢复了", adminpush.notes(seen, appstatus.build(), now + 7300)[0][0])
+
+    def test_todo_and_fix_page(self):
+        self.assertNotIn("mem", [t["key"] for t in mapp.todos([])])
+        errlog.note_low_memory()
+        appstatus.forget()
+        t = next(t for t in mapp.todos([]) if t["key"] == "mem")
+        self.assertEqual(t["act"], "fix")
+        d = mapp.diagnose()
+        self.assertFalse(d["ok"])
+        self.assertIn("服务器内存不够", [s["title"] for s in d["steps"]])
+        self.assertIn("无头模式", "".join(f["text"] for f in d["fix"]))
+        appstatus.forget()
 
 
 if __name__ == "__main__":

@@ -13,9 +13,10 @@ from nonebot.params import CommandArg
 from nonebot.typing import T_State
 
 from changri.core.qqsend import download_images, make_send, reply_buttons, reply_long, send_to_group  # noqa: E402
-from changri.core import admins, blocks, charprofile, datepick, formats, forms, gifts, messaging, msgimages, roles, season, sendmsg, windows
+from changri.core import admins, blocks, charprofile, datepick, formats, forms, gifts, messaging, msgimages, roles, season, sendmsg, smskinds, windows
 from changri.core.buttons import Btn
 from changri.core.qqsend import finish_usage, send_card
+from changri.core.terms import base_of
 from changri.core.db import get_config, get_conn, get_int, per_bot
 from changri.core.namehint import finish_unknown
 
@@ -54,7 +55,7 @@ create_role = _cmd("创建新角色")
 async def _(event: GroupMessageCreateEvent, args=CommandArg()):
     parts = args.extract_plain_text().split()
     if len(parts) not in (1, 2):
-        await create_role.finish("用法：创建新角色 名字 [群号]\n群号可填可不填，只是给管理员看的标签。")
+        await create_role.finish("用法：创建新角色 名字 群号\n群号可以不写，只是给管理员看的标签。")
     if not season.running():           # 没有进行中的季度（筹备期也算进行中）就不能建角色
         await create_role.finish("现在没有进行中的季度，暂时不能创建新角色。等管理员开了季度（筹备期就可以）再来。")
     ok, msg = roles.create_role(parts[0], _bid(), event.group_openid, _sender(event), parts[1] if len(parts) == 2 else "")
@@ -105,12 +106,15 @@ async def _(event: GroupMessageCreateEvent, args=CommandArg()):
         await send_card(roster_cmd, text, items)
     if not me:
         await roster_cmd.finish("你还没有角色。在你的个人群里发「创建新角色 名字」就能创建。")
-    target = roles.get_role_by_name(name)
+    target, dates = roles.get_role_by_name(name), ""
+    if not target and " " in name and base_of(name.rsplit(None, 1)[1]) in ("约会", "电话"):          # 卡片上的「约会」「电话」：种类多，先选哪一种
+        name, dates = name.rsplit(None, 1)
+        target, dates = roles.get_role_by_name(name), base_of(dates)
     if not target:
         await finish_unknown(roster_cmd, event, [name], f"找不到叫「{name}」的角色。发「好友列表」看名单。")
     if target["id"] == me["id"]:
         await roster_cmd.finish("这是你自己。看自己的发「角色卡」。")
-    await send_card(roster_cmd, *contacts.person_card(me, target))
+    await send_card(roster_cmd, *(contacts.date_card(me, target, dates) if dates else contacts.person_card(me, target)))
 
 
 my_role = _cmd("我的角色", {"我的群"})
@@ -252,10 +256,10 @@ def _own_alias(me, p) -> bool:
 
 
 async def _social_rule(bot: Bot, event: GroupMessageCreateEvent, state: T_State) -> bool:
-    """认「短信 …」「署名短信 …」「【短信】…」「送礼 …」。带署名前缀的，署名得是自己的角色名（或管理员开放了自定义署名），
+    """认「短信 …」「署名短信 …」「短信」换行「对象：…」「送礼 …」。带署名前缀的，署名得是自己的角色名（或管理员开放了自定义署名），
     否则多半是聊天里碰巧带了「短信」两个字，不理。
-    竖着写的【短信】【送礼】是明确在发指令：署名没开放时照常用角色名发出，回执里说一声（以前整条不理，玩家照模板填了署名就没反应）。"""
-    p = forms.match_social(event.get_plaintext())
+    竖着写的短信、送礼是明确在发指令：署名没开放时照常用角色名发出，回执里说一声（以前整条不理，玩家照模板填了署名就没反应）。"""
+    p = forms.match_social(event.get_plaintext(), tuple(smskinds.names()))
     if not p:
         return False
     if p["sign"]:
@@ -264,6 +268,11 @@ async def _social_rule(bot: Bot, event: GroupMessageCreateEvent, state: T_State)
             if not p.get("form"):
                 return False
             p = {**p, "sign": "", "sign_dropped": True}
+    p = {**p, "sub_id": 0, "gone": ""}
+    if p["kind"] == "sms" and p["word"] != "短信":
+        p["sub_id"], p["gone"] = smskinds.find(p["word"])
+        if p["gone"] and not p.get("form") and not roles.get_role_by_name(p["to"]):      # 已经停掉的名字：后面跟的是人名才当成在发，免得平常聊天提到也回一句
+            return False
     state["social"] = p
     return True
 
@@ -275,6 +284,8 @@ social_msg = on_message(rule=_social_rule, priority=9, block=True)
 async def _(bot: Bot, event: GroupMessageCreateEvent, state: T_State):
     p = state["social"]
     kind = p["kind"]
+    if p["gone"]:
+        await social_msg.finish(p["gone"])
     images = []
     had_image = any(seg.type == "image" for seg in event.get_message())
     if had_image and msgimages.enabled():                    # 带图片：当场下载（QQ 的图片链接会过期）
@@ -284,11 +295,11 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, state: T_State):
         lost_note = ("\n（管理员没有开放图片，这条没带上图片。）" if not msgimages.enabled()
                      else f"\n⚠️ 图片没带上：下载失败，或者超过了 {msgimages.max_bytes() // 1024 // 1024} MB。")
     if p["bad"] and not (p["to"] and images):                # 只有图片没有文字的短信（短信 对象）、只有图片的照片礼物（送礼 对象）也算
-        name = "短信" if kind == "sms" else "送礼"
+        name = p["word"] if kind == "sms" else "送礼"
         me = roles.find_role_for_sender(bot.self_id, event.group_openid, event.author.member_openid)
         if me and not p["to"] and not p.get("form") and not had_image:       # 只发「短信」「送礼」：选人卡片
             await send_card(social_msg, *datepick.form_card(name, me["id"]))
-        await finish_usage(social_msg, forms.TEMPLATES[name], formats.form_to(name, p["to"]) if p["to"] else formats.fill(name))
+        await finish_usage(social_msg, forms.TEMPLATES.get(name) or forms.kind_template(name), formats.form_to(name, p["to"]) if p["to"] else formats.fill(name))
     me = roles.find_role_for_sender(bot.self_id, event.group_openid, event.author.member_openid)
     if not me:
         await social_msg.finish("你还没有角色。在你的个人群里发「创建新角色 名字」就能创建。")
@@ -300,7 +311,10 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, state: T_State):
         await finish_unknown(social_msg, event, [p["to"]], f"没有叫「{p['to']}」的角色，也没有叫这个的匿名给你发过消息。")
     if target["id"] == me["id"]:
         await social_msg.finish("不能发给自己。")
-    ok, text = await sendmsg.send(me, target, kind, p["gift"], p["content"], p["sign"], _make_send(), images)
+    ok, text = await sendmsg.send(me, target, kind, p["gift"], p["content"], p["sign"], _make_send(), images, sub_id=p["sub_id"])
+    if not ok and "\n今天还能发：" in text:                       # 这一种发完了：教一句换别的种类怎么写
+        other = next(x["name"] for x in smskinds.left(me["id"]) if x["id"] != p["sub_id"] and x["left"] != 0)
+        text += f"发「{other} {target['name']} 内容」。"
     await social_msg.finish(text + ("\n🖼 图片已一起发送。" if images and ok else "") + lost_note
                             + ("\n（管理员没有开放自定义署名，这条用你的角色名发出。）" if ok and p.get("sign_dropped") else ""))
 
@@ -353,7 +367,7 @@ async def _reply_alias(me, p: dict, images: list, lost_note: str) -> None:
     gate = phonegate.check_send(me["name"], "匿名短信", "", p["content"], "")
     if gate:
         await social_msg.finish(gate)
-    ok, text = await aliases.send(me, a["id"], p["content"], _make_send())
+    ok, text = await aliases.send(me, a["id"], p["content"], _make_send(), sub_id=p["sub_id"])
     await social_msg.finish(text + ("\n（回匿名只能发文字，图片没有带上。）" if ok and images else lost_note if ok else ""))
 
 
@@ -390,7 +404,7 @@ async def _(event: GroupMessageCreateEvent, args=CommandArg()):
     if not rows:
         await recall.finish("没有可以撤回的：只能撤回自己 2 分钟内发出的短信/礼物。")
     if not m:                                  # 好几条可撤、没说撤哪条，或者写的序号/名字对不上：列出来让 TA 选
-        lines = [f"{i}. 发给「{r['to_name']}」的{KIND_NAME[r['kind']]}：{(r['title'] or r['content'] or '（图片）')[:16]}"
+        lines = [f"{i}. 发给「{r['to_name']}」的{sendmsg.word_of(r)}：{(r['title'] or r['content'] or '（图片）')[:16]}"
                  for i, r in enumerate(rows, 1)]
         await recall.finish(f"没找到「{arg}」。2 分钟内能撤回的有这几条，发「撤回 序号」或「撤回 对方名」撤指定的那条：\n" + "\n".join(lines))
     from changri.core.qqsend import RecallTooLate
@@ -402,7 +416,7 @@ async def _(event: GroupMessageCreateEvent, args=CommandArg()):
         logger.warning(f"[撤回] 失败：{e}")
         await recall.finish("❌ 撤回失败：可能已经超过 2 分钟、机器人刚好不在线，或者那条消息已经不在了。过一会儿再试一次；还不行就请对方忽略那条。")
     more = len(rows) - 1
-    await recall.finish(f"✅ 已撤回发给「{m['to_name']}」的{KIND_NAME[m['kind']]}，今天的次数已返还。"
+    await recall.finish(f"✅ 已撤回发给「{m['to_name']}」的{sendmsg.word_of(m)}，今天的次数已返还。"
                         + (f"\n2 分钟内还有 {more} 条能撤，发「撤回 对方名」或「撤回 序号」撤指定的那条。" if more else ""))
 
 

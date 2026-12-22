@@ -13,7 +13,7 @@ from changri.core.qqsend import GroupGone, push_parts, reply_buttons, reply_long
 from changri.core.textutil import hm_text, parse_id
 
 from .common import NEED_ROLE, NOT_ADMIN, _cmd, _is_admin, _me, _push, _to_group
-from changri.core.terms import tr
+from changri.core.terms import room_kind, tr
 
 
 async def _finish_room(room_id: int, status: str, why: str, timeout: bool = False) -> None:
@@ -28,7 +28,7 @@ async def _finish_room(room_id: int, status: str, why: str, timeout: bool = Fals
     verb = "已经结束" if status == "ended" else "已经取消"
     if status != "ended":                                                # 正常结束不再往个人群发通知；取消、超时这类参与者不一定在场，才通知
         for m in mem:
-            await _push(m["role_id"], f"🔚 R{room_id} {tr(room['kind'])}{verb}{why}。" + ("请退出那个群，管理员清场后才能再给别人用。" if gi else ""))
+            await _push(m["role_id"], f"🔚 R{room_id} {room_kind(room)}{verb}{why}。" + ("请退出那个群，管理员清场后才能再给别人用。" if gi else ""))
     if status == "ended" and rooms.reviewed(room):                       # 微信默认不复盘（照老系统）；「微信」设置里打开「微信也复盘」才发统计回执 / 自动复盘
         from changri.core import roomlog
         if get_config("room_auto_review", "0") != "1":                   # 自动复盘开着的放到最后发（长的要发好一会儿）；关着：发一条统计回执，带「复盘 R编号」的查看提示
@@ -45,8 +45,8 @@ async def _finish_room(room_id: int, status: str, why: str, timeout: bool = Fals
             except Exception as e:  # noqa: BLE001
                 logger.warning(f"[结戏奖励] R{room_id} 结算失败：{e}")
     pg = pool.get(room["pool_id"]) if room["pool_id"] else None
-    await _leave_group(room, gi, pg, "结戏限时已到~请及时离开！" if timeout else f"{tr(room['kind'])}{verb}{why}，请退群！",
-                       ("结戏限时已到~" if timeout else f"{tr(room['kind'])}{verb}{why}，") + "请退群！管理员确认人都退了，这个群才会给下一场用。")
+    await _leave_group(room, gi, pg, "结戏限时已到~请及时离开！" if timeout else f"{room_kind(room)}{verb}{why}，请退群！",
+                       ("结戏限时已到~" if timeout else f"{room_kind(room)}{verb}{why}，") + "请退群！管理员确认人都退了，这个群才会给下一场用。")
     if status == "ended" and rooms.reviewed(room) and get_config("room_auto_review", "0") == "1":     # 自动复盘：发给每个参与者
         for m in mem:
             await _push_review(m["role_id"], room_id)
@@ -92,7 +92,7 @@ async def _leave_group(room, gi, pg, qq_text: str, official_text: str) -> None:
         staff = announce.get_backstage()                                 # 房间结束不往公告群发任何东西（作者要求）；清场提醒只发后台群，没设就不发
         if staff:
             await _to_group(staff[0], staff[1], f"🧹 {gi[2]}（R{room['id']} 用过）在等人退群：到群里看一眼，人都退光了，"
-                                                f"在那个群里发「放回备用群」（或者在这里发「放回备用群 群号」），也可以到后台「纯官方模式」点「人已退光，放回池」，它才会分给下一场。")
+                                                f"在那个群里发「放回备用群」（或者在这里发「放回备用群 群号」），也可以到后台「备用群池」点「人已退光，放回池」，它才会分给下一场。")
 
 
 async def remove_room(role_id: int, room_id: int) -> tuple[bool, str]:
@@ -107,9 +107,9 @@ async def remove_room(role_id: int, room_id: int) -> tuple[bool, str]:
     ok, msg = godmode.delete_slot(role_id, room_id)
     if ok and live:
         for m in mem:
-            await _push(m["role_id"], f"🗑 R{room_id} {tr(room['kind'])}（{_slot(room)}）已被管理员删除，时间线上也拿掉了。" + ("请退出那个群。" if gi else ""))
-        await _leave_group(room, gi, pg, f"{tr(room['kind'])}已被管理员删除，请退群！",
-                           f"{tr(room['kind'])}已被管理员删除，请退群！管理员确认人都退了，这个群才会给下一场用。")
+            await _push(m["role_id"], f"🗑 R{room_id} {room_kind(room)}（{_slot(room)}）已被管理员删除，时间线上也拿掉了。" + ("请退出那个群。" if gi else ""))
+        await _leave_group(room, gi, pg, f"{room_kind(room)}已被管理员删除，请退群！",
+                           f"{room_kind(room)}已被管理员删除，请退群！管理员确认人都退了，这个群才会给下一场用。")
     return ok, msg
 
 
@@ -120,7 +120,7 @@ async def _warn_expiring() -> None:
     for r in rooms.expiring_soon():
         rooms.mark_expire_warned(r["id"])
         mem = rooms.members(r["id"])
-        text = f"⏰ R{r['id']} {tr(r['kind'])}离结戏限时还有 {left} 小时，可以开始收尾啦~"
+        text = f"⏰ R{r['id']} {room_kind(r)}离结戏限时还有 {left} 小时，可以开始收尾啦~"
         gi = rooms.group_info(r)
         sent = False
         if gi and gi[1].startswith(pool.QQ_PREFIX):                      # 监听 QQ 号管的群：按 QQ 号 @
@@ -188,7 +188,7 @@ def _review_line(r, my_id: int) -> str:
     """复盘名单的一行：R12 约会 · D2 14:00-15:00 · 咖啡厅 · 和 小满、阿川"""
     others = "、".join(m["name"] for m in rooms.members(r["id"]) if m["role_id"] != my_id) or "自己"
     when = f"D{r['day']} {hm_text(r['start_hm'], r['end_hm'])}" if r["day"] is not None else "不占时间线"     # 微信没有天数和时间
-    return f"R{r['id']} {tr(r['kind'])} · {when}" + (f" · {r['place']}" if r["place"] else "") + f" · 和 {others}"
+    return f"R{r['id']} {room_kind(r)} · {when}" + (f" · {r['place']}" if r["place"] else "") + f" · 和 {others}"
 
 
 @review_cmd.handle()
@@ -238,6 +238,7 @@ end_room = _cmd("结束约会", {"结束私约", "结束电话", "结束官约",
 @end_room.handle()
 async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     room = rooms.room_of_group(bot.self_id, event.group_openid)
+    here = bool(room)
     arg = _room_arg(args.extract_plain_text())
     if not room and arg:                         # 房间群里没有卡拉：在自己的群里发「结束约会 R12」
         room = rooms.get(arg)
@@ -250,7 +251,12 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
         await end_room.finish(NEED_ROLE)
     if me and not any(m["role_id"] == me["id"] for m in rooms.members(room["id"])) and not _is_admin(bot, event):
         await end_room.finish("你不是这个房间的参与者。")
+    if why := rooms.early_end_why(room):
+        await end_room.finish(why)
+    has_group = bool(rooms.group_info(room))
     await _finish_room(room["id"], "ended", "")
+    if not here:                                 # 在房间群里结束，群里会有一句「已经结束，请退群」；在别的群发的要另外回一句
+        await end_room.finish(f"✅ R{room['id']} {room_kind(room)}已经结束了。" + ("已经在那个群里请大家退群。" if has_group else ""))
 
 
 backfill_cmd = _cmd("补录")

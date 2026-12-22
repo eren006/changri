@@ -92,6 +92,19 @@ class SeasonE2E(unittest.TestCase):
         self.assertIn("已经是戏群", self.say("设为公告群", group="STAGE")[0])
         self.assertEqual(announce.get_announce(), ("B1", "ANN"))
 
+    def test_stage_works_with_entrance_off(self):
+        """「出场」扩展关着也能设戏群、取消戏群（以前指令放在出场里，关了就一声不吭；戏群论坛、点歌、掉落也要用）。"""
+        from changri.core import extensions
+        extensions.set_enabled("entrance", False)
+        try:
+            self.assertIn("已把这个群设为戏群", self.say("设为戏群", group="STAGE")[0])
+            self.assertEqual(entrance.get_stage(), ("B1", "STAGE"))
+            self.assertIn("已取消戏群", self.say("取消戏群", group="STAGE")[0])
+            self.assertIsNone(entrance.get_stage())
+            self.assertEqual(self.say("抽取出场顺序", group="STAGE"), [])      # 出场自己的指令照样不响应
+        finally:
+            extensions.set_enabled("entrance", True)
+
     def test_season_commands(self):
         self.assertIn("没有季度", self.say("季度状态")[0])
         self.assertIn("预订", self.say(f"预订季度 甲季 {rng()}")[0])
