@@ -9,7 +9,7 @@ from changri.core.overview import slot_text as _slot
 from changri.core.qqsend import finish_usage, reply_buttons
 from changri.core.textutil import hm_text
 
-from .common import NEED_ROLE, _cmd, _me
+from .common import NEED_ROLE, _cmd, _me, _own_clash
 from .finish import _room_arg
 from .launch import notify_join_answer, notify_join_request
 from changri.core.terms import tr
@@ -47,7 +47,7 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
         await join_cmd.finish(f"「{target['name']}」有好几场，请带上开始时间：\n" + "\n".join(f"· {_slot(r)} {tr(r['kind'])}" for r in cands))
     ok, why, qid = rooms.request_join(cands[0]["id"], me["id"])
     if not ok:
-        await join_cmd.finish(f"❌ {why}")
+        await join_cmd.finish(f"❌ {_own_clash(bot, event, me, why)}")
     r = cands[0]
     await notify_join_request(me, r, qid)
     await join_cmd.finish("✅ 申请已发出，等对方回复。")

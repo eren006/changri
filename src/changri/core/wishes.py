@@ -1,5 +1,5 @@
 """心愿：挂一条想约的事，等别人来摘；摘了就开一个「心愿」房间。规则照老长日系统（不含悬赏心愿，作者说不要了）：
-- 挂心愿 时间 地点 内容 [| 昵称]：昵称最多 10 个字；对外只显示 性别符号 + 昵称，不显示真名（没写昵称就只有性别符号）。
+- 挂心愿 地点 时间 内容（以前时间写在最前面的也认） [| 昵称]：昵称最多 10 个字；对外只显示 性别符号 + 昵称，不显示真名（没写昵称就只有性别符号）。
 - 有效期 24 小时（现实时间）：过了自动消失，跨了游戏天也还能摘；列表里写「剩几小时」。
 - 心愿只定钟点、不定哪一天：摘走时房间开在摘的那一天（wishes.day 摘走时改成那天；挂着时记的是挂的那天，只用来占挂的人自己的时间线）。
 - 每人同时最多挂 3 条（设置 wish_max_concurrent，0 = 不限）。
@@ -9,7 +9,7 @@ import time
 from . import blocks, rooms, season, storycal, windows
 from .db import get_conn, get_int
 from .textutil import hm_text
-from changri.core.terms import room_kind, tr
+from changri.core.terms import tr
 
 
 EXPIRE = 24 * 3600
@@ -44,6 +44,19 @@ def block(w, now: int | None = None, mine: bool = False) -> str:
     return (f"#{w['id']}　{hm_text(w['start_hm'], w['end_hm'])}（摘的当天）· {w['place']}\n"
             f"　{w['content']}\n"
             f"　{who} · 还剩 {left_hours(w, now)} 小时")
+
+
+def stuck_text() -> str:
+    """挂的人没空、拉黑了摘的人，都只说这一句：写出原因或时间，会让人猜出是谁挂的。"""
+    return f"这条{tr('心愿')}暂时摘不了，看看别的吧。"
+
+
+def clashing(role_id: int, room) -> list:
+    """这个人挂着的心愿里，跟这个房间时间撞上的（别人约 TA 时不拦，约成后私下提醒 TA）。"""
+    if room["day"] is None:
+        return []
+    return [w for w in list_open(role_id) if w["day"] is not None
+            and rooms.spans_overlap(room["day"], room["start_hm"], room["end_hm"], w["day"], w["start_hm"], w["end_hm"])]
 
 
 def taker_busy(w, role_id: int) -> bool:
@@ -144,7 +157,7 @@ def post(poster_id: int, time_text: str, place: str, content: str, sign: str = "
         return False, closed_h
     hit = rooms.conflict(poster_id, day, hm[0], hm[1])          # 已有的约会（含已结束的）和自己别的心愿都算
     if hit:
-        return False, f"你在 {rooms.clash_when(hit, day)} 已经有安排了（{room_kind(hit)}）。"
+        return False, f"{rooms.own_clash(hit, day)}，时间撞了，换个时间再挂吧。"
     from . import letters                       # 写信综开着、设了「挂心愿要几个写信币」时先看够不够
     why = letters.check_cost(poster_id, "wish")
     if why:
@@ -188,7 +201,7 @@ def take(wish_id: int, taker_id: int) -> tuple[bool, str, int]:
     if w["poster_id"] == taker_id:
         return False, f"不能摘自己挂的{tr('心愿')}，要撤回请发「撤{tr('心愿')} 编号」。", 0
     if blocks.get_block(w["poster_id"], taker_id):
-        return False, f"这条{tr('心愿')}你摘不了。", 0
+        return False, stuck_text(), 0
     hit_cap = rooms.date_cap_hit(taker_id)
     if hit_cap:
         return False, hit_cap, 0
@@ -204,10 +217,9 @@ def take(wish_id: int, taker_id: int) -> tuple[bool, str, int]:
         return False, closed_h, 0
     hit = rooms.conflict(taker_id, day, w["start_hm"], w["end_hm"], ignore_wish=wish_id)
     if hit:
-        return False, f"你在 {rooms.clash_when(hit, day)} 已经有安排了（{room_kind(hit)}），摘不了这条{tr('心愿')}。", 0
-    hit = rooms.conflict(w["poster_id"], day, w["start_hm"], w["end_hm"], locks=False, ignore_wish=wish_id)
-    if hit:
-        return False, f"挂这条{tr('心愿')}的人在 {rooms.clash_when(hit, day)} 已经有别的安排了，这条{tr('心愿')}暂时摘不了。", 0
+        return False, f"{rooms.own_clash(hit, day)}，摘不了这条{tr('心愿')}。", 0
+    if rooms.conflict(w["poster_id"], day, w["start_hm"], w["end_hm"], locks=False, wishes=False):
+        return False, stuck_text(), 0
     # 先占下这条心愿再开房：小手机和群里同时摘时，只有一边能把 open 改成 taken，另一边直接告诉 TA 被摘走了
     with get_conn() as c:
         if c.execute("UPDATE wishes SET status='taken', taker_id=? WHERE id=? AND status='open'", (taker_id, wish_id)).rowcount == 0:

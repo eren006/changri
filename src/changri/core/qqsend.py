@@ -501,6 +501,27 @@ async def finish_usage(matcher, text: str, fill: str) -> None:
     await matcher.finish()
 
 
+REFILL_MAX = 600           # 原文比这长就不挂按钮：没有真机试过更长的 QQ 收不收，被拒会连累别的按钮
+
+
+async def finish_too_fast(matcher, event, text: str) -> None:
+    """「发得太快了，N 秒后再试」下面挂「放回输入框」：点一下，刚才那条原样回到输入框，不用再去复制一遍。只填不发，到时间玩家自己按发送。
+    QQ 填的时候会自动带上真的 @机器人（官方文档：指令按钮「自动在输入框插入 @bot data」）；玩家自己复制的 @ 只是文字，机器人收不到。
+    图片放不回去，带图的说一声。拿不到原文、太长、发不了按钮：照旧只有文字。"""
+    from . import qqface
+    from .buttons import Btn
+    try:
+        raw = qqface.to_text(event.get_plaintext()).strip()
+        has_image = any(seg.type == "image" for seg in event.get_message())
+    except Exception:  # noqa: BLE001
+        raw, has_image = "", False
+    if not raw or len(raw) > REFILL_MAX:
+        await matcher.finish(text)
+    hint = "\n点下面的按钮，刚才写的会放回输入框，到时间再发出去就行。" + ("图片放不回去，要重新加上。" if has_image else "")
+    await reply_buttons(matcher, text + hint, [Btn("放回输入框", raw, enter=False)], per_row=1, plain=text)
+    await matcher.finish()
+
+
 CARD_SECONDARY = ("自己写", "帮助", "别的地方", "换个人")
 
 

@@ -20,7 +20,7 @@ def _people() -> list[dict]:
     """列表每人一行：名字、简称、性别年龄、NPC、个人群状态、有没有被干预。"""
     with get_conn() as c:
         rows = [dict(r) for r in c.execute(
-            "SELECT r.id, r.name, r.is_npc, p.short, p.gender, p.age FROM roles r LEFT JOIN role_profiles p ON p.role_id=r.id ORDER BY r.name")]
+            "SELECT r.id, r.name, r.is_npc, r.universal, p.short, p.gender, p.age FROM roles r LEFT JOIN role_profiles p ON p.role_id=r.id ORDER BY r.name")]
     closed, locked = {}, {}
     for c_ in god_core.closed_list():
         closed[c_["role_id"]] = closed.get(c_["role_id"], 0) + 1

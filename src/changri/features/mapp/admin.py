@@ -446,8 +446,6 @@ def register(app, login_required):
 
     def do_ext(f):
         from changri.core import extensions
-        if not session.get("owner"):
-            return False, "只有主账号能开关功能，用主账号登录再来"
         c = next((e for e in extensions.OFFICIAL if e["id"] == f["id"]), None)
         if not c:
             return False, "没有这个功能"

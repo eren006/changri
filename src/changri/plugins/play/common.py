@@ -45,6 +45,11 @@ async def _push(role_id: int, text: str, at: bool = True, buttons=None) -> bool:
     return ok
 
 
+def _own_clash(bot: Bot, event: GroupMessageCreateEvent, me, text: str) -> str:
+    """指令没成的提示：不在自己的个人群里发的，去掉「你在几点有什么安排」的细节，免得群里别人看到（rooms.hide_own_clash）。"""
+    return text if roles.is_own_group(me["id"], bot.self_id, event.group_openid) else rooms.hide_own_clash(text)
+
+
 def _qq_hint(role_id: int, room) -> str:
     """房间分到的是 QQ 小号管的群（卡拉不在里面，靠绑定的 QQ 认人），这个人又还没绑 QQ：提醒一句，不然他在群里说话不算到场、发指令也认不出。"""
     if not room or not room["pool_id"]:
@@ -148,6 +153,19 @@ def _missed_line(missed: list[tuple[str, str]]) -> str:
     return "⚠️ 没发到：" + "；".join(f"{'、'.join(ns)}（{why}）" for why, ns in by.items()) + "。请私下告诉 TA；没开主动发言的，请 TA 在个人群设置里打开「机器人主动在群聊内发言」。"
 
 
+async def _warn_name(room, g, err: str) -> None:
+    """房间开了但群名没改成：马上告诉后台群（不等掉线满 30 分钟的提醒）。没设后台群或没发出去，就只在本机后台提醒，不退回公告群。"""
+    from changri.core import announce, errlog
+    off = "没有连上" in err or "没有回应" in err or not pool.link_ready(g)      # 有时小号已经掉了、程序还说连着，只是不回应：也算掉线
+    why = ("QQ 小号多半掉线了。\n怎么办：到登录小号的那个程序里看一眼，掉了就重新扫码登录。" if off else
+           "小号多半不是这个群的管理员。\n怎么办：请群主在 QQ 里把小号设为这个群的管理员。")
+    text = (f"⚠️ R{room['id']} {room_kind(room)}已经开好了，但群 {g['real_gid']} 的群名没改成。\n{why}\n"
+            "弄好以后群名会自动补上，不用重新开房。着急的话，也可以在 QQ 里手动改群名，不影响使用。")
+    staff = announce.get_backstage()
+    if not (staff and await _to_group(staff[0], staff[1], text)):
+        errlog.note_setup("群名没改成", text.lstrip("⚠️ "))
+
+
 async def _announce_in_room(room_id: int) -> None:
     """房间领到群后，在那个群里发一条说明。"""
     r = rooms.get(room_id)
@@ -156,6 +174,9 @@ async def _announce_in_room(room_id: int) -> None:
         return
     mem = "、".join(m["name"] for m in rooms.members(room_id))
     if gi[1].startswith(pool.QQ_PREFIX):                                 # 房间群：只改群名，不发言
-        await qqmanager.room_rename(gi[0], pool.get(r["pool_id"]), qqpool.room_name(r, [m["name"] for m in rooms.members(room_id)]))
+        g = pool.get(r["pool_id"])
+        err = await qqmanager.room_rename(gi[0], g, qqpool.room_name(r, [m["name"] for m in rooms.members(room_id)]))
+        if err:
+            await _warn_name(r, g, err)
         return
     await _to_group(gi[0], gi[1], f"📌 R{room_id} {room_kind(r)}\n{_slot(r)}\n参与者：{mem}\n参与者请进群后在这里聊；聊完发「结束{room_kind(r)}」。群里没有的人，进群后随便说一句就算到场。")

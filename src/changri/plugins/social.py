@@ -15,7 +15,7 @@ from nonebot.typing import T_State
 from changri.core.qqsend import download_images, make_send, reply_buttons, reply_long, send_to_group  # noqa: E402
 from changri.core import admins, blocks, charprofile, datepick, formats, forms, gifts, messaging, msgimages, roles, season, sendmsg, smskinds, windows
 from changri.core.buttons import Btn
-from changri.core.qqsend import finish_usage, send_card
+from changri.core.qqsend import finish_too_fast, finish_usage, send_card
 from changri.core.terms import base_of
 from changri.core.db import get_config, get_conn, get_int, per_bot
 from changri.core.namehint import finish_unknown
@@ -307,11 +307,13 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, state: T_State):
         await _gift_many(event, me, p, images, lost_note)
     target = roles.get_role_by_name(p["to"])
     if not target:
-        await _reply_alias(me, p, images, lost_note)          # 收信人写的是匿名：回给背后那个人；不是匿名就往下走
+        await _reply_alias(event, me, p, images, lost_note)          # 收信人写的是匿名：回给背后那个人；不是匿名就往下走
         await finish_unknown(social_msg, event, [p["to"]], f"没有叫「{p['to']}」的角色，也没有叫这个的匿名给你发过消息。")
     if target["id"] == me["id"]:
         await social_msg.finish("不能发给自己。")
     ok, text = await sendmsg.send(me, target, kind, p["gift"], p["content"], p["sign"], _make_send(), images, sub_id=p["sub_id"])
+    if not ok and text.startswith(messaging.TOO_FAST):
+        await finish_too_fast(social_msg, event, text + lost_note)
     if not ok and "\n今天还能发：" in text:                       # 这一种发完了：教一句换别的种类怎么写
         other = next(x["name"] for x in smskinds.left(me["id"]) if x["id"] != p["sub_id"] and x["left"] != 0)
         text += f"发「{other} {target['name']} 内容」。"
@@ -343,6 +345,8 @@ async def _gift_many(event, me, p: dict, images: list, lost_note: str) -> None:
     lines, sent = [], 0
     for i, t in enumerate(targets):
         ok, text = await sendmsg.send(me, t, "gift", p["gift"], p["content"], p["sign"], _make_send(), images, skip_cooldown=i > 0)
+        if not ok and i == 0 and text.startswith(messaging.TOO_FAST):
+            await finish_too_fast(social_msg, event, text + lost_note)
         if not ok and i == 0 and not sent:
             await social_msg.finish(text + lost_note)              # 第一份就不行（冷却、礼品店、违禁词……）：多半后面也一样，直接说
         sent += ok
@@ -352,7 +356,7 @@ async def _gift_many(event, me, p: dict, images: list, lost_note: str) -> None:
                             + "\n发错了 2 分钟内发「撤回 对方名」撤回某一份。" + lost_note)
 
 
-async def _reply_alias(me, p: dict, images: list, lost_note: str) -> None:
+async def _reply_alias(event, me, p: dict, images: list, lost_note: str) -> None:
     """「短信 黑猫 内容」：黑猫是匿名给我发过消息的人，送回 TA 那里，落款是我的名字。回执只写匿名，不露真名。"""
     from changri.core import aliases, phonegate
     a = aliases.find_for(me["id"], p["to"])
@@ -368,6 +372,8 @@ async def _reply_alias(me, p: dict, images: list, lost_note: str) -> None:
     if gate:
         await social_msg.finish(gate)
     ok, text = await aliases.send(me, a["id"], p["content"], _make_send(), sub_id=p["sub_id"])
+    if not ok and text.startswith(messaging.TOO_FAST):
+        await finish_too_fast(social_msg, event, text)
     await social_msg.finish(text + ("\n（回匿名只能发文字，图片没有带上。）" if ok and images else lost_note if ok else ""))
 
 

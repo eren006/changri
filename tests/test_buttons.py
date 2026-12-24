@@ -324,8 +324,8 @@ class ButtonsE2E(unittest.TestCase):
         self.assertEqual(got["短信"], ("短信\n对象：乙\n内容：", False))
         self.assertEqual(got["送礼"], ("送礼\n对象：乙\n礼物：\n留言：", False))
         self.assertEqual(got["心动信"], ("发送心动信\n发送对象：乙\n内容：\n署名：", False))
-        self.assertEqual(got["约会"], ("约会 时间 地点 乙", False))
-        self.assertEqual(got["电话"], ("电话 时间 乙", False))
+        self.assertEqual(got["约会"], ("约会 乙 ", False))
+        self.assertEqual(got["电话"], ("电话 乙 ", False))
         self.assertEqual(got["拉线"], ("拉线 乙 ", False))                               # 还没有关系线
         self.assertNotIn("看公知", got)                                                  # 公知没展示
         self.assertEqual(btns[-1], ("换个人", "好友列表", True))
@@ -352,17 +352,17 @@ class ButtonsE2E(unittest.TestCase):
         self.assertIn("找不到", self.say("好友列表 不存在", member="M1", group="G1")[0][0])
 
     def test_date_picker_card(self):
-        """「约会」「电话」后面不写东西：选人卡片，点名字填「约会 时间 地点 名字」，不含自己；常联系的在前；最后是自己写、帮助。"""
+        """「约会」「电话」后面不写东西：选人卡片，点名字填「约会 名字 」，不含自己；常联系的在前；最后是自己写、帮助。"""
         a, c = roles.get_role_by_name("甲")["id"], roles.get_role_by_name("丙")["id"]
         relations.add_detail(a, c, "丙", "认识")                     # 甲和丙有关系线：丙排前面
         text, btns = self.say("约会", member="M1", group="G1")[0]
         self.assertIn("选一个人", text)
-        self.assertEqual(btns[0], ("丙", "约会 时间 地点 丙", False))
-        self.assertIn(("乙", "约会 时间 地点 乙", False), btns)
+        self.assertEqual(btns[0], ("丙", "约会 丙 ", False))
+        self.assertIn(("乙", "约会 乙 ", False), btns)
         self.assertNotIn("甲", [b[0] for b in btns])
         self.assertEqual(btns[-2:], [("自己写", "约会 ", False), ("帮助", "帮助", True)])
         _t, btns = self.say("电话", member="M1", group="G1")[0]
-        self.assertIn(("乙", "电话 时间 乙", False), btns)
+        self.assertIn(("乙", "电话 乙 ", False), btns)
         self.assertIn("「时间、地点」两个字还没换", self.say("约会 时间 地点 乙", member="M1", group="G1")[0][0])   # 忘了换占位字
         self.assertIn("「地点」两个字还没换", self.say("约会 1400-1500 地点 乙", member="M1", group="G1")[0][0])
 
@@ -377,21 +377,21 @@ class ButtonsE2E(unittest.TestCase):
         self.assertIn(("乙", "约会 乙", True), btns)                                   # 第一步：点了直接发
         text, btns = self.say("约会 乙", member="M1", group="G1")[0]
         self.assertIn("和 乙 去哪儿", text)
-        self.assertIn(("咖啡厅", "约会 时间 咖啡厅 乙", False), btns)
-        self.assertIn(("花园", "约会 时间 花园 乙", False), btns)
+        self.assertIn(("咖啡厅", "约会 乙 咖啡厅 ", False), btns)
+        self.assertIn(("花园", "约会 乙 花园 ", False), btns)
         self.assertNotIn("密室", [b[0] for b in btns])                                 # 没钥匙
-        self.assertIn(("别的地方", "约会 时间 地点 乙", False), btns)
+        self.assertIn(("别的地方", "约会 乙 ", False), btns)
         self.assertEqual(btns[-1], ("换个人", "约会", True))
         a = roles.get_role_by_name("甲")["id"]
         rpg.set_key(a, next(p["id"] for p in rpg.places() if p["name"] == "密室"), True)
         set_config("place_system_enabled", "1")                                          # 只能用预设地点
         _t, btns = self.say("约会 乙/丙", member="M1", group="G1")[0]
-        self.assertIn(("密室", "约会 时间 密室 乙/丙", False), btns)
+        self.assertIn(("密室", "约会 乙/丙 密室 ", False), btns)
         self.assertNotIn("别的地方", [b[0] for b in btns])
         self.assertIn("用法", self.say("约会 不存在的人", member="M1", group="G1")[0][0])   # 名字不认得：照旧给用法
         set_config("ext:places", "0")                                                    # 关了地点：回到一步填好
         _t, btns = self.say("约会", member="M1", group="G1")[0]
-        self.assertIn(("乙", "约会 时间 地点 乙", False), btns)
+        self.assertIn(("乙", "约会 乙 ", False), btns)
 
     def test_wish_list_buttons(self):
         """看心愿：一个心愿一段；自己挂的给「撤」，别人的给「摘」；都只填不发。挂心愿不带东西：有预设地点给地点按钮。"""
@@ -418,14 +418,14 @@ class ButtonsE2E(unittest.TestCase):
         with get_conn() as c:
             c.execute("DELETE FROM rpg_place_keys"); c.execute("DELETE FROM rpg_places")
         out = self.say("挂心愿", member="M1", group="G1")[0]                              # 没有预设地点：用法 + 填入
-        self.assertEqual(out[1], [("填入输入框", "挂心愿 时间 地点 ", False)])
+        self.assertEqual(out[1], [("填入输入框", "挂心愿 ", False)])
         with get_conn() as c:
             c.execute("DELETE FROM rpg_place_keys"); c.execute("DELETE FROM rpg_places")
         set_config("ext:places", "1"); rpg.save_place("花园")
         text, btns = self.say("挂心愿", member="M1", group="G1")[0]
         self.assertIn("选地点", text)
-        self.assertIn(("花园", "挂心愿 时间 花园 ", False), btns)
-        self.assertIn(("别的地方", "挂心愿 时间 地点 ", False), btns)
+        self.assertIn(("花园", "挂心愿 花园 ", False), btns)
+        self.assertIn(("别的地方", "挂心愿 ", False), btns)
 
     def test_dinner_seat_buttons(self):
         """晚餐：座位表下面挂空位按钮，点了直接发「入座 N」；坐了的位子在新的一条里就没有了；坐不上的也给现在的空位。"""
@@ -488,6 +488,39 @@ class ButtonsE2E(unittest.TestCase):
         relations.add_detail(a, b, "乙", "第一段")
         out = self.say("查看关系线 乙", member="M1", group="G1")
         self.assertEqual(out[-1][1], [("接着写", "拉线 乙 ", False), ("回列表", "查看关系线", True), ("图片", "查看关系线 乙 图片", True)])
+
+    def test_too_fast_puts_text_back(self):
+        """短信、送礼、寄信还在冷却：挂「放回输入框」，原文一字不差、只填不发；发不了按钮就只有原来那句。"""
+        set_config("sms_cooldown_sec", "60"); set_config("gift_cooldown_sec", "60")
+        self.say("短信 乙 第一条", member="M1", group="G1")
+        for raw in ("短信 乙 第二条，\n换行也要在", "短信\n对象：乙\n内容：竖着写的"):
+            text, btns = self.say(raw, member="M1", group="G1")[-1]
+            self.assertIn("发得太快了", text)
+            self.assertIn("放回输入框", text)
+            self.assertEqual(btns, [("放回输入框", raw, False)])
+        self.say("送礼 乙 玫瑰 给你", member="M1", group="G1")
+        for raw in ("送礼 乙 百合 再给你", "送礼 乙、丙 百合 再给你"):
+            self.assertEqual(self.say(raw, member="M1", group="G1")[-1][1], [("放回输入框", raw, False)])
+        text, btns = self.say("短信 乙 " + "长" * 700, member="M1", group="G1")[-1]        # 太长：别的规矩先拦，不挂
+        self.assertEqual(btns, [])
+        set_config("msg_max_len", "2000")
+        text, btns = self.say("短信 乙 " + "长" * 700, member="M1", group="G1")[-1]        # 放不下：照旧只有文字
+        self.assertIn("发得太快了", text)
+        self.assertNotIn("放回输入框", text)
+        self.assertEqual(btns, [])
+        set_config("qq_buttons", "0")
+        text, btns = self.say("短信 乙 第二条", member="M1", group="G1")[-1]
+        self.assertIn("发得太快了", text)
+        self.assertNotIn("按钮", text)
+        self.assertEqual(btns, [])
+
+    def test_letter_cooldown_puts_text_back(self):
+        set_config("ext:letters", "1"); set_config("wl_cooldown_min", "5")
+        self.say("发送信件\n收件人：乙\n内容：第一封", member="M1", group="G1")
+        raw = "发送信件\n收件人：乙\n内容：第二封"
+        text, btns = self.say(raw, member="M1", group="G1")[-1]
+        self.assertIn("寄信冷却中", text)
+        self.assertEqual(btns, [("放回输入框", raw, False)])
 
     def test_usage_has_fill(self):
         text, btns = self.say("约会 1400-1500", member="M1", group="G1")[0]
@@ -560,7 +593,7 @@ class ButtonsE2E(unittest.TestCase):
 
     def test_template_has_fill_button(self):
         text, btns = self.say("格式私约")[0]                 # 老叫法照样认，给的是新名字的模板
-        self.assertIn("约会 时间 地点", text)
+        self.assertIn("约会 对方 地点 时间", text)
         self.assertIn("结束约会", text)
         self.assertEqual(btns, [("填入输入框", "约会 ", False)])
         text, btns = self.say("格式撤回")[0]
@@ -733,7 +766,7 @@ class ButtonsE2E(unittest.TestCase):
         """按钮发不出去（关了 / QQ 拒收）：选人卡片改发纯文字，列出名字和照抄的格式，不说「点」。"""
         set_config("ext:lovemail", "1")
         set_config("qq_buttons", "0")
-        for cmd, want in (("短信", "短信"), ("心动信", "发送对象："), ("约会", "约会 时间 地点 对方"), ("电话", "电话 时间 对方")):
+        for cmd, want in (("短信", "短信"), ("心动信", "发送对象："), ("约会", "约会 对方 地点 时间"), ("电话", "电话 对方 时间")):
             out = self.say(cmd, member="M1", group="G1")
             text = "\n".join(o[0] for o in out)
             self.assertTrue(all(o[1] == [] for o in out), out)

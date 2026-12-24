@@ -225,14 +225,20 @@ async def rename(app_id: str, gid: str, name: str) -> str:
     return err
 
 
-async def room_rename(bot_id: str, group_row, name: str) -> None:
-    """房间群改名（群号池里 qq: 开头的群）。改不成只记日志，不影响房间本身。"""
-    from . import pool
+async def room_rename(bot_id: str, group_row, name: str) -> str:
+    """房间群改名（群号池里 qq: 开头的群）。改不成不影响房间本身：记日志、记一笔欠账，小号恢复后自动补（core/roomnames.py）。
+    返回空串表示成功，否则是原因。"""
+    from . import pool, roomnames
     if not pool.is_qq_only(group_row):
-        return
-    err = await rename(bot_id, group_row["real_gid"], name)
+        return ""
+    try:
+        err = await rename(bot_id, group_row["real_gid"], name)
+    except Exception as e:  # noqa: BLE001 连接刚断时 websockets 抛的不是 QQLinkError
+        err = f"没改成：{e or type(e).__name__}"
+    roomnames.note(bot_id, str(group_row["real_gid"]), not err)
     if err:
         log.warning(f"[房间群] 改名失败 {group_row['real_gid']} → {name}：{err}")
+    return err
 
 
 # ---------- 断线提醒 ----------

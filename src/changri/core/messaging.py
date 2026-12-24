@@ -31,6 +31,13 @@ def cooldown_left(role_id: int, kind: str) -> int:
     return max(0, last + cd - int(time.time()))
 
 
+TOO_FAST = "发得太快了"      # 短信、送礼、回匿名还在冷却时回复的开头；群里靠它决定要不要挂「放回输入框」
+
+
+def too_fast(left: int) -> str:
+    return f"{TOO_FAST}，{left} 秒后再试。"
+
+
 RECALL_WINDOW = 120   # 官方接口只允许撤回 2 分钟内的消息
 
 

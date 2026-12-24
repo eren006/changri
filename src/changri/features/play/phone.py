@@ -82,7 +82,7 @@ def register(app, ctx):
         place = f.get("place", "").strip()
         if place == "__own__":                          # 下拉里选了「自己写」
             place = f.get("place_own", "").strip()
-        if kind == "踩点":                               # 踩点：一个人的群，不带别人，地点必填（和群里「踩点 时间 地点」一样）
+        if kind == "踩点":                               # 踩点：一个人的群，不带别人，地点必填（和群里「踩点 地点 时间」一样）
             if not rooms_core.stakeout_enabled():
                 flash(f"{tr('踩点')}没有开放")
                 return redirect(url_for("appoint_page"))

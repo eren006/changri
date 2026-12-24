@@ -10,7 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 os.environ["CHANGRI_DB_PATH"] = str(Path(tempfile.mkdtemp()) / "sv.db")
 
-from changri.core import announce, roles, season, seasonview  # noqa: E402
+from changri.core import announce, roles, season, seasonarchive, seasonview  # noqa: E402
 from changri.core.db import get_conn, init_db, set_config  # noqa: E402
 from changri.phone.app import create_phone_app  # noqa: E402
 
@@ -73,7 +73,7 @@ class SeasonView(unittest.TestCase):
         self.assertNotIn("哈哈哈", room)                                                # 闲聊不上网页
         txt = self.c.get(f"{root}/room/{self.rid}.txt")
         self.assertEqual(txt.status_code, 200)
-        self.assertIn("哈哈哈（闲聊）", txt.get_data(as_text=True))                      # TXT 里带着闲聊
+        self.assertNotIn("哈哈哈", txt.get_data(as_text=True))                           # 玩家下载的 TXT 跟网页一样，不带闲聊
         self.assertIn("甲：你好呀", txt.get_data(as_text=True))
         self.assertNotIn("甲：甲：", txt.get_data(as_text=True))                           # 不会「甲：甲：」
         ev = self.c.get(root + "/events").get_data(as_text=True)
@@ -150,6 +150,12 @@ class SeasonView(unittest.TestCase):
     def test_zip_all_txt(self):
         import io
         import zipfile
+        room = {**seasonview.room(self.sid, self.rid)["raw"], "kind": "微信"}
+        room["lines"] = room["lines"] + [{**room["lines"][1], "text": "到家了（截图发我）"}, {**room["lines"][1], "text": "（全是场外)"}]
+        mine, pub = seasonarchive.room_text("春季", room), seasonarchive.room_text("春季", room, public=True)
+        self.assertIn("乙：哈哈哈", mine); self.assertIn("乙：到家了", mine)                   # 微信不用写名字，管理员导出照样有
+        self.assertNotIn("截图", mine); self.assertNotIn("场外", mine)
+        self.assertIn("你好呀", pub); self.assertNotIn("哈哈哈", pub); self.assertNotIn("到家了", pub)     # 玩家能下的那份不放
         z = zipfile.ZipFile(io.BytesIO(seasonview.all_text_zip(self.sid)))
         self.assertEqual(len(z.namelist()), 1)
         self.assertIn("咖啡厅", z.namelist()[0])

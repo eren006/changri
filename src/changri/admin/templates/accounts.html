@@ -19,7 +19,7 @@
     <span class="btns"><details class="panel"><summary class="btn">{{ ic.plus() }}生成管理员账号</summary>
       <form class="form" method="post" action="{{ url_for('accounts_generate') }}">{{ csrf() }}
         <div class="fields"><div><label for="gn">备注（选填，比如给谁用的）</label><input id="gn" type="text" name="note" maxlength="30"></div></div>
-        <p class="note">系统会随机生成账号名和密码。管理员能管角色、心动信、关系线和设置，看不到机器人密钥，也不能管理账号。</p>
+        <p class="note">系统会随机生成账号名和密码。管理员能管角色、心动信、关系线和设置，也能开关功能；看不到机器人密钥，不能管理账号，也不能更新、重启。</p>
         <div class="actions"><button class="btn" type="submit">生成</button><button class="btn ghost" type="button" onclick="this.closest('details').open=false">取消</button></div>
       </form></details></span></div>
   <div class="rowlist">

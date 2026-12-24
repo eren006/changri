@@ -4,7 +4,7 @@
 - 数据来自季度档案（core/seasonarchive.py：结束季度、收尾时各存一次），所以「收尾」清空以后链接照样能看。
 - 每季一个链接：「结束季度」时自动打开，把链接发到后台群（没设后台群就不发，不往公告群发）；管理员要的话自己转发。
   管理员也可以发「复盘网页」（再发一次到后台群）、「复盘网页 关闭」、「复盘网页 换链接」（旧链接失效），后台「季度与出场 → 往季」里也能开关。
-- 只读、不用登录；token 是 32 位随机串。只放结束了的场次，只放戏文（TXT 里带着闲聊、标了「闲聊」）。
+- 只读、不用登录；token 是 32 位随机串。只放结束了的场次，只放戏文，下载的 TXT 也一样，不带闲聊。
 - 短信、礼物、心动信能在后台「复盘网页」设置里分别关掉；心动信只显示署名，不显示真实寄信人。
 - 页面挂在小手机的服务上（/v/…），要开着小手机、填了小手机的访问网址。
 """
@@ -187,8 +187,9 @@ def room(season_id: int, room_id: int) -> dict | None:
 
 
 def room_text(season_id: int, room_id: int) -> str:
+    """复盘网页上「下载 TXT」：玩家都能下，跟网页一样只放戏文，不带闲聊。"""
     e = room(season_id, room_id)
-    return seasonarchive.room_text(season_name(season_id), e["raw"]) if e else ""
+    return seasonarchive.room_text(season_name(season_id), e["raw"], public=True) if e else ""
 
 
 def all_text_zip(season_id: int) -> bytes:

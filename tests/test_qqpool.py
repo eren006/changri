@@ -587,6 +587,7 @@ class Review(unittest.TestCase):
         d1 = [d for d in roomlog.day_summary(roomlog.events()) if d["label"] == "D1"][0]
         self.assertEqual((d1["sms"], d1["gift"]), (1, 1))
         self.assertIn("[", roomlog.export_text(rid))
+        self.assertNotIn("哈哈哈", roomlog.export_text(rid))                               # 导出也不带闲聊
         rv = roomlog.review_text(rid)
         self.assertIn("今天天气真好", rv)
         self.assertNotIn("哈哈哈", rv)                                                     # 复盘只放戏文，闲聊不放
@@ -597,6 +598,10 @@ class Review(unittest.TestCase):
         self.assertIn("个约会/房间", c.get("/reviews?role=甲").get_data(as_text=True))
         lab = roomlog.day_summary(roomlog.events())[0]["label"]
         self.assertIn("今天天气真好", c.get(f"/reviews/day/{lab}?role=甲").get_data(as_text=True))
+        day = c.get(f"/reviews/day/{lab}?role=甲").get_data(as_text=True)
+        ev = next(e for e in roomlog.events() if e["type"] == "room" and e["id"] == rid)
+        self.assertIn(f"戏文 {ev['n']} 条 · {ev['chars']} 字，闲聊 {ev['chat']} 条", day)      # 条数把闲聊分开写
+        self.assertIn("哈哈哈", day)                                                      # 展开聊天里照样看得到
         self.assertIn("R%d" % rid, c.get("/reviews/day/all").get_data(as_text=True))
         self.assertIn("今天天气真好", c.get(f"/reviews/{rid}").get_data(as_text=True))
         self.assertEqual(c.get(f"/reviews/{rid}/export").status_code, 200)

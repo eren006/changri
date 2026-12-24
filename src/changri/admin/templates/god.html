@@ -82,7 +82,7 @@
   {% for p in people %}
   <a class="row rp" href="{{ url_for('god_page', role=p.id) }}" data-n="{{ p.name }} {{ p.short or '' }}{% if p.extras %} {{ p.extras|join(' ') }}{% endif %}">
     <span class="av" aria-hidden="true">{{ p.name[:1] }}</span>
-    <div class="nm"><b>{{ p.name }}</b>{% if p.short %} <span class="short">{{ p.short }}</span>{% endif %}{% if p.is_npc %} <span class="kind">NPC</span>{% endif %}
+    <div class="nm"><b>{{ p.name }}</b>{% if p.short %} <span class="short">{{ p.short }}</span>{% endif %}{% if p.is_npc %} <span class="kind">{{ '万能 NPC' if p.universal else 'NPC' }}</span>{% endif %}
       <div class="muted">{{ p.gender }} · {{ p.age }} 岁{% if p.gid %} · 个人群 <span class="tabular">{{ p.gid }}</span>{% endif %}</div>
       {% for q in p.extras %}<div class="muted extra">└ 额外账号 <span class="tabular">{{ q }}</span></div>{% endfor %}</div>
     {% if not p.bound or p.closed or p.locked %}<div class="flags">
@@ -110,10 +110,18 @@
 <p class="empty">还没有角色。玩家在自己的个人群里发「创建新角色 名字」，就会出现在这里。</p>
 {% endif %}
 
+{% macro npc_profile(n) %}<details><summary class="linkbtn">改档案</summary>
+          <form method="post" action="{{ url_for('season_npc_profile', role_id=n.id) }}" class="form" style="margin-top:6px">{{ csrf() }}
+            <textarea name="lines" rows="3" placeholder="和玩家在群里发的一样，一行一条：&#10;修改皮相 某某&#10;修改年龄 30&#10;修改简称 阿某"></textarea>
+            <p class="muted" style="margin:4px 0">能改：修改名字 / 修改性别 / 修改年龄 / 修改皮相 / 修改签名 / 修改简称。后台代改不受冷却限制。</p>
+            <div class="actions"><button class="btn sm" type="submit">保存</button></div>
+          </form>
+        </details>{% endmacro %}
+{% set uni = npcs|selectattr("universal")|list %}{% set plain = npcs|rejectattr("universal")|list %}
 {#- NPC 原来在「季度与出场」页，作者 2026-12-11 让挪到角色这一区，和上面的玩家列表之间隔一道明显的分割线 -#}
 <div class="npc-split" role="separator" aria-hidden="true"><span>NPC</span></div>
 <section id="npc">
-  <div class="sec-head keep"><h2>NPC<span class="n">{{ npcs|length }} 个</span></h2>
+  <div class="sec-head keep"><h2>NPC<span class="n">{{ plain|length }} 个</span></h2>
     <span class="btns"><details class="panel"><summary class="btn">{{ ic.plus() }}添加 NPC</summary>
       <div class="form">
         <form method="post" action="{{ url_for('season_npc_create') }}">{{ csrf() }}
@@ -123,24 +131,57 @@
           <div class="fields"><div><label for="ns">或者把已有的角色设为 NPC</label><select id="ns" name="name">{% for o in npc_others %}<option>{{ o.name }}</option>{% endfor %}</select></div></div>
           <div class="actions"><button class="btn" type="submit">设为 NPC</button><button class="btn ghost" type="button" onclick="this.closest('details').open=false">取消</button></div></form>{% endif %}
       </div></details></span></div>
-  {% if npcs %}<div class="rowlist">{% for n in npcs %}
+  {% if plain %}<div class="rowlist">{% for n in plain %}
     <div class="row"><div class="nm"><b>{{ n.name }}</b><div class="muted">{{ '有个人群（也可以在群里自己发「修改皮相」这些指令）' if n.groups else '没有个人群' }}</div><div class="muted">{{ n.profile }}</div>
-        <details><summary class="linkbtn">改档案</summary>
-          <form method="post" action="{{ url_for('season_npc_profile', role_id=n.id) }}" class="form" style="margin-top:6px">{{ csrf() }}
-            <textarea name="lines" rows="3" placeholder="和玩家在群里发的一样，一行一条：&#10;修改皮相 某某&#10;修改年龄 30&#10;修改简称 阿某"></textarea>
-            <p class="muted" style="margin:4px 0">能改：修改名字 / 修改性别 / 修改年龄 / 修改皮相 / 修改签名 / 修改简称。后台代改不受冷却限制。</p>
-            <div class="actions"><button class="btn sm" type="submit">保存</button></div>
-          </form>
-        </details></div>
+        {{ npc_profile(n) }}</div>
       <div class="acts"><form method="post" action="{{ url_for('season_npc_flag') }}" onsubmit="return confirm('改回普通角色？')">{{ csrf() }}<input type="hidden" name="name" value="{{ n.name }}"><input type="hidden" name="on" value="0"><button class="linkbtn">取消 NPC</button></form></div></div>{% endfor %}</div>
   {% else %}<p class="empty">还没有 NPC。NPC 不参与出场抽签、漂流瓶、群体闹钟，群里管理员也可以发「设为NPC 角色名」「创建NPC 名字」。</p>{% endif %}
+</section>
+
+{#- 万能 NPC 只能在这里加（作者 2026-12-24 定）：群里「创建NPC」和上面的「添加 NPC」建的都是普通 NPC -#}
+<section id="uninpc">
+  <div class="sec-head keep"><h2>万能 NPC<span class="n">{{ uni|length }} 个</span></h2>
+    <span class="btns"><details class="panel"><summary class="btn">{{ ic.plus() }}添加万能 NPC</summary>
+      <div class="form">
+        <form method="post" action="{{ url_for('season_npc_create') }}">{{ csrf() }}<input type="hidden" name="universal" value="1">
+          <div class="fields"><div><label for="un">创建一个新的万能 NPC（会给一个认群码，在给它用的群里发「认群 码」）</label><input id="un" name="name" maxlength="20" placeholder="名字，不带空格"></div></div>
+          <div class="actions"><button class="btn" type="submit">创建</button></div></form>
+        {% if plain %}<form method="post" action="{{ url_for('season_npc_universal') }}" style="margin-top:14px">{{ csrf() }}<input type="hidden" name="on" value="1">
+          <div class="fields"><div><label for="us">或者把已有的普通 NPC 改成万能 NPC</label><select id="us" name="role_id">{% for n in plain %}<option value="{{ n.id }}">{{ n.name }}</option>{% endfor %}</select></div></div>
+          <div class="actions"><button class="btn" type="submit">改成万能 NPC</button><button class="btn ghost" type="button" onclick="this.closest('details').open=false">取消</button></div></form>{% endif %}
+      </div></details></span></div>
+  <div class="unote">
+    <p><b>用来演临时剧情。</b>比如两个人正在约会，忽然有个快递员来敲门。普通 NPC 要先被邀请，说的话才进复盘；万能 NPC 不用邀请，在哪个约会群、电话群里都能突然开口，说的话直接进复盘。一个号可以在不同的群里演不同的人。</p>
+    <h3>怎么准备</h3>
+    <ol><li>点「添加万能 NPC」。只能在这里加，群里发「创建NPC」建的都是普通 NPC。</li>
+      <li>扮 TA 的人在给 TA 用的群里发「认群 码」，再照机器人的提示做完。</li>
+      <li>把扮 TA 的 QQ 号拉进约会、电话要用的那些备用群，平时就留在里面。</li></ol>
+    <h3>怎么说话</h3>
+    <div class="uways">
+      <div><b>演一个人</b><q>神秘快递员<br>开门，有你的信。</q><span>第一行写名字，换行写内容；写成「神秘快递员：开门」也行。名字随便起，不用先建，只是不能用玩家的名字。</span></div>
+      <div><b>当旁白</b><q>窗外忽然下起了雨。</q><span>不写名字，就记成「旁白」。有好几行的话，第一行要带标点，不然会被当成名字。</span></div>
+      <div><b>闲聊</b><q>（我去吃个饭）</q><span>写在括号里的不进复盘。</span></div>
+    </div>
+    <h3>玩家会知道吗</h3>
+    <p>机器人不会提前告诉玩家，邀请和参与者名单里也没有 TA。但群成员名单里看得到这个 QQ 号，建议每个备用群都放着它，玩家就猜不到哪一场会出事。</p>
+    <p>TA 说的话不会改变轮到谁回，也不算进玩家的字数。只在小手机里聊、没有 QQ 群的房间，TA 进不去。</p>
+  </div>
+  {% if uni %}<div class="rowlist">{% for n in uni %}
+    <div class="row"><div class="nm"><b>{{ n.name }}</b>
+        {% if not n.groups %}<div class="warnt">还没认群，现在用不了。让扮 TA 的人在给 TA 用的群里发「认群 码」；码过期了，点「看认群码」进去重新生成。</div>
+        {% elif n.need_qq %}<div class="warnt">还没绑 QQ，在 QQ 小号管的群里说话认不出是 TA。让扮 TA 的人在 TA 自己的群里发「绑定QQ QQ号」。</div>
+        {% else %}<div class="muted">准备好了，在群里随时能开口</div>{% endif %}
+        {{ npc_profile(n) }}</div>
+      <div class="acts">{% if not n.groups %}<a class="linkbtn" href="{{ url_for('god_page', role=n.id) }}">看认群码</a>{% endif %}
+        <form method="post" action="{{ url_for('season_npc_universal') }}" onsubmit="return confirm('改回普通 NPC？以后要被邀请，说的话才进复盘。')">{{ csrf() }}<input type="hidden" name="role_id" value="{{ n.id }}"><input type="hidden" name="on" value="0"><button class="linkbtn">改回普通 NPC</button></form></div></div>{% endfor %}</div>
+  {% else %}<p class="empty">还没有万能 NPC。</p>{% endif %}
 </section>
 
 {% else %}
 <p class="back"><a href="{{ url_for('god_page') }}">← 所有角色</a></p>
 <div class="godhead">
   <span class="av big">{{ role.name[:1] }}</span>
-  <div><h1>{{ role.name }}{% if profile.short %} <span class="short">{{ profile.short }}</span>{% endif %}{% if role.is_npc %} <span class="kind">NPC</span>{% endif %}</h1>
+  <div><h1>{{ role.name }}{% if profile.short %} <span class="short">{{ profile.short }}</span>{% endif %}{% if role.is_npc %} <span class="kind">{{ '万能 NPC' if role.universal else 'NPC' }}</span>{% endif %}</h1>
     <p class="muted">{{ profile.gender }} · {{ profile.age }} 岁 · 皮相 {{ profile.look or '未填' }}{% if perms %}　·　<span class="warnt">{{ perms|length }} 项功能关了</span>{% endif %}{% if locks %}　·　<span class="warnt">{{ locks|length }} 段时间锁了</span>{% endif %}</p></div>
   <form method="get" class="swap"><input type="hidden" name="tab" value="{{ tab }}"><select name="role" onchange="this.form.submit()" aria-label="换一个人">{% for p in people %}<option value="{{ p.id }}" {{ 'selected' if p.id == role.id }}>{{ p.name }}</option>{% endfor %}</select></form>
 </div>
@@ -325,6 +366,17 @@
 .ui .npc-split{display:flex;align-items:center;gap:14px;margin:56px 0 28px;color:var(--mute);font:600 12px var(--sans);letter-spacing:.2em}
 .ui .npc-split::before,.ui .npc-split::after{content:"";flex:1;height:0;border-top:2px dashed var(--line)}
 .ui .npc-split span{padding:4px 14px;border:1px solid var(--line);border-radius:999px;background:var(--surface)}
+.ui #uninpc{margin-top:48px}
+.ui .unote{max-width:760px;margin:0 0 20px}
+.ui .unote p{margin:6px 0}
+.ui .unote h3{margin:20px 0 6px;font-size:15px}
+.ui .unote ol{margin:6px 0;padding-left:1.4em}
+.ui .unote li{margin:4px 0}
+.ui .uways{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.ui .uways>div{display:flex;flex-direction:column;gap:8px;padding:14px;border:1px solid var(--line);border-radius:var(--r-ctl);background:var(--surface)}
+.ui .uways q{quotes:none;padding:8px 10px;border-radius:8px;background:var(--soft)}
+.ui .uways span{color:var(--mute);font-size:13px;line-height:1.6}
+@media (max-width:720px){.ui .uways{grid-template-columns:1fr}}
 .ui .rolehead{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
 .ui .rolehead h1{margin:0}
 .ui .rolehead+.lede{margin-top:12px;margin-bottom:28px}

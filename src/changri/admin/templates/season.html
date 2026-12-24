@@ -145,17 +145,63 @@
   {% endif %}
 </section>
 
-<section>
+{% macro ent(act, label, role=None, cls='btn ghost', ask='') %}<form method="post" action="{{ url_for('season_entrance', act=act) }}"{% if ask %} onsubmit="return confirm('{{ ask }}')"{% endif %}>{{ csrf() }}{% if role %}<input type="hidden" name="role" value="{{ role }}">{% endif %}<button class="{{ cls }}" type="submit">{{ label }}</button></form>{% endmacro %}
+{% macro ent_submit(q, cls) %}<details class="panel"><summary class="{{ cls }}">替他发</summary>
+  <form class="form" method="post" enctype="multipart/form-data" action="{{ url_for('season_entrance', act='submit') }}">{{ csrf() }}<input type="hidden" name="role" value="{{ q.role_id }}">
+    <div class="fields">
+      <div class="wide"><label for="et{{ q.role_id }}">「{{ q.name }}」的出场内容</label><textarea id="et{{ q.role_id }}" name="text" rows="5" maxlength="1500"></textarea></div>
+      <div class="wide"><label for="ei{{ q.role_id }}">图片（可以不放，最多 3 张）</label><input id="ei{{ q.role_id }}" type="file" name="images" accept="image/*" multiple></div>
+    </div>
+    <p class="note">{% if ent_state == 'on' and ent_cur and ent_cur.role_id == q.role_id %}点了就会发到戏群，开头写着「{{ q.name }}」，跟本人交的一样。{% else %}先存好，轮到「{{ q.name }}」时自动发到戏群，跟本人交的一样。{% endif %}{% if q.text or q.n_img %}本人已经交过一份，在这里交会把那份换掉。{% endif %}</p>
+    <div class="actions"><button class="btn" type="submit">{{ '发到戏群' if ent_state == 'on' and ent_cur and ent_cur.role_id == q.role_id else '存好' }}</button>{{ cancel() }}</div></form></details>{% endmacro %}
+<section id="entrance">
+  <style>
+  .ui .entlist{max-width:760px;margin-top:20px}
+  .ui .entlist>.row{align-items:center;padding:12px 0}
+  .ui .entlist .no{flex:none;width:26px;color:var(--mute);font-variant-numeric:tabular-nums}
+  .ui .entlist .row.off .nm b{color:var(--mute);font-weight:500}
+  .ui .entlist .acts:has(details[open]){flex:1 1 100%}
+  .ui .entlist .acts:has(details[open])>form{display:none}
+  .ui #entrance details[open]>summary.btn{display:none}
+  .ui #entrance summary.btn{box-sizing:border-box;line-height:1.3;margin:0}
+  .ui #entrance .btn:where(button,details:not([open])>summary){min-height:42px;padding-top:0;padding-bottom:0;display:inline-flex;align-items:center;justify-content:center}
+  .ui #entrance .btn.sm{min-height:34px;font-size:13px}
+  @media (max-width:720px){.ui #entrance .btn,.ui #entrance .btn.sm{min-height:44px}}
+  .ui .entlist details[open]{flex:1 1 100%}
+  .ui .entlist>.row:has(details[open]){flex-wrap:wrap}
+  @media (max-width:720px){.ui .entlist>.row{flex-wrap:nowrap;gap:10px}.ui .entlist .nm{flex:1 1 0}.ui .entlist .row form{margin:0}.ui .entlist .acts{flex-wrap:nowrap;gap:8px}.ui .entlist>.row:has(details[open]),.ui .entlist .acts:has(details[open]){flex-wrap:wrap}}
+  </style>
   <div class="sec-head keep"><h2>出场</h2></div>
-  <div class="stats">
-    <div class="stat"><b style="font-size:16px">{% if stage %}<span class="dot ok"></span>已设置{% else %}<span class="dot warn"></span>还没设置{% endif %}</b><span>戏群{% if stage %}（机器人 {{ stage[0] }}）{% else %}：管理员在戏群里发「设为戏群」{% endif %}</span></div>
-    <div class="stat"><b style="font-size:16px">{% if not queue %}还没抽顺序{% elif entrance_on %}进行中{% else %}未开始或已完成{% endif %}</b><span>出场状态</span></div>
+  {% set left = queue|rejectattr('done')|list %}{% set out = queue|selectattr('done', 'equalto', 2)|list %}{% set came = queue|selectattr('done', 'equalto', 1)|list %}
+  <div class="nowcard">
+    <div class="top"><div class="sl"><div class="snm">{{ {'none':'还没抽顺序','ready':'顺序抽好了','paused':'出场已结束','done':'都出完了'}.get(ent_state) or '轮到 ' ~ ent_cur.name }}</div>
+        <span class="kind {{ 'ok' if ent_state == 'on' }}">{{ {'none':'没开始','ready':'没开始','on':'进行中','paused':'中途结束，还有 ' ~ left|length ~ ' 位没出场','done':'已完成'}[ent_state] }}</span></div>
+      {% if queue %}<div class="day"><b class="tabular">{{ came|length }}/{{ queue|length - out|length }}</b><span>已出场</span></div>{% endif %}</div>
+    <div class="kv"><span>戏群</span><b>{% if stage %}<span class="dot ok"></span>已设置{% else %}<span class="dot warn"></span>还没设置{% endif %}</b></div>
   </div>
+  {% if not stage %}<p class="note">在出场用的群里发「设为戏群」，设好才能开始出场。</p>{% endif %}
+  <div class="nowacts">
+    {% if ent_state == 'on' %}
+      {% if ent_cur.text or ent_cur.n_img %}{{ ent('start', '再发一次', cls='btn') }}{% else %}{{ ent_submit(ent_cur, 'btn') }}{% endif %}
+      {% if left|length > 1 %}{{ ent('skip', '挪到最后', ent_cur.role_id) }}{% endif %}
+      {{ ent('remove', '这次不出场', ent_cur.role_id) }}
+      {{ ent('end', '结束出场', cls='btn ghost danger', ask='现在结束出场？还有 ' ~ left|length ~ ' 位没出场，不会再提醒他们。之后还能接着来。') }}
+    {% else %}
+      {% if ent_state in ('ready', 'paused') and stage %}{{ ent('start', '接着出场' if ent_state == 'paused' else '开始出场', cls='btn') }}{% endif %}
+      {{ ent('draw', '重新抽顺序' if queue else '抽取出场顺序', cls='btn ghost' if queue else 'btn', ask='重新抽一遍顺序？现在的进度和大家提前交好的内容都会清掉，找不回来。' if queue else '') }}
+    {% endif %}
+  </div>
+  {% if ent_state == 'on' and (ent_cur.text or ent_cur.n_img) %}<p class="note">「{{ ent_cur.name }}」的内容已经交了，正在发。过一会儿刷新还停在这里，就是没发出去：看看机器人在不在线、戏群有没有允许机器人主动说话，再点「再发一次」。</p>{% endif %}
   {% if queue %}
-  <div class="queue">
-    {% for q in queue %}<span class="q {{ 'done' if q.done else ('sub' if q.text) }}"><em>{{ loop.index }}</em>{{ q.name }}<span class="muted">{{ '已出场' if q.done else ('已提交' if q.text else '未提交') }}</span></span>{% endfor %}
+  <div class="rowlist entlist">
+    {% for q in queue %}{% set iscur = ent_state == 'on' and ent_cur.role_id == q.role_id %}
+    <div class="row {{ 'off' if q.done }}"><span class="no">{{ loop.index }}</span>
+      <div class="nm"><b>{{ q.name }}</b> <span class="muted">{{ '这次不出场' if q.done == 2 else '已出场' if q.done else '正轮到' if iscur else '交好了' if q.text or q.n_img else '还没交' }}</span></div>
+      {% if q.done == 2 %}<div class="acts">{{ ent('add', '加回来', q.role_id, 'btn sm ghost') }}</div>
+      {% elif not q.done and not iscur %}<div class="acts">{{ ent_submit(q, 'btn sm ghost') }}{{ ent('remove', '不出场', q.role_id, 'btn sm ghost') }}</div>{% endif %}</div>
+    {% endfor %}
   </div>{% endif %}
-  <p class="note">出场用的指令都在群里发：抽取出场顺序、开始出场、跳过出场、查看出场状态；玩家发「提交出场 角色名 内容」。</p>
+  <p class="note">这些在群里也能发：抽取出场顺序、开始出场、结束出场、跳过出场（挪到最后）、移出出场顺序 角色名、加回出场顺序 角色名、查看出场状态。「提交出场 角色名 内容」玩家发是交自己的，管理员发可以替任何人交。</p>
 </section>
 
 <p class="note" id="npc">NPC 挪到「角色」页了：<a href="{{ url_for('god_page') }}#npc">去「角色」页管 NPC →</a></p>

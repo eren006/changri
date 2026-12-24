@@ -13,7 +13,7 @@
   record.py  复盘：官方机器人在房间群里收到的发言。
 """
 from .common import (  # noqa: F401
-    NEED_ROLE, NOT_ADMIN, SEP, _cmd, _me, _is_admin,
+    NEED_ROLE, NOT_ADMIN, SEP, _cmd, _me, _own_clash, _is_admin,
     _names, _resolve, _push, _qq_hint, _push_group, _to_group,
     _group_line, _slot, finish_with_gid, RP_FORMAT_TIP, _room_text,
     _invite, _why_missed, _missed_line, _announce_in_room,

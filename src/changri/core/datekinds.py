@@ -323,6 +323,42 @@ def save_all(edits: dict[str, dict], words: dict[str, str] | None = None) -> str
     return ""
 
 
+def replace_all(new: dict[str, dict], words: dict[str, str]) -> str:
+    """整套换成 new = {大类: {base, items}} 和 words（全部叫法），给「备份设置」的恢复用。名字一样的还是原来那个（编号不变，接着数）；
+    多出来的收进老名字，已经约好的不受影响。返回空串表示成功，不能存返回原因、什么都不改。"""
+    from . import terms
+    with _lock:
+        forget()
+        had, out = {n for k in KEYS for n in names(False, k)}, {}
+        for k in KEYS:
+            now, want = state(k), _clean(new.get(k))
+            st = {"next": now["next"], "base": want["base"], "items": [], "old": [dict(x) for x in now["old"]]}
+            for x in want["items"]:
+                if any(x["name"] == y["name"] for y in st["items"]):
+                    continue
+                same = next((y["id"] for y in now["items"] + now["old"][::-1] if y["name"] == x["name"] and all(y["id"] != z["id"] for z in st["items"])), 0)
+                if not same:
+                    same, st["next"] = st["next"], st["next"] + 1
+                st["items"].append({**x, "id": same})
+            if len(st["items"]) > MAX:
+                return f"{k}的小类最多 {MAX} 个。"
+            live = {x["name"] for x in st["items"]}
+            st["old"] = [x for x in st["old"] if x["name"] not in live]
+            st["old"] += [{"id": x["id"], "name": x["name"], "tap": x["tap"]} for x in now["items"] if x["name"] not in live]
+            st["old"] = st["old"][-KEEP_OLD:]
+            out[k] = st
+        full = {w: str(words.get(w) or "") for w in terms.WORDS}
+        why = terms.validate(full, {k: [x["name"] for x in st["items"]] for k, st in out.items()}, had)
+        if why:
+            return why
+        for k, st in out.items():
+            _store(st, k)
+        for k in KEYS:
+            drop_old({x["name"] for o, st in out.items() if o != k for x in st["items"]}, k)
+        terms.store(full)
+    return ""
+
+
 def set_on(sub_id: int, on: bool, kind: str = "约会") -> bool:
     """只改播报开关（设置里的格子）。小类已经不在了返回 False。"""
     with _lock:

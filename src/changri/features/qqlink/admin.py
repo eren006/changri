@@ -39,7 +39,7 @@ def register(app, login_required):
             tpl = "auto"
         sample = {"kind": "约会", "id": 12, "day": 3, "start_hm": "20:00", "end_hm": "21:00", "place": "海边咖啡馆"}
         presets = list(qqpool_core.ROOM_NAME_PRESETS)
-        from changri.core import joinapprove, outage
+        from changri.core import joinapprove, outage, roomnames
         view = request.args.get("view") or ("settings" if link_rows else "guide")     # 还没连过小号：先看教程（连上以后表单提交回来留在设置）
         return render_template("qqlink.html", view=view, fallback_missing=outage.ready(), fallback_active=outage.active(), join_on=joinapprove.enabled(),
                                fb_on=outage.enabled(), backfill_on=get_config("qq_backfill_enabled", "1") == "1",
@@ -47,7 +47,7 @@ def register(app, login_required):
                                st=st, link_rows=link_rows, multi=multi, has_token=bool(get_config("qqlink_token", "")), skip="\n".join(sorted(qqpool_core.skip_users())),
                                tpl=tpl, presets=presets, is_preset=tpl in {t for t, _ in qqpool_core.ROOM_NAME_PRESETS},
                                preview=qqpool_core.room_name(sample, ["小明", "小红"], tpl), free_name=get_config("qqlink_free_name", qqpool_core.FREE_NAME_DEFAULT),
-                               sets=sets, live=live, live_err=live_err, in_sets=in_sets, names=names, held=qqpool_core.held_by_other_bots(),
+                               sets=sets, owed=roomnames.owed(), live=live, live_err=live_err, in_sets=in_sets, names=names, held=qqpool_core.held_by_other_bots(),
                                auth="\n".join(sorted(qqpool_core.auth_qqs())),
                                binds=roles_core.qq_bindings(), role_names=[r["name"] for r in roles_core.list_all()], trpg_binds=qqpool_core.trpg_bindings())
 
@@ -242,6 +242,18 @@ def register(app, login_required):
     def qqlink_group_delete(gid):
         flash("已从群号池移除" if qqpool_core.remove_group(gid) else "没有这个群")
         return redirect(url_for("qqlink_page"))
+
+    @app.post("/qqlink/names/redo")
+    @login_required
+    def qqlink_names_redo():
+        """「重新改群名」：小号掉线期间没改成的，或者看着不对的，按现在的房间重改一遍。"""
+        from changri.core import roomnames
+        ok, bad = loopbridge.run(roomnames.redo_all(current_bot()), timeout=60)
+        if bad:
+            flash((f"改好了 {ok} 个群。" if ok else "") + f"还有 {len(bad)} 个没改成：{'、'.join(bad)}。先看小号是不是连着；连着的话，请群主把小号设为这几个群的管理员。弄好以后会自动补上。", "error")
+        else:
+            flash(f"改好了 {ok} 个群的群名。" if ok else "现在没有正在用的群，不用改。")
+        return redirect(url_for("qqlink_page") + "?view=settings")
 
     @app.post("/qqlink/group/<gid>/rename")
     @login_required

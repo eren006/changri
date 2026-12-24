@@ -141,7 +141,7 @@ def keyboard(rows: list[list[Btn]]) -> dict:
                 "id": str(n),
                 "render_data": {"label": _label(b.label), "visited_label": _label(b.label), "style": STYLES.get(b.style, 1)},
                 "action": {"type": 2, "permission": {"type": 2}, "data": data, "enter": b.enter,
-                           "unsupport_tips": f"QQ 版本太旧，按钮用不了，请手动发送：{data}"},
+                           "unsupport_tips": f"QQ 版本太旧，按钮用不了，请手动发送" + (f"：{data}" if len(data) <= 100 else "刚才那条")},
             })
         out.append({"buttons": bs})
     return {"content": {"rows": out}}

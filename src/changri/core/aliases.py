@@ -172,7 +172,7 @@ def precheck(role, a, text: str, sub_id: int = 0) -> str:
         return smskinds.used_up(role["id"], sub_id, used, lim)
     left = messaging.cooldown_left(role["id"], "sms")
     if left:
-        return f"发得太快了，{left} 秒后再试。"
+        return messaging.too_fast(left)
     return ""
 
 

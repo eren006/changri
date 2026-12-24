@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% block title %}备份设置{% endblock %}
+{% block head %}<style>
+.sb{max-width:720px}
+.sb section{margin:0 0 44px}
+.sb .box{padding:20px 22px;border:1px solid var(--card-line);border-radius:var(--r-card);background:var(--surface);box-shadow:var(--shadow-sm);margin:0 0 18px}
+.sb .box p:last-child{margin-bottom:0}
+.sb .code{font:600 clamp(18px,5.4vw,25px)/1.4 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.05em;margin:4px 0 10px;overflow-wrap:anywhere}
+.sb .kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 18px;margin:0 0 18px;font-size:15px}
+.sb .kv dt{color:var(--mute)}.sb .kv dd{margin:0}
+.sb .actions{margin-top:16px}.sb .actions form{margin:0}
+.sb .cin{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}.sb .cin input{flex:1 1 240px;min-width:0;width:auto}
+.sb .tick{display:flex;gap:10px;align-items:flex-start;margin:14px 0;color:var(--ink);font-size:15px;cursor:pointer}
+.sb .tick input{margin:5px 0 0;flex:none;width:auto}
+.sb .tick small{display:block;color:var(--mute);font-size:13px;line-height:1.65}
+.sb .how{list-style:none;margin:16px 0 0;padding:0;counter-reset:h}
+.sb .how>li{counter-increment:h;position:relative;padding:0 0 22px 44px}
+.sb .how>li::before{content:counter(h);position:absolute;left:0;top:0;width:28px;height:28px;border-radius:50%;border:2px solid var(--dusk);color:var(--dusk);display:grid;place-items:center;font-weight:700;font-size:14px}
+.sb .how b{display:block;font-size:16px;line-height:28px}
+.sb .how p{margin:4px 0 0;font-size:14.5px;line-height:1.75}
+.sb .how details{margin-top:8px}.sb summary{cursor:pointer}
+.sb code{background:var(--soft);padding:1px 6px;border-radius:4px;overflow-wrap:anywhere}
+.sb .todo{margin:8px 0 0;padding-left:20px}
+</style>{% endblock %}
+{% block body %}
+<div class="sb">
+<h1>备份设置</h1>
+<p class="lede">骰子台词、叫法、功能与设置、自定义回复、道具、地点、抽取池、牌堆，都能存一份。换季、重装、改乱了，再拿回来。</p>
+
+{% if left and left.notes %}
+<div class="callout"><p style="margin:0"><b>有几样要你自己看一下：</b></p><ul class="todo">{% for n in left.notes %}<li>{{ n }}</li>{% endfor %}</ul></div>
+{% endif %}
+
+{% if on and not seen %}
+<section>
+  <div class="box">
+    <p class="note" style="margin:0">你的恢复码</p>
+    <div class="code" id="sbcode">{{ code }}</div>
+    <p><b>先把它存到别的地方，再离开这一页。</b>重装服务器以后要靠它拿回设置；只留在这台服务器上，重装时会一起没掉。</p>
+    <p class="note">有这个码的人就能拿到你的设置，不要发到群里。</p>
+    <div class="actions"><button class="btn" type="button" data-copy="{{ code }}">复制恢复码</button>
+      <a class="btn ghost" href="{{ url_for('setbackup_code') }}">存成文件</a>
+      <form method="post" action="{{ url_for('setbackup_seen') }}">{{ csrf() }}<button class="btn ghost" type="submit">我存好了</button></form></div>
+  </div>
+</section>
+{% endif %}
+
+<section>
+  <h2>存到长日官网</h2>
+  {% if not on %}
+  <p class="note">同意以后，每天夜里把改过的设置存一份到长日官网，没改就不存；换季收尾清空之前也会先存一份。你会拿到一个恢复码，重装以后填它就能找回来。</p>
+  <p class="note">玩家的角色、聊天内容、后台的登录账号都不存。随时可以停，停的时候官网上存过的会一起删掉。</p>
+  <form method="post" action="{{ url_for('setbackup_start') }}">{{ csrf() }}
+    <label class="tick"><input type="checkbox" name="secrets" value="1" checked><span>机器人的密钥、QQ 小号的连接和群号也一起存
+      <small>重装以后不用再去 QQ 开放平台找密钥。这一份会先用你的恢复码锁好再存，长日官网和作者都打不开。恢复码丢了，这一份就找不回来，要重新填；别的设置还能找回。</small></span></label>
+    <div class="actions"><button class="btn" type="submit">同意，开始存</button></div>
+  </form>
+  {% else %}
+  <dl class="kv">
+    <dt>现在</dt><dd>开着，每天夜里自动存（没改就不存）</dd>
+    <dt>上次存好</dt><dd>{{ st.ok|datetimefmt if st.ok else '还没存上' }}</dd>
+    <dt>留着</dt><dd>最近 7 份，加上最近 3 次换季收尾前各一份</dd>
+  </dl>
+  {% if st.err %}<div class="callout"><p style="margin:0">最近一次没存上：{{ st.err }}程序会自己再试。</p></div>{% endif %}
+  <form method="post" action="{{ url_for('setbackup_secrets') }}" id="sbsec">{{ csrf() }}
+    <div class="setrow"><label class="sw"><input type="checkbox" name="on" value="1" {{ 'checked' if st.secrets }} aria-label="机器人的密钥和 QQ 小号也一起存"><i></i></label>
+      <div>机器人的密钥、QQ 小号的连接和群号也一起存<div class="d">用你的恢复码锁好再存，长日官网和作者都打不开。关掉时，官网上已经存的这一份会删掉。</div></div></div>
+    <noscript><button class="btn sm" type="submit">保存</button></noscript>
+  </form>
+  <div class="actions"><form method="post" action="{{ url_for('setbackup_now') }}">{{ csrf() }}<button class="btn" type="submit">现在存一份</button></form></div>
+  {% if seen %}
+  <details style="margin-top:20px"><summary>看恢复码、换一个恢复码</summary>
+    <div class="box" style="margin-top:12px"><div class="code">{{ code }}</div>
+      <p class="note">有这个码的人就能拿到你的设置，不要发到群里。</p>
+      <div class="actions"><button class="btn ghost" type="button" data-copy="{{ code }}">复制恢复码</button> <a class="btn ghost" href="{{ url_for('setbackup_code') }}">存成文件</a>
+        <form method="post" action="{{ url_for('setbackup_rotate') }}" onsubmit="return confirm('换一个新的恢复码？旧的马上不能用，换好以后要把新的重新存到别的地方。')">{{ csrf() }}<button class="btn ghost" type="submit">换一个恢复码</button></form></div></div>
+  </details>
+  {% endif %}
+  <form method="post" action="{{ url_for('setbackup_stop') }}" style="margin-top:20px" onsubmit="return confirm('停止备份，并删掉长日官网上存的全部？删了找不回来，恢复码也作废。这台机器上现在的设置不受影响。')">{{ csrf() }}<button class="linkbtn" type="submit">停止，并删掉官网上存的</button></form>
+  {% endif %}
+</section>
+
+<section id="find">
+  <h2>找回设置</h2>
+  <p class="note">填恢复码。会先列出跟现在哪里不一样，你勾好再点恢复，不会一下子全改掉。刚重装完的，照<a href="#guide">下面的步骤</a>做。</p>
+  <form class="cin" method="post" action="{{ url_for('setbackup_find') }}">{{ csrf() }}<input type="text" name="code" placeholder="XXXX-XXXX-XXXX-XXXX" aria-label="恢复码" autocomplete="off" autocapitalize="characters" spellcheck="false" required><button class="btn" type="submit">找回</button></form>
+  <p class="note">码丢了？长日bot 还在用的话，在上面「看恢复码」里就能看到。已经重装了，就到<a href="https://system.changri.work/#/faq#f-group" target="_blank" rel="noopener">交流群</a>找作者，核对是你本人以后补一个新的；机器人密钥和 QQ 小号要重新填，别的设置照样找得回来。</p>
+  {% if undo %}
+  <div class="box" style="margin-top:18px"><p>{{ undo.made|datetimefmt }} 恢复过一次。觉得不对，可以退回到恢复之前的样子；那次新加进来的东西会留着。</p>
+    <form method="post" action="{{ url_for('setbackup_undo') }}" onsubmit="return confirm('退回到恢复之前的样子？恢复以后又改过的，也会一起变回去。')">{{ csrf() }}<button class="btn ghost" type="submit">退回恢复之前</button></form></div>
+  {% endif %}
+</section>
+
+<section id="guide">
+  <h2>重装后怎么恢复</h2>
+  <p class="note">还没重装的，先在上面点「现在存一份」，确认恢复码已经存到别的地方，再去动服务器。</p>
+  <ol class="how">
+    <li><b>把长日bot 重新装好</b><p>照<a href="https://system.changri.work/" target="_blank" rel="noopener">长日官网</a>的安装指南再装一遍，跟第一次一样。装好打开后台，重新设一个登录的账号和密码，以前的账号不会回来。</p></li>
+    <li><b>填恢复码</b><p>打开这一页，在「<a href="#find">找回设置</a>」里填恢复码，点「找回」，再点「恢复选中的」。存过密钥的，机器人会自己接回来；没存过的，先到<a href="{{ url_for('bots_page') }}">「机器人接入」</a>把机器人接好，再来填。</p></li>
+    <li><b>换了服务器的，加 IP 白名单</b><p>QQ 只认登记过的服务器，不加的话机器人回不了话。到<a href="{{ url_for('bots_page') }}#ip-whitelist">「机器人接入」</a>照着做{% if ip %}，这台服务器的 IP 是 <code>{{ ip }}</code>{% endif %}。服务器没换、IP 没变就跳过。</p></li>
+    <li><b>用 QQ 小号的，重新装 LLBot、扫一次码</b><p>小号是登录在 LLBot 这个程序里的，登录状态没法存，所以要重新来一遍：装好 LLBot，用原来那个小号扫码登录，再打开连接。{% if bots %}每一步的图在<a href="/b/{{ (small[0].bot if small else bots[0]).id }}/qqlink?view=guide">「QQ 小号与群号组」的教程</a>里。{% else %}接好机器人以后，这里会出现图文教程。{% endif %}没用小号就跳过。</p>
+      {% if small %}<details><summary>LLBot 里要填的端口和 Token</summary>
+        {% for s in small %}<p>{% if bots|length > 1 %}{{ s.bot.name }}的{% endif %}「{{ s.name }}」：{% if s.here and s.port %}端口填 <code>{{ s.port }}</code>，{% else %}以前连的地址是 <code>{{ s.url }}</code>；LLBot 换了地方的话，要到「QQ 小号与群号组」把地址改成新的。{% endif %}Token {% if s.token %}填 <code>{{ s.token }}</code>{% else %}空着不填{% endif %}</p>{% endfor %}
+        <p class="note">填得跟这里一样，长日bot 会自己连上去，不用再设。</p></details>{% endif %}</li>
+    <li><b>最后补这几样</b><p>QQ 管理员要重新认一次{% if bots %}（<a href="/b/{{ bots[0].id }}/admins">「QQ 管理员」</a>）{% endif %}；自己装过的扩展要重新装。玩家的角色、聊天和戏录不在这份备份里，不会回来。</p></li>
+  </ol>
+</section>
+
+<section id="file">
+  <h2>存到自己电脑</h2>
+  <p class="note">不想存到官网，或者想多留一份，就用这个。文件里没有机器人的密钥和 QQ 小号，重装后这两样要自己填。</p>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('setbackup_file') }}">下载备份</a></div>
+  <form class="cin" method="post" action="{{ url_for('setbackup_upload') }}" enctype="multipart/form-data">{{ csrf() }}<input type="file" name="file" accept=".json,application/json" aria-label="选择备份文件" required><button class="btn ghost" type="submit">用这个文件恢复</button></form>
+</section>
+</div>
+<script>
+(function(){
+  document.querySelectorAll('[data-copy]').forEach(function(b){b.addEventListener('click',function(){copyText(b.dataset.copy,b,b.closest('.box').querySelector('.code'))})});
+  var f=document.getElementById('sbsec');
+  if(f)f.on.addEventListener('change',function(){
+    if(!f.on.checked&&!confirm('以后不存密钥和 QQ 小号，并删掉官网上已经存的这一份？重装以后这两样要自己重新填。')){f.on.checked=true;return}
+    f.submit()});
+})();
+</script>
+{% endblock %}

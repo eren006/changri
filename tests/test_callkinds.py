@@ -37,15 +37,15 @@ class Calls(dk.Base):
         self.assertEqual(rooms.get(r["id"])["status"], "ended")
         self.say("电话 1000-1100 乙")
         self.assertEqual(self.last()["sub_id"], 0)
-        self.assertIn("深夜电话 时间", formats.template("深夜电话")[1])
+        self.assertIn("深夜电话 对方 时间", formats.template("深夜电话")[1])
         self.assertIn("还可以用：深夜电话、视频电话", formats.template("电话")[1])
         self.assertIn("深夜电话", [b[0] for b in contacts.date_card(roles.get_role_by_name("甲"), roles.get_role_by_name("乙"), kind="电话")[1]])
 
     def test_no_leak_when_busy(self):
         self.say("深夜电话 2200-2300 乙")
         out = self.all(self.say("公开约会 2230-2330 花园 乙", member="M2", group="P2"))
-        mine = next(x for x in out.split("\n") if "时间撞了" in x)
-        self.assertIn("（电话）", mine)
+        mine = next(x for x in out.split("\n") if "这个时间已经有安排了，换个" in x)
+        self.assertNotIn("电话", mine)
         self.assertNotIn("深夜", mine)
 
     def test_pause_does_not_touch_official_calls(self):

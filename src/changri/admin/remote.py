@@ -12,7 +12,7 @@ from changri.core.db import get_config
 _P = r"^(?:/b/\d+)?"          # 可以带「/b/机器人AppID」前缀
 BLOCKED = [re.compile(_P + p) for p in (
     r"/bots(/|$)", r"/accounts(/|$)", r"/update(/|$)", r"/remote(/|$)",
-    r"/extensions/(upload|toggle|restart)$", r"/extensions/[^/]+/delete$", r"/https(/|$)",
+    r"/extensions/(upload|toggle|restart)$", r"/extensions/[^/]+/delete$", r"/https(/|$)", r"/setbackup(/|$)",
 )]
 LOCAL = {"127.0.0.1", "::1"}
 

@@ -60,7 +60,7 @@ class Words(Base):
         self.assertEqual(terms.custom(), {})
 
     def test_shown(self):
-        self.assertIn("密会 时间", formats.template("密会")[1])
+        self.assertIn("密会 对方 地点 时间", formats.template("密会")[1])
         self.assertEqual(formats.template("约会"), formats.template("密会"))
         self.assertEqual(formats.fill("密会"), "密会 ")
         self.assertIn("密会", formats.available())

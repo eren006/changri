@@ -503,7 +503,9 @@ def _dashboard() -> dict:
 GLOBAL_ENDPOINTS = {"theme_set", "theme_own_css", "wizard", "bots_erase", "login", "logout", "setup", "static", "bots_page", "bots_add", "bots_test", "bots_secret", "bots_toggle", "bots_delete",
                     "accounts_page", "accounts_generate", "accounts_reset", "accounts_disable", "accounts_password", "accounts_delete", "app_manifest", "ios_page", "ios_status", "app_page", "app_pair", "app_push_del", "admin_sw", "app_revoke", "app_signout", "app_status",
                     "update_page", "update_check", "update_skip", "update_apply", "update_auto_seen", "autostart_install", "remote_page", "remote_save", "dashboard",
-                    "https_page", "https_status", "https_enable", "https_disable"}
+                    "https_page", "https_status", "https_enable", "https_disable",
+                    "setbackup_page", "setbackup_start", "setbackup_seen", "setbackup_code", "setbackup_now", "setbackup_rotate", "setbackup_secrets", "setbackup_stop", "setbackup_file", "setbackup_upload",
+                    "setbackup_find", "setbackup_restore", "setbackup_apply", "setbackup_undo"}
 
 
 def _poster_skins() -> list[tuple[str, str]]:

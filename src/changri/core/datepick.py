@@ -1,9 +1,11 @@
-"""「约会」「电话」后面什么都不写：出一张选人卡片。时间玩家自己填（作者定，2026-11-23）。
+"""「约会」「电话」后面什么都不写：出一张选人卡片。时间玩家自己填（作者定，2026-11-23），写在最后（作者定，2026-12-24）。
 
-· 电话、以及没有预设地点的约会：点名字把「电话 时间 张三」「约会 时间 地点 张三」填进输入框，把占位字换掉再发。
+· 电话、以及没有预设地点的约会：点名字把「电话 张三 」「约会 张三 」填进输入框，光标就在最后，接着写时间（约会先写地点）再发。
 · 有预设地点的约会（「地点」扩展开着、后台录了地点）分两步：点名字直接发「约会 张三」，机器人回一张地点卡片，
-  点地点填「约会 时间 咖啡厅 张三」，只剩时间要写。上了锁、自己没钥匙的地点不列；没开「只能使用预设地点」时多一个「别的地方」。
-· 占位字忘了换会被 rooms.create 拦下来提醒。
+  点地点填「约会 张三 咖啡厅 」，只剩时间要写。上了锁、自己没钥匙的地点不列；没开「只能使用预设地点」时多一个「别的地方」。
+· 只教「对方 地点 时间」这一种写法；以前「时间 地点 对方」的写法照样认（split_args 返回 None，走老的拆法），只是不再写在提示里。
+· 没写时间、时间写错、撞了时间：回复下面挂「重新写时间」，把对方和地点放回输入框（time_problem、plugins/play/launch.py）。
+  玩家自己复制那条消息的话，@机器人 会变成普通文字，机器人收不到。
 · 常联系的人在前：有关系线的、跟自己互发过短信礼物的；然后是其他嘉宾，NPC 在最后。
 · 一条消息最多 5 行按钮，卡片每行 4 个（buttons.CARD_PER_ROW），留两个给底下的按钮，放不下的在正文里说。
 · 每张卡片同时给一段纯文字（第三个返回值）：按钮发不出去时（关了按钮、QQ 不收 Markdown）发这段，
@@ -11,12 +13,13 @@
 """
 from __future__ import annotations
 
+import re
+
 from .buttons import CARD_PER_ROW, MAX_ROWS
 from .db import get_config, get_conn
 from changri.core.terms import tr
 
-PLACE_HOLDER = "地点"
-TIME_HOLDER = "时间"
+TIME_HOLDER = "时间"                           # 以前的按钮会填「约会 时间 地点 张三」，群里的旧按钮还点得到
 FOOTER = 2                                   # 底下的「自己写」「帮助」（地点卡片是「别的地方」「换个人」）
 
 
@@ -50,9 +53,65 @@ def only_preset() -> bool:
     return get_config("place_system_enabled", "0") == "1"
 
 
-def fill_for(kind: str, name: str, place: str = PLACE_HOLDER, word: str = "") -> str:
-    """word：小类的名字（不给 = 现在的叫法）。"""
-    return f"{word or tr('约会')} {TIME_HOLDER} {place} {name}" if kind == "约会" else f"{word or tr('电话')} {TIME_HOLDER} {name}"
+def fill_for(kind: str, name: str, place: str = "", word: str = "") -> str:
+    """填进输入框的指令，最后留一个空格接着写时间。word：小类的名字（不给 = 现在的叫法）。踩点没有对方，name 给空串。"""
+    return " ".join(x for x in (word or tr(kind), name, "" if kind == "电话" else place) if x) + " "
+
+
+def sample(kind: str, name: str, place: str = "", word: str = "") -> str:
+    """一条完整的例子（时间在最后）。没给地点的约会写「咖啡厅」。"""
+    from . import storycal
+    return fill_for(kind, name, place or ("咖啡厅" if kind == "约会" else ""), word) + storycal.example_time()
+
+
+def timeish(tok: str) -> bool:
+    """这个词是不是在写时间（钟点不对、日期不在这一天的也算，好让后面报「时间写错了」，而不是当成地点）。"""
+    from . import rooms, storycal
+    from .textutil import is_time_range
+    return bool(is_time_range(tok) or rooms.parse_hm(tok) or storycal.parse_when(tok) != (None, ""))
+
+
+def split_args(kind: str, text: str) -> tuple[str, str, str] | None:
+    """「约会 张三 咖啡厅 1400-1500」「电话 张三 1400-1500」「踩点 图书馆 1400-1500」→ (时间, 地点, 对方)；没写的那样是空串。
+    返回 None：时间写在最前面的老写法，或者看不出写的是谁，由调用的人照老办法拆。"""
+    from . import roles
+    from .textutil import spread_time
+    toks = re.sub(r"\s*[/／]\s*", "/", spread_time(text)).split()
+    if not toks or toks[0] == TIME_HOLDER or re.fullmatch(r"[Dd]\d+", toks[0]) or timeish(toks[0]):
+        return None
+    at = next((i for i in range(len(toks) - 1, 0, -1) if timeish(toks[i])), 0)
+    when = toks.pop(at) if at else ""
+    if at and re.fullmatch(r"[Dd]\d+", toks[at - 1]) and at > 1:      # 「张三 花园 D2 1400-1500」：只能约当天，交给调用的人说清楚
+        when = toks.pop(at - 1)
+    if kind == "踩点":
+        return when, " ".join(toks), ""
+
+    def known(tok: str) -> bool:
+        names = [x for x in re.split(r"[/／、,，]", tok) if x]
+        return bool(names) and all(roles.get_role_by_name(x) for x in names)
+    n = next((i for i, x in enumerate(toks) if not known(x)), len(toks))       # 开头连着几个都是角色名
+    if kind == "电话":
+        return (when, "", "/".join(toks)) if when or n == len(toks) else None
+    if n:
+        return when, " ".join(toks[n:]), "/".join(toks[:n])
+    if not when:
+        return None
+    if len(toks) > 1 and known(toks[-1]):                                       # 「花园 张三 1400-1500」：顺序反了也认
+        return when, " ".join(toks[:-1]), toks[-1]
+    return when, " ".join(toks[1:]), toks[0]
+
+
+def time_problem(kind: str, role_ids: list[int], time_text: str) -> bool:
+    """没约成是不是因为时间（写错、太短、撞了、那个钟点不让约）：是的话换个时间就行，回复下面挂「重新写时间」。
+    role_ids 第一个是发起的人，别人挂着的心愿不算撞：按钮出不出来也会露出心愿是谁挂的（见 rooms.conflict）。"""
+    from . import rooms, season, windows
+    if season.phase() != "playing" or windows.check("wish" if kind == "心愿" else "date"):      # 现在根本不能约，改时间也没用
+        return False
+    hm = rooms.parse_hm(time_text)
+    if not hm or rooms.too_short(kind, *hm):
+        return True
+    day = season.current_day()
+    return day is not None and bool(rooms.blocked_hit(day, *hm) or any(rooms.conflict(r, day, *hm, wishes=i == 0) for i, r in enumerate(role_ids)))
 
 
 def people(me_id: int, limit: int | None = MAX_ITEMS) -> tuple[list[dict], int]:
@@ -110,12 +169,11 @@ def card(kind: str, me_id: int, word: str = "") -> tuple[str, list[tuple[str, st
         lines = [f"{word} · 选一个人", "点名字，下一步选地点"]
     else:
         btns = [(charprofile.btn_name(r["name"], r["short"]), fill_for(kind, r["name"], word=word), False) for r in shown]
-        holders = "「时间」「地点」" if kind == "约会" else "「时间」"
-        lines = [f"{word} · 选一个人", f"点名字会把指令填进输入框，把{holders}换成你要的再发",
-                 f"时间这样写：{storycal.example_time()}"]
+        what = f"地点和时间，比如：咖啡厅 {storycal.example_time()}" if kind == "约会" else f"时间，比如：{storycal.example_time()}"
+        lines = [f"{word} · 选一个人", "点名字会填进输入框，先别急着发", f"后面接着写{what}"]
     lines.append("想约好几个人：名字后面接 /李四")
     if more > 0:
-        lines.append(f"还有 {more} 位没放下，直接发「{fill_for(kind, '名字', word=word)}」")
+        lines.append(f"还有 {more} 位没放下，直接照这样发：{sample(kind, '名字', word=word)}")
     btns += [("自己写", formats.fill(word), False), ("帮助", "帮助", True)]
     plain = [f"{word} · 可以约：{_all_names(me_id)}"]
     if two_step:
@@ -126,16 +184,16 @@ def card(kind: str, me_id: int, word: str = "") -> tuple[str, list[tuple[str, st
     return "\n".join(lines), btns, "\n".join(plain)
 
 
-def place_card(me_id: int, names: str, label: str, word: str = "") -> tuple[str, list[tuple[str, str, bool]], str]:
-    """约会第二步：和 names（「张三」或「张三/李四」）去哪儿。label 是给人看的对方称呼。"""
+def place_card(me_id: int, names: str, label: str, word: str = "", when: str = "") -> tuple[str, list[tuple[str, str, bool]], str]:
+    """约会第二步：和 names（「张三」或「张三/李四」）去哪儿。label 是给人看的对方称呼。when：时间已经写了（「约会 张三 1400-1500」只差地点），一起填好。"""
     from . import storycal
     word = word or tr("约会")
     ps = places_for(me_id)
     cap = capacity(1 if only_preset() else 2)         # 底下「换个人」，没限定预设地点时还有「别的地方」
     shown, more = ps[:cap], len(ps) - cap
-    btns = [(p, fill_for("约会", names, p, word), False) for p in shown]
-    lines = [f"{word} · 和 {label} 去哪儿？", "点地点会把指令填进输入框，把「时间」换掉再发",
-             f"时间这样写：{storycal.example_time()}"]
+    btns = [(p, fill_for("约会", names, p, word) + when, False) for p in shown]
+    lines = [f"{word} · 和 {label} 去哪儿？", "点地点会填进输入框，时间已经写好，看一眼再发"] if when else [
+             f"{word} · 和 {label} 去哪儿？", "点地点会填进输入框，先别急着发", f"最后接着写时间，比如：{storycal.example_time()}"]
     if more > 0:
         lines.append(f"还有 {more} 个地点没放下，发「地点 查看」看全部")
     if not only_preset():
@@ -144,5 +202,5 @@ def place_card(me_id: int, names: str, label: str, word: str = "") -> tuple[str,
     plain = [f"{word} · 和 {label} 去哪儿？", "地点：" + "、".join(ps)]
     if not only_preset():
         plain.append("（别的地方也行）")
-    plain += ["", "照这样发：", fill_for("约会", names, "地点", word), f"时间这样写：{storycal.example_time()}"]
+    plain += ["", "照这样发（时间写在最后）：", sample("约会", names, ps[0] if ps else "", word)]
     return "\n".join(lines), btns, "\n".join(plain)

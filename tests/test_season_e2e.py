@@ -161,6 +161,79 @@ class SeasonE2E(unittest.TestCase):
         self.assertTrue(any("[STAGE]" in o and "全部完成" in o for o in out))
         self.assertIn("已全部完成", self.say("查看出场状态")[0])
 
+    def _cast(self, n=3):
+        self.say(f"预订季度 甲季 {rng()}")
+        self.say("开始季度")
+        for i, name in enumerate(["甲", "乙", "丙"][:n]):
+            roles.create_role(name, "B1", f"P{i}", f"M{i}")
+        self.say("设为戏群", group="STAGE")
+        self.say("抽取出场顺序")
+
+    def test_entrance_end_and_resume(self):
+        self._cast()
+        self.assertIn("没有正在进行", self.say("结束出场")[0])
+        self.say("开始出场")
+        first, second = entrance.queue()[0]["name"], entrance.queue()[1]["name"]
+        self.assertIn("只有管理员", self.say("结束出场", member="M0", group="P0")[0])
+        self.say(f"提交出场 {first} 我来了")
+        out = self.say("结束出场")
+        self.assertEqual(len(out), 1)                                    # 只回管理员，戏群和玩家都不打扰
+        self.assertIn("还有 2 位", out[0])
+        self.assertEqual(entrance.state(), "paused")
+        self.assertIn("中途结束", self.say("查看出场状态")[0])
+        n = {"甲": 0, "乙": 1, "丙": 2}[second]
+        out = self.say(f"提交出场 {second} 先存着", member=f"M{n}", group=f"P{n}")
+        self.assertIn("停着", out[0])
+        self.assertFalse(any("[STAGE]" in o for o in out))
+        out = self.say("开始出场")
+        self.assertIn("接着上次", out[0])
+        self.assertTrue(any("[STAGE]" in o and "先存着" in o for o in out))
+        self.assertEqual(entrance.current()["pos"], 2)
+
+    def test_entrance_proxy_remove_add(self):
+        self._cast()
+        a, b, c = [r["name"] for r in entrance.queue()]
+        self.say("开始出场")
+        i = {"甲": 0, "乙": 1, "丙": 2}[b]
+        self.assertIn("不符", self.say(f"提交出场 {a} 偷偷替", member=f"M{i}", group=f"P{i}")[0])     # 玩家不能替别人交
+        self.assertIn("没找到", self.say("提交出场 路人 你好")[0])
+        out = self.say(f"提交出场 {c} 提前替交")                              # 还没轮到：先存着
+        self.assertIn("轮到他时", out[0])
+        self.assertFalse(any("[STAGE]" in o for o in out))
+        out = self.say(f"提交出场 {a} 管理员替发")
+        self.assertTrue(any("[STAGE]" in o and "管理员替发" in o for o in out))
+        self.assertTrue(any("轮到你出场" in o for o in out))
+        out = self.say("移出出场顺序")                                       # 不写名字就是当前这位；接着自动发丙的，全部完成
+        self.assertIn(b, out[0])
+        self.assertTrue(any("[STAGE]" in o and "提前替交" in o for o in out))
+        self.assertTrue(any("[STAGE]" in o and "全部完成" in o for o in out))
+        self.assertIn("这次不出场", self.say("查看出场状态")[0])
+        self.assertIn("都已经出完", self.say("开始出场")[0])
+        i = {"甲": 0, "乙": 1, "丙": 2}[b]
+        self.assertIn("移出了", self.say(f"提交出场 {b} 我又来了", member=f"M{i}", group=f"P{i}")[0])
+        self.assertIn("排在最后", self.say(f"加回出场顺序 {b}")[0])
+        self.say("开始出场")
+        self.assertEqual(entrance.current()["name"], b)
+        self.assertIn("只剩", self.say("跳过出场")[0])
+
+    def test_entrance_send_fail_then_retry(self):
+        """戏群发不出去：告诉管理员、内容不丢，再「开始出场」就重发。"""
+        self._cast(1)
+        self.say("开始出场")
+        ok = FakeBot.send_to_group
+
+        async def broken(self, group_openid, message, **kw):
+            raise RuntimeError("code=11298")
+        FakeBot.send_to_group = broken
+        try:
+            out = self.say("提交出场 甲 发不出去")
+        finally:
+            FakeBot.send_to_group = ok
+        self.assertTrue(any("没能发到戏群" in o for o in out))
+        self.assertFalse(any("11298" in o for o in out))
+        self.assertTrue(any("[STAGE]" in o and "发不出去" in o for o in self.say("开始出场")))
+        self.assertEqual(entrance.state(), "done")
+
     def test_at_uses_markdown_when_allowed(self):
         import changri.core.qqsend as L
         self.say(f"预订季度 甲季 {rng()}")

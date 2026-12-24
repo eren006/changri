@@ -4,6 +4,7 @@ from changri.core import loopbridge, npc as npc_core, season as season_core, sea
 from changri.core.db import current_bot, get_config, set_config
 
 ENDING_TEXT = "季度已经结束，季末报告还在往玩家那里发（每人一张海报，人多要几分钟）。过一会儿刷新这一页，就能看到发了多少。"
+IMG_BYTES = 8 * 1024 * 1024          # 跟群里收图的上限一样
 _ending: dict = {}          # 机器人 → 还在发季末报告的那件事（concurrent.futures.Future）；页面先返回，不占着后台线程干等
 
 
@@ -24,6 +25,25 @@ def _ending_note() -> None:
         flash("季度已经结束，但季末报告没发完（多半是机器人刚好不在线，或者群里没开主动发言）。季度数据不受影响，可以到公告群看看缺了哪些。")
 
 
+def _entrance_images(files) -> tuple[list[bytes], str]:
+    """替人交出场时带的图：返回 (图片, 不行的原因)。"""
+    from changri.core import entrance, imgload
+    files = [f for f in files if f and f.filename]
+    if len(files) > entrance.IMG_MAX:
+        return [], f"图片最多放 {entrance.IMG_MAX} 张，这次没有交。"
+    out = []
+    for f in files:
+        data = f.read(IMG_BYTES + 1)
+        if len(data) > IMG_BYTES:
+            return [], "有一张图片太大了（最大 8 MB），换一张小一点的再试，这次没有交。"
+        try:
+            imgload.open_upload(data)
+        except Exception:  # noqa: BLE001
+            return [], "有一张图片打不开，换一张 JPG 或 PNG 的再试，这次没有交。"
+        out.append(data)
+    return out, ""
+
+
 def register(app, login_required):
     def _report_ctx():
         from changri.core import seasonreport
@@ -40,7 +60,54 @@ def register(app, login_required):
         return render_template("season.html", running=season_core.running(), phase=season_core.phase(), day=season_core.day_label(),
                                auto=get_config("auto_day") == "1", booked=season_core.booked(), past=[x for x in season_core.all_seasons() if x["status"] == "ended"], archived=seasonarchive.archived_ids(), cal=season_core.month_grid(request.args.get("cal", "")), cal_line=season_core.upcoming_line(), report=_report_ctx(),
                                preview=season_core.wipe_preview(), stage=entrance_core.get_stage(), queue=entrance_core.queue(),
-                               entrance_on=entrance_core.active(), npcs=npc_core.listing())
+                               ent_state=entrance_core.state(), ent_cur=entrance_core.current(), npcs=npc_core.listing())
+
+    @app.post("/season/entrance/<act>")
+    @login_required
+    def season_entrance(act):
+        """出场的按钮。规则在 core/entrance.py，跟群里的指令是同一套。"""
+        from changri.core import entrance, extensions
+        from changri.core.qqsend import make_send, make_send_image
+        back = redirect(url_for("season_page") + "#entrance")
+        if not extensions.is_enabled("entrance"):
+            flash("出场功能现在关着。先到「扩展」页打开「出场」，再回来操作。", "error")
+            return back
+        rid = request.form.get("role", "")
+        rid = int(rid) if rid.isdigit() else 0
+        go = False                    # 要不要接着往戏群发、提醒下一位
+        if act == "draw":
+            rows = entrance.draw()
+            ok, msg = bool(rows), f"出场顺序抽好了，一共 {len(rows)} 位。" if rows else "还没有可以出场的角色（NPC 不参加出场）。"
+        elif act == "start":
+            ok, msg = entrance.start()
+            go = ok
+        elif act == "end":
+            ok, msg = entrance.end()
+        elif act == "skip":
+            ok, msg = entrance.skip(rid)
+            go = ok
+        elif act == "remove":
+            ok, msg, go = entrance.remove(role_id=rid)
+        elif act == "add":
+            ok, msg = entrance.add(role_id=rid)
+        elif act == "submit":
+            row = next((r for r in entrance.queue() if r["role_id"] == rid), None)
+            files, bad = _entrance_images(request.files.getlist("images"))
+            if not row:
+                ok, msg = False, "这个角色已经不在出场顺序里了，刷新看看。"
+            elif bad:
+                ok, msg = False, bad
+            else:
+                ok, msg = entrance.submit_as(row, request.form.get("text", "").replace("\r\n", "\n"), files)
+                go = ok
+        else:
+            abort(404)
+        flash(msg, "message" if ok else "error")
+        if go:
+            err = loopbridge.run(entrance.advance_safe(make_send(), act != "submit", make_send_image()), timeout=60)
+            if err:
+                flash(err, "error")
+        return back
 
     @app.post("/season/book")
     @login_required
@@ -53,9 +120,10 @@ def register(app, login_required):
     @app.post("/season/npc/create")
     @login_required
     def season_npc_create():
-        ok, msg = npc_core.create(request.form.get("name", ""))
+        uni = request.form.get("universal") == "1"
+        ok, msg = npc_core.create(request.form.get("name", ""), universal=uni)
         flash(msg, "message" if ok else "error")
-        return redirect(url_for("god_page") + "#npc")
+        return redirect(url_for("god_page") + ("#uninpc" if uni else "#npc"))
 
     @app.post("/season/npc/<int:role_id>/profile")
     @login_required
@@ -69,6 +137,13 @@ def register(app, login_required):
             text = request.form.get("lines", "").strip()
             flash(charprofile.edit(r, text, admin=True) if text else "写上要改的，比如：修改皮相 某某")
         return redirect(url_for("god_page") + "#npc")
+
+    @app.post("/season/npc/universal")
+    @login_required
+    def season_npc_universal():
+        ok, msg = npc_core.set_universal(request.form.get("role_id", 0, type=int), request.form.get("on") == "1")
+        flash(msg, "message" if ok else "error")
+        return redirect(url_for("god_page") + "#uninpc")
 
     @app.post("/season/npc/flag")
     @login_required

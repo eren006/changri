@@ -40,6 +40,10 @@ class RpText(Base):
     def test_ooc(self):
         self.assertEqual(roomlog.strip_ooc("走吧（等我一下（马上））好(ooc)。"), "走吧好。")
         self.assertEqual(roomlog.strip_ooc("走吧（没打完"), "走吧（没打完")
+        self.assertEqual(roomlog.strip_ooc("走吧（等我一下)好(马上）。"), "走吧好。")          # 一边全角一边半角也算一对
+        self.assertEqual(roomlog.strip_ooc("走吧（先这样)好（没打完"), "走吧好（没打完")
+        self.assertEqual(roomlog.strip_ooc("走吧（没打完，笑 :)"), "走吧（没打完，笑 :)")      # 笑脸不当右括号
+        self.assertEqual(roomlog.strip_ooc("走吧（哈哈:)）好"), "走吧好")
         self.assertEqual(roomlog.parse_rp("甲：走吧（场外）", {"甲"}), ("甲", "走吧"))
         self.assertIsNone(roomlog.parse_rp("甲：（全是场外）", {"甲"}))                   # 去完没字了：算闲聊
 

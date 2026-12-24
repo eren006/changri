@@ -29,8 +29,8 @@ def body_of(name: str, text: str) -> str:
 _PAIRS = {"(": ")", "（": "）"}
 
 
-def strip_ooc(text: str) -> str:
-    """去掉最外层括号包着的场外话（半角、全角都认，连里面嵌套的一起）。没打闭合的括号原样保留，免得漏打一个括号把正文删了。"""
+def _cut(text: str, mixed: bool) -> tuple[str, str]:
+    """去掉最外层配好对的括号，返回 (留下的文字, 从没闭合的那个左括号起的尾巴)。mixed：全角半角混着也算一对，「:)」这种笑脸不算右括号。"""
     out, stack, start = [], [], 0
     for i, ch in enumerate(text):
         if ch in _PAIRS:
@@ -38,12 +38,20 @@ def strip_ooc(text: str) -> str:
                 out.append(text[start:i])
                 start = i
             stack.append(_PAIRS[ch])
-        elif stack and ch == stack[-1]:
+        elif stack and (ch == stack[-1] or mixed and ch in _PAIRS.values() and text[i - 1] not in ":：;；"):
             stack.pop()
             if not stack:
                 start = i + 1
-    out.append(text[start:])               # 没闭合的：从那个左括号起原样留下
-    return re.sub(r"[ \t]+\n", "\n", "".join(out)).strip()
+    return ("".join(out), text[start:]) if stack else ("".join(out) + text[start:], "")
+
+
+def strip_ooc(text: str) -> str:
+    """去掉最外层括号包着的场外话（半角、全角都认，连里面嵌套的一起）。先按同一种括号配对；配不上的再认「（等一下)」这种一边全角一边半角的。
+    没打闭合的括号原样保留，免得漏打一个括号把正文删了。"""
+    done, tail = _cut(text, False)
+    if tail:
+        done += "".join(_cut(tail, True))
+    return re.sub(r"[ \t]+\n", "\n", done).strip()
 
 
 def parse_rp(text: str, names) -> tuple[str, str] | None:
@@ -82,6 +90,58 @@ def clean(text: str, names) -> tuple[str, tuple[str, str] | None]:
     return f"{rp[0]}{sep}{rp[1]}", rp
 
 
+NARRATOR = "旁白"
+_FREE_HEAD = re.compile(r"\s*([^\W_][\w·・\-]{0,11})[ \t]*(?:[：:]|\n)\s*(.+)", re.S)       # 名字里没有标点、没有空格，最多 12 个字
+_NOT_NAME_END = "说道问答喊叫想写着了过"      # 「他低声说：」「夜深了⏎」：第一行是话，不是名字
+_IMG_TAG = re.compile(r"\[(?:图片|表情|[a-z_]+)\]")     # 图、表情这些占位，不是话
+_BOT_CMD = re.compile(r"\s*[/.。][^\W_]")    # 「/帮助」「.r」「。r」：发给机器人的
+
+
+def parse_free(text: str, npc_names=(), players=()) -> tuple[str, str] | None:
+    """万能 NPC 说的话 → (名字, 正文)；算闲聊返回 None。括号里的是场外话，去掉以后没字了就算闲聊（作者 2026-12-24 定）。
+    · 「名字：正文」「名字⏎正文」：名字随便起。第一行没有标点、不超过 12 个字才当名字；npc_names（建过的 NPC）一定当名字。
+    · 名字写成玩家的（players）：不能替玩家说话，算闲聊。
+    · 其余没写名字的：旁白。"""
+    if _BOT_CMD.match(text):
+        return None
+    body = strip_ooc(_IMG_TAG.sub("", text))
+    if not re.search(r"\w", body):
+        return None
+    m = _FREE_HEAD.fullmatch(body)
+    if m:
+        name = m[1]
+        if name in players:
+            return None
+        if name in npc_names or name[-1] not in _NOT_NAME_END:
+            return name, m[2].strip()
+    return NARRATOR, body
+
+
+def _free(text: str) -> tuple[str, str, int] | None:
+    """按现在的角色表认一句万能 NPC 的话：(名字, 要存的文字, 字数)，闲聊返回 None。"""
+    npcs, players = set(), set()
+    with get_conn() as c:
+        for r in c.execute("SELECT r.name, r.is_npc, p.short FROM roles r LEFT JOIN role_profiles p ON p.role_id=r.id"):
+            (npcs if r["is_npc"] else players).update(x for x in (r["name"], r["short"]) if x)
+    hit = parse_free(text, npcs, players)
+    if not hit:
+        return None
+    name, body = hit
+    return name, body if name == NARRATOR else f"{name}\n{body}", len(body)
+
+
+def _free_line(room, mem, mine: set[int], text: str, universal: bool) -> tuple[str, str, int] | bool | None:
+    """这句话要不要按万能 NPC 记：要记的返回 (名字, 文字, 字数)，是万能 NPC 的闲聊返回 False，不归这里管返回 None。这个人自己的玩家角色就在这场里：照平常记，免得把玩家的闲聊当成旁白；
+    万能 NPC 自己也被邀请了、又写着自己的名字：也照平常记，算 TA 回了戏。"""
+    if not universal:
+        return None
+    from . import npc
+    here = [m for m in mem if m["role_id"] in mine]
+    if any(not npc.is_npc(m["role_id"]) for m in here) or (here and parse_rp(text, names_of(here))):
+        return None
+    return _free(text) or False
+
+
 COLON_KINDS = ("电话", "前置电话")          # 只有电话认「只写冒号」（作者 2026-11-28）
 _COLON = re.compile(r"^\s*[：:]\s*(.+)$", re.S)
 
@@ -110,8 +170,12 @@ def record(app_id: str, msg) -> bool:
     mine = {r["id"] for r in roles.roles_by_qq(msg.user_id)}
     here = [m for m in mem if m["role_id"] in mine]
     who = here[0] if here else None
+    from . import npc
+    free = _free_line(room, mem, mine, text, npc.universal_by_qq(msg.user_id))
+    if free:
+        return _save_free(room["id"], msg.user_id, free, msg.time, getattr(msg, "message_id", "") or "")
     text = with_name(room, text, who["name"] if len(here) == 1 else None)      # 一个 QQ 有两个角色在场，分不清是谁，还是要写名字
-    text, rp = clean(text, names_of(mem))
+    text, rp = (text, None) if free is False else clean(text, names_of(mem))
     name = who["name"] if who else (msg.nickname or msg.user_id)
     ts = msg.time or int(time.time())
     with get_conn() as c:
@@ -121,6 +185,17 @@ def record(app_id: str, msg) -> bool:
                    int(bool(rp)), len(rp[1]) if rp else 0, getattr(msg, "message_id", "") or ""))
     from . import specials
     specials.on_room_line(room["id"], who["role_id"] if who else None, name, text)      # 窃听器
+    return True
+
+
+def _save_free(room_id: int, key: str, free: tuple[str, str, int], ts: int | None, msg_id: str) -> bool:
+    """存一句万能 NPC 的话：不挂角色（role_id 空），所以不影响轮到谁回、不进谁的字数。"""
+    name, text, chars = free
+    ts = int(ts or time.time())
+    with get_conn() as c:
+        _drop_near_duplicate(c, room_id, key, text, ts)
+        c.execute("INSERT INTO room_lines(room_id, ts, qq, role_id, name, text, is_rp, chars, msg_id, free) VALUES(?,?,?,NULL,?,?,1,?,?,1)",
+                  (room_id, ts, key, name, text, chars, msg_id))
     return True
 
 
@@ -145,8 +220,12 @@ def record_official(bot_id: str, group_openid: str, member_openid: str, text: st
     mem = rooms.members(room["id"])
     r = roles.find_role_for_sender(bot_id, group_openid, member_openid)       # 每人同期只有一个活跃角色
     who = {"role_id": r["id"], "name": r["name"]} if r else None
+    from . import npc
+    free = _free_line(room, mem, {who["role_id"]} if who else set(), text, npc.universal_by_openid(bot_id, member_openid))
+    if free:
+        return _save_free(room["id"], OFFICIAL + member_openid, free, ts, (OFFICIAL + event_id) if event_id else "")
     text = with_name(room, text, who["name"] if who and any(m["role_id"] == who["role_id"] for m in mem) else None)
-    text, rp = clean(text, names_of(mem))
+    text, rp = (text, None) if free is False else clean(text, names_of(mem))
     name = who["name"] if who else "群友" + member_openid[-4:]
     key = OFFICIAL + member_openid
     ts = int(ts or time.time())
@@ -234,9 +313,14 @@ def edit_line(room_id: int, line_id: int, text: str, role_id: int | None = None,
         if role_id not in mem:
             return False, "说话的人要是这个房间的参与者。"
         rid, name = role_id, mem[role_id]
-    text, is_rp, chars = _classify(room_id, text, mem.get(rid))
+    free = _free(text) if old["free"] and rid is None else None       # 万能 NPC 的话改完还是按万能 NPC 认（名字也能跟着改）
+    if free:
+        name, text, chars = free
+        is_rp = 1
+    else:
+        text, is_rp, chars = _classify(room_id, text, mem.get(rid))
     with get_conn() as c:
-        c.execute("UPDATE room_lines SET text=?, role_id=?, name=?, ts=?, is_rp=?, chars=? WHERE id=?", (text, rid, name, ts or old["ts"], is_rp, chars, line_id))
+        c.execute("UPDATE room_lines SET text=?, role_id=?, name=?, ts=?, is_rp=?, chars=?, free=? WHERE id=?", (text, rid, name, ts or old["ts"], is_rp, chars, int(bool(free)), line_id))
     return True, "已修改。"
 
 
@@ -275,6 +359,14 @@ def search(role: str = "", kind: str = "", status: str = "", q: str = "", limit:
     return out
 
 
+def export_body(kind: str, name: str, text: str, is_rp) -> str:
+    """后台导出时这条留下什么，空串 = 不放。只放戏文，不带闲聊（作者 2026-12-24 定；闲聊在后台页面上看）。
+    微信本来就不用写角色名，没写名字的也留着，只去掉括号里的。"""
+    if is_rp:
+        return body_of(name, text)
+    return strip_ooc(text) if kind == "微信" else ""
+
+
 def export_text(room_id: int) -> str:
     room = rooms.get(room_id)
     if not room:
@@ -283,9 +375,10 @@ def export_text(room_id: int) -> str:
     head = [f"R{room['id']} {room_kind(room)}　{slot_text(room)}", "参与者：" + "、".join(m["name"] for m in rooms.members(room_id)), ""]
     body = []
     for ln in lines(room_id):
-        t = time.strftime("%H:%M", time.localtime(ln["ts"]))
-        body.append(f"[{t}] {ln['name']}：{body_of(ln['name'], ln['text'])}" + ("" if ln["is_rp"] else "（闲聊）"))
-    return "\n".join(head + body)
+        said = export_body(room["kind"], ln["name"], ln["text"], ln["is_rp"])
+        if said:
+            body.append(f"[{time.strftime('%H:%M', time.localtime(ln['ts']))}] {ln['name']}：{said}")
+    return "\n".join(head + (body or ["这一场没有记到戏文。"]))
 
 
 def review_text(room_id: int) -> str:
@@ -377,7 +470,7 @@ def events(role: str = "", kind: str = "", q: str = "") -> list[dict]:
                 out.append({"type": "room", "ts": r["created_ts"], "day": num, "day_label": label, "id": r["id"], "kind": r["sub"] or r["kind"],
                             "story": ("" if r["kind"] in rooms.NO_TIMELINE else storycal.label_for_slot(num, r["start_hm"])),
                             "who": who, "slot": ("" if r["kind"] in rooms.NO_TIMELINE else f"{hm_text(r['start_hm'], r['end_hm'])}" + (f" @{r['place']}" if r["place"] else "")),
-                            "status": r["status"], "lines": ls, "n": len(ls), "chars": sum(x["chars"] for x in ls)})
+                            "status": r["status"], "lines": ls, "n": sum(1 for x in ls if x["is_rp"]), "chat": sum(1 for x in ls if not x["is_rp"]), "chars": sum(x["chars"] for x in ls)})
         if kind in ("", "sms", "gift", "msg"):
             sql = ("SELECT m.*, f.name AS fn, t.name AS tn FROM messages m JOIN roles f ON f.id=m.from_role_id JOIN roles t ON t.id=m.to_role_id "
                    "WHERE m.error!='已撤回'")
@@ -415,6 +508,10 @@ def _norm(text: str) -> str:
     return re.sub(r"\s+", "", text or "")
 
 
+def _free_key(text: str) -> str:
+    return re.sub(r"[\s：:]+", "", text or "")
+
+
 # ---------- 官方机器人群里的补录：回复合并转发时，QQ 把被引用的聊天记录作为文字带过来（没有时间、没有 QQ 号） ----------
 
 _QUOTE_ITEM = re.compile(r"---\s*第\s*\d+\s*条\s*---(.*?)(?=---\s*第\s*\d+\s*条\s*---|===\s*消息|\Z)", re.S)
@@ -441,14 +538,18 @@ def backfill_quoted(room_id: int, items: list[dict], now: int | None = None) -> 
     mem = rooms.members(room_id)
     names = names_of(mem)
     role_of = {m["name"]: m["role_id"] for m in mem}
-    have = {}
+    have, have_free = {}, {}
     for ln in lines(room_id):
+        if ln["free"]:                         # 万能 NPC 的话存的时候去掉了括号、名字后面换成了换行：两种写法都对得上
+            have_free.setdefault(_free_key(ln["text"]), ln["ts"])
         have.setdefault(_norm(ln["text"]), ln["ts"])
         if room["kind"] in COLON_KINDS and ln["is_rp"]:      # 电话里只写冒号的，存的时候补了名字；转发里没有名字，按正文对
             have.setdefault(_norm("：" + body_of(ln["name"], ln["text"])), ln["ts"])
     for it in items:                           # 跟平时记的一样：戏文去掉场外话、首行换成本名，这样才对得上已经存的
         raw = with_name(room, (it.get("text") or "").strip(), names.get(it.get("nickname", "")))
         it["text"] = clean(raw, names)[0]
+        if _norm(it["text"]) not in have and (ts := have_free.get(_free_key(strip_ooc(_IMG_TAG.sub("", raw))))) is not None:
+            have[_norm(it["text"])] = ts
     now = int(now or time.time())
     seq = []                                   # [(item, 已有的时间 或 None)]
     empty = 0

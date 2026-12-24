@@ -99,9 +99,11 @@
     </form></details></div>
 </section>
 
-<section>
-  <div class="sec-head keep"><h2>群号组<span class="n">{{ sets|length }} 组</span></h2></div>
-  <p class="note">约会房间开起来时，从「可用」的组里随机领一个空群，小号把群名改成房间名；房间结束后改回空闲群名「{{ free_name }}」。玩家按房间消息里给的群号自己进群。</p>
+<section id="sets">
+  <div class="sec-head keep"><h2>群号组<span class="n">{{ sets|length }} 组</span></h2>
+    {% if sets %}<form method="post" action="{{ url_for('qqlink_names_redo') }}">{{ csrf() }}<button class="btn {{ 'ghost' if not owed }}">重新改群名</button></form>{% endif %}</div>
+  {% if owed %}<div class="callout" role="status"><b>有 {{ owed|length }} 个群的群名还没改成。</b> 多半是小号掉线了，或者小号不是群管理员。小号恢复后会自动补上，也可以点「重新改群名」马上试一次。</div>{% endif %}
+  <p class="note">约会房间开起来时，从「可用」的组里随机领一个空群，小号把群名改成房间名；房间结束后改回空闲群名「{{ free_name }}」。玩家按房间消息里给的群号自己进群。小号掉线时没改成的群名，恢复后会自动补上。群名看着不对，就点「重新改群名」，正在用的群会全部重改一遍。</p>
   <p class="note">想把某个群交给官方机器人管：在那个群里发「设为备用群 本群群号」。交过去的群标「归官方机器人」，点「转回小号群」能交回来；交回来以后点「转到官方备用群」又能一键交过去。一开始就是官方备用群的，想交给小号：先把小号拉进群、设为管理员，在群里发「转为小号群」。</p>
   {% for x in sets %}
   <div class="sec-head keep" style="margin-top:20px"><h3 style="margin:0;font:600 17px var(--sans)">{{ x.name }} <span class="kind {{ 'ok' if x.enabled }}">{{ '可用' if x.enabled else '暂停使用' }}</span>
@@ -120,7 +122,7 @@
     <div class="row"><div class="nm"><b class="tabular">{{ g.real_gid }}</b> <span class="muted">{{ names.get(g.real_gid) or ('（这个号不在这个群里了）' if live and g.real_gid not in names else '') }}</span></div>
       <div>{% if g.moved %}<span class="kind">归官方机器人</span>
         <form method="post" action="{{ url_for('qqlink_to_qq', gid=g.real_gid) }}" style="display:inline" onsubmit="return confirm('把这个群交回小号管？会先查小号在不在群里。')">{{ csrf() }}<button class="btn sm ghost">转回小号群</button></form>
-        {% else %}<span class="kind {{ {'free': 'ok', 'cleaning': 'warn'}.get(g.state, '') }}">{{ {'free': '空闲', 'occupied': '占用中', 'cleaning': '等人退群'}.get(g.state, g.state) }}</span>
+        {% else %}<span class="kind {{ {'free': 'ok', 'cleaning': 'warn'}.get(g.state, '') }}">{{ {'free': '空闲', 'occupied': '占用中', 'cleaning': '等人退群'}.get(g.state, g.state) }}</span>{% if g.real_gid in owed %} <span class="kind warn">群名还没改成</span>{% endif %}
         {% if g.state == 'cleaning' %}<form method="post" action="{{ url_for('qqlink_sets_clean', gid=g.real_gid) }}" style="display:inline" onsubmit="return confirm('确认群里上一场的人都退光了？放回以后这个群会分给下一场。')">{{ csrf() }}<button class="btn sm">人已退光，放回池</button></form>{% endif %}
         {% if g.official_id and g.state == 'free' %}<form method="post" action="{{ url_for('qqlink_to_official', gid=g.real_gid) }}" style="display:inline" onsubmit="return confirm('把这个群交给官方机器人管？小号会先把群名改成空闲名。')">{{ csrf() }}<button class="btn sm ghost">转到官方备用群</button></form>{% endif %}{% endif %}</div>
       <form method="post" action="{{ url_for('qqlink_sets_remove', gid=g.real_gid) }}" onsubmit="return confirm('把这个群移出群号组？')">{{ csrf() }}<button class="linkbtn">移出</button></form></div>

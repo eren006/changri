@@ -188,6 +188,16 @@ async def _usage_save_on_exit():
     usage.save_pending()
 
 
+@scheduler.scheduled_job("interval", minutes=10, id="settings_backup", max_instances=1, coalesce=True)
+async def _settings_backup():
+    """「备份设置」：每 10 分钟看一次该不该存，多数时候什么也不做、不联网（core/cloudbackup.py）。"""
+    from changri.core import cloudbackup
+    try:
+        await asyncio.get_running_loop().run_in_executor(None, cloudbackup.tick)
+    except Exception as e:  # noqa: BLE001  只写种类：内容里可能有密钥
+        logger.warning(f"[备份设置] 这次没存成：{type(e).__name__}")
+
+
 @scheduler.scheduled_job("interval", seconds=30, id="heartbeat", max_instances=1, coalesce=True)
 async def _heartbeat():
     """心跳：设置平台靠它显示每个机器人在不在线。"""

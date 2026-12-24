@@ -65,7 +65,7 @@ main,.ui,.ui section{min-width:0}
   <div class="rowlist">
     {% for r in rooms %}<div class="row"><div class="nm"><b><a href="{{ url_for('season_room', season_id=s.id, rid=r.id) }}">R{{ r.id }} {{ r.sub or r.kind }}</a></b>
       <div class="muted">{% if r.day is not none %}D{{ r.day }} · {% endif %}{{ r.members|join('、') }}{% if r.place %} · {{ r.place }}{% endif %}</div></div>
-      <div class="muted tabular">{{ r.lines|length }} 条发言</div></div>
+      <div class="muted tabular">{% set rp = r.lines|selectattr('rp')|list|length %}{% set chat = r.lines|length - rp %}{% if rp %}戏文 {{ rp }} 条{% elif not chat %}没有发言{% endif %}{% if chat %}{{ '，' if rp }}闲聊 {{ chat }} 条{% endif %}</div></div>
     {% else %}<p class="empty">这一季没有房间记录。</p>{% endfor %}
   </div>
 </section>

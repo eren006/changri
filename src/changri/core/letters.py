@@ -70,6 +70,9 @@ def day_count(role_id: int) -> int:
         return c.execute("SELECT COUNT(*) FROM letters WHERE from_id=? AND day=?", (role_id, season.day_key())).fetchone()[0]
 
 
+COOLING = "⏳ 寄信冷却中"        # 群里靠这个开头决定要不要挂「放回输入框」
+
+
 def cooldown_left(role_id: int) -> int:
     cd = settings()["cooldown"] * 60
     if cd <= 0:
@@ -256,7 +259,7 @@ def compose(me, to, p: dict, reply_to: int = 0, to_label: str = "", swallow: boo
         return False, f"📪 今天已经寄了 {used}/{s['limit']} 封信。", {}
     left = cooldown_left(me["id"])
     if left:
-        return False, f"⏳ 寄信冷却中，还要等 {(left + 59) // 60} 分钟。", {}
+        return False, f"{COOLING}，还要等 {(left + 59) // 60} 分钟。", {}
     sign = p["sign"][:20] or me["name"]
     shown_to = to_label or to["name"]
     text = render(shown_to, p["content"], p["date"], p["attachment"], sign, note="（回信）" if reply_to else "")

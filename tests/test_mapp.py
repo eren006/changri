@@ -91,6 +91,12 @@ class Mapp(unittest.TestCase):
                 self.assertEqual(r.returncode, 0, f"{p} 的脚本有语法错误：{r.stderr[-400:]}")
         self.assertGreater(n, 0)
 
+    def test_tab_drops_subpage_padding(self):
+        # 从子页面回到「今天」「全部」等，要去掉子页面的窄底边，不然最后几行压在底部菜单下面
+        html = self.c.get("/m").get_data(as_text=True)
+        go = re.search(r"function go\(t,push\)\{.*", html).group(0)
+        self.assertRegex(go, r"classList\.remove\([^)]*'page','docked'\)")
+
     def test_every_page_needs_login(self):
         c = self.app.test_client()
         for p in ("/m", "/m/data", "/m/people", "/m/person/1", "/m/goods", "/m/fix", "/m/all", "/m/switches"):
@@ -399,14 +405,16 @@ class Mapp(unittest.TestCase):
                 f = pages.field(x["row"]["arg"]["key"] if "sw" in x["row"] else x["row"]["edit"]["key"])
                 self.assertIsNotNone(pages.check(f, f["value"])[0], f["key"])
 
-    def test_ext_needs_owner(self):
+    def test_ext_any_admin_restart_owner_only(self):
         self.assertTrue(self.do("ext", id="wishes", v="1")["ok"])
         self.assertIsNone(self.page("settings/wishes")["dock"])            # 官方扩展马上生效，不用重启
         set_config("ext_pending_restart", "1")                              # 用户扩展才要重启
         self.assertTrue(self.page("settings/wishes")["dock"])
         with get_conn() as c:
             c.execute("UPDATE web_users SET role='admin'")
-        self.assertFalse(self.do("ext", id="wishes", v="0")["ok"])
+        r = self.page("settings/wishes")["groups"][0]                       # 管理员账号也能开关自带的功能，重启仍只有主账号
+        self.assertEqual((r["rows"][0]["off"], r["note"]), (False, ""))
+        self.assertTrue(self.do("ext", id="wishes", v="0")["ok"])
         self.assertFalse(self.do("ext_restart")["ok"])
         self.assertIsNone(self.page("settings/wishes")["dock"])
 

@@ -103,9 +103,13 @@ def archived_ids() -> set[int]:
         return {r[0] for r in c.execute("SELECT season_id FROM season_archives")}
 
 
-def room_text(season_name: str, room: dict) -> str:
+def room_text(season_name: str, room: dict, public: bool = False) -> str:
+    """一场的 TXT：只放戏文，不带闲聊（括号里的场外话、没写角色名的）；微信没写名字的也留（见 roomlog.export_body）。
+    public=True 是复盘网页上谁都能下载的那份：跟网页一样只有戏文，微信里随便聊的不放。"""
     head = [f"{season_name} · R{room['id']} {room.get('kind_name') or room['kind']}　" + (f"D{room['day']} " if room["day"] is not None else "") + f"{hm_text(room['start_hm'], room['end_hm'])} {room['place']}".strip(),
             "参与者：" + "、".join(room["members"]), ""]
-    from .roomlog import body_of
-    body = [f"[{time.strftime('%H:%M', time.localtime(ln['ts']))}] {ln['name']}：{body_of(ln['name'], ln['text'])}" + ("" if ln["rp"] else "（闲聊）") for ln in room["lines"]]
-    return "\n".join(head + body)
+    from .roomlog import export_body
+    kind = "" if public else room["kind"]
+    body = [f"[{time.strftime('%H:%M', time.localtime(ln['ts']))}] {ln['name']}：{said}" for ln in room["lines"]
+            if (said := export_body(kind, ln["name"], ln["text"], ln["rp"]))]
+    return "\n".join(head + (body or ["这一场没有记到戏文。"]))

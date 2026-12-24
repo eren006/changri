@@ -10,8 +10,13 @@ from flask import request, session, url_for
 from changri.core import datekinds, extensions, terms
 from changri.core.db import get_config, get_conn, set_config
 
+def _can_toggle() -> bool:
+    """能不能开关自带的功能：登录了就行（管理员账号也可以，作者 2026-12-24 定），但不能是从「远程访问」的公网进来的。"""
+    return not request.environ.get("changri.remote")
+
+
 def _can_restart() -> bool:
-    """能不能开关功能、重启：主账号，而且不是从「远程访问」的公网进来的。"""
+    """能不能重启：主账号，而且不是从「远程访问」的公网进来的。"""
     return bool(session.get("owner")) and not request.environ.get("changri.remote")
 
 
@@ -264,7 +269,7 @@ def p_settings(arg: str) -> dict:
         placed[-1][1].extend(cs.values())
         return {"title": "功能与设置", "back": "all", "tabs": [["settings/on", f"开着的 {n['on']}"], ["settings/off", f"没开的 {n['off']}"]], "tab": f"settings/{arg}",
                 "groups": [{"t": t, **({"rows": [], "cards": [{"t": NAME.get(c["id"], c["name"]), "s": _now_line(c["id"]), "ic": FICON.get(c["id"], "gear"), "go": f"settings/{c['id']}"} for c in cs_]} if arg == "on" else {"rows": [
-                    {"t": c["name"], "s": WHAT.get(c["id"], ""), "sw": False, "act": "ext", "arg": {"id": c["id"]}, "off": not _can_restart()} for c in cs_]})} for t, cs_ in placed if cs_],
+                    {"t": c["name"], "s": WHAT.get(c["id"], ""), "sw": False, "act": "ext", "arg": {"id": c["id"]}, "off": not _can_toggle()} for c in cs_]})} for t, cs_ in placed if cs_],
                 "empty": "" if n[arg] else "都开着。", "dock": _restart_dock()}
     c = next((x for x in _all_cards() if x["id"] == arg), None)
     if not c:
@@ -272,7 +277,7 @@ def p_settings(arg: str) -> dict:
     keys = [f["key"] for f in next((x["fields"] for x in cards() if x["id"] == arg), [])]
     used, gs = set(), []
     if c["tab"] != "core":
-        gs.append({"t": "", "rows": [{"t": f"开启{c['name']}", "sw": c["on"], "act": "ext", "arg": {"id": arg}, "off": not _can_restart()}], "note": "" if _can_restart() else "服务器开了「远程访问」，只能在服务器上开关。" if request.environ.get("changri.remote") else "只有主账号能开关。"})
+        gs.append({"t": "", "rows": [{"t": f"开启{c['name']}", "sw": c["on"], "act": "ext", "arg": {"id": arg}, "off": not _can_toggle()}], "note": "" if _can_toggle() else "服务器开了「远程访问」，只能在服务器上开关。"})
     for title, ks in SECTS.get(arg, []):
         ks = [k for k in ks.split() if k in keys]
         used.update(ks)
@@ -457,8 +462,9 @@ def p_season(arg: str) -> dict:
     else:
         head = {"t": "", "big": "没有季度", "s": "先预订一季，再开始"}
         dock = book
-    if entrance.active():
-        gs.append({"t": "", "rows": [{"t": "出场顺序", "v": f"{len(entrance.queue())} 人", "href": url_for("season_page") + "#entrance"}]})
+    st = entrance.state()
+    if st in ("on", "ready", "paused"):
+        gs.append({"t": "", "rows": [{"t": "出场", "v": f"轮到 {entrance.current()['name']}" if st == "on" else "没开始" if st == "ready" else "中途结束了", "href": url_for("season_page") + "#entrance"}]})
     gs.append({"t": "预订", "rows": [{"t": b["name"], "v": f"{b['start_date']} 开始", "form": {**_season_form("改预订", "season_edit", "改好了", b), "del": {"act": "season_del", "arg": {"id": b["id"]}, "label": "按住删掉预订"}}} for b in booked] + ([] if dock is book else [book])})
     gs.append({"t": "NPC", "rows": [{"av": x["name"], "t": x["name"], "pill": "" if x["groups"] else "没有个人群", "bad": True, "go": f"person/{x['id']}"} for x in npc.listing()]
                + [{"t": "新建 NPC", "form": {"title": "新建 NPC", "act": "npc_new", "ok": "新建", "arg": {}, "fields": [{"n": "name", "t": "名字"}]}}]})

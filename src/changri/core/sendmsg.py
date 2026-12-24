@@ -45,7 +45,7 @@ def precheck(me, target, kind: str, gift: str, content: str, has_image: bool = F
         return f"今天的{KIND_NAME[kind]}次数用完了（{used}/{lim}），天数更新后再发。"
     left = 0 if skip_cooldown else messaging.cooldown_left(me["id"], kind)
     if left:
-        return f"发得太快了，{left} 秒后再试。"
+        return messaging.too_fast(left)
     return ""
 
 

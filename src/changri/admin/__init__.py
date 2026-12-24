@@ -1046,12 +1046,15 @@ def create_app() -> Flask:
         return Response(ext_core.skeleton_zip(), mimetype="application/zip", headers={"Content-Disposition": "attachment; filename=my_extension.zip"})
 
     @app.post("/extensions/toggle")
-    @owner_required
+    @login_required
     def extensions_toggle():
+        """自带的功能，管理员账号也能开关（作者 2026-12-24 定）；自己上传的扩展是外来代码，仍只有主账号能开关。"""
         ext_id, on = request.form.get("id", ""), request.form.get("on") == "1"
-        known = {e["id"] for e in ext_core.list_all()}
-        if ext_id not in known:
+        kind = {e["id"]: e["kind"] for e in ext_core.list_all()}.get(ext_id)
+        if kind is None:
             abort(404)
+        if kind == "user" and not session.get("owner"):
+            abort(403)
         ext_core.set_enabled(ext_id, on)
         if ext_id == "phone":                          # 小手机：扩展卡片和「小手机」页的开关是同一个，只管当前这个机器人，网页立刻启停
             from changri.core import outage, phoneserver

@@ -694,6 +694,46 @@ class PlayE2E(unittest.TestCase):
         set_config("date_open_cap", "0")                                            # 0 = 不限
         self.assertNotIn("没结束的约会", self.say("约会 2000-2100 咖啡厅 丙")[0])
 
+    def test_time_last(self):
+        """时间写在最后也能约成；撞了时间回一个「重新写时间」，人和地点留着。"""
+        self.add_pool(2)
+        self.assertTrue(any("约会已发起" in o for o in self.say("约会 乙 咖啡厅 1400-1500")))
+        from unittest import mock
+        seen = []
+
+        async def grab(_m, text, btns, **kw):
+            seen.append((text, [(b.label, b.cmd, b.enter) for b in btns]))
+        with mock.patch("changri.plugins.play.launch.reply_buttons", grab):
+            self.say("约会 乙 花园 1430-1530")
+        self.assertIn("时间撞了", seen[0][0])
+        self.assertEqual(seen[0][1], [("重新写时间", "约会 乙 花园 ", False)])
+        self.assertTrue(any("电话已发起" in o for o in self.say("电话 乙 1600-1700")))
+
+    def test_clash_hidden_but_refill_kept(self):
+        """撞时间：不写对方是哪种安排，「重新写时间」按钮还在；对方挂着心愿不算撞，按钮也不能因此冒出来。"""
+        from unittest import mock
+        from changri.core import datepick
+        self.add_pool(3)
+        set_config("ext:wishes", "1")
+        ids = {n: roles.get_role_by_name(n)["id"] for n in "甲乙丙"}
+        self.assertTrue(any("电话已发起" in o for o in self.say("电话 乙 1400-1500", member="M2", group="P2")))
+        self.assertTrue(wishes.post(ids["乙"], "1600-1700", "花园", "散步")[0])
+        seen = []
+
+        async def grab(_m, text, btns, **kw):
+            seen.append((text, [(b.label, b.cmd, b.enter) for b in btns]))
+        with mock.patch("changri.plugins.play.launch.reply_buttons", grab):
+            self.say("约会 乙 花园 1430-1530")                       # 撞对方的
+            self.assertTrue(wishes.post(ids["甲"], "1900-2000", "湖边", "看书")[0])
+            self.say("约会 丙 花园 1930-2030", group="WATER")        # 在大家都在的群里撞自己的
+        self.assertIn("这个时间已经有安排了", seen[0][0])
+        self.assertNotIn("电话", seen[0][0])
+        self.assertIn("你这个时间已经有安排了", seen[1][0])
+        self.assertNotIn("心愿", seen[1][0])
+        self.assertEqual([b for _, b in seen], [[("重新写时间", "约会 乙 花园 ", False)], [("重新写时间", "约会 丙 花园 ", False)]])
+        self.assertFalse(datepick.time_problem("约会", [ids["丙"], ids["乙"]], "1600-1700"))
+        self.assertTrue(datepick.time_problem("约会", [ids["乙"], ids["丙"]], "1600-1700"))
+
     def test_custom_word_whole_flow(self):
         """改了叫法：新词、老词都能发起，通知里只出现新词，库里还存默认词，「结束密会」能结束。"""
         from types import SimpleNamespace
@@ -706,7 +746,7 @@ class PlayE2E(unittest.TestCase):
         out = "\n".join(self.say("密会 1400-1500 咖啡厅 乙"))
         self.assertIn("密会已发起", out)
         self.assertNotIn("约会", out)
-        self.assertIn("密会 1400-1500 咖啡厅 张三", self.say("格式 密会")[0])
+        self.assertIn("密会 张三 咖啡厅 1400-1500", self.say("格式 密会")[0])
         self.assertIn("密会已发起", "\n".join(self.say("约会 1600-1700 咖啡厅 乙")))          # 老词一直能用
         rs = rooms.open_rooms()
         self.assertEqual({r["kind"] for r in rs}, {"约会"})
@@ -1588,6 +1628,24 @@ class PlayE2E(unittest.TestCase):
         with get_conn() as c:
             c.execute("DELETE FROM config WHERE key='ext:joinreq'")
         self.assertTrue(rooms.joinreq_enabled())                                             # 升级前有人申请过：保持开启
+
+    def test_wish_clash_told_only_to_poster(self):
+        """别人约到了挂着心愿的时间：约的人看不出来，只在挂的人的个人群里提醒；大家都在的群里不回自己有什么安排、不标「你挂的」。"""
+        self.add_pool(2)
+        set_config("ext:wishes", "1")
+        ok, wid = wishes.post(roles.get_role_by_name("乙")["id"], "1400-1500", "花园", "散步")
+        self.assertTrue(ok, wid)
+        shared = self.say("约会 1430-1530 咖啡厅 甲", member="M1", group="WATER")
+        self.assertIn("你这个时间已经有安排了", shared[0])
+        self.assertNotIn("心愿", "".join(shared))
+        self.assertIn(f"心愿 #{wid}", self.say("约会 1430-1530 咖啡厅 甲", member="M1", group="P1")[0])
+        self.assertNotIn("你挂的", "".join(self.say("看心愿", member="M1", group="WATER")))
+        self.assertIn("你挂的", "".join(self.say("看心愿", member="M1", group="P1")))
+        out = self.say("约会 1400-1500 咖啡厅 乙")
+        self.assertTrue(any("约会已发起" in o for o in out), out)
+        told = [o for o in out if f"心愿 #{wid}" in o]
+        self.assertEqual(len(told), 1, out)
+        self.assertTrue(told[0].startswith("[P1]"), told)
 
     def test_join_conflict_and_reject(self):
         self.add_pool(4)

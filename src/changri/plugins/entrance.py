@@ -1,6 +1,6 @@
 """第 3 步：出场（指令）。规则在 core/entrance.py。"""
 import nonebot
-from nonebot import logger, on_command, on_message
+from nonebot import on_command, on_message
 from nonebot.adapters.qq import Bot, GroupMessageCreateEvent
 from nonebot.matcher import current_bot
 from nonebot.params import CommandArg
@@ -23,11 +23,9 @@ def _is_admin(event: GroupMessageCreateEvent) -> bool:
     return admins.is_admin(_bid(), event.author.member_openid)
 
 
-async def _advance(announce_current: bool = False) -> None:
-    try:
-        await entrance.advance(make_send(), announce_current, make_send_image())
-    except Exception as e:  # noqa: BLE001
-        logger.warning(f"[出场] 发到戏群失败：{e}")
+async def _advance(announce_current: bool = False) -> str:
+    """往后推一位；没发出去就返回给管理员看的话。"""
+    return await entrance.advance_safe(make_send(), announce_current, make_send_image())
 
 
 # 「设为戏群」「取消戏群」在 core_admin.py：戏群不只出场用（论坛、点歌、掉落、心愿也发戏群），关着出场也要能设。
@@ -61,7 +59,19 @@ async def _(event: GroupMessageCreateEvent):
     if not ok:
         await start_cmd.finish("❌ " + msg if "进行中" not in msg else "⚠️ " + msg)
     await start_cmd.send(msg)
-    await _advance(announce_current=True)
+    if err := await _advance(announce_current=True):
+        await start_cmd.send(err)
+
+
+end_cmd = _cmd("结束出场", {"停止出场"})
+
+
+@end_cmd.handle()
+async def _(event: GroupMessageCreateEvent):
+    if not _is_admin(event):
+        await end_cmd.finish(NO)
+    ok, msg = entrance.end()
+    await reply_long(end_cmd, msg if ok else "❌ " + msg)
 
 
 skip_cmd = _cmd("跳过出场")
@@ -73,8 +83,32 @@ async def _(event: GroupMessageCreateEvent):
         await skip_cmd.finish(NO)
     ok, msg = entrance.skip()
     await skip_cmd.send(msg if ok else "❌ " + msg)
-    if ok:
-        await _advance(announce_current=True)
+    if ok and (err := await _advance(announce_current=True)):
+        await skip_cmd.send(err)
+
+
+remove_cmd = _cmd("移出出场顺序", {"移出出场"})
+
+
+@remove_cmd.handle()
+async def _(event: GroupMessageCreateEvent, args=CommandArg()):
+    if not _is_admin(event):
+        await remove_cmd.finish(NO)
+    ok, msg, go = entrance.remove(args.extract_plain_text())
+    await remove_cmd.send(msg if ok else "❌ " + msg)
+    if go and (err := await _advance(announce_current=True)):
+        await remove_cmd.send(err)
+
+
+add_cmd = _cmd("加回出场顺序", {"加入出场顺序", "加回出场"})
+
+
+@add_cmd.handle()
+async def _(event: GroupMessageCreateEvent, args=CommandArg()):
+    if not _is_admin(event):
+        await add_cmd.finish(NO)
+    ok, msg = entrance.add(args.extract_plain_text())
+    await add_cmd.finish(msg if ok else "❌ " + msg)
 
 
 status_cmd = _cmd("查看出场状态")
@@ -92,17 +126,20 @@ submit_cmd = _cmd("提交出场")
 
 @submit_cmd.handle()
 async def _(event: GroupMessageCreateEvent, args=CommandArg()):
+    raw = args.extract_plain_text()
     role = roles.find_role_for_sender(_bid(), event.group_openid, event.author.member_openid)
-    if not role:
-        await submit_cmd.finish("❌ 请先创建角色，或在自己的个人群里发。")
-    text = entrance.split_name_text(args.extract_plain_text(), role["name"])
-    if text is None:
-        await submit_cmd.finish(f"❌ 格式不对，或名字和你的角色「{role['name']}」不符。\n正确格式：提交出场 {role['name']} 内容（可以带图片）")
-    images = await download_images(args)
-    ok, msg = entrance.submit(role["id"], text, images)
+    text = entrance.split_name_text(raw, role["name"]) if role else None
+    if text is not None:
+        ok, msg = entrance.submit(role["id"], text, await download_images(args))
+    elif _is_admin(event):                      # 写的是别人的名字、发的人是管理员：替他交，不用另一条指令
+        ok, msg = entrance.submit_for(raw, await download_images(args))
+    elif not role:
+        ok, msg = False, "请先创建角色，或在自己的个人群里发。"
+    else:
+        ok, msg = False, f"格式不对，或名字和你的角色「{role['name']}」不符。\n正确格式：提交出场 {role['name']} 内容（可以带图片）"
     await submit_cmd.send(msg if ok else "❌ " + msg)
-    if ok:
-        await _advance()
+    if ok and (err := await _advance()) and _is_admin(event):
+        await submit_cmd.send(err)
 
 
 async def _stage_rule(bot: Bot, event: GroupMessageCreateEvent) -> bool:

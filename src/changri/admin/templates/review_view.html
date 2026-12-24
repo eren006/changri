@@ -40,7 +40,7 @@
     <span class="acts"><form method="post" action="{{ url_for('review_line_delete', rid=room.id, line_id=l.id) }}" onsubmit="return confirm('删除这条发言？')" style="margin:0">{{ csrf() }}<button class="linkbtn">删除</button></form></span>
     <details class="ed"><summary>编辑</summary>
       <form method="post" action="{{ url_for('review_line_edit', rid=room.id, line_id=l.id) }}">{{ csrf() }}
-        <label>谁说的<select name="role">{% for m in members %}<option value="{{ m.role_id }}" {{ 'selected' if m.role_id == l.role_id }}>{{ m.name }}</option>{% endfor %}{% if not l.role_id %}<option value="" selected>{{ l.name }}（未绑定）</option>{% endif %}</select></label>
+        <label>谁说的<select name="role">{% for m in members %}<option value="{{ m.role_id }}" {{ 'selected' if m.role_id == l.role_id }}>{{ m.name }}</option>{% endfor %}{% if not l.role_id %}<option value="" selected>{{ l.name }}{{ '（万能 NPC）' if l.free else '（未绑定）' }}</option>{% endif %}</select></label>
         <label>内容<textarea name="text" required>{{ l.text }}</textarea></label>
         <div><button class="btn sm" type="submit">保存</button></div>
       </form></details></div>

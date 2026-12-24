@@ -475,6 +475,32 @@ class AdminTests(unittest.TestCase):
             os.environ.pop("ADMIN_PASSWORD")
 
 
+    def test_entrance_buttons(self):
+        import io
+        from changri.core import entrance
+        self.login()
+        for i, n in enumerate(["甲", "乙", "丙"]):
+            roles.create_role(n, "B1", f"P{i}", f"M{i}")
+        entrance.set_stage("B1", "STAGE")
+
+        def go(act, **d):
+            return self.c.post(f"/season/entrance/{act}", data={**d, "_csrf": token(self.c, "/season")}, follow_redirects=True).get_data(as_text=True)
+        self.assertIn("一共 3 位", go("draw"))
+        html = go("start")                                               # 测试里没有机器人在线：页面照常打开，说人话
+        self.assertIn("没能发到戏群", html)
+        self.assertNotIn("Traceback", html)
+        a, b, c = entrance.queue()
+        self.assertIn("现在已经轮到", go("skip", role=b["role_id"]))         # 页面旧了，点的不是当前这位：不动
+        self.assertIn("内容不能是空的", go("submit", role=b["role_id"], text=" "))
+        self.assertIn("打不开", go("submit", role=b["role_id"], text="x", images=(io.BytesIO(b"nope"), "a.png")))
+        self.assertIn("已替", go("submit", role=b["role_id"], text="<b>乙来了</b>"))
+        self.assertIn("这次不出场了", go("remove", role=c["role_id"]))
+        self.assertIn("加回来", self.c.get("/season").get_data(as_text=True))
+        self.assertIn("排在最后", go("add", role=c["role_id"]))
+        self.assertIn("还有 3 位", go("end"))
+        self.assertFalse(entrance.active())
+        self.assertEqual(self.c.post("/season/entrance/nope", data={"_csrf": token(self.c, "/season")}).status_code, 404)
+
     def test_season_page_flow(self):
         self.login()
         page = self.c.get("/season").get_data(as_text=True)

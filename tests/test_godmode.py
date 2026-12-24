@@ -52,7 +52,7 @@ class GodModeTest(unittest.TestCase):
         self.assertFalse(godmode.add_lock(self.a, 1, "乱写")[0])
         ok, info, _ = rooms.create("约会", self.b, [self.a], "1430-1530", "花园")
         self.assertFalse(ok)
-        self.assertIn("管理员锁定", info)
+        self.assertIn("这个时间已经有安排了", info)
         self.assertTrue(rooms.create("约会", self.b, [self.a], "1600-1700", "花园")[0])
         godmode.remove_lock(godmode.locks()[0]["id"])
         self.assertTrue(rooms.create("约会", self.c, [self.a], "1430-1530", "花园")[0])

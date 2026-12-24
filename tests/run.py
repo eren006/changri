@@ -30,7 +30,7 @@ ROOT = HERE.parent
 
 # 只测 tools/ 里作者自用工具的测试（主站服务器上的 console / errors / wishes 服务、发版脚本）：这些东西只在 Linux 主站
 # 和作者的 Mac 上跑，不进安装包。Windows 上跳过，免得为用不到的平台改它们（文件锁、改名覆盖、sh 脚本都和 Linux 不一样）。
-POSIX_ONLY = {"test_console_service", "test_errors_service", "test_wishes_service", "test_release_fetch"}
+POSIX_ONLY = {"test_console_service", "test_console_setbackup", "test_errors_service", "test_wishes_service", "test_release_fetch"}
 
 
 def run_one(path: Path) -> dict:

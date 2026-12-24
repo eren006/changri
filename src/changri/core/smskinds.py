@@ -257,6 +257,32 @@ def save(rows: list[dict] = (), base: dict | None = None, delete: int = 0) -> st
     return ""
 
 
+def replace_all(new: dict) -> str:
+    """整套换成 new = {base, items}，给「备份设置」的恢复用。名字一样的还是原来那种（编号不变），多出来的收进老名字。返回空串表示成功，不能存返回原因、什么都不改。"""
+    from . import datekinds, terms
+    with _lock:
+        forget()
+        now, want = state(), _clean(new)
+        st = {"next": now["next"], "base": want["base"], "items": [], "old": [dict(x) for x in now["old"]]}
+        for x in want["items"]:
+            if any(x["name"] == y["name"] for y in st["items"]):
+                continue
+            same = next((y["id"] for y in now["items"] + now["old"][::-1] if y["name"] == x["name"] and all(y["id"] != z["id"] for z in st["items"])), 0)
+            if not same:
+                same, st["next"] = st["next"], st["next"] + 1
+            st["items"].append({**x, "id": same})
+        if len(st["items"]) > MAX:
+            return f"最多加 {MAX} 种。"
+        live = [x["name"] for x in st["items"]]
+        why = terms.validate_sms(live, set(names(old=False)))
+        if why:
+            return why
+        st["old"] = ([x for x in st["old"] if x["name"] not in live] + [{"id": x["id"], "name": x["name"]} for x in now["items"] if x["name"] not in live])[-KEEP_OLD:]
+        _store(st)
+    datekinds.drop_old(set(live))
+    return ""
+
+
 def reset(keep_old: bool = False) -> None:
     """只留默认的短信。换季收尾全部清空；季中「恢复默认设置」要 keep_old：老名字还认得，编号也不重复用。"""
     with _lock:

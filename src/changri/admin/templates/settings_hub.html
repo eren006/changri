@@ -58,6 +58,7 @@
 {%- elif name == 'globe' %}<circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c2.5 2.5 3.5 5 3.5 8s-1 5.5-3.5 8c-2.5-2.5-3.5-5-3.5-8s1-5.5 3.5-8z"/>
 {%- elif name == 'lock' %}<rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V8a4 4 0 0 1 8 0v2"/>
 {%- elif name == 'phone' %}<rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/>
+{%- elif name == 'box' %}<path d="M4 5h16v4H4z"/><path d="M6 9v10h12V9M10 13h4"/>
 {%- elif name == 'update' %}<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/>
 {%- endif %}</svg></span>{%- endmacro %}
 
@@ -97,12 +98,13 @@
   {% for ep, ico, name, line in [
       ('wizard','map','安装向导','从头一步步接好机器人'),
       ('bots_page','robot','机器人接入','加机器人、改密钥、看连没连上'),
+      ('setbackup_page','box','备份设置','存一份，换季、重装、改乱了都能找回'),
       ('accounts_page','user','账号','登录这个后台的账号和密码'),
       ('remote_page','globe','远程访问','从别的电脑、手机打开后台'),
       ('https_page','lock','加密访问','让浏览器不再提示「不安全」'),
       ('app_page','phone','手机 App','在手机上管后台'),
       ('update_page','update','更新','看新版本、自动更新')] %}
-  {% if (ep not in ('update_page','wizard','https_page')) or is_owner %}
+  {% if (ep not in ('update_page','wizard','https_page','setbackup_page')) or is_owner %}
   <li><a href="{{ root_url(ep) }}">{{ hi(ico) }}<span><b>{{ name }}{% if ep == 'update_page' and update_dot %}<span class="reddot" title="有新版本 {{ update_dot }}" aria-label="有新版本 {{ update_dot }}"></span>{% endif %}</b><small>{% if ep == 'update_page' and update_dot %}有新版本 {{ update_dot }}{% else %}{{ line }}{% endif %}</small></span></a></li>
   {% endif %}
   {% endfor %}

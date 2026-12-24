@@ -5,7 +5,7 @@ from nonebot.params import CommandArg
 from changri.core.terms import tr
 from changri.core import letters, messaging, roles
 from changri.core.buttons import Btn
-from changri.core.qqsend import make_send, send_card
+from changri.core.qqsend import finish_too_fast, make_send, send_card
 from changri.plugins.play import NEED_ROLE, _cmd, _is_admin, _me
 from changri.core.textutil import parse_id
 from changri.core.namehint import finish_unknown
@@ -28,7 +28,9 @@ async def _deliver(role_id: int, text: str, code: str = "") -> bool:
     return ok
 
 
-async def _send_out(matcher, ok: bool, reply: str, out: dict):
+async def _send_out(matcher, event, ok: bool, reply: str, out: dict):
+    if not ok and reply.startswith(letters.COOLING):
+        await finish_too_fast(matcher, event, reply)
     if not ok:
         await matcher.finish("❌ " + reply)
     if out["deliver"] and not await _deliver(*out["deliver"]):
@@ -54,7 +56,7 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     to = roles.get_role_by_name(p["to"])
     if not to:
         await finish_unknown(send_letter, event, [p["to"]], f"⚠️ 找不到角色「{p['to']}」。")
-    await _send_out(send_letter, *letters.compose(me, to, p))
+    await _send_out(send_letter, event, *letters.compose(me, to, p))
 
 
 @reply_letter.handle()
@@ -65,7 +67,7 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     code, p = letters.parse_reply(args.extract_plain_text())
     if not code:
         await reply_letter.finish(letters.REPLY_USAGE)
-    await _send_out(reply_letter, *letters.reply(me, code, p))
+    await _send_out(reply_letter, event, *letters.reply(me, code, p))
 
 
 @letter_status.handle()

@@ -6,7 +6,7 @@ import time
 import nonebot
 from nonebot import logger
 
-from changri.core import admins, announce, errlog, messaging, outage, qqmanager
+from changri.core import admins, announce, errlog, messaging, outage, qqmanager, roomnames
 from changri.core.db import current_bot, get_int, per_bot
 from changri.core.qqsend import make_send, send_to_group
 
@@ -98,6 +98,15 @@ async def _tick():
                 await _fallback_off(ln["id"])
         except Exception as e:  # noqa: BLE001
             logger.warning(f"[掉线备案] QQ 号 {ln['id']} 这一轮没做成，30 秒后再试：{e}")
+
+
+@scheduler.scheduled_job("interval", seconds=30, id="qqlink_names", max_instances=1, coalesce=True)
+@per_bot
+async def _tick_names():
+    """掉线时没改成的群名，小号恢复后自动补上。"""
+    n = await roomnames.retry_owed(current_bot())
+    if n:
+        logger.info(f"[房间群] 补改了 {n} 个群名")
 
 
 async def _tell_players(text_for) -> int:

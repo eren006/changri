@@ -64,7 +64,7 @@ def date_card(me, target, kind: str = "约会") -> tuple[str, list[tuple[str, st
 
 def person_card(me, target) -> tuple[str, list[tuple[str, str, bool]]]:
     """「好友列表 张三」：(卡片正文, 按钮)。me、target 是角色行。"""
-    from . import charprofile, datekinds, dinner, formats, relations, sheets, smskinds
+    from . import charprofile, datekinds, dinner, formats, relations, sheets, smskinds, storycal
     name = target["name"]
     p = charprofile.get(target["id"])
     head = f"{p['short']}（{name}）" if p["short"] else name
@@ -79,7 +79,8 @@ def person_card(me, target) -> tuple[str, list[tuple[str, str, bool]]]:
     last = _last_contact(me["id"], target["id"])
     if last:
         lines.append(last)
-    lines.append("\n点下面的事，格式会填进输入框，对象已经写好，补完再发")
+    lines.append("\n点下面的事，格式会填进输入框，对象已经写好，补完再发"
+                 f"\n{tr('约会')}、{tr('电话')}：在最后写上时间再发，比如：{storycal.example_time()}")
 
     btns: list[tuple[str, str, bool]] = [(x["name"], formats.form_to(x["name"], name), False) for x in smskinds.open_kinds(me["id"])[:SMS_MAX]]      # 短信和加的种类（小纸条），今天能用的才出
     btns += [("送礼", formats.form_to("送礼", name), False)]

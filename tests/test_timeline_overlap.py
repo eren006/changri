@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 _tmp = tempfile.mkdtemp()
 os.environ["CHANGRI_DB_PATH"] = str(Path(_tmp) / "t.db")
 
-from changri.core import pool, roles, rooms, season, storycal, wishes  # noqa: E402
+from changri.core import blocks, db, pool, roles, rooms, season, storycal, wishes  # noqa: E402
 from changri.core.db import get_conn, init_db  # noqa: E402
 
 
@@ -54,11 +54,61 @@ class OverlapTests(unittest.TestCase):
         ok, wid = wishes.post(self.a, "1400-1500", "花园", "散步")
         self.assertTrue(ok)
         self.assertFalse(rooms.create("约会", self.a, [self.b], "1430-1530", "咖啡厅")[0])     # 自己约
-        self.assertFalse(rooms.create("约会", self.b, [self.a], "1400-1500", "咖啡厅")[0])     # 被别人约
         self.assertFalse(wishes.post(self.a, "1430-1530", "湖边", "看书")[0])                 # 再挂一条重叠的
         ok, info, rid = wishes.take(int(wid), self.c)                                       # 摘的时候不算这条心愿自己
         self.assertTrue(ok, info)
         self.assertFalse(rooms.create("约会", self.a, [self.b], "1400-1500", "咖啡厅")[0])     # 摘走后房间接着占
+
+    def test_wish_poster_not_found_by_inviting(self):
+        """心愿是匿名的：拿心愿的时间去约、改时间、排官约，挂了心愿的人和没挂的人反应要一样，不然挨个试就能找出是谁。"""
+        _, wid = wishes.post(self.a, "1400-1500", "花园", "散步")
+        self.assertTrue(rooms.create("约会", self.b, [self.c], "0900-1000", "湖边")[0])
+        said = [rooms.create("约会", self.b, [x], "0930-1030", "咖啡厅")[1] for x in (self.a, self.d)]    # 空着的时间里不能缺一段
+        self.assertEqual(said[0], said[1])
+        self.assertNotIn("14:00", said[0])
+        _, _, rid = rooms.create("约会", self.b, [self.a], "1600-1700", "湖边")
+        self.assertTrue(rooms.propose_change(rid, self.b, 1, "14:00", "15:00")[0])
+        self.assertEqual(rooms.vote_change(rid, self.a, True)[0], "applied")
+        self.assertEqual([w["id"] for w in wishes.clashing(self.a, rooms.get(rid))], [int(wid)])
+        ok, info, _ = wishes.take(int(wid), self.d)                                         # 挂的人没空了：不写是谁、几点、什么安排
+        self.assertFalse(ok)
+        self.assertEqual(info, wishes.stuck_text())
+        rooms.end(rid, "cancelled")
+        self.assertTrue(wishes.take(int(wid), self.d)[0])                                   # 那场取消了，心愿又能摘
+
+    def test_wish_not_counted_in_cap_seen_by_others(self):
+        db.set_config("date_open_cap", "1")
+        self.addCleanup(db.set_config, "date_open_cap", "0")
+        wishes.post(self.a, "1400-1500", "花园", "散步")
+        self.assertTrue(rooms.date_cap_hit(self.a))                                         # 自己再约：算
+        self.assertTrue(rooms.create("约会", self.b, [self.a], "1600-1700", "湖边")[0])        # 别人来约：看不出 TA 挂了心愿
+
+    def test_blocked_and_busy_say_the_same(self):
+        _, wid = wishes.post(self.a, "1400-1500", "花园", "散步")
+        with mock.patch.object(blocks, "get_block", lambda *a: {"silent": 0}):
+            self.assertEqual(wishes.take(int(wid), self.b)[1], wishes.stuck_text())
+
+    def test_clash_never_says_what_kind(self):
+        """别人的安排只说「有安排了」，约会、电话、摘走的心愿看不出区别，也不写几点到几点。"""
+        rooms.create("约会", self.a, [self.d], "0900-1000", "花园")
+        rooms.create("电话", self.a, [self.d], "1100-1200")
+        _, wid = wishes.post(self.a, "1400-1500", "花园", "散步")
+        self.assertTrue(wishes.take(int(wid), self.d)[0])
+        _, _, rid = rooms.create("约会", self.b, [self.a], "2000-2100", "湖边")
+        said = {rooms.create("约会", self.b, [self.a], t, "湖边")[1] for t in ("0930-1030", "1130-1230", "1430-1530")}
+        self.assertEqual(len(said), 1, said)
+        first = said.pop().split("\n")[0]
+        self.assertEqual(first, "「甲」这个时间已经有安排了，换个时间再约吧。")
+        why = rooms.propose_change(rid, self.b, 1, "14:30", "15:30")[1]
+        self.assertEqual(why, "「甲」这个时间已经有安排了，改不了，换个时间再试吧。")
+
+    def test_own_clash_hidden_in_shared_group(self):
+        _, wid = wishes.post(self.a, "1400-1500", "花园", "散步")
+        why = rooms.create("约会", self.a, [self.b], "1430-1530", "咖啡厅")[1]
+        self.assertIn(f"心愿 #{wid}", why)                                                   # 本人在自己的群里：写清楚是哪条
+        self.assertEqual(rooms.hide_own_clash(why), rooms.OWN_CLASH_SHARED)
+        self.assertEqual(rooms.hide_own_clash(wishes.post(self.a, "1430-1530", "湖边", "看书")[1]), rooms.OWN_CLASH_SHARED)
+        self.assertEqual(rooms.hide_own_clash("不能约自己。"), "不能约自己。")
 
     def test_withdrawn_wish_frees_slot(self):
         _, wid = wishes.post(self.a, "1400-1500", "花园", "散步")

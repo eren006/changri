@@ -56,15 +56,15 @@ class Play(Base):
         def card():
             return {b[0]: (b[1], b[2]) for b in contacts.person_card(me, you)[1]}
         got = card()
-        self.assertEqual(got["约会"], ("约会 时间 地点 乙", False))
-        self.assertEqual(got["秘密约会"], ("秘密约会 时间 地点 乙", False))
+        self.assertEqual(got["约会"], ("约会 乙 ", False))
+        self.assertEqual(got["秘密约会"], ("秘密约会 乙 ", False))
         self.assertEqual(datekinds.save([], base={"use": 0, "days": ""}), "")
         got = card()
         self.assertNotIn("约会", got)
         self.assertIn("公开约会", got)
         self.assertEqual(formats.fill("约会"), "秘密约会 ")                     # 「格式」里也不教停用了的写法
         text = formats.template("约会")[1]
-        self.assertTrue(text.startswith("秘密约会 时间"), text)
+        self.assertTrue(text.startswith("秘密约会 对方"), text)
         self.assertIn("还可以用：公开约会（", text)
         with unittest.mock.patch("changri.core.datepick.places_for", return_value=["花园"]):
             self.assertEqual(card()["秘密约会"], ("秘密约会 乙", True))
@@ -100,18 +100,18 @@ class Play(Base):
         self.assertEqual(rooms.get(r["id"])["status"], "ended")
 
     def test_usage_and_card_keep_the_name(self):
-        self.assertIn("用法：秘密约会 时间", self.say("秘密约会 1400-1500")[0])
-        self.assertIn("秘密约会 时间", formats.template("秘密约会")[1])
+        self.assertIn("用法：秘密约会 对方", self.say("秘密约会 1400-1500")[0])
+        self.assertIn("秘密约会 对方 地点 时间", formats.template("秘密约会")[1])
         self.assertIn("结束秘密约会", formats.template("秘密约会")[1])
         self.assertIn("还可以用：秘密约会、公开约会", formats.template("约会")[1])
         self.assertEqual(formats.fill("秘密约会"), "秘密约会 ")
-        self.assertIn("秘密约会 时间", self.all(self.say("秘密约会")))
+        self.assertIn("秘密约会 对方 地点 时间", self.all(self.say("秘密约会")))
 
     def test_no_leak_to_others(self):
         self.say("秘密约会 2000-2100 咖啡厅 乙")
         out = self.all(self.say("公开约会 2030-2130 花园 乙", member="M2", group="P2"))
-        mine = next(x for x in out.split("\n") if "时间撞了" in x)       # 发给丙看的
-        self.assertIn("（约会）", mine)
+        mine = next(x for x in out.split("\n") if "这个时间已经有安排了，换个" in x)       # 发给丙看的
+        self.assertNotIn("约会", mine)
         self.assertNotIn("秘密", mine)
         out = self.all(self.say("公开约会 2030-2130 花园 丙"))         # 自己撞自己的：写清楚是哪场
         self.assertIn("已经有安排（秘密约会）", out)
@@ -379,6 +379,8 @@ class Upgrade(unittest.TestCase):
         conn.close()
         self.assertEqual([r[-2:] for r in after["rooms"]], [("", 0)] * 3)
         after["rooms"] = [r[:-2] for r in after["rooms"]]
+        self.assertEqual([r[-1] for r in after["room_lines"]], [0] * 3)            # 万能 NPC 那一列：老发言都不是
+        after["room_lines"] = [r[:-1] for r in after["room_lines"]]
         self.assertEqual(before, {t: after[t] for t in before})
 
 

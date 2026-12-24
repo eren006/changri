@@ -461,13 +461,25 @@ class ExtensionAdminTests(_PatchedDir):
         self.assertNotIn("你好论坛", self.c.get("/forum").get_data(as_text=True))
         R.delete_role(rid)
 
-    def test_non_owner_can_view_but_not_change(self):
+    def test_non_owner_toggles_builtin_only(self):
+        """管理员账号能开关自带的功能（作者 2026-12-24 定）；自己上传的扩展、重启、删除仍只有主账号能动，页面上写明原因。"""
+        self.login()
+        self.c.post("/extensions/upload", data={"file": (io.BytesIO(demo_zip()), "x.zip"), "_csrf": token(self.c, "/extensions")}, content_type="multipart/form-data")
         self.login("helper", "longenough2")
-        self.assertEqual(self.c.get("/extensions").status_code, 200)
         t = token(self.c, "/extensions")
-        for path, data in (("/extensions/toggle", {"id": "dice", "on": "0"}), ("/extensions/restart", {}), ("/extensions/hello_demo/delete", {})):
+        self.assertEqual(self.c.get("/wishes").status_code, 404)
+        r = self.c.post("/extensions/toggle", data={"id": "wishes", "on": "1", "_csrf": t}, follow_redirects=True)
+        self.assertIn("已打开", r.get_data(as_text=True))
+        self.assertEqual(self.c.get("/wishes").status_code, 200)
+        self.c.post("/extensions/toggle", data={"id": "wishes", "on": "0", "_csrf": t})
+        self.assertEqual(self.c.get("/wishes").status_code, 404)
+        for path, data in (("/extensions/toggle", {"id": "hello_demo", "on": "1"}), ("/extensions/restart", {}), ("/extensions/hello_demo/delete", {}), ("/extensions/hello_demo/settings", {})):
             self.assertEqual(self.c.post(path, data={**data, "_csrf": t}).status_code, 403, path)
-        self.assertEqual(get_config("ext:dice", "1"), "1")
+        html = self.c.get("/extensions?tab=aux").get_data(as_text=True)
+        self.assertRegex(html, r'aria-label="打开心愿" >')
+        self.assertRegex(html, r'aria-label="打开打招呼示例" disabled>')
+        self.assertIn("自己上传的扩展，只有主账号能开关和改设置", html)
+        self.assertNotIn('id="set-hello_demo"', html)                          # 改了也存不上，就不给「进入设置」
 
     def test_unknown_extension_toggle_404(self):
         self.login()

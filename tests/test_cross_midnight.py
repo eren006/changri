@@ -152,7 +152,7 @@ class DbTest(unittest.TestCase):
         self._room(self.b, 3, "17:00", "17:30")                # 16:30-17:00 只空半小时，约会至少 59 分钟，不算
         ok, msg, _ = rooms.create("约会", self.a, [self.b], "1430-1530", "花园")
         self.assertFalse(ok)
-        self.assertIn("时间撞了", msg)
+        self.assertIn("这个时间已经有安排了", msg)
         self.assertIn("D3 你们都空着的时间：01:00-14:00、15:00-16:00、17:30-20:00、22:00-24:00", msg)
         # 电话最短 29 分钟：半小时的空当也算
         self.assertIn("16:30-17:00", rooms.free_hint([self.a, self.b], 3, "电话"))

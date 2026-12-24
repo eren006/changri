@@ -570,6 +570,8 @@ def _clear_old_switches(wiping: bool = False) -> None:
 def wipe() -> None:
     """清空本季数据：角色（连带群位、属性、出场、认群码）、短信、拉黑、心动信、关系线、公开播报、舞会（先存档）、扩展的本季数据。管理员、设置、季度记录都保留。
     清空之前先给刚结束的那一季存一份档案（房间复盘、统计），之后还能在「季度」页回看。"""
+    from . import cloudbackup
+    cloudbackup.before_wipe()                                                 # 叫法、小类、短信种类马上要清空：开了「备份设置」的先留一份
     last = latest_ended()
     if last and get_config("season_wiped", "1") == "0":
         _archive(last["id"])

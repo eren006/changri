@@ -9,7 +9,7 @@ PRE = {"约会": "", "电话": "call_"}              # 大类 → 页面上格�
 
 
 def _group(kind: str, base: dict, rows: list[dict]) -> dict:
-    return {"pre": PRE[kind], "tap": kind == "电话", "eg": {"约会": "秘密约会 时间 地点 对方", "电话": "深夜电话 时间 对方"}[kind], "base": base, "rows": rows}
+    return {"pre": PRE[kind], "tap": kind == "电话", "eg": {"约会": "秘密约会 对方 地点 时间", "电话": "深夜电话 对方 时间"}[kind], "base": base, "rows": rows}
 
 
 def _saved(kind: str) -> dict:

@@ -215,22 +215,23 @@ function copyEx(b){var s=b.previousElementSibling;copyText(s.textContent,b,s);}
     {% if it.kind != 'core' %}<span class="sw {{ 'on' if it.enabled }}">
       <form method="post" action="{{ url_for('extensions_toggle') }}" style="margin:0;height:100%">{{ csrf() }}
         <input type="hidden" name="id" value="{{ it.id }}"><input type="hidden" name="on" value="{{ 0 if it.enabled else 1 }}">
-        <button type="submit" aria-label="{{ '关闭' if it.enabled else '打开' }}{{ it.name }}" {% if not owner %}disabled{% endif %}></button></form>
+        <button type="submit" aria-label="{{ '关闭' if it.enabled else '打开' }}{{ it.name }}" {% if it.kind == 'user' and not owner %}disabled{% endif %}></button></form>
     </span>{% endif %}
     <h3>{{ it.name }}</h3><span class="ver">{{ it.version }}</span>
     <span class="tag">{{ {'core': '核心', 'official': '官方'}.get(it.kind, '自己的') }}</span>{% for dk in it.data_kinds or [] %}<span class="tag dk-{{ dk.key }}" title="看代码里用了哪种存数据的接口自动标的">{{ dk.text }}</span>{% endfor %}
     {% if it.load_error %}<span class="dot bad"></span><span style="color:var(--bad)">{{ it.load_error }}</span>{% endif %}
     {% if it.warnings %}<details style="flex-basis:100%"><summary style="color:var(--warn);cursor:pointer">代码里有 {{ it.warnings|length }} 处要留意</summary><ul style="margin:6px 0 0;padding-left:20px;font-size:13px">{% for w in it.warnings %}<li>{{ w }}</li>{% endfor %}</ul></details>{% endif %}
+    {% if it.kind == 'user' and not owner %}<span class="note">自己上传的扩展，只有主账号能开关和改设置。请主账号来操作。</span>{% endif %}
     {% if it.kind == 'user' and owner %}
     <form method="post" action="{{ url_for('extensions_delete', ext_id=it.id) }}" style="margin-left:auto" onsubmit="return confirm('删除扩展「{{ it.name }}」的文件？它的设置数据会保留。')">{{ csrf() }}<button class="linkbtn">删除</button></form>
     {% endif %}
   </div>
   <div class="acts">
-    {% if it.fields or it.settings %}<button class="btn sm" type="button" onclick="document.getElementById('set-{{ it.id }}').showModal()">进入设置</button>{% endif %}
+    {% if it.fields or (it.settings and owner) %}<button class="btn sm" type="button" onclick="document.getElementById('set-{{ it.id }}').showModal()">进入设置</button>{% endif %}
     {% for ep, label in it.links %}{% if ep not in disabled_nav or it.enabled %}<a class="btn sm ghost" href="{{ url_for(ep) }}">{{ label }}</a>{% endif %}{% endfor %}
     {% if it.id in help_ids %}<a class="btn sm ghost" href="{{ url_for('modules_help') if it.group == 'custom' else url_for('features_help') }}#{{ 'm' if it.group == 'custom' else 'f' }}-{{ it.id }}">这是干嘛的？</a>{% endif %}
   </div>
-  {% if it.fields or it.settings %}
+  {% if it.fields or (it.settings and owner) %}
   <dialog id="set-{{ it.id }}" class="setdlg">
     <form method="post" action="{{ url_for('settings_save', group=it.settings_group) if it.fields else url_for('extensions_settings', ext_id=it.id) }}">{{ csrf() }}
       <h3 style="margin:0 0 2px;font:700 19px var(--serif)">{{ it.name }}的设置</h3>

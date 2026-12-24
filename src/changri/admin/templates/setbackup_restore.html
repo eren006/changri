@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}恢复设置{% endblock %}
+{% block head %}<style>
+.sb{max-width:720px}
+.sb .bk{border:1px solid var(--card-line);border-radius:var(--r-card);background:var(--surface);box-shadow:var(--shadow-sm);padding:20px 22px;margin:0 0 20px}
+.sb .bk h2{margin:0 0 6px;font-size:18px}
+.sb .tick{display:flex;gap:12px;align-items:flex-start;margin:0;padding:13px 0;border-top:1px solid var(--line);color:var(--ink);font-size:15px;cursor:pointer}
+.sb .tick input{margin:5px 0 0;flex:none;width:auto}
+.sb .tick span{min-width:0;overflow-wrap:anywhere}
+.sb .tick small{display:block;color:var(--mute);font-size:13px;line-height:1.7}
+.sb .pick{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 20px}
+.sb .pick select{width:auto;max-width:100%;flex:0 1 auto}
+</style>{% endblock %}
+{% macro names(xs) %}{{ xs[:8]|join('、') }}{% if xs|length > 8 %} 等 {{ xs|length }} 样{% endif %}{% endmacro %}
+{% block body %}
+<div class="sb">
+<h1>恢复设置</h1>
+<p class="lede">这是{% if d.pack.made %} {{ d.pack.made|datetimefmt }} {% endif %}存的那一份。勾上的才会改，点恢复之前什么都不会动。</p>
+
+{% if d.copies|length > 1 %}
+<form class="pick" method="post" action="{{ url_for('setbackup_find') }}">{{ csrf() }}<input type="hidden" name="t" value="{{ t }}">
+  <label for="sbcopy" style="margin:0">换一份</label>
+  <select id="sbcopy" name="copy" onchange="this.form.submit()">{% for c in d.copies %}<option value="{{ c.id }}" {{ 'selected' if c.id == d.copy }}>{{ c.ts|datetimefmt }} {{ kinds.get(c.kind, '') }}{% if c.locked %}，带密钥{% endif %}</option>{% endfor %}</select>
+  <noscript><button class="btn sm ghost" type="submit">打开</button></noscript>
+</form>
+{% endif %}
+{% if locked and not d.private %}<div class="callout"><p style="margin:0">这一份里的机器人密钥和 QQ 小号打不开，要重新填。别的设置照常恢复。</p></div>{% endif %}
+{% if d.reissued %}<div class="callout"><p style="margin:0">这是作者补的恢复码，只用这一次。恢复以后会换成一个新的，请把新的存好。以前存的机器人密钥和 QQ 小号要重新填。</p></div>{% endif %}
+
+{% for r in rows if r.how == 'pick' %}{% if mine %}
+<form class="pick" method="get" action="{{ url_for('setbackup_restore') }}"><input type="hidden" name="t" value="{{ t }}">
+  {% for o in rows if o.how == 'pick' and o.id != r.id and o.to %}<input type="hidden" name="to_{{ o.id }}" value="{{ o.to }}">{% endfor %}
+  <label for="to{{ r.id }}" style="margin:0">备份里的「{{ r.name }}」这台机器上没有，恢复到</label>
+  <select id="to{{ r.id }}" name="to_{{ r.id }}" onchange="this.form.submit()"><option value="">先不恢复</option>{% for b in mine %}<option value="{{ b.id }}" {{ 'selected' if b.id == r.to }}>{{ b.name }}</option>{% endfor %}</select>
+  <noscript><button class="btn sm ghost" type="submit">看看</button></noscript>
+</form>
+{% else %}
+<div class="callout"><p style="margin:0">「{{ r.name }}」还没有接到这台机器上，备份里也没有它的密钥。先到<a href="{{ url_for('bots_page') }}">「机器人接入」</a>把它接好，再回来填一次恢复码。</p></div>
+{% endif %}{% endfor %}
+
+{% set ns = namespace(any=false) %}
+<form method="post" action="{{ url_for('setbackup_apply') }}">{{ csrf() }}<input type="hidden" name="t" value="{{ t }}">
+{% if adding or small %}{% set ns.any = true %}
+<div class="bk"><h2>机器人和 QQ 小号</h2>
+  {% if adding %}<label class="tick"><input type="checkbox" name="bots" value="1" checked><span>接回机器人：{{ adding|map(attribute='note')|map('default', '没起名的', true)|join('、') }}<small>密钥也会填好，不用再去 QQ 开放平台找。</small></span></label>{% endif %}
+  {% if small %}<label class="tick"><input type="checkbox" name="small" value="1" checked><span>接回 QQ 小号的连接和群号组<small>只加现在没有的，已经有的不动。LLBot 要重新装、重新扫码，恢复以后有一步步的说明。</small></span></label>{% endif %}
+</div>{% endif %}
+{% for r in rows if r.to %}
+<div class="bk"><h2>{{ r.name }}</h2><input type="hidden" name="to_{{ r.id }}" value="{{ r.to }}">
+  {% if r.how == 'pick' %}<p class="note">恢复到「{{ (mine|selectattr('id','equalto',r.to)|first).name }}」。这是另一个机器人的设置，要哪一块就勾哪一块。</p>{% endif %}
+  {% for s in r.secs %}{% set ns.any = true %}
+  <label class="tick"><input type="checkbox" name="s_{{ r.id }}" value="{{ s.id }}" {{ 'checked' if r.how != 'pick' }}><span>{{ s.label }}
+    {% if s.changed %}<small>会变回备份里的：{{ names(s.changed) }}</small>{% endif %}
+    {% if s.new %}<small>会加上：{{ names(s.new) }}</small>{% endif %}
+    {% if s.only and s.mode == 'swap' %}<small>现在有、备份里没有，会去掉或变回默认：{{ names(s.only) }}</small>{% elif s.only %}<small>现在有、备份里没有的会留着：{{ names(s.only) }}</small>{% endif %}
+    {% if s.id in ('gacha', 'rewards') and s.changed %}<small>按份数发的，剩几份也会变回备份那时候。</small>{% endif %}</span></label>
+  {% else %}<p class="note">现在的设置跟备份里一样，不用恢复。</p>{% endfor %}
+</div>
+{% endfor %}
+{% if can_adopt %}<label class="tick" style="border:0"><input type="checkbox" name="adopt" value="1" checked><span>以后这台机器接着每天自动存<small>还存在长日官网{% if not d.reissued %}，继续用这个恢复码{% endif %}。从别的机器拿一份设置过来用的，不要勾。</small></span></label>{% endif %}
+<div class="actions">{% if ns.any or can_adopt %}<button class="btn" type="submit">恢复选中的</button>{% endif %} <a class="btn ghost" href="{{ url_for('setbackup_page') }}">不恢复，回去</a></div>
+</form>
+</div>
+{% endblock %}
