@@ -83,6 +83,23 @@ class SeasonView(unittest.TestCase):
         self.assertIn("咖啡厅", self.c.get(root + "/role/乙").get_data(as_text=True))
         self.assertEqual(self.c.get("/v/" + "0" * 32).status_code, 404)
 
+    def test_wechat_on_web(self):
+        """微信也显示在复盘网页里：话照样能看；不算字数，所以只写说了几条，不写「0 条 · 0 字」。"""
+        from changri.core import seasonview as sv
+        real = sv.seasonarchive.get
+        def fake(sid):
+            arc = real(sid)
+            return {**arc, "rooms": [{**r, "kind": "微信", "kind_name": "微信"} for r in arc["rooms"]]}
+        sv.seasonarchive.get = fake
+        self.addCleanup(setattr, sv.seasonarchive, "get", real)
+        root = "/v/" + seasonview.token_of(self.sid)
+        day = self.c.get(root + "/day/D2").get_data(as_text=True)
+        self.assertIn("<span>💬 1 条</span>", day)
+        room = self.c.get(f"{root}/room/{self.rid}").get_data(as_text=True)
+        self.assertIn('<div class="rp-content">你好呀</div>', room)
+        self.assertNotIn("总字数", room)
+        self.assertNotIn("</b> 字", room)
+
     def test_wipe_keeps_it_and_toggles(self):
         root = "/v/" + seasonview.token_of(self.sid)
         season.wipe()

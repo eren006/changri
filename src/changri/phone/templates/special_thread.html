@@ -25,7 +25,7 @@
         {% endif %}
         {% if m.song_id %}{{ rxm.react_row(rx|default(none), 'song', m.song_id) }}{% endif %}
         {{ ch.cheer_bar(cheers|default(none), m.id) }}
-        {% if admin_viewing and m.id %}<form method="post" action="{{ url_for('admin_msg_delete', mid=m.id) }}" onsubmit="return confirm('删除这条？收发双方的小手机里都不再显示；已经发到 QQ 群里的撤不回来。')" style="align-self:center"><input type="hidden" name="_csrf" value="{{ csrf() }}"><button type="submit" class="linkbtn" style="font-size:12px;color:#c33">删除</button></form>{% endif %}{% if admin_viewing and m.song_id %}<form method="post" action="{{ url_for('admin_song_delete', sid=m.song_id) }}" onsubmit="return confirm('删除这条点歌？')" style="align-self:center"><input type="hidden" name="_csrf" value="{{ csrf() }}"><button type="submit" class="linkbtn" style="font-size:12px;color:#c33">删除</button></form>{% endif %}
+        {% if admin_viewing and m.id %}<form method="post" action="{{ url_for('admin_msg_delete', mid=m.id) }}" onsubmit="return confirm('删除这条？收发双方的小手机里都不再显示；对方 QQ 群里那条不会跟着消失，要你在那个群里长按它、点「撤回」（得是群主或管理员）。')" style="align-self:center"><input type="hidden" name="_csrf" value="{{ csrf() }}"><button type="submit" class="linkbtn" style="font-size:12px;color:#c33">删除</button></form>{% endif %}{% if admin_viewing and m.song_id %}<form method="post" action="{{ url_for('admin_song_delete', sid=m.song_id) }}" onsubmit="return confirm('删除这条点歌？')" style="align-self:center"><input type="hidden" name="_csrf" value="{{ csrf() }}"><button type="submit" class="linkbtn" style="font-size:12px;color:#c33">删除</button></form>{% endif %}
       </div>
       {% else %}
       <div class="empty">还没有记录</div>

@@ -13,10 +13,10 @@ def _check(event: GroupMessageCreateEvent, what: str) -> str:
     """回复里的 {检定:侦查}：跟说话人自己发 /ra 侦查 一样（按这个群的规则读角色卡或角色属性），但不记成长标记。
     骰子功能关着就不掷。读不到数值时给一句短提示，不把 /ra 那段长说明塞进回复里。"""
     import sys
-    from changri.core import dice
+    from changri.core import dice, extensions
     from changri.core.db import get_config
     mod = sys.modules.get("changri.plugins.dice")
-    if mod is None or get_config("dice_enabled", "1") != "1":
+    if mod is None or get_config("dice_enabled", "1") != "1" or not extensions.is_enabled("dice"):
         return f"（{what}检定：骰子功能没开）"
     res = mod._check_text(event, what, 0)
     if isinstance(res, dice.Rolled):

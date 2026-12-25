@@ -7,7 +7,7 @@ from nonebot.params import CommandArg
 
 from changri.core.qqsend import IMG, finish_usage, make_send, reply_buttons, reply_long, reply_parts, send_card  # noqa: E402
 from changri.core.buttons import Btn
-from changri.core import admins, charprofile, messaging, relations, roles, season
+from changri.core import admins, charprofile, messaging, relations, roles, season, sendmsg
 from changri.core.db import get_config, get_int
 from changri.core.textutil import parse_id
 from changri.core.namehint import finish_unknown
@@ -74,11 +74,12 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     if not ok:
         await add_rel.finish(hint)
     new_line, _, stat = hint.partition("\n") if hint.startswith("✨") else ("", "", hint)
-    delivered = await _notify(bot, target["id"], f"📝 「{me['name']}」在你们的关系线上写了一段：\n{parts[1].strip()}\n\n（发「查看关系线 {me['name']}」看全部）",
+    delivered, gid, bid, mid = await messaging.push_to_role_ex(target["id"], f"📝 「{me['name']}」在你们的关系线上写了一段：\n{parts[1].strip()}\n\n（发「查看关系线 {me['name']}」看全部）", _send_fn(),
                               buttons=[Btn("回一段", f"拉线 {me['name']} ", enter=False),          # 填进输入框，接着写
                                        Btn("看全部", f"查看关系线 {me['name']}", style="secondary")])
     head = (new_line + "\n") if new_line else ""
     if delivered:
+        relations.mark_told(me["id"], target["id"], parts[1].strip(), bid, gid, mid)
         await add_rel.finish(f"{head}✅ 已经发给「{target['name']}」了。\n{stat}")
     await add_rel.finish(f"{head}✅ 记下了。不过「{target['name']}」还没有能收消息的个人群，TA 暂时收不到提醒。\n{stat}")
 
@@ -130,7 +131,8 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     if res is None:
         await withdraw_rel.finish(f"没找到你写过的这段：「{parts[1].strip()}」\n也可以按编号撤回：撤回关系 {target['name']} 2（编号在「查看关系线 {target['name']}」里）。")
     await _notify(bot, target["id"], f"🗑️ 「{me['name']}」撤回了关系线上的一段。")   # 不带原文：撤回多半是写错了，不该再给对方看一遍
-    await withdraw_rel.finish(f"✅ 撤回了这段：\n\"{res}\"")
+    note = await sendmsg.recall_rel(res, target["id"], target["name"])          # 当时发到对方群里的那条也撤掉
+    await withdraw_rel.finish(f"✅ 关系线里撤回了这段：\n\"{res['text']}\"" + (f"\n\n{note}" if note else ""))
 
 
 view_rel = _cmd("查看关系线", {"看关系线"})

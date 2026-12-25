@@ -135,7 +135,7 @@ def total_used(role_id: int, sub_id: int) -> int:
     """这个人这一季发过几条这一种；撤回的、对方拒收的不算。"""
     from . import messaging
     with get_conn() as c:
-        return c.execute(f"SELECT COUNT(*) FROM messages WHERE from_role_id=? AND kind='sms' AND sub_id=? AND error NOT IN ('已撤回', '{messaging.REFUSED}')",
+        return c.execute(f"SELECT COUNT(*) FROM messages WHERE from_role_id=? AND kind='sms' AND sub_id=? AND error NOT IN ('已撤回', '{messaging.REFUSED}', '{messaging.NOT_ALLOWED}')",
                          (role_id, sub_id)).fetchone()[0]
 
 

@@ -138,6 +138,11 @@ class Phone(unittest.TestCase):
         html, _ = self._send(to=self.b["id"], kind="sms", text="你好")
         self.assertIn("暂时关闭", html)
         set_config("phone_paused", "0")
+        set_config("msg_paused", "1")                                  # 只停短信、礼物、论坛：小手机别的功能不停
+        html, _ = self._send(to=self.b["id"], kind="sms", text="你好")
+        self.assertIn("暂时关闭", html)
+        self.assertFalse(phonegate.comm_paused())
+        set_config("msg_paused", "0")
         set_config("window_sms", "0:00-0:01")
         html, _ = self._send(to=self.b["id"], kind="sms", text="你好")
         self.assertIn("没有开放", html)
@@ -1140,6 +1145,20 @@ class PhoneThreads(Phone):
         self._login(self.b)                                                        # 别人发的不能撤
         tok = self.csrf(f"/p/me/{self.a['id']}")
         self.assertNotIn('class="recallb"', self.c.get(f"/p/me/{self.a['id']}").get_data(as_text=True))
+
+    def test_recall_too_late_on_phone(self):
+        """超过 2 分钟：旁边的「撤回」没了，菜单里那个还在，点了告诉 TA 找管理员。"""
+        from changri.core import messaging
+        mid = messaging.queue_message("sms", self.a["id"], self.b["id"], "", "早就发的")
+        with get_conn() as c:
+            c.execute("UPDATE messages SET status='sent', delivered_bot='B1', delivered_group='G', delivered_msg_id='T', delivered_ts=?, created_ts=? WHERE id=?",
+                      (int(time.time()) - 300, int(time.time()) - 300, mid))
+        self._login(self.a)
+        html = self.c.get(f"/p/me/{self.b['id']}").get_data(as_text=True)
+        self.assertNotIn('class="recallb"', html); self.assertIn("撤回刚发的一条", html)
+        self.c.post("/p/me/recall", data={"_csrf": self.csrf(f"/p/me/{self.b['id']}"), "id": str(mid)})
+        html = self.c.get(f"/p/me/{self.b['id']}").get_data(as_text=True)
+        self.assertIn("已经超过 2 分钟，撤不回来了。请联系管理员帮你撤回", html)
 
     def test_refused_does_not_use_quota(self):
         """对方明确拒收：告诉了发件人没发出去，就不算今天的次数、不进冷却；静默拉黑照算。"""

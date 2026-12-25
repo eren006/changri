@@ -177,10 +177,10 @@ def set_player_name(player_id: int, name: str) -> tuple[bool, str]:
 
 def bind_qq(player_id: int, qq: str) -> str:
     """把一个 QQ 号认到这个玩家名下（QQ 号监听听到的发言按它对上人）。返回空串表示成功。"""
-    import re
+    from . import qqnum
     qq = qq.strip()
-    if not re.fullmatch(r"\d{5,12}", qq):
-        return "QQ 号是 5 到 12 位数字"
+    if bad := qqnum.problem(qq):
+        return bad
     key, now = "qq:" + qq, int(time.time())
     with get_conn() as c:
         row = c.execute("SELECT player_id FROM trpg_identities WHERE member_openid=?", (key,)).fetchone()

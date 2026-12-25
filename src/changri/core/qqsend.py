@@ -116,7 +116,9 @@ async def send_md_to_group(bot, group_openid: str, text: str, cut_note: str = ""
     async def active(message):
         await bot.send_to_group(group_openid=group_openid, message=message)
 
-    sent, i, why = await _send_parts(None, active, parts, None)
+    b = Blocked()
+    sent, i, why = await _send_parts(None, active, parts, None, b)
+    b.note(why == "reject")
     if not why:
         return
     if why == "reject":                                   # 发不了 Markdown：剩下的改发纯文字
@@ -291,11 +293,53 @@ def _never_sent(e: BaseException) -> bool:
 _md_max = 0                # 试出来的长度：这么长的 QQ 收，再长的先拆开（0 = 还没被拒过；重启后重新试）
 
 
-async def _send_parts(passive, active, parts, btns) -> tuple[int, int, str]:
+BLOCKED_MAX = 8            # 一份长文里最多跳过几段 QQ 不让发的，再多就停下来说一声（一段段试要发很多次）
+
+
+class Blocked:
+    """这份长文里被 QQ 拦下的内容。
+    where：告诉玩家去哪里看全文（空的就不提）；what：后台提醒里怎么称呼这份东西；fix：后台提醒里的「怎么办」。
+    image：整份只有一条时先改发长图，返回发没发成；没有就直接跳过那一段。发完以后看 names（跳过了谁的）、imaged（改成长图了）。"""
+
+    def __init__(self, what: str = "一条长消息", where: str = "", fix: str = "", image=None):
+        self.what, self.where, self.fix, self.image = what, where, fix, image
+        self.names: list[str] = []
+        self.imaged = False
+
+    def note(self, stopped: bool = False) -> None:
+        """后台记一条（只在本机，不发给作者）。stopped：没让发的太多，发到一半停下了。"""
+        if not self.names and not self.imaged:
+            return
+        try:
+            from changri.core import errlog
+            errlog.note_long_blocked(self.what, self.names, self.imaged, stopped, self.fix)
+        except Exception as e:  # noqa: BLE001 记不下来不影响发消息
+            logger.warning(f"[长文] 记报错日志失败：{e}")
+
+
+async def send_images(send, text: str) -> bool:
+    """把一段文字画成长图，一张张发。全发出去了返回 True；QQ 不收、画不出来返回 False。限频、断网照样抛出去。"""
+    from nonebot.adapters.qq.exception import ActionFailed, NetworkError, RateLimitException
+    try:
+        for png in await _render_async(_strip_img(text)):
+            await send(MessageSegment.file_image(png))
+        return True
+    except (RateLimitException, NetworkError):
+        raise
+    except ActionFailed as e:
+        logger.info("[长图] QQ 没收：" + ascii(str(e))[:200])
+        return False
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"[长图] 画图失败：{e}")
+        return False
+
+
+async def _send_parts(passive, active, parts, btns, blocked: Blocked | None = None) -> tuple[int, int, str]:
     """一条一条发到完，按钮挂在最后一条。passive 用完 PASSIVE_MAX 次后改用 active（主动发）；passive 可以是 None。
     某一条 QQ 不收就拆短（recapmd.split：先按段）再发。返回 (发出去几条, 停在原来第几条（发完了就是总数）, 停下的原因)。
     原因："" 发完了 / "reject" 不收 / "noauth" 没开主动发言 / "gone" 机器人不在这个群里（群解散了、被移出了群） / "busy" 限频、超时 / "net" 网络不通（连不上 QQ）。
-    最后一条正文超过 BTN_MD_MAX 字，或者带按钮被拒：正文先发，按钮另发一条短的。"""
+    最后一条正文超过 BTN_MD_MAX 字，或者带按钮被拒：正文先发，按钮另发一条短的。
+    QQ 说内容违规：对半分开找到那一段，只跳过它，原来的位置留一行字（recapmd.gap），前后照发（见 Blocked）。"""
     global _md_max
     from nonebot.adapters.qq import Message
     from nonebot.adapters.qq.exception import ActionFailed, NetworkError, RateLimitException
@@ -303,7 +347,32 @@ async def _send_parts(passive, active, parts, btns) -> tuple[int, int, str]:
 
     from changri.core import buttons, recapmd
 
+    from .errlog import is_content_error, is_not_member_error
+
     used = sent = 0
+    blocked = blocked or Blocked()
+    gaps: list = []                 # 跳过的那几段留的字，接在下一条的开头一起发
+
+    async def skip_blocked(part, last: bool, no_at: bool) -> bool:
+        """这一条里有 QQ 不让发的字。True = 处理好了，接着发后面的。"""
+        if blocked.image and len(parts) == 1 and not sent and not blocked.names:
+            image, blocked.image = blocked.image, None
+            if await image():
+                blocked.imaged = True
+                return True
+        halves = recapmd.halve(part)
+        if not halves:
+            if len(blocked.names) >= BLOCKED_MAX:
+                return False
+            gaps.append(recapmd.gap(part[0], "" if blocked.names else blocked.where))      # 去哪里看只说一次
+            blocked.names.append(part[0][0].removesuffix(recapmd.CONT))
+            return await put([], True) if last else True
+        for k, p in enumerate(halves):
+            if not await put(p, last and k == len(halves) - 1, no_at and k == 0):
+                return False
+            if blocked.imaged:
+                return True
+        return True
 
     async def retry_net(send, message) -> None:
         """网络抖一下、连不上 QQ（消息肯定没发出去）：歇几秒再发一次（12-13 看到一次长文第 1 条就这样整份没发）。"""
@@ -351,7 +420,7 @@ async def _send_parts(passive, active, parts, btns) -> tuple[int, int, str]:
         """发一条；不收就拆。True = 全发出去了。no_at：去掉开头的 @ 再发（QQ 说「资源不存在」时试一次）。"""
         nonlocal sent, used
         global _md_max
-        md = recapmd.render(part)
+        md = recapmd.render(gaps + part)
         if no_at:
             md = AT_TAG.sub("", md).lstrip()
         pieces = recapmd.split(part) if _md_max and len(md) > _md_max else []
@@ -363,6 +432,7 @@ async def _send_parts(passive, active, parts, btns) -> tuple[int, int, str]:
                 try:
                     await one(Message([MessageSegment.markdown(md), *extra]))
                     sent += 1
+                    gaps.clear()
                     if extra:
                         _btn_sent()
                     elif kb:                            # 带按钮的被拒了、或者本来就太长：按钮另发一条
@@ -374,7 +444,6 @@ async def _send_parts(passive, active, parts, btns) -> tuple[int, int, str]:
                     if "主动消息失败" in str(e) and "无权限" in str(e):
                         raise
                     used = max(0, used - 1)             # 被拒的没占回复次数
-                    from .errlog import is_not_member_error
                     if is_not_member_error(str(e)):
                         if not no_at and AT_TAG.search(md):
                             # 「请求的资源不存在(用户/群已注销)」也可能是 @ 的那个人 QQ 注销了 / 换了号：去掉 @ 再试一次，
@@ -383,6 +452,9 @@ async def _send_parts(passive, active, parts, btns) -> tuple[int, int, str]:
                             return await put(part, last, no_at=True)
                         logger.info("[长文] 这个群发不进去了（机器人不在群里或群解散了）")    # 调用方记成「机器人不在群里」，不发给作者
                         raise
+                    if part and is_content_error(str(e)):
+                        logger.info(f"[长文] {len(md)} 字里有 QQ 不让发的字，" + ("分开找是哪一段" if recapmd.halve(part) else "跳过这一段"))
+                        return await skip_blocked(part, last, no_at)
                     _note_long_rejected(len(md), bool(extra), str(e))
             pieces = recapmd.split(part)
             if not pieces:
@@ -404,7 +476,6 @@ async def _send_parts(passive, active, parts, btns) -> tuple[int, int, str]:
         except RateLimitException:
             return sent, i, "busy"
         except ActionFailed as e:
-            from .errlog import is_not_member_error
             return sent, i, "gone" if is_not_member_error(str(e)) else "noauth"
         except NetworkError as e:                       # 网络抖了一下（再试过了还是不行）：一会儿自己就好，不记成提醒
             logger.info(f"[长文] 发到第 {i + 1} 条时连不上 QQ：" + ascii(repr(e.__cause__ or e))[:200])
@@ -421,18 +492,32 @@ def _stopped(why: str, i: int, more_cmd, img_cmd: str) -> str:
     return head + (f"接着看发「{more_cmd(i + (why == 'reject'))}」，" if more_cmd else "") + f"长图发「{img_cmd}」。"
 
 
-async def reply_parts(matcher, bot, group_openid: str, parts, btns, plain: str, img_cmd: str, more_cmd=None, on_reject=None) -> bool:
+def _blocked_for(send, plain: str, img_cmd: str, where: str, fix: str, n: int) -> Blocked:
+    """有好几条的，长图还没试过，提示里带上怎么要长图；只有一条的会先试长图，轮到跳过时长图已经不行了，就不提。"""
+    async def image() -> bool:
+        return await send_images(send, plain)
+    tips = ([f"发「{img_cmd}」"] if plain and n > 1 else []) + ([where] if where else [])
+    return Blocked(img_cmd.removesuffix(" 图片"), "想看全文可以" + "，或者".join(tips) if tips else "", fix, image if plain else None)
+
+
+async def reply_parts(matcher, bot, group_openid: str, parts, btns, plain: str, img_cmd: str, more_cmd=None, on_reject=None,
+                      where: str = "", fix: str = "") -> bool:
     """回复一份长文（复盘、时间线），超字数就发多条。一条都发不出去（机器人没有 Markdown 权限）改发长图；没发完说一声怎么接着看。
-    more_cmd(i)：从第 i 条（从 0 数）接着发的指令。on_reject()：一条都不收时改做什么（默认把 plain 画成长图）。返回是不是发到完了。"""
+    more_cmd(i)：从第 i 条（从 0 数）接着发的指令。on_reject()：一条都不收时改做什么（默认把 plain 画成长图）。返回是不是发到完了。
+    有 QQ 不让发的字：只有一条的先改发长图（给了 plain 才行），长图也不收、或者本来就有好几条，就只跳过那一段。where / fix 见 Blocked。"""
     async def active(message):
         await bot.send_to_group(group_openid=group_openid, message=message)
 
-    sent, i, why = await _send_parts(matcher.send, active, parts, btns)
+    b = _blocked_for(matcher.send, plain, img_cmd, where, fix, len(parts))
+    sent, i, why = await _send_parts(matcher.send, active, parts, btns, b)
+    b.note(why == "reject")
     if why == "gone":                                  # 这个群发不进去了：回什么都送不到
         from .errlog import note_not_member
         note_not_member("长文回复")
         return False
-    if not sent and why == "reject":
+    if why == "reject" and b.names and not sent and plain and await send_images(matcher.send, plain):
+        return False                                   # 没让发的太多、一条都没发出去：长图发成了
+    if not sent and why == "reject" and not b.names:
         await (on_reject() if on_reject else reply_long(matcher, IMG + plain))
     elif why:
         more = more_cmd if more_cmd and i + (why == "reject") < len(parts) else None
@@ -460,7 +545,8 @@ class GroupGone(Exception):
         self.first = first
 
 
-async def push_parts(bot_id: str, group_openid: str, parts, btns, plain: str, img_cmd: str, more_cmd=None) -> None:
+async def push_parts(bot_id: str, group_openid: str, parts, btns, plain: str, img_cmd: str, more_cmd=None,
+                     where: str = "", fix: str = "") -> None:
     """同 reply_parts，主动发到群里（自动复盘）。一条都没发出去、又不是被拒，抛错给调用方记日志；群没了抛 GroupGone。"""
     import nonebot
     bot = nonebot.get_bots().get(bot_id)
@@ -474,12 +560,16 @@ async def push_parts(bot_id: str, group_openid: str, parts, btns, plain: str, im
     async def active(message):
         await bot.send_to_group(group_openid=group_openid, message=message)
 
-    sent, i, why = await _send_parts(None, active, parts, btns)
+    b = _blocked_for(active, plain, img_cmd, where, fix, len(parts))
+    sent, i, why = await _send_parts(None, active, parts, btns, b)
+    b.note(why == "reject")
     if why == "gone":
         raise GroupGone(gonegroups.mark(bot_id, group_openid))
-    if not sent and why == "reject":
+    if why == "reject" and b.names and not sent and await send_images(active, plain):
+        return
+    if not sent and why == "reject" and not b.names:
         await send_to_group(bot, group_openid, IMG + plain)
-    elif not sent and why:
+    elif not sent and why and why != "reject":
         raise RuntimeError({"noauth": "群里没打开机器人主动在群聊内发言", "net": "网络不通，连不上 QQ"}.get(why, "限频或超时"))
     elif why:
         more = more_cmd if more_cmd and i + (why == "reject") < len(parts) else None
@@ -712,7 +802,7 @@ RECALL_RETRY = 50065001                        # QQ 那边临时失败，稍后�
 
 class RecallTooLate(RuntimeError):
     def __init__(self):
-        super().__init__("已经超过 2 分钟，QQ 不让撤了")
+        super().__init__("已经超过 2 分钟，撤不回来了。请联系管理员帮你撤回。")
 
 
 async def recall_group_message(bot, group_openid: str, message_id: str) -> None:

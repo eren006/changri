@@ -177,6 +177,86 @@ class Layout(unittest.TestCase):
         self.assertIn("复盘 R1 图片", out[1][0])
         self.assertEqual((drawn, self.learned), ([], 0))
 
+    # ---------- QQ 说内容违规：只跳过那一段 ----------
+
+    @staticmethod
+    def banned(word="违"):
+        """QQ 的样子：正文里有这个词就不收。"""
+        def reject(md, kb, active):
+            return ActionFailed(Response(400, content='{"code": 304003, "message": "消息内容违规"}'.encode())) if word in md else None
+        return reject
+
+    def run_blocked(self, parts, image=False, **kw):
+        """image：QQ 收不收长图。返回 (发出去的, 发了几张长图, 后台记的话)。"""
+        from changri.core import errlog
+        pics, notes = [], []
+
+        async def imgs(send, text):
+            pics.append(text)
+            return image
+        with mock.patch.object(qqsend, "send_images", imgs), mock.patch.object(errlog, "note_setup", lambda s, t, **k: notes.append(t)):
+            out, drawn = self.run_send(self.banned(), parts, **kw)
+        self.assertEqual(drawn, [])
+        return out, pics, notes
+
+    def test_blocked_only_that_segment_skipped(self):
+        segs = [("甲乙"[i % 2], f"第{i:02}段" + "字" * 300) for i in range(30)]
+        for bad in (0, 13, 29):
+            for push in (False, True):
+                mine = [(n, b + "违" if i == bad else b) for i, (n, b) in enumerate(segs)]
+                out, pics, notes = self.run_blocked(recapmd.pack(mine), push=push)
+                text = "\n".join(o[0] for o in out)
+                got = [i for i in range(30) if f"第{i:02}段" in text]
+                self.assertEqual(got, [i for i in range(30) if i != bad])               # 前后一段不少、顺序不乱
+                self.assertEqual([text.count(f"第{i:02}段") for i in got], [1] * 29)     # 也不重复
+                self.assertEqual(text.count("QQ 没让发"), 1)
+                pos = [text.index(f"第{i:02}段") for i in got]
+                gap = text.index("QQ 没让发")
+                self.assertEqual(sum(p < gap for p in pos), bad)                        # 那行字就在原来的位置
+                self.assertIn("复盘 R1 图片", text)
+                self.assertTrue(out[-1][1])                                             # 按钮还在最后一条
+                self.assertEqual(pics, [])
+                self.assertEqual(len(notes), 1); self.assertIn("甲乙"[bad % 2] + "写的", notes[0])
+
+    def test_blocked_short_goes_image_first(self):
+        parts = [[("甲", "一"), ("乙", "违"), ("甲", "三")]]
+        for push in (False, True):
+            out, pics, notes = self.run_blocked(parts, image=True, push=push)
+            self.assertEqual((out, len(pics)), ([], 1))
+            self.assertIn("改发长图", notes[0])
+            out, pics, _ = self.run_blocked(parts, push=push)                            # 长图也不收：发文字，只少那一段
+            text = "\n".join(o[0] for o in out)
+            self.assertEqual(len(pics), 1)
+            self.assertIn("一", text); self.assertIn("三", text); self.assertNotIn("违", text)
+            self.assertIn("乙的这一段 QQ 没让发", text); self.assertNotIn("复盘 R1 图片", text)
+
+    def test_blocked_everything_still_says_something(self):
+        out, _, _ = self.run_blocked([[("甲", "违")]])
+        self.assertEqual(len(out), 1); self.assertIn("QQ 没让发", out[0][0])
+
+    def test_blocked_too_many_stops(self):
+        out, _, notes = self.run_blocked([[("甲", "违")] * 20, [("乙", "二")]])        # 一条都没发出去、长图也不收：照样说一声
+        self.assertIn("QQ 没让发", out[-1][0])
+        out, _, notes = self.run_blocked([[("甲", "一")] + [("甲", "违")] * 20, [("乙", "二")]])
+        self.assertIn("复盘 R1 第2页", out[-1][0])
+        self.assertIn("没有接着发", notes[0])
+
+    def test_our_words_never_touch_recap(self):
+        """我们自己的违禁词不管复盘和补录：记、补录、文字、长图、导出、往季 TXT、小手机戏录都原样（作者 2026-12-25 定）。"""
+        from changri.core import phonegate, seasonarchive
+        words = phonegate.DB_PATH.parent / "blocklist.txt"
+        words.write_text("坏词\n", encoding="utf-8"); self.addCleanup(lambda: words.unlink(missing_ok=True))
+        self.assertTrue(phonegate.blocked_hit("甲", "t", "坏词"))
+        with mock.patch.object(phonegate, "blocked_hit", side_effect=AssertionError("复盘不该查违禁词")):
+            self.say("甲", "甲：坏词一")
+            res = roomlog.backfill_quoted(self.rid, [{"nickname": "x", "text": "乙：坏词二"}])
+            self.assertEqual(res["added"], 1)
+            room = {"id": self.rid, "kind": "约会", "day": 1, "start_hm": "22:00", "end_hm": "23:00", "place": "", "members": ["甲", "乙"],
+                    "lines": [{"ts": x["ts"], "name": x["name"], "text": x["text"], "rp": x["is_rp"]} for x in roomlog.lines(self.rid)]}
+            for text in (roomlog.review_text(self.rid), roomlog.export_text(self.rid), "".join(recapmd.render(p) for p in recapmd.parts(self.rid)),
+                         seasonarchive.room_text("S", room), seasonarchive.room_text("S", room, public=True)):
+                self.assertIn("坏词一", text); self.assertIn("坏词二", text)
+
     def test_no_active_permission_tells_how_to_continue(self):
         parts = [[("甲", f"第{i}段")] for i in range(6)]
         out, _ = self.run_send(lambda md, kb, active: self.noauth() if active else None, parts)

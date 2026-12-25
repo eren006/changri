@@ -140,7 +140,7 @@ class RoomNames(unittest.TestCase):
         self.up = True
         self._open()
         self.assertIn("设为这个群的管理员", sent[1][1])
-        self.err = "没改成：QQ 号没有回应（这个号要是群主或管理员才能改群名）"
+        self.err = "没改成：QQ 号没有回应（可能是临时卡住或掉线了）"
         self._open()
         self.assertIn("重新扫码登录", sent[2][1])                  # 程序说连着、其实不回应：按掉线说
         self.err = ""

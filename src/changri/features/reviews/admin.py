@@ -71,6 +71,16 @@ def register(app, login_required):
         flash(msg, "message" if ok else "error")
         return redirect(url_for("review_view", rid=rid) + "#lines")
 
+    @app.post("/reviews/<int:rid>/lines/mark")
+    @login_required
+    def review_lines_mark(rid):
+        """勾选的几条一起改成戏文 / 闲聊。"""
+        from changri.core import roomlog
+        f = request.form
+        ok, msg = roomlog.mark_lines(rid, f.getlist("line", type=int), f.get("to") == "rp", f.get("role", type=int))
+        flash(msg, "message" if ok else "error")
+        return redirect(url_for("review_view", rid=rid) + "#lines")
+
     @app.post("/reviews/<int:rid>/lines/<int:line_id>/edit")
     @login_required
     def review_line_edit(rid, line_id):

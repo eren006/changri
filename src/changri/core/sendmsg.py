@@ -50,11 +50,11 @@ def precheck(me, target, kind: str, gift: str, content: str, has_image: bool = F
 
 
 async def send(me, target, kind: str, gift: str, content: str, sign: str, send_fn, images: list[bytes] | None = None, gift_by_name_ok: bool = False,
-               skip_cooldown: bool = False, sub_id: int = 0) -> tuple[bool, str]:
+               skip_cooldown: bool = False, sub_id: int = 0, from_phone: bool = False) -> tuple[bool, str]:
     from . import phonegate, qqface
     content = qqface.to_text(content)                        # 要赶在查字数、违禁词、混乱短信撕字之前
-    # 暂停通讯 → 没有进行中的季度 → 违禁词（连礼物名、自定义落款一起查）。QQ 和小手机同一道闸；以前只有小手机查（作者 2026-11-28 要统一）
-    gate = phonegate.check_send(me["name"], KIND_NAME[kind], gift, content, sign)
+    # 暂停通讯 → 没有进行中的季度 → 违禁词（连礼物名、自定义落款一起查）。QQ 和小手机同一道闸（作者 2026-11-28 要统一）；只有「小手机暂停」不管群里（作者 2026-12-25 定）
+    gate = phonegate.check_send(me["name"], KIND_NAME[kind], gift, content, sign, phone=from_phone)
     if gate:
         return False, gate
     images = list(images or [])[:1]                          # 每条最多 1 张
@@ -127,6 +127,8 @@ async def send(me, target, kind: str, gift: str, content: str, sign: str, send_f
     if await messaging.deliver(mid, send_fn, shown_to=target["id"] if to_id != target["id"] and kind == "gift" else 0):
         await after_delivered(mid, send_fn)
         return True, ok_text
+    if refused := messaging.refused_by_qq(mid, target["name"]):
+        return refused
     return True, f"「{target['name']}」那边暂时收不到，已记下，稍后会自动重试。"
 
 
@@ -255,6 +257,41 @@ async def recall(m) -> None:
                 import logging
                 logging.getLogger(__name__).warning("[撤回] 图片没撤掉：%s", e)
     messaging.mark_recalled(m["id"])
+
+
+ASK_ADMIN = "请联系管理员帮你撤回。"          # 自己撤不了时都这么说（作者 2026-12-23 定）
+
+
+def too_late_text(m) -> str:
+    """发出去超过 2 分钟、机器人撤不了的短信 / 礼物：告诉玩家找管理员。"""
+    return f"发给「{m['to_name']}」的{word_of(m)}已经超过 2 分钟，撤不回来了。{ASK_ADMIN}"
+
+
+async def recall_rel(d, to_id: int, to_name: str) -> str:
+    """关系线的一段从线里撤掉以后，把当时发到对方群里的那条消息也撤掉。d：被撤的那一段（rel_details 的一行）。
+    返回要补给玩家看的话；群里那条一起撤了，或者本来就没发到群里，返回空串。"""
+    import time
+
+    import nonebot
+
+    from .qqsend import RecallTooLate, recall_group_message
+    late = f"⚠️ 不过之前发到「{to_name}」群里的那条消息已经超过 2 分钟，撤不回来了。{ASK_ADMIN}"
+    if time.time() - d["created_ts"] > messaging.RECALL_WINDOW:
+        return late if any(g["group_openid"] for g in messaging.list_groups(to_id)) else ""     # 对方没有能收消息的群：当时就没发出去
+    if not d["told_group"]:
+        return ""
+    try:
+        bot = nonebot.get_bots().get(d["told_bot"])
+        if bot is None or not d["told_msg_id"]:
+            raise RuntimeError("机器人不在线，或者没拿到那条消息的编号")
+        await recall_group_message(bot, d["told_group"], d["told_msg_id"])
+    except RecallTooLate:
+        return late
+    except Exception as e:  # noqa: BLE001
+        import logging
+        logging.getLogger(__name__).warning("[撤回] 关系线发到群里的那条没撤掉：%s", e)
+        return f"⚠️ 不过之前发到「{to_name}」群里的那条消息没能撤掉。{ASK_ADMIN}"
+    return ""
 
 
 def word_of(m) -> str:

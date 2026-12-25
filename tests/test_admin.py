@@ -153,6 +153,10 @@ class AdminTests(unittest.TestCase):
         self.assertIn('aria-label="猫咪日记" aria-pressed="true"', html)
         self.assertIn('catdiary/cats.svg', html)
         self.assertIn('catdiary/paw.svg', html)
+        cats = re.search(r'\[data-theme="catdiary"\] main::after\{[^}]*', html).group(0)      # 两只猫垫在内容后面，不挡右上角的按钮
+        self.assertIn("z-index:-1", cats)
+        for sel in (".rolehead", ">.mod-help", ".godhead"):                                    # 右上角有按钮的页面，猫往左挪
+            self.assertRegex(html, r'\[data-theme="catdiary"\] main:has\(' + re.escape(sel) + r'\)\{--cat-shift:[1-9]')
         self.assertIn('@media (prefers-color-scheme: dark){\n  :root[data-theme="catdiary"]', html)
         for fx in ('id="snow"', 'id="petals"', 'id="fortune"'):
             self.assertNotIn(fx, html)

@@ -124,7 +124,7 @@ class ExtraAccountE2E(unittest.TestCase):
         self.assertIn("回你自己的个人群", self.say("额外账号", group="GB"))                  # 不在自己的个人群里不给码
         code = self._code()
         self.assertIn("自己就有角色", self.say(f"额外账号 {code} 123456789", member="MB", group="GB"))   # 别人的主号挂不上
-        self.assertIn("5 到 12 位数字", self.say(f"额外账号 {code} 12a", member="MX", group="GX"))
+        self.assertIn("5 到 10 位数字", self.say(f"额外账号 {code} 12a", member="MX", group="GX"))
         roles.bind_qq(roles.get_role_by_name("乙")["id"], "55555")                                                     # 乙认过的 QQ 号
         self.assertIn("认在别人名下", self.say(f"额外账号 {code} 55555", member="MX", group="GX"))
         self.assertIn("挂好了", self.say(f"额外账号 {code} 66666", member="MX", group="GX"))         # 前面没通过时码不作废

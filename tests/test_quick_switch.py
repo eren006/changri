@@ -40,6 +40,60 @@ def client():
 
 
 class Switches(unittest.TestCase):
+    def test_pause_all_shown_even_when_phone_off(self):
+        """「暂停短信、礼物和论坛」：小手机关着、没开季时，总览照样提醒、能一键恢复。"""
+        from changri.core import extensions, mapp
+        for phone, running in (("1", True), ("0", True), ("0", False)):
+            with self.subTest(phone=phone, running=running):
+                setup_data(running)
+                c, tok = client()
+                extensions.set_enabled("phone", phone == "1")
+                set_config("phone_enabled", phone)
+                self.assertNotIn("短信、礼物和论坛暂停着", c.get("/", follow_redirects=True).get_data(as_text=True))
+                set_config("msg_paused", "1")
+                html = c.get("/", follow_redirects=True).get_data(as_text=True)
+                self.assertIn("短信、礼物和论坛暂停着", html)
+                self.assertIn("暂停短信、礼物和论坛", html)
+                self.assertIn("paused", [t["key"] for t in mapp.todos([])])
+                c.post("/quick/msg_paused", data={"on": "0", "_csrf": tok("/")})
+                self.assertEqual(get_config("msg_paused"), "0")
+                self.assertNotIn("短信、礼物和论坛暂停着", c.get("/", follow_redirects=True).get_data(as_text=True))
+
+    def test_old_pause_becomes_pause_all(self):
+        """更新前开着「暂停通讯」的：两个开关都开着，玩家那边不变；没开的不动。"""
+        import sqlite3
+        from pathlib import Path
+        import changri
+        sql = (Path(changri.__file__).parent / "storage/migrations/0058_pause_split.sql").read_text(encoding="utf-8")
+        for old, want in (("1", {"phone_paused": "1", "msg_paused": "1"}), ("0", {"phone_paused": "0"}), (None, {})):
+            db = sqlite3.connect(":memory:")
+            db.execute("CREATE TABLE config(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+            if old:
+                db.execute("INSERT INTO config VALUES('phone_paused',?)", (old,))
+            db.executescript(sql)
+            self.assertEqual(dict(db.execute("SELECT key, value FROM config")), want)
+            db.close()
+
+    def test_used_cards_open_after_update(self):
+        """以前卡片关着也能用的几个：这一季在用、又没动过开关的，更新时打开；自己关过的、没人用的不动。"""
+        import importlib
+        up = importlib.import_module("changri.storage.migrations.0059_open_used_cards").up
+        a, b = setup_data()
+        with get_conn() as c:
+            c.execute("UPDATE seasons SET started_ts=1000")
+            for t in ("wishes", "drift_msgs", "drift_bottles", "alarms", "letters"):
+                c.execute(f"DELETE FROM {t}")
+            c.execute("INSERT INTO wishes(poster_id,created_ts) VALUES(?,2000)", (a,))                    # 在用、没动过
+            c.execute("INSERT INTO alarms(id,role_id,trigger_ts,content,created_ts) VALUES('x',?,1,'x',2000)", (a,))   # 在用，但自己关过
+            c.execute("INSERT INTO letters(from_id,to_id,content,ts) VALUES(?,?,'x',500)", (a, b))         # 上一季的
+        set_config("ext:alarm", "0")
+        set_config(f"poke_at:{a}", "2000")
+        for _ in range(2):                                                                               # 跑两遍结果一样
+            with get_conn() as c:
+                up(c)
+        self.assertEqual({k: get_config(f"ext:{k}", "") for k in ("wishes", "alarm", "letters", "bottle", "song", "gacha", "dinner")},
+                         {"wishes": "1", "alarm": "0", "letters": "", "bottle": "", "song": "", "gacha": "", "dinner": "1"})
+
     def test_admin_phone_switch_wins_over_outage(self):
         """掉线自动打开小手机以后：管理员在哪个页面自己开，恢复后都不再关；只是保存别的设置、开关没动，恢复后照样关回去。"""
         from unittest import mock

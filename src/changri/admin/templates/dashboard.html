@@ -211,7 +211,7 @@ a.tile:active{transform:scale(.97)}
         {% if r.on is defined %}
         <form class="grow" method="post" action="{{ url_for('quick_switch', key=r.key) }}">{{ csrf() }}
           <div class="tx"><b>{{ r.label }}</b><span>{{ r.desc }}{% if r.note %}。{{ r.note }}{% endif %}</span></div>
-          <a class="qk-go" href="{{ r.page }}">设置页</a>
+          {% if r.page %}<a class="qk-go" href="{{ r.page }}">设置页</a>{% endif %}
           <label class="sw"><input type="checkbox" name="on" value="1" {{ 'checked' if r.on }} onchange="this.form.submit()" aria-label="{{ r.label }}"><i></i></label>
         </form>
         {% else %}

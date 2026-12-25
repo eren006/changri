@@ -10,7 +10,7 @@
     <div class="card-meta" style="margin-bottom:10px">
       {% if s.story or s.time %}<span>🕐 {{ s.story or s.time }}</span>{% endif %}
       <span>📅 {{ fmt(s.ts) }}</span>
-      <span>💬 {{ s.rp_n }} 条 · {{ s.rp_chars }} 字</span>
+      <span>💬 {% if s.said is none %}{{ s.rp_n }} 条 · {{ s.rp_chars }} 字{% else %}{{ s.said }} 条{% endif %}</span>
     </div>
     <div>{% for p in s.who %}<span class="pill">{{ p }}</span>{% endfor %}</div>
   </div>

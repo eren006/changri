@@ -118,6 +118,7 @@ def groups() -> dict:
 def todos(rooms_: list[dict], now: float | None = None) -> list[dict]:
     """要处理的，重要的在前。每条一个主要操作 act（前端认），key 稳定（明天再说、撤销都靠它）。"""
     from . import appstatus, deadlines, extensions, relations, sheets
+    from .terms import tr
     now = time.time() if now is None else now
     out: list[dict] = []
 
@@ -130,6 +131,8 @@ def todos(rooms_: list[dict], now: float | None = None) -> list[dict]:
             add(i["key"], i["text"], "点开看是哪一步断了、怎么修", "fix", "看怎么修", "bad")
         elif k == "mem":
             add("mem", "服务器内存不够了", "机器人和小手机可能会出错、打不开，点开看怎么腾出来", "fix", "看怎么办")
+    if get_config("msg_paused", "0") == "1":
+        add("paused", "短信、礼物和论坛暂停着", tr("群里和小手机都发不出去，约会、电话照常"), "resume", "恢复", "bad")
     g = groups()
     if g["cleaning"] and len(g["free"]) <= 2:
         add("pool", f"空闲的房间群只剩 {len(g['free'])} 个" if g["free"] else "没有空闲的房间群了", f"{len(g['cleaning'])} 个群在等人退，确认退光了就能放回去", "pool", "看看这几个群",

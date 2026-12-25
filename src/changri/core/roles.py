@@ -137,11 +137,12 @@ QQ_TAKEN = "这个 QQ 号已经认在别人名下了。如果真是你的号（�
 def bind_qq(role_id: int, qq: str, force: bool = False) -> str:
     """把一个真实 QQ 号认到这个角色的主人名下：按「人」认，之后这个人建的新角色也自动算他的；永久保存，后台可看可删。
     返回空串表示成功。"""
-    import re
     import time
+
+    from . import qqnum
     qq = qq.strip()
-    if not re.fullmatch(r"\d{5,12}", qq):
-        return "QQ 号是 5 到 12 位数字"
+    if bad := qqnum.problem(qq):
+        return bad
     with get_conn() as conn:
         row = conn.execute("SELECT member_openid FROM roles WHERE id=?", (role_id,)).fetchone()
         if not row:

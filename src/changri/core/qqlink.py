@@ -177,6 +177,10 @@ def call_in_loop(loop: asyncio.AbstractEventLoop, fn) -> None:
         loop.call_soon_threadsafe(fn)
 
 
+class QQLinkTimeout(QQLinkError):
+    """等了很久，QQ 号没有回应。"""
+
+
 class QQLink:
     def __init__(self, url: str, token: str = "", on_group_message=None, on_group_join=None, on_group_recall=None, on_group_request=None):
         self.url, self.token = url, token
@@ -344,7 +348,7 @@ class QQLink:
             resp = await asyncio.wait_for(fut, timeout)
         except asyncio.TimeoutError:
             self._pending.pop(echo, None)
-            raise QQLinkError("QQ 号没有回应") from None
+            raise QQLinkTimeout("QQ 号没有回应") from None
         if resp.get("status") == "failed" or resp.get("retcode", 0) not in (0, 1):     # OneBot：ok=0、async=1，其余都是失败
             log.info("QQ 号接口 %s 没办成：%s", action, {k: resp.get(k) for k in ("retcode", "wording", "message")})
             raise QQLinkError(str(resp.get("wording") or resp.get("message") or "QQ 号那边没办成（它没说原因）"))
@@ -361,9 +365,13 @@ class QQLink:
         await self.call("set_group_add_request", {"flag": flag, "sub_type": "add", "approve": True})
 
     async def send_group_text(self, group_id: str, text: str, at_qqs: list[str] | None = None) -> None:
-        """在群里发一条文字，开头 @ 指定的人（QQ 号）。"""
+        """在群里发一条文字，开头 @ 指定的人（QQ 号）。不可能存在的 QQ 号跳过不 @。"""
+        from .qqnum import can_at
         segs = []
         for q in at_qqs or []:
+            if not can_at(q):                   # 绑错的号：只跳过它，不让整条消息发不出去
+                log.info("跳过一个不能 @ 的 QQ 号（绑错了）")
+                continue
             segs += [{"type": "at", "data": {"qq": str(q)}}, {"type": "text", "data": {"text": " "}}]
         segs.append({"type": "text", "data": {"text": text}})
         await self.call("send_group_msg", {"group_id": int(group_id), "message": segs})

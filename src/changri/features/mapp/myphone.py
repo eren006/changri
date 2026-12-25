@@ -24,7 +24,9 @@ def _state(port: int) -> tuple[str, str, bool]:
     if phoneserver.phone_bots() and not phoneserver.running():
         return "玩家现在打不开", "小手机停住了。点下面重新打开，几秒就好，机器人不会掉线。", True
     if get_config("phone_paused", "0") == "1":
-        return "已暂停通讯", "玩家能看，不能发。", False
+        return "小手机暂停着", "玩家能看不能发，群里照常。", False
+    if get_config("msg_paused", "0") == "1":
+        return "短信、礼物和论坛暂停着", "群里和小手机都发不出去，在首页点「恢复」。", False
     last = _json("phone_net_last")
     if last.get("port") != port or not last.get("ts"):
         return "正在运行", "玩家能不能打开还没检查过，点下面查一下。", False
@@ -58,10 +60,10 @@ def p_phone(arg: str) -> dict:
     left = sum(1 for r in codes if not r["code"])
     more += [{"t": "登录码", "v": f"{left} 人还没有" if left else f"{len(codes)} 人", "go": "codes"}, {"t": "网址、端口、管理员手机", "s": "装好以后一般不用动", "href": web}]
     bad = _json("phone_net_last").get("state") in ("closed", "timeout") and not stuck
-    return {"title": "小手机", "back": "all", "help": "玩家在自己的个人群里发「手机码」，就能领到链接和登录码。\n「暂停通讯」是玩家能看、不能发；关掉「开放小手机」是整个打不开。\n玩家可以在手机「我的」里换自己的外观，用语跟着这里走。",
+    return {"title": "小手机", "back": "all", "help": "玩家在自己的个人群里发「手机码」，就能领到链接和登录码。\n「只暂停小手机」是玩家在小手机上能看不能发，群里照常；想连群里一起停，用首页「开关」里的「暂停短信、礼物和论坛」；关掉「开放小手机」是整个打不开。\n玩家可以在手机「我的」里换自己的外观，用语跟着这里走。",
             "head": {"t": f"{len(codes)} 个角色，{n} 个登录过", "big": big, "s": sub},
             "groups": [{"t": "", "rows": [{"t": "重新打开小手机", "act": "phone_reopen"} if stuck else {"t": "检查玩家能不能打开", "act": "phone_check"}] + ([{"t": "怎么放行", "href": web}] if bad else [])
-                        + [{"t": "开放小手机", "sw": True, "act": "phone_on", "arg": {}}, {"t": "暂停通讯", "s": "玩家能看，不能发", "sw": get_config("phone_paused", "0") == "1", "act": "phone_pause", "arg": {}}]},
+                        + [{"t": "开放小手机", "sw": True, "act": "phone_on", "arg": {}}, {"t": "只暂停小手机", "s": "能看不能发，群里照常", "sw": get_config("phone_paused", "0") == "1", "act": "phone_pause", "arg": {}}]},
                        {"t": "玩家能玩什么", "onoff": play, "rows": []}, {"t": "其它", "rows": more}]}
 
 
@@ -93,7 +95,7 @@ def do_phone_on(f):
 
 def do_phone_pause(f):
     set_config("phone_paused", "1" if f["v"] == "1" else "0")
-    return True, "暂停了，玩家能看不能发" if f["v"] == "1" else "恢复了，可以发了"
+    return True, "小手机暂停了，群里照常" if f["v"] == "1" else "恢复了，可以发了"
 
 
 def do_phone_reopen(f):

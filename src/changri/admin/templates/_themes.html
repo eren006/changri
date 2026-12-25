@@ -239,14 +239,23 @@
 @media (max-width:860px){:root[data-theme="catdiary"] .msheet{padding-bottom:calc(150px + env(safe-area-inset-bottom))}}
 /* 页面大标题上方：三个小脚印（橘、粉、灰，两只猫走过去的） */
 :root[data-theme="catdiary"] main h1::before{content:"";display:block;width:66px;height:22px;background:url({{ cd }}pawline.svg) left center/contain no-repeat;margin:0 0 10px}
-/* 两只猫坐在标题右上角 */
-:root[data-theme="catdiary"] main::after{content:"";position:absolute;top:22px;right:clamp(24px,5vw,72px);width:204px;height:121px;pointer-events:none;
+/* 两只猫坐在标题右上角。垫在内容后面（z-index:-1），万一碰上按钮也是按钮在上面、看得见。
+   右上角本来就有按钮的页面，猫往左挪 --cat-shift，坐到按钮左边：角色列表的「全体设置」、排单这类页的「帮助」、单个角色页换人的下拉框 */
+:root[data-theme="catdiary"] main::after{content:"";position:absolute;z-index:-1;top:22px;right:calc(clamp(24px,5vw,72px) + var(--cat-shift,0px));width:204px;height:121px;pointer-events:none;
   background:url({{ cd }}cats.svg) center bottom/contain no-repeat;filter:drop-shadow(0 6px 8px rgb(80 60 45 / .12))}
+:root[data-theme="catdiary"] main:has(.rolehead){--cat-shift:136px}
+:root[data-theme="catdiary"] main:has(>.mod-help){--cat-shift:92px}
+:root[data-theme="catdiary"] main:has(.godhead){--cat-shift:172px}
+/* 页面最上面有提示条（保存成功、出错、自动更新过了）时猫先让开，不垫在字下面 */
+:root[data-theme="catdiary"] main:has(>.flash,>.au-note)::after{display:none}
 @media (max-width:1100px){:root[data-theme="catdiary"] main::after{width:150px;height:89px;top:16px}}
 @media (max-width:860px){
   :root[data-theme="catdiary"] main{padding-top:40px}
-  :root[data-theme="catdiary"] main::after{width:112px;height:66px;top:10px;right:16px}
+  :root[data-theme="catdiary"] main::after{width:112px;height:66px;top:10px;right:calc(16px + var(--cat-shift,0px))}
 }
+/* 手机上换人的下拉框自己占一行，猫不用挪 */
+@media (max-width:720px){:root[data-theme="catdiary"] main:has(.rolehead){--cat-shift:108px}
+  :root[data-theme="catdiary"] main:has(.godhead){--cat-shift:0px}}
 /* 开关：圆钮换成猫爪，开的时候往右一踩、底色变成狸花的橘棕 */
 :root[data-theme="catdiary"] .sw i::after{width:18px;height:18px;left:2px;top:2px;background:url({{ cd }}paw.svg) center/contain no-repeat;
   box-shadow:0 1px 2px rgb(60 35 20 / .35);transform:rotate(-14deg);transition:transform .22s cubic-bezier(.3,1.5,.5,1)}

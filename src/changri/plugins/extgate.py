@@ -9,5 +9,7 @@ from changri.core import extensions
 
 @run_preprocessor
 async def _gate(matcher: Matcher):
-    if not extensions.module_allowed(getattr(matcher, "module_name", "") or ""):
+    # 心愿、漂流瓶这些的指令是用 play/common.py 的 _cmd 建的，matcher.module_name 记成了 play.common，光看它就拦不住：处理函数写在哪个模块也要看
+    mods = {getattr(matcher, "module_name", "") or ""} | {getattr(h.call, "__module__", "") or "" for h in matcher.handlers}
+    if not all(extensions.module_allowed(m) for m in mods):
         raise IgnoredException("这个机器人没开这个扩展")

@@ -162,7 +162,7 @@ document.querySelectorAll('[data-sheet]').forEach(function(b){b.addEventListener
     d.images.forEach(function(u){var i=el('img');i.src=u;i.loading='lazy';i.alt='';db.appendChild(i)});})})});
 var tok=document.querySelector('#gzEdit [name=_csrf]').value;
 function delPart(kind,id,w){
-  if(!confirm('删掉这一段？双方在群里和小手机上都看不到了，不能撤回。不会通知玩家。'))return;
+  if(!confirm('删掉这一段？双方查看关系线、打开小手机都看不到了，删了找不回来，也不会通知玩家。以前发到对方 QQ 群里的那条消息不会跟着消失，要你在那个群里长按它、点「撤回」（得是群主或管理员）。'))return;
   var f=new FormData();f.append('_csrf',tok);
   fetch(base+'/relations/part/'+kind+'/'+id+'/delete',{method:'POST',body:f,credentials:'same-origin'}).then(function(r){return r.json().catch(function(){return {ok:false}})}).then(function(x){
     if(!x.ok){alert(x.msg||'没删成，刷新页面再试');return}

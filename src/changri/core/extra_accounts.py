@@ -21,7 +21,6 @@ from .db import get_config, get_conn, set_config
 CODE_TTL = 600
 ADMIN_CODE_TTL = 24 * 3600
 _CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"        # 去掉容易看错的 0O1I
-_QQ_RE = re.compile(r"\d{5,12}")
 
 
 def make_code(role_id: int, ttl: int = CODE_TTL) -> str:
@@ -91,10 +90,10 @@ def list_for(role_id: int) -> list[dict]:
 
 def use_code(code: str, qq: str, bot_id: str, member_openid: str) -> tuple[bool, str]:
     """小号用码把自己挂到码主人的角色名下。成功返回 (True, 回执)，不成功返回 (False, 原因)。"""
-    from . import roles
+    from . import qqnum, roles
     code, qq = code.strip().upper(), qq.strip()
-    if not _QQ_RE.fullmatch(qq):
-        return False, "QQ 号要是 5 到 12 位数字。格式：额外账号 码 小号的QQ号"
+    if bad := qqnum.problem(qq):
+        return False, f"{bad}\n格式：额外账号 码 小号的QQ号"
     d = _read(code)
     if not d:
         return False, ("这个码不对、过期了，或者已经用过了（用一次就作废）。请用主号回自己的个人群再发「额外账号」拿一个新的；"

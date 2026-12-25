@@ -36,9 +36,9 @@ def _is_admin(bot: Bot, event: GroupMessageCreateEvent) -> bool:
 
 
 def _blocked(me, *texts: str) -> str:
-    """跟小手机论坛同一道闸：暂停通讯、违禁词（以前群里发帖、回帖不查，小手机查，2026-12-02 补上）。"""
+    """跟小手机论坛同一道闸：暂停短信礼物论坛、违禁词（以前群里发帖、回帖不查，小手机查，2026-12-02 补上）。"""
     from changri.core import phonegate
-    if phonegate.comm_paused():
+    if phonegate.msg_paused():
         return phonegate.PAUSE_MSG
     return "内容里有不能发送的词，请改一改再发。" if phonegate.blocked_hit(me["name"], "论坛", *texts) else ""
 

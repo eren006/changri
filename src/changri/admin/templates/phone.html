@@ -92,7 +92,7 @@
   <form class="card" method="post" action="{{ url_for('phone_save') }}">{{ csrf() }}
     <div class="group">
       <label class="grow" style="cursor:pointer;color:var(--ink);font-size:inherit;margin:0"><div class="tx"><b>开放小手机</b><span>关掉后玩家打不开</span></div><span class="sw"><input type="checkbox" name="phone_enabled" {{ 'checked' if enabled }}><i></i></span></label>
-      <label class="grow" style="cursor:pointer;color:var(--ink);font-size:inherit;margin:0"><div class="tx"><b>暂停通讯</b><span>玩家能看，不能发</span></div><span class="sw"><input type="checkbox" name="phone_paused" {{ 'checked' if paused }}><i></i></span></label>
+      <label class="grow" style="cursor:pointer;color:var(--ink);font-size:inherit;margin:0"><div class="tx"><b>只暂停小手机</b><span>玩家在小手机上能看不能发，群里照常。想连群里一起停，用总览里的「暂停短信、礼物和论坛」</span></div><span class="sw"><input type="checkbox" name="phone_paused" {{ 'checked' if paused }}><i></i></span></label>
     </div>
     <div class="fgrid">
       <div><label for="ps-base">玩家访问网址</label><input id="ps-base" type="text" name="phone_base_url" value="{{ base }}" placeholder="{{ suggest or 'http://服务器IP:5092' }}"></div>

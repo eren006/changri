@@ -11,7 +11,8 @@ from . import pool, rooms, storycal
 from .db import get_conn, get_int
 from .textutil import hm_text
 
-_RP = re.compile(r"^\s*(\S{1,12}?)\s*[：:\s]\s*(.+)$", re.S)
+NAME_LEN = 20              # 首行的名字最多认几个字，要跟 roles.NAME_MAX 一样（以前是 12，名字长的人整场都被当成闲聊）
+_RP = re.compile(r"^\s*(\S{1,%d}?)\s*[：:\s]\s*(.+)$" % NAME_LEN, re.S)
 _ROOM_CMD = re.compile(r"(?:@\S+\s*)*[/.。]?(结束(?:约会|私约|电话|官约|微信|心愿|前置电话|踩点)|修改时间线|同意时间线|拒绝时间线|拒绝约会|取消约会|绑定qq|绑定QQ|补录)\s*.*", re.S)
 
 
@@ -91,7 +92,8 @@ def clean(text: str, names) -> tuple[str, tuple[str, str] | None]:
 
 
 NARRATOR = "旁白"
-_FREE_HEAD = re.compile(r"\s*([^\W_][\w·・\-]{0,11})[ \t]*(?:[：:]|\n)\s*(.+)", re.S)       # 名字里没有标点、没有空格，最多 12 个字
+_FREE_HEAD = re.compile(r"\s*([^\W_][\w·・\-]{0,%d})[ \t]*(?:[：:]|\n)\s*(.+)" % (NAME_LEN - 1), re.S)       # 名字里没有标点、没有空格
+_FREE_NAME = 12            # 临时起的名字最多 12 个字，再长多半是一句话；建过的角色按 NAME_LEN
 _NOT_NAME_END = "说道问答喊叫想写着了过"      # 「他低声说：」「夜深了⏎」：第一行是话，不是名字
 _IMG_TAG = re.compile(r"\[(?:图片|表情|[a-z_]+)\]")     # 图、表情这些占位，不是话
 _BOT_CMD = re.compile(r"\s*[/.。][^\W_]")    # 「/帮助」「.r」「。r」：发给机器人的
@@ -112,7 +114,7 @@ def parse_free(text: str, npc_names=(), players=()) -> tuple[str, str] | None:
         name = m[1]
         if name in players:
             return None
-        if name in npc_names or name[-1] not in _NOT_NAME_END:
+        if name in npc_names or len(name) <= _FREE_NAME and name[-1] not in _NOT_NAME_END:
             return name, m[2].strip()
     return NARRATOR, body
 
@@ -143,11 +145,31 @@ def _free_line(room, mem, mine: set[int], text: str, universal: bool) -> tuple[s
 
 
 COLON_KINDS = ("电话", "前置电话")          # 只有电话认「只写冒号」（作者 2026-11-28）
+ALL_KINDS = ("微信",)                      # 说的话都进复盘，不用写名字、不用冒号，不分闲聊（作者 2026-12-25）；整句在括号里的、发给机器人的「/指令」、只有一张图的除外
 _COLON = re.compile(r"^\s*[：:]\s*(.+)$", re.S)
 
 
-def with_name(room, text: str, speaker: str | None) -> str:
+def plain(text: str) -> str:
+    """没写名字的一句话的正文：去掉开头的冒号；「:)」「:3」这种颜文字的冒号留着。"""
+    m = _COLON.match(text)
+    return m[1].strip() if m and (text.lstrip()[0] == "：" and not re.fullmatch(r"[）)（(]+", m[1].strip())
+                                  or re.search(r"[^\W_]", m[1]) and not re.fullmatch(r"[A-Za-z0-9]", m[1].strip())) else text.strip()
+
+
+def _named_all(room, text: str, speaker: str | None, names) -> str | None:
+    """微信里的话补上名字；已经写了参与者名字的、不该记的返回 None（照平常的规则走）。"""
+    if not speaker or not room or room["kind"] not in ALL_KINDS or parse_rp(text, names):
+        return None
+    m = _RP.match(text)
+    if m and m[1] in names or re.match(r"\s*/", text) or not strip_ooc(_IMG_TAG.sub("", plain(text))):
+        return None                          # 「名字：（场外话）」、「/指令」、只有图、整句都在括号里
+    return f"{speaker}：{plain(text)}"
+
+
+def with_name(room, text: str, speaker: str | None, names=()) -> str:
     """电话里「：在吗」→「小满：在吗」。不是电话、不知道是谁说的、只有符号或单个字母数字（:)、:D、:3 这类颜文字），原样返回。"""
+    if (full := _named_all(room, text, speaker, names)) is not None:
+        return full
     m = _COLON.match(text) if speaker and room and room["kind"] in COLON_KINDS else None
     if not m:
         return text
@@ -174,7 +196,7 @@ def record(app_id: str, msg) -> bool:
     free = _free_line(room, mem, mine, text, npc.universal_by_qq(msg.user_id))
     if free:
         return _save_free(room["id"], msg.user_id, free, msg.time, getattr(msg, "message_id", "") or "")
-    text = with_name(room, text, who["name"] if len(here) == 1 else None)      # 一个 QQ 有两个角色在场，分不清是谁，还是要写名字
+    text = with_name(room, text, who["name"] if len(here) == 1 else None, names_of(mem))      # 一个 QQ 有两个角色在场，分不清是谁，还是要写名字
     text, rp = (text, None) if free is False else clean(text, names_of(mem))
     name = who["name"] if who else (msg.nickname or msg.user_id)
     ts = msg.time or int(time.time())
@@ -224,7 +246,7 @@ def record_official(bot_id: str, group_openid: str, member_openid: str, text: st
     free = _free_line(room, mem, {who["role_id"]} if who else set(), text, npc.universal_by_openid(bot_id, member_openid))
     if free:
         return _save_free(room["id"], OFFICIAL + member_openid, free, ts, (OFFICIAL + event_id) if event_id else "")
-    text = with_name(room, text, who["name"] if who and any(m["role_id"] == who["role_id"] for m in mem) else None)
+    text = with_name(room, text, who["name"] if who and any(m["role_id"] == who["role_id"] for m in mem) else None, names_of(mem))
     text, rp = (text, None) if free is False else clean(text, names_of(mem))
     name = who["name"] if who else "群友" + member_openid[-4:]
     key = OFFICIAL + member_openid
@@ -253,12 +275,16 @@ def similar(a: str, b: str) -> float:
 
 def _drop_near_duplicate(c, room_id: int, qq: str, text: str, ts: int) -> None:
     """同一个人 10 分钟内发了和自己上一条差不多的话（发错重发、修改后再发）：算替换，删掉前一条，只留这一条，字数按新的算。
+    只比正文，不算开头的名字：名字长、话短的时候，光名字一样就够 60% 了，会把上一句误删。
     相似度阈值是设置里的 room_redo_similarity（默认 60），0 = 不处理。"""
     pct = get_int("room_redo_similarity", 60)
-    if pct <= 0 or len(text) < DEDUP_MIN_LEN:
+    if pct <= 0:
         return
-    prev = c.execute("SELECT id, text, ts FROM room_lines WHERE room_id=? AND qq=? ORDER BY id DESC LIMIT 1", (room_id, qq)).fetchone()
-    if prev and len(prev["text"]) >= DEDUP_MIN_LEN and ts - prev["ts"] <= DEDUP_WINDOW and similar(prev["text"], text) * 100 >= pct:
+    prev = c.execute("SELECT id, name, text, ts FROM room_lines WHERE room_id=? AND qq=? ORDER BY id DESC LIMIT 1", (room_id, qq)).fetchone()
+    if not prev or ts - prev["ts"] > DEDUP_WINDOW:
+        return
+    old, new = body_of(prev["name"], prev["text"]), body_of(prev["name"], text)
+    if min(len(old), len(new)) >= DEDUP_MIN_LEN and similar(old, new) * 100 >= pct:
         c.execute("DELETE FROM room_lines WHERE id=?", (prev["id"],))
 
 
@@ -278,8 +304,9 @@ def lines(room_id: int, after: int = 0) -> list:
 
 def _classify(room_id: int, text: str, speaker: str | None = None) -> tuple[str, int, int]:
     """按房间参与者名判断是不是戏文：返回 (要存的文字, is_rp, 戏文字数)。"""
-    text = with_name(rooms.get(room_id), text, speaker)
-    text, rp = clean(text, names_of(rooms.members(room_id)))
+    names = names_of(rooms.members(room_id))
+    text = with_name(rooms.get(room_id), text, speaker, names)
+    text, rp = clean(text, names)
     return (text, 1, len(rp[1])) if rp else (text, 0, 0)
 
 
@@ -322,6 +349,61 @@ def edit_line(room_id: int, line_id: int, text: str, role_id: int | None = None,
     with get_conn() as c:
         c.execute("UPDATE room_lines SET text=?, role_id=?, name=?, ts=?, is_rp=?, chars=?, free=? WHERE id=?", (text, rid, name, ts or old["ts"], is_rp, chars, int(bool(free)), line_id))
     return True, "已修改。"
+
+
+def mark_lines(room_id: int, ids, rp: bool, role_id: int | None = None) -> tuple[bool, str]:
+    """后台勾选几条，一起改成戏文（rp=True）或闲聊。管理员说是戏文就是，不看名字格式、名字多长、哪种房间。
+    role_id：这几条都算谁说的，不填 = 各自原来的人。改成戏文时去掉括号里的话；整句都在括号里的、不知道是谁说的、补录重复补进来的不改，在回话里说明。"""
+    ids = {int(i) for i in ids}
+    mem = {m["role_id"]: m["name"] for m in rooms.members(room_id)}
+    if role_id is not None and role_id not in mem:
+        return False, "说话的人要是这个房间的参与者。"
+    everything = lines(room_id)
+    picked = [x for x in everything if x["id"] in ids]
+    if not picked:
+        return False, "还没有勾选发言。"
+    done, same, ooc, nobody, dup = 0, 0, 0, 0, 0
+    said = {_free_key(body_of(x["name"], x["text"])) for x in everything if x["is_rp"]}
+    with get_conn() as c:
+        for ln in sorted(picked, key=lambda x: x["role_id"] is None):          # 平时记到的先改，补录补进来的后改，重复的才认得出来
+            if not rp:
+                done += c.execute("UPDATE room_lines SET is_rp=0, chars=0 WHERE id=? AND is_rp=1", (ln["id"],)).rowcount
+                continue
+            if ln["is_rp"] and (role_id is None or role_id == ln["role_id"]):
+                same += 1
+                continue
+            rid = ln["role_id"] if role_id is None else role_id
+            name = ln["name"] if rid == ln["role_id"] else mem[rid]
+            text = ln["text"].strip()
+            for head in {ln["name"], name, *mem.values()}:                      # 去掉开头的「名字：」
+                if m := re.match(re.escape(head) + r"[ \t]*(?:[：:]|\n)\s*(.+)", text, re.S):
+                    text = m[1]
+                    break
+            body = strip_ooc(re.sub(r"^[：:]\s*", "", text))
+            if not body:
+                ooc += 1
+                continue
+            if not ln["is_rp"] and ln["role_id"] is None and not ln["free"] and not ln["qq"] and not ln["msg_id"] and _free_key(body) in said:
+                dup += 1
+                continue
+            if rid is None and not ln["free"]:
+                nobody += 1
+                continue
+            said.add(_free_key(body))
+            keep = rid is None and name == NARRATOR                             # 旁白存的时候不写名字
+            c.execute("UPDATE room_lines SET text=?, role_id=?, name=?, is_rp=1, chars=?, free=? WHERE id=?",
+                      (body if keep else f"{name}：{body}", rid, name, len(body), int(rid is None), ln["id"]))
+            done += 1
+    out = f"已把 {done} 条改成{'戏文，会出现在复盘里，字数也算上了' if rp else '闲聊，复盘里不再显示'}。" if done else "没有改动。"
+    if same:
+        out += f"有 {same} 条本来就是戏文。"
+    if ooc:
+        out += f"有 {ooc} 条整句都在括号里，算场外话，没有改；真要放进复盘，点「编辑」把括号去掉。"
+    if nobody:
+        out += f"有 {nobody} 条不知道是谁说的，没有改：再勾上它们，在「算谁说的」里选好人，然后再点一次。"
+    if dup:
+        out += f"有 {dup} 条是补录重复补进来的，复盘里已经有同样的话，没有改，可以删掉。"
+    return bool(done), out
 
 
 def delete_line(room_id: int, line_id: int) -> bool:
@@ -528,38 +610,73 @@ def parse_quoted_forward(text: str) -> list[dict]:
     return out
 
 
+def _guess_speakers(room_id: int, items: list[dict], names: dict, everything: bool = False) -> dict[str, str]:
+    """转发里的 QQ 昵称 → 角色名：同一个昵称的别的话在这一场里已经存成某个角色的戏文，就认出是 TA。
+    两个角色都说过的话（「嗯」）不拿来认；一个昵称对上了两个角色就不认。
+    everything：没写冒号的也拿来认（微信）。"""
+    said: dict[str, set] = {}
+    for ln in lines(room_id):
+        if ln["is_rp"] and not ln["free"] and ln["name"]:
+            said.setdefault(_free_key(body_of(ln["name"], ln["text"])), set()).add(ln["name"])
+    now = set(names.values())
+    out: dict[str, set] = {}
+    for it in items:
+        nick, t = it.get("nickname", ""), it.get("text") or ""
+        who = said.get(_free_key(strip_ooc(plain(t))), ()) if nick and (_COLON.match(t) or everything) else ()
+        if len(who) == 1:
+            out.setdefault(nick, set()).update(who)
+    return {k: n for k, v in out.items() if len(v) == 1 and (n := next(iter(v))) in now}
+
+
 def backfill_quoted(room_id: int, items: list[dict], now: int | None = None) -> dict:
     """没有时间戳的补录：内容和复盘里已有的一样就跳过（拿到的是 QQ 昵称，和存的角色名对不上，所以只比内容）；
     缺的按转发里的顺序插：夹在前后两条「已有的」之间平均分时间；前面没有已有的就排在第一条已有的前面，
-    一条都对不上就均匀摆在房间开始到结束的时间段里。戏文开头写了参与者名字的，记在那个角色名下。返回 {added, skipped, empty}。"""
+    一条都对不上就均匀摆在房间开始到结束的时间段里。戏文开头写了参与者名字的，记在那个角色名下。返回 {added, skipped, empty, chat}；
+    chat = 这次转发的里面，有几条在这一场存的是闲聊（没写名字、认不出是谁说的），复盘里看不到。整句都在括号里的本来就是闲聊，不算。"""
     room = rooms.get(room_id)
     if not room:
-        return {"added": 0, "skipped": 0, "empty": 0}
+        return {"added": 0, "skipped": 0, "empty": 0, "chat": 0}
     mem = rooms.members(room_id)
     names = names_of(mem)
     role_of = {m["name"]: m["role_id"] for m in mem}
     have, have_free = {}, {}
+    whole = room["kind"] in ALL_KINDS
+    rp_keys = set()                            # 存成戏文的那些（have 里不在这里面的就是闲聊）
     for ln in lines(room_id):
+        if ln["is_rp"]:
+            body = body_of(ln["name"], ln["text"])
+            rp_keys |= {_norm(ln["text"]), _norm("：" + body)}
+            if whole:                          # 微信：转发里可能连冒号都没有
+                rp_keys.add(_norm(body))
+                have.setdefault(_norm(body), ln["ts"])
         if ln["free"]:                         # 万能 NPC 的话存的时候去掉了括号、名字后面换成了换行：两种写法都对得上
             have_free.setdefault(_free_key(ln["text"]), ln["ts"])
         have.setdefault(_norm(ln["text"]), ln["ts"])
-        if room["kind"] in COLON_KINDS and ln["is_rp"]:      # 电话里只写冒号的，存的时候补了名字；转发里没有名字，按正文对
+        if (whole or room["kind"] in COLON_KINDS) and ln["is_rp"]:      # 电话里只写冒号的，存的时候补了名字；转发里没有名字，按正文对
             have.setdefault(_norm("：" + body_of(ln["name"], ln["text"])), ln["ts"])
+    speakers = _guess_speakers(room_id, items, names, whole) if whole or room["kind"] in COLON_KINDS else {}
     for it in items:                           # 跟平时记的一样：戏文去掉场外话、首行换成本名，这样才对得上已经存的
-        raw = with_name(room, (it.get("text") or "").strip(), names.get(it.get("nickname", "")))
+        raw, nick = (it.get("text") or "").strip(), it.get("nickname", "")
+        m = _COLON.match(raw)
+        stored = _norm("：" + strip_ooc(m[1]) if m else strip_ooc(raw)) in rp_keys
+        raw = raw if stored else with_name(room, raw, names.get(nick) or speakers.get(nick), names)      # 已经存成戏文的按正文对得上，不用猜是谁
         it["text"] = clean(raw, names)[0]
         if _norm(it["text"]) not in have and (ts := have_free.get(_free_key(strip_ooc(_IMG_TAG.sub("", raw))))) is not None:
             have[_norm(it["text"])] = ts
+            rp_keys.add(_norm(it["text"]))
     now = int(now or time.time())
     seq = []                                   # [(item, 已有的时间 或 None)]
-    empty = 0
+    empty = chat = 0
     for it in items:
         t = (it.get("text") or "").strip()
         if not t:
             empty += 1
             continue
         m = _COLON.match(t)
-        seq.append((it, have.get(_norm("：" + strip_ooc(m[1]) if m else t))))
+        k = _norm("：" + strip_ooc(m[1]) if m else t)
+        seq.append((it, have.get(k)))
+        if k in have and k not in rp_keys and strip_ooc(t):
+            chat += 1
     known = [i for i, (_, ts) in enumerate(seq) if ts is not None]
     added = 0
     with get_conn() as c:
@@ -587,4 +704,5 @@ def backfill_quoted(room_id: int, items: list[dict], now: int | None = None) -> 
                        int(bool(rp)), len(rp[1]) if rp else 0, ""))
             have[_norm(text)] = int(when)
             added += 1
-    return {"added": added, "skipped": len(seq) - added, "empty": empty}
+            chat += int(not rp and bool(strip_ooc(text)))
+    return {"added": added, "skipped": len(seq) - added, "empty": empty, "chat": chat}

@@ -7,8 +7,8 @@
     <div class="disc-label">通讯</div>
     <form method="post" action="{{ url_for('admin_pause') }}" style="padding:12px 20px">
       <input type="hidden" name="_csrf" value="{{ csrf() }}">
-      <p style="margin:0 0 10px">现在：<b>{{ '已暂停，玩家发不了短信和礼物' if paused else '正常' }}</b></p>
-      <button class="send" type="submit">{{ '恢复通讯' if paused else '暂停通讯' }}</button>
+      <p style="margin:0 0 10px">现在：<b>{{ '小手机暂停着，群里照常' if paused else '短信、礼物和论坛暂停着，群里也是。到后台总览点「恢复」' if msg_paused else '正常' }}</b></p>
+      <button class="send" type="submit">{{ '恢复小手机' if paused else '只暂停小手机' }}</button>
     </form>
     <div class="disc-label">房间</div>
     <a class="row" href="{{ url_for('admin_rooms') }}"><div class="body"><div class="top"><span class="name">全部房间戏录</span><span class="recipient-arrow" aria-hidden="true">›</span></div><div class="preview">{{ n_open }} 个进行中</div></div></a>

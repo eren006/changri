@@ -1,11 +1,22 @@
 """小手机 · 关系线。由 changri.phone.app.create_phone_app 调用 register(app, ctx) 挂上路由（路由名不变）。"""
-from changri.core import phonegate, relations, roles as roles_core, sheets
+from changri.core import loopbridge, messaging, phonegate, relations, roles as roles_core, sendmsg, sheets
 from changri.core.db import get_conn
 from flask import abort, flash, redirect, request, url_for
 
 
 def register(app, ctx):
     _ext_or_404, _fmt, _gate, _push, need_login, page = ctx._ext_or_404, ctx._fmt, ctx._gate, ctx._push, ctx.need_login, ctx.page
+
+    def _tell_detail(me, target, text: str) -> None:
+        """新写的一段发到对方群里，记下是哪条消息（撤回时一起撤）。发不出去不影响，关系线里已经记下了。"""
+        from changri.core.qqsend import make_send
+        try:
+            ok, gid, bid, mid = loopbridge.run(messaging.push_to_role_ex(
+                target["id"], f"📝 来自「{me['name']}」的新关系细节：\n{text}\n\n（小手机或群里「查看关系线 {me['name']}」都能看）", make_send()))
+        except Exception:  # noqa: BLE001
+            return
+        if ok:
+            relations.mark_told(me["id"], target["id"], text, bid, gid, mid)
 
     def _rel_can(role) -> tuple[bool, str]:
         if ctx.is_admin():                            # 管理员代看、亲友：只能看
@@ -121,7 +132,7 @@ def register(app, ctx):
             ok, msg = relations.add_detail(role["id"], target["id"], target["name"], text)
             tab = "detail"
             if ok:
-                _push(target["id"], f"📝 来自「{role['name']}」的新关系细节：\n{text}\n\n（小手机或群里「查看关系线 {role['name']}」都能看）")
+                _tell_detail(role, target, text)
         if not ok:
             flash(msg)
             return redirect(url_for("rel_page"))
@@ -144,7 +155,7 @@ def register(app, ctx):
             text = request.form.get("text", "").strip()
             ok, msg = relations.add_detail(r["id"], t["id"], t["name"], text)
             if ok:
-                _push(t["id"], f"📝 来自「{r['name']}」的新关系细节：\n{text}\n\n（小手机或群里「查看关系线 {r['name']}」都能看）")
+                _tell_detail(r, t, text)
             return msg
         return _rel_post(other, "detail", go)
 
@@ -190,6 +201,12 @@ def register(app, ctx):
                     ok, why, gone, _ = relations.delete_detail(item_id, role["id"])
                     if ok:
                         _push(other_id, f"🗑️ 「{role['name']}」撤回了一段关系细节。")   # 不带原文：撤回多半是写错了
+                        other = roles_core.get_role(other_id)
+                        try:
+                            note = loopbridge.run(sendmsg.recall_rel(gone, other_id, other["name"])) if other else ""
+                        except loopbridge.StillRunning as e:
+                            note = str(e)
+                        why = "这一段已经从关系线里删掉了。" + note
             else:
                 if op == "edit":
                     ok, why, other_id = relations.edit_item(item_id, role["id"], text, request.form.get("label", ""))

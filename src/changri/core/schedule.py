@@ -51,7 +51,7 @@ async def run_lovemail_tick(send: messaging.Send, now: time.struct_time | None =
         if get_config("lovemail_notice10", "1") == "0" or lovemail.today_limit() <= 0 or windows.check("lovemail"):  # 后台关了这条提醒，或今天不收信       # 今天不收信（上限 0 / 不在开放时段）就别催大家投
             return "notice10-skip"
         with get_conn() as conn:
-            gids = [(r[0], r[1]) for r in conn.execute("SELECT bot_id, group_openid FROM role_groups WHERE kind='main' AND group_openid IS NOT NULL")]
+            gids = [(r[0], r[1]) for r in conn.execute("SELECT DISTINCT bot_id, group_openid FROM role_groups WHERE kind='main' AND group_openid IS NOT NULL")]
         for bot_id, gid in gids:
             try:
                 await send(bot_id, gid, "⌛ 投递截止预告：\n心动信箱将于 10 分钟后截止今天的收稿并开始派送，还没投递的小伙伴要抓紧哦～（之后投的算明天）")

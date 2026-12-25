@@ -7,7 +7,7 @@ import time
 
 from . import qqpool
 from .db import list_bot_ids, use_bot
-from .qqlink import GroupMsg, QQLink, QQLinkError, call_in_loop
+from .qqlink import GroupMsg, QQLink, QQLinkError, QQLinkTimeout, call_in_loop
 
 log = logging.getLogger("qqmanager")
 
@@ -220,6 +220,8 @@ async def rename(app_id: str, gid: str, name: str) -> str:
         try:
             await _links[k].set_group_name(gid, name)
             return ""
+        except QQLinkTimeout as e:                # 没回应跟是不是管理员无关，不提管理员，免得误导
+            err = f"没改成：{e}（可能是临时卡住或掉线了）"
         except QQLinkError as e:
             err = f"没改成：{e}（这个号要是群主或管理员才能改群名）"
     return err

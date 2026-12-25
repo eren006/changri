@@ -94,6 +94,17 @@ def add_detail(from_id: int, to_id: int, to_name: str, text: str) -> tuple[bool,
     return True, ("✨ 关系线已建立。\n" if new else "") + hint
 
 
+def mark_told(from_id: int, to_id: int, text: str, bot_id: str, group_openid: str, msg_id: str) -> None:
+    """刚写的这一段发到对方群里了：记下是哪条消息，撤回这一段时一起撤（sendmsg.recall_rel）。"""
+    rel = get_rel(from_id, to_id)
+    if not rel:
+        return
+    with get_conn() as conn:
+        conn.execute("UPDATE rel_details SET told_bot=?, told_group=?, told_msg_id=? WHERE id="
+                     "(SELECT MAX(id) FROM rel_details WHERE rel_id=? AND from_role_id=? AND text=?)",
+                     (bot_id, group_openid, msg_id, rel["id"], from_id, text))
+
+
 def confirm(a: int, b: int) -> bool:
     rel = get_rel(a, b)
     if not rel:
@@ -104,27 +115,27 @@ def confirm(a: int, b: int) -> bool:
 
 
 def withdraw(from_id: int, to_id: int, text: str):
-    """撤回自己发的、内容完全一致的一段细节。返回被撤回的内容，找不到返回 None（关系线不存在返回 ''）。"""
+    """撤回自己发的、内容完全一致的一段细节。返回被撤回的那一段（整行），找不到返回 None（关系线不存在返回 ''）。"""
     rel = get_rel(from_id, to_id)
     if not rel:
         return ""
     with get_conn() as conn:
-        row = conn.execute("SELECT id, text FROM rel_details WHERE rel_id=? AND from_role_id=? AND text=? ORDER BY id LIMIT 1",
+        row = conn.execute("SELECT * FROM rel_details WHERE rel_id=? AND from_role_id=? AND text=? ORDER BY id LIMIT 1",
                            (rel["id"], from_id, text)).fetchone()
         if not row:
             return None
         conn.execute("DELETE FROM rel_details WHERE id=?", (row["id"],))
-    return row["text"]
+    return row
 
 
 def my_details(rel_id: int, from_id: int) -> list:
     """这条关系线上 from_id 自己写的段，按先后排。「查看关系线 名字」里的编号、「撤回关系 名字 2」都按这个数。"""
     with get_conn() as conn:
-        return conn.execute("SELECT id, text FROM rel_details WHERE rel_id=? AND from_role_id=? ORDER BY id", (rel_id, from_id)).fetchall()
+        return conn.execute("SELECT * FROM rel_details WHERE rel_id=? AND from_role_id=? ORDER BY id", (rel_id, from_id)).fetchall()
 
 
-def withdraw_nth(from_id: int, to_id: int, n: int) -> tuple[str | None, int]:
-    """撤回自己写的第 n 段（从 1 数，只数自己写的）。返回 (被撤回的内容, 自己一共写了几段)；
+def withdraw_nth(from_id: int, to_id: int, n: int) -> tuple[object, int]:
+    """撤回自己写的第 n 段（从 1 数，只数自己写的）。返回 (被撤回的那一段（整行）, 自己一共写了几段)；
     关系线不存在返回 ('', 0)；编号超出范围返回 (None, 段数)。"""
     rel = get_rel(from_id, to_id)
     if not rel:
@@ -135,7 +146,7 @@ def withdraw_nth(from_id: int, to_id: int, n: int) -> tuple[str | None, int]:
     row = mine[n - 1]
     with get_conn() as conn:
         conn.execute("DELETE FROM rel_details WHERE id=?", (row["id"],))
-    return row["text"], len(mine)
+    return row, len(mine)
 
 
 def list_for(role_id: int) -> list[dict]:
@@ -278,16 +289,16 @@ def edit_detail(detail_id: int, role_id: int, text: str) -> tuple[bool, str]:
     return True, "已修改"
 
 
-def delete_detail(detail_id: int, role_id: int) -> tuple[bool, str, str, int]:
-    """返回 (成功, 提示, 被删的内容, 对方 id)。"""
+def delete_detail(detail_id: int, role_id: int) -> tuple[bool, str, object, int]:
+    """返回 (成功, 提示, 被删的那一段（整行）, 对方 id)。"""
     if why := closed_note():
-        return False, why, "", 0
+        return False, why, None, 0
     with get_conn() as conn:
         d = conn.execute("SELECT d.*, r.role_lo, r.role_hi FROM rel_details d JOIN relations r ON r.id=d.rel_id WHERE d.id=? AND d.from_role_id=?", (detail_id, role_id)).fetchone()
         if not d:
-            return False, "找不到这一段，或者不是你写的。", "", 0
+            return False, "找不到这一段，或者不是你写的。", None, 0
         conn.execute("DELETE FROM rel_details WHERE id=?", (detail_id,))
-    return True, "已删除", d["text"], d["role_hi"] if d["role_lo"] == role_id else d["role_lo"]
+    return True, "已删除", d, d["role_hi"] if d["role_lo"] == role_id else d["role_lo"]
 
 
 def items(rel_id: int, kind: str) -> list[dict]:

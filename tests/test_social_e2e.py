@@ -42,11 +42,16 @@ class FakeBot(QBot):
     n = 0
     fail_delete = False
     fail_codes: list = []
+    banned = ""                                                          # QQ 不让发的词
 
     async def send(self, event, message, **kw):
         SENT.append(str(message))
 
     async def send_to_group(self, group_openid, message, **kw):
+        if FakeBot.banned and FakeBot.banned in str(message):
+            from nonebot.adapters.qq.exception import ActionFailed
+            from nonebot.drivers import Response
+            raise ActionFailed(Response(400, content='{"code": 304003, "message": "消息内容违规"}'.encode()))
         FakeBot.n += 1
         md = getattr(message, "data", {}).get("markdown") if hasattr(message, "data") else None
         # markdown 的 @ 消息记原文：str() 出来换行会变成「\n」两个字符，断言对不上（以前要靠别的测试先让 markdown 失败才过）
@@ -73,6 +78,7 @@ class SocialE2E(unittest.TestCase):
         SENT.clear(); DELETED.clear()
         FakeBot.fail_delete = False
         FakeBot.fail_codes = []
+        FakeBot.banned = ""
         self.bot = FakeBot(nonebot.get_adapter(Adapter), "B1", BotInfo(id="B1", token="", secret="x" * 16))
         nonebot.get_bots()["B1"] = self.bot
         roles.create_role("甲", "B1", "GA", "MA")
@@ -97,13 +103,51 @@ class SocialE2E(unittest.TestCase):
         words.write_text("坏词\n", encoding="utf-8"); self.addCleanup(lambda: words.unlink(missing_ok=True))
         self.assertIn("不能发送的词", self.say("短信 乙 这是坏词")[0])
         self.assertIn("不能发送的词", self.say("送礼 乙 坏词花束")[0])
-        set_config("phone_paused", "1")
+        set_config("msg_paused", "1")
         self.assertIn("通讯暂时关闭", self.say("短信 乙 你好")[0])
-        set_config("phone_paused", "0")
+        self.assertIn("通讯暂时关闭", self.say("送礼 乙 花束")[0])
+        set_config("msg_paused", "0")
         self.gate_phase = "none"
         self.assertIn("没有进行中的季度", self.say("短信 乙 你好")[0])
         self.gate_phase = "playing"
         self.assertNotIn("不能发送", self.say("短信 乙 你好")[0])
+
+    def test_group_sms_works_when_phone_paused_or_off(self):
+        """只停小手机、或者整个关掉小手机：群里的短信、礼物照常送到（作者 2026-12-25 定）。"""
+        from changri.core import extensions, phonegate
+        for off in (False, True):
+            with self.subTest(phone_off=off):
+                set_config("phone_paused", "1")
+                if off:
+                    extensions.set_enabled("phone", False); set_config("phone_enabled", "0")
+                self.assertIn("暂时关闭", phonegate.check_send("甲", "短信", "你好"))       # 小手机那边停着
+                self.assertTrue(any("[GB]" in o and "你好呀" in o for o in self.say("短信 乙 你好呀")))
+                self.assertTrue(any("[GB]" in o and "花束" in o for o in self.say("送礼 乙 花束")))
+
+    def test_qq_refuses_content(self):
+        """QQ 说内容违规：当场告诉发件人换个说法，不说「对方暂时收不到」；不重试、不算次数、不进冷却。匿名回信一样。"""
+        from changri.core import messaging
+        set_config("sms_cooldown_sec", "60")
+        me = roles.get_role_by_name("甲")["id"]
+        FakeBot.banned = "怪词"
+        out = self.say("短信 乙 这是怪词")
+        self.assertIn("QQ 不让发的字", out[0]); self.assertNotIn("重试", "".join(out))
+        self.assertEqual((messaging.day_count(me, "sms"), messaging.cooldown_left(me, "sms")), (0, 0))
+        n = len(SENT)
+        asyncio.run(messaging.retry_pending(None))
+        self.assertEqual(len(SENT), n)
+        self.assertTrue(any("已送达" in o for o in self.say("短信 乙 换个说法")))
+        from changri.core import phoneview
+        you = roles.get_role_by_name("乙")["id"]
+        seen = lambda: [m["content"] for m in phoneview._mine_or_received(you)]  # noqa: E731
+        self.assertNotIn("这是怪词", seen())                              # 说了没发出去，对方的小手机里也不能有
+        set_config("sms_cooldown_sec", "0"); set_config("phone_enabled", "1")
+        n = messaging.day_count(me, "sms")
+        self.assertIn("打开小手机能看到", self.say("短信 乙 又是怪词")[0])      # 小手机开着：那边看得到，算发了
+        self.assertIn("又是怪词", seen()); self.assertEqual(messaging.day_count(me, "sms"), n + 1)
+        set_config("phone_enabled", "0"); set_config("ext:phone", "0"); set_config("allow_custom_sign", "1")
+        self.say("黑猫短信 乙 你猜我是谁")
+        self.assertIn("QQ 不让发的字", self.say("短信 黑猫 怪词", member="MB", group="GB")[0])
 
     def test_auto_day_commands(self):
         """群指令「开启自动天数」：打开的当晚照常加一天（以前把今天记成已推进，当晚被跳过）。"""
@@ -442,7 +486,14 @@ class SocialE2E(unittest.TestCase):
         self.say("短信 乙 又一条")
         with get_conn() as c:
             c.execute("UPDATE messages SET delivered_ts=? WHERE content='又一条'", (int(time.time()) - 300,))
-        self.assertIn("没有可以撤回的", self.say("撤回")[0])
+        out = self.say("撤回")[0]
+        self.assertIn("发给「乙」的短信已经超过 2 分钟", out); self.assertIn("请联系管理员帮你撤回", out)
+        self.say("短信 乙 刚发的")                                                   # 还有能撤的：照常撤最近一条
+        self.assertIn("已撤回", self.say("撤回")[0])
+        self.assertIn("请联系管理员帮你撤回", self.say("撤回 乙")[0])
+        with get_conn() as c:                                                      # 被静默拉黑的：发件人看到的跟送到了一样
+            c.execute("UPDATE messages SET status='failed', error='被拉黑（静默，发件人以为已送达）'")
+        self.assertIn("已经超过 2 分钟", self.say("撤回")[0])
 
     def test_recall_pick_which(self):
         """撤回不再只能撤最近一条：「撤回 对方名」「撤回 序号」撤指定的那条；写错了列出能撤的。"""

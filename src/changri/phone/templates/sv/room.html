@@ -31,9 +31,9 @@
     </div>
     <div style="margin-bottom:10px">{% for p in s.who %}<a class="pill" href="{{ root }}/role/{{ p|urlencode }}" style="color:var(--accent)">{{ p }}</a>{% endfor %}</div>
     <div class="stat-row">
-      <div class="stat-item"><b>{{ s.rp_n }}</b><br>戏文</div>
-      <div class="stat-item"><b>{{ s.rp_chars }}</b><br>总字数</div>
-      {% for n, st in s.per.items() %}<div class="stat-item"><b>{{ st.replies }}</b> 条 · <b>{{ st.chars }}</b> 字<br><span style="color:var(--accent2)">{{ n }}</span></div>{% endfor %}
+      {% if s.said is none %}<div class="stat-item"><b>{{ s.rp_n }}</b><br>戏文</div>
+      <div class="stat-item"><b>{{ s.rp_chars }}</b><br>总字数</div>{% else %}<div class="stat-item"><b>{{ s.said }}</b><br>条</div>{% endif %}
+      {% for n, st in s.per.items() %}<div class="stat-item"><b>{{ st.replies }}</b> 条{% if s.said is none %} · <b>{{ st.chars }}</b> 字{% endif %}<br><span style="color:var(--accent2)">{{ n }}</span></div>{% endfor %}
     </div>
   </div>
   {% if s.rp %}

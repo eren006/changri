@@ -207,6 +207,8 @@ async def send(role, alias_id: int, text: str, send_fn, sub_id: int = 0) -> tupl
         from . import sendmsg
         await sendmsg.after_delivered(mid, send_fn)
         return True, f"{word}已送达「{shown}」。{tail}"
+    if refused := messaging.refused_by_qq(mid, shown):
+        return refused
     return True, f"「{shown}」那边暂时收不到，已记下，稍后会自动重试。"
 
 

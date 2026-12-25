@@ -338,6 +338,17 @@ def note_content(what: str = "", now: float | None = None) -> bool:
     return True
 
 
+def note_long_blocked(what: str, names: list[str], imaged: bool = False, stopped: bool = False, fix: str = "", now: float | None = None) -> bool:
+    """长文（复盘、关系线、公知）里有几段 QQ 不让发：说清是哪一份、谁写的。只在本机，同一份 6 小时内一条（自动复盘每人发一份，内容一样）。"""
+    who = "、".join(dict.fromkeys(n for n in names if n))
+    if imaged:
+        text = f"「{what}」的文字版里有 QQ 不让发的字，已经改发长图。"
+    else:
+        text = f"「{what}」里有 {len(names)} 段 QQ 没让发" + (f"（{who}写的）" if who else "") + "，多半是有 QQ 不让发的字。" + (
+            "没让发的太多，后面的没有接着发。" if stopped else "前后的都照常发了，被拦的那里留了一行说明。")
+    return note_setup(CONTENT_SOURCE, text + (fix or "不用处理，内容还存着，没有丢。"), now=now)
+
+
 # ---------- 配置问题：同一个机器人可能在两处运行 ----------
 # 回复指令时带「消息 id + 序号」，序号由每个程序各自从 1 数起。两台服务器填了同一个 AppID 就会用同样的序号回同一条消息，
 # 后到的那条 QQ 拒收：「消息被去重，请检查请求msgseq」。以前记成一串「出错」，或者被当成按钮 / Markdown 没权限。

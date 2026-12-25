@@ -16,6 +16,12 @@ MAX_ATTEMPTS = 3
 RETRY_WINDOW = 24 * 3600
 # 对方明确拒收（非静默拉黑）：发件人当场被告知没发出去，所以不算今天的次数、不进冷却。静默拉黑照算，不然发件人能看出来。
 REFUSED = "被拉黑（已告知发件人）"
+# QQ 说内容违规，没让发：再试也一样，不重试；当场告诉发件人换个说法，不算次数、不进冷却。
+NOT_ALLOWED = "QQ 没让发（已告知发件人）"
+NOT_ALLOWED_TEXT = "没发出去：里面有 QQ 不让发的字。换个说法再发一次就行，这次不算次数。"
+# 小手机开着：群里没发出去，但对方打开小手机照样看得到，算发了。
+NOT_IN_QQ = "QQ 没让发，小手机里能看到"
+NOT_IN_QQ_TEXT = "里面有 QQ 不让发的字，没能发到「{to}」的群里。TA 打开小手机能看到这条。"
 
 
 def cooldown_left(role_id: int, kind: str) -> int:
@@ -25,7 +31,7 @@ def cooldown_left(role_id: int, kind: str) -> int:
         return 0
     with get_conn() as conn:
         row = conn.execute(
-            f"SELECT MAX(created_ts) AS t FROM messages WHERE from_role_id=? AND kind=? AND error!='{REFUSED}'", (role_id, kind)
+            f"SELECT MAX(created_ts) AS t FROM messages WHERE from_role_id=? AND kind=? AND error NOT IN ('{REFUSED}', '{NOT_ALLOWED}')", (role_id, kind)
         ).fetchone()
     last = row["t"] or 0
     return max(0, last + cd - int(time.time()))
@@ -49,7 +55,7 @@ def _reset_key(kind: str, sub_id: int) -> str:
 def day_count(role_id: int, kind: str, sub_id: int = 0) -> int:
     """今天（游戏天数，没有季度按自然日）已经发了几条；撤回的不算。sub_id：短信的种类（core/smskinds.py），各算各的，0 = 默认的短信。"""
     with get_conn() as conn:
-        n = conn.execute(f"SELECT COUNT(*) FROM messages WHERE from_role_id=? AND kind=? AND sub_id=? AND day=? AND error NOT IN ('已撤回', '{REFUSED}')",
+        n = conn.execute(f"SELECT COUNT(*) FROM messages WHERE from_role_id=? AND kind=? AND sub_id=? AND day=? AND error NOT IN ('已撤回', '{REFUSED}', '{NOT_ALLOWED}')",
                          (role_id, kind, sub_id, season.day_key())).fetchone()[0]
     from . import godmode
     return max(0, n - godmode.offset(role_id, _reset_key(kind, sub_id)))
@@ -81,7 +87,7 @@ def queue_message(kind: str, from_id: int, to_id: int, title: str, content: str,
 # 收件人那边根本没收到的：礼物丢失、被拉黑。小手机（会话、未读、网页提醒）不给收件人显示这些，发件人照常看到。
 def not_received_sql(p: str = "") -> str:
     """p：表别名前缀，比如 "m."。"""
-    return f"NOT ({p}status='failed' AND ({p}error LIKE '被拉黑%' OR {p}error LIKE '礼物丢失%'))"
+    return f"NOT ({p}status='failed' AND ({p}error LIKE '被拉黑%' OR {p}error LIKE '礼物丢失%' OR {p}error='{NOT_ALLOWED}'))"
 
 
 NOT_RECEIVED_SQL = not_received_sql()
@@ -93,16 +99,35 @@ def set_original(msg_id: int, orig_to: int, orig_content: str | None) -> None:
         conn.execute("UPDATE messages SET orig_to=?, orig_content=? WHERE id=?", (orig_to, orig_content, msg_id))
 
 
+# 误投了也写原本发给的人；匿名对话里回给化名的，写化名（写真名就把化名背后是谁说出去了）
+_SENT_SQL = ("SELECT m.*, CASE WHEN a.id IS NOT NULL AND a.owner_id!=m.from_role_id THEN a.alias ELSE t.name END AS to_name FROM messages m "
+             "JOIN roles t ON t.id=COALESCE(NULLIF(m.orig_to, 0), m.to_role_id) LEFT JOIN phone_aliases a ON a.id=COALESCE(m.alias_id, NULLIF(m.orig_alias, 0)) ")
+
+
 def recallable(role_id: int, msg_id: int = 0) -> list:
     """我发的、已送到对方群里、还在 2 分钟内、没撤回过的短信/礼物，新的在前。msg_id 给了就只找那一条（不是我的或过了时限就是空列表）。"""
     with get_conn() as conn:
         return conn.execute(
-            # 误投了也写原本发给的人；匿名对话里回给化名的，写化名（写真名就把化名背后是谁说出去了）
-            "SELECT m.*, CASE WHEN a.id IS NOT NULL AND a.owner_id!=m.from_role_id THEN a.alias ELSE t.name END AS to_name FROM messages m "
-            "JOIN roles t ON t.id=COALESCE(NULLIF(m.orig_to, 0), m.to_role_id) LEFT JOIN phone_aliases a ON a.id=COALESCE(m.alias_id, NULLIF(m.orig_alias, 0)) "
+            _SENT_SQL +
             "WHERE m.from_role_id=? AND m.status='sent' AND m.delivered_msg_id!='' AND m.error!='已撤回' AND m.delivered_ts>=? "
             + ("AND m.id=? " if msg_id else "") + "ORDER BY m.id DESC",
             (role_id, int(time.time()) - RECALL_WINDOW, *((msg_id,) if msg_id else ()))).fetchall()
+
+
+def too_late(role_id: int, msg_id: int = 0, to_name: str = ""):
+    """我最近发的、已经过了 2 分钟撤不了的那条短信/礼物（没有就 None）。msg_id / to_name 给了就只看那一条 / 发给那个人（或化名）的。
+    静默拉黑、路上丢了的也算：发件人以为送到了，不能让 TA 从撤回的提示里看出来。"""
+    with get_conn() as conn:
+        rows = conn.execute(
+            _SENT_SQL + "WHERE m.from_role_id=? AND (m.status='sent' OR (m.status='failed' AND m.error NOT IN (?, ?) AND NOT " + not_received_sql("m.") + ")) "
+            "AND m.error!='已撤回' AND COALESCE(NULLIF(m.delivered_ts, 0), m.created_ts)<? "
+            + ("AND m.id=? " if msg_id else "") + "ORDER BY m.id DESC",
+            (role_id, REFUSED, NOT_ALLOWED, int(time.time()) - RECALL_WINDOW, *((msg_id,) if msg_id else ()))).fetchall()
+    if not to_name:
+        return rows[0] if rows else None
+    from . import roles
+    who = roles.get_role_by_name(to_name)
+    return next((r for r in rows if r["to_name"] == to_name or (who and r["to_name"] == who["name"])), None)
 
 
 def last_recallable(role_id: int):
@@ -214,6 +239,13 @@ def mark_blocked(msg_id: int, silent: bool) -> None:
                      ("被拉黑（静默，发件人以为已送达）" if silent else REFUSED, msg_id))
 
 
+def refused_by_qq(msg_id: int, to_name: str) -> tuple[bool, str] | None:
+    """这条被 QQ 拦下了（内容违规）：返回 (算不算发了, 要告诉发件人的话)；不是就返回 None。"""
+    with get_conn() as conn:
+        r = conn.execute("SELECT error FROM messages WHERE id=?", (msg_id,)).fetchone()
+    return {NOT_ALLOWED: (False, NOT_ALLOWED_TEXT), NOT_IN_QQ: (True, NOT_IN_QQ_TEXT.format(to=to_name))}.get(r["error"] if r else "")
+
+
 def mark_lost(msg_id: int) -> None:
     """礼物在路上丢了（混乱短信的「礼物丢失」）：不投递，记成 failed 并写明原因。"""
     with get_conn() as conn:
@@ -285,6 +317,10 @@ async def deliver(msg_id: int, send: Send, shown_to: int = 0) -> bool:
     attempts = m["attempts"] + 1
     status = "failed" if attempts >= MAX_ATTEMPTS else "pending"
     err = info
+    from .errlog import is_content_error
+    if is_content_error(info):
+        from .extensions import phone_open
+        status, err = "failed", NOT_IN_QQ if phone_open() else NOT_ALLOWED
     with get_conn() as conn:
         conn.execute("UPDATE messages SET status=?, attempts=?, error=? WHERE id=?", (status, attempts, err, msg_id))
     return False

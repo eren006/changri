@@ -38,7 +38,11 @@ _SEASON = {
     "autoday": ("每天 23:59 自动加一天", "季度天数每天自动往后推", "天数要管理员手动加",
                 lambda: get_config("auto_day", "0") == "1", _set_autoday,
                 ("season_page", {}), lambda: extensions.is_enabled("season"), None),
-    "phone_paused": ("小手机暂停通讯", "玩家能看，不能发", "小手机正常收发",
+    "msg_paused": ("暂停短信、礼物和论坛", "群里和小手机都发不出去，约会、电话照常。关掉这个开关就恢复", "没有暂停。打开后群里和小手机一起停，约会、电话照常",
+                        lambda: get_config("msg_paused", "0") == "1",
+                        lambda on: set_config("msg_paused", "1" if on else "0"),
+                        None, lambda: True, None),
+    "phone_paused": ("只暂停小手机", "小手机上能看不能发，群里照常", "小手机正常收发",
                      lambda: get_config("phone_paused", "0") == "1",
                      lambda on: set_config("phone_paused", "1" if on else "0"),
                      ("phone_page", {}), _phone_on, None),
@@ -215,10 +219,9 @@ def groups(url_for) -> list[tuple[str, list[dict], bool]]:
     开关行带 on；不是开关的行带 value（现在的值），只能点进去改。"""
     def row(key, s):
         on = bool(s[3]())
-        ep, kw = s[5]
         d = s[1] if on else s[2]
         return {"key": key, "label": s[0], "on": on, "desc": d() if callable(d) else d,
-                "note": s[7]() if s[7] else "", "page": url_for(ep, **kw)}
+                "note": s[7]() if s[7] else "", "page": url_for(s[5][0], **s[5][1]) if s[5] else ""}
     season = [row(k, s) for k, s in _SEASON.items() if s[6]()]
     god = [row(f"god:{k}", _god(k, label)) for k, label in god_core.shown_features().items()]
     auto = [row(k, s) for k, s in _auto().items() if s[6]()] + _auto_values(url_for)

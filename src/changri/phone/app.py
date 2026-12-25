@@ -165,6 +165,7 @@ def create_phone_app(secret_key: str) -> Flask:
     def page(template: str, **ctx):
         ctx.setdefault("skin", _skin())
         ctx.setdefault("comm_paused", phonegate.comm_paused())
+        ctx.setdefault("msg_paused", phonegate.msg_paused())
         ctx.setdefault("brand", ctx["skin"]["words"]["brand"])
         if ctx.get("role") is not None and "rel_unread" not in ctx and ctx.get("mode") in ("inbox", "discover", "profile"):
             ctx["rel_unread"] = relations.unread_total(ctx["role"]["id"]) if extensions.is_enabled("relations") and relations.enabled() else 0
@@ -858,7 +859,7 @@ def create_phone_app(secret_key: str) -> Flask:
         # 暂停通讯、没开季、违禁词在 sendmsg.send 里查（QQ 和小手机同一道闸）
         sign = request.form.get("sign", "").strip() if get_config("allow_custom_sign", "0") == "1" else ""
         try:
-            ok, msg = loopbridge.run(sendmsg.send(role, target, kind, gift, text, sign, _send_fn(), images, gift_by_name_ok=True, sub_id=_sub_id()))
+            ok, msg = loopbridge.run(sendmsg.send(role, target, kind, gift, text, sign, _send_fn(), images, gift_by_name_ok=True, sub_id=_sub_id(), from_phone=True))
         except Exception as e:  # noqa: BLE001
             ok, msg = False, loopbridge.friendly_error(e, "发送失败")
         flash(msg)
@@ -883,16 +884,21 @@ def create_phone_app(secret_key: str) -> Flask:
         m = rows[0] if rows else None                 # 点了哪条撤哪条；没带编号（菜单里的「撤回刚发的一条」）就撤最近一条
         back = redirect(request.referrer or url_for("inbox"))
         if not m:
-            flash("这条撤回不了：只能撤回自己 2 分钟内发出的短信/礼物。")
+            late = messaging.too_late(role["id"], int(mid) if mid.isdigit() else 0)
+            flash(sendmsg.too_late_text(late) if late else "这条撤回不了：只能撤回自己 2 分钟内发出的短信/礼物。")
             return back
         from changri.core.qqsend import RecallTooLate
         try:
             loopbridge.run(sendmsg.recall(m))
-        except RecallTooLate as e:
-            flash(f"撤回失败：{e}")
+        except RecallTooLate:
+            flash(sendmsg.too_late_text(m))
             return back
         except Exception as e:  # noqa: BLE001
-            flash(loopbridge.friendly_error(e, "撤回失败（可能已超过 2 分钟）"))
+            if isinstance(e, loopbridge.StillRunning):
+                flash(str(e))
+            else:
+                app.logger.warning("[撤回] 失败：%s", e)
+                flash("没撤回成功：机器人可能刚好不在线。过一会儿再试一次；还不行，" + sendmsg.ASK_ADMIN)
             return back
         flash(f"已撤回发给「{m['to_name']}」的{sendmsg.word_of(m)}，今天的次数已返还。")
         return back
@@ -987,7 +993,7 @@ def create_phone_app(secret_key: str) -> Flask:
 
     def _gate(role, field: str, *texts: str) -> str:
         """发送类入口的闸：暂停通讯、违禁词（档期由各功能自己的规则管，群里同一功能也不看季度）。"""
-        if phonegate.comm_paused():
+        if phonegate.comm_paused() or (field in ("匿名短信", "论坛") and phonegate.msg_paused()):
             return phonegate.PAUSE_MSG
         return "内容里有不能发送的词，请改一改再发" if phonegate.blocked_hit(role["name"], field, *texts) else ""
 
@@ -1263,12 +1269,12 @@ def create_phone_app(secret_key: str) -> Flask:
         with get_conn() as c:
             rs = c.execute("SELECT id, name FROM roles ORDER BY name").fetchall()
             n_open = c.execute("SELECT COUNT(*) FROM rooms WHERE status='open'").fetchone()[0]
-        return page("admin_home.html", mode="discover", roles=rs, paused=phonegate.comm_paused(), n_open=n_open)
+        return page("admin_home.html", mode="discover", roles=rs, paused=get_config("phone_paused", "0") == "1", n_open=n_open)
 
     @app.route("/p/admin/pause", methods=["POST"])
     def admin_pause():
         _admin_or_404()
-        set_config("phone_paused", "0" if phonegate.comm_paused() else "1")
+        set_config("phone_paused", "0" if get_config("phone_paused", "0") == "1" else "1")
         return redirect(url_for("admin_home"))
 
     @app.route("/p/admin/as/<int:rid>", methods=["POST"])
@@ -1352,7 +1358,7 @@ def create_phone_app(secret_key: str) -> Flask:
     def admin_msg_delete(mid):
         """管理员删短信/礼物（照老系统）：在只读代看的对话里点「删除」。"""
         _admin_or_404()
-        flash("已删除这条（已经发到 QQ 群里的撤不回来）。" if messaging.admin_delete(mid) else "没有这条。")
+        flash("已删除这条，小手机里都看不到了。对方 QQ 群里那条要在那个群里长按它、点「撤回」（你得是那个群的群主或管理员）。" if messaging.admin_delete(mid) else "没有这条。")
         return redirect(request.referrer or url_for("admin_home"))
 
     @app.post("/p/admin/song/<int:sid>/delete")

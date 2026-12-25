@@ -698,7 +698,7 @@ class Mapp(unittest.TestCase):
             d = self.page("phone")
             self.assertEqual((d["head"]["big"], d["head"]["s"]), ("玩家可能打不开", "外网连不上"))
             self.do("phone_pause", v="1")
-            self.assertEqual(self.page("phone")["head"]["big"], "已暂停通讯")
+            self.assertEqual(self.page("phone")["head"]["big"], "小手机暂停着")
             self.assertIn("hold", next(x for x in d["groups"][1]["onoff"] if x["t"] == "聊天室"))       # 会改约会在哪里聊的，要按住才开
             self.assertTrue(self.do("phone_play", k="games", v="0")["ok"])
             self.assertFalse(extensions.is_enabled("games"))

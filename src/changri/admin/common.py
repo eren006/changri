@@ -381,6 +381,11 @@ def _season_todo(lovemail_on: bool) -> list[tuple]:
     按钮改的就是原页面上那个开关（admin/quick.py）。"""
     from changri.core import deadlines, extensions as _ext, godmode as god_core, sheets
     out = []
+    if get_config("msg_paused", "0") == "1":        # 小手机关着、没开季也要提醒
+        out.append(("warn", "短信、礼物和论坛暂停着", url_for("dashboard") + "#quick",
+                    "群里和小手机都发不出去，约会、电话照常。点「恢复」马上能发", ("msg_paused", False, "恢复")))
+    if get_config("phone_paused", "0") == "1" and get_config("phone_enabled", "0") == "1" and _ext.is_enabled("phone"):
+        out.append(("warn", "小手机暂停着", url_for("phone_page"), "玩家在小手机上能看不能发，群里照常", ("phone_paused", False, "恢复小手机")))
     running = season_core.running()
     if running and not lovemail_on and _ext.is_enabled("lovemail"):   # 季度结束后心动信本来就该关，不算待处理
         out.append(("warn", "心动信信箱是关的", url_for("lovemail_page"), "季度在进行，玩家现在不能投信，也不派送",
@@ -398,9 +403,6 @@ def _season_todo(lovemail_on: bool) -> list[tuple]:
         if off:
             out.append(("warn", "全体关掉了：" + "、".join(off), url_for("god_page", role="all"),
                         "所有人现在都用不了；临时关的记得打开。可以在下面「快捷开关」里逐个打开"))
-        if get_config("phone_paused", "0") == "1" and get_config("phone_enabled", "0") == "1" and _ext.is_enabled("phone"):
-            out.append(("warn", "小手机暂停通讯开着", url_for("phone_page"), "玩家在小手机上只能看，不能发",
-                        ("phone_paused", False, "恢复通讯")))
     return out
 
 

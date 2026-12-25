@@ -2,7 +2,7 @@
 （概况：档案、个人群、激活码、QQ 号；功能、背包、时间、次数、关系线）。
 由 changri.admin.create_app 调用 register(app, login_required) 挂上路由（路由名 god_* 不变，老链接照常用）。"""
 from flask import flash, redirect, render_template, request, url_for
-from changri.core import charprofile, extensions, godmode as god_core, relations as relations_core, roles as roles_core, rpg as rpg_core
+from changri.core import charprofile, extensions, godmode as god_core, qqnum, qqpool as qqpool_core, relations as relations_core, roles as roles_core, rpg as rpg_core
 from changri.core import extra_accounts as extra_core
 from changri.core.db import get_conn
 
@@ -66,7 +66,7 @@ def register(app, login_required):
             ctx = dict(my_attrs=my_attrs, bag=rpg_core.inventory(rid), all_items=rpg_core.items(), attr_defs=rpg_core.attr_defs(), perms=perms, counts=counts,
                        locks=[l for l in god_core.locks() if l["role_id"] == rid], timeline=god_core.timeline_all(rid), rels=relations_core.list_for(rid),
                        others=[p for p in people if p["id"] != rid],
-                       profile=charprofile.get(rid), my_groups=roles_core.list_groups(rid), qqs=roles_core.qqs_of_role(rid), extra_accts=extra_core.list_for(rid), extra_code=extra_core.admin_code(rid), extra_at=extra_core.at_choice(rid),
+                       profile=charprofile.get(rid), my_groups=roles_core.list_groups(rid), qqs=roles_core.qqs_of_role(rid), qq_can_at=qqnum.can_at, extra_accts=extra_core.list_for(rid), extra_code=extra_core.admin_code(rid), extra_at=extra_core.at_choice(rid),
                        phone_on=extensions.is_enabled("phone"), phone_code=_phone_code(rid),
                        bind_code=request.args.get("code", ""), pending=roles_core.pending_code(rid))
         if not role:                                          # 列表页最下面是 NPC（原来在季度页）
@@ -80,6 +80,18 @@ def register(app, login_required):
         """替玩家补绑 QQ（老季度建的角色没绑过的）。"""
         err = roles_core.bind_qq(role_id, request.form.get("qq", ""))
         flash(err or "QQ 号已绑好", "error" if err else "message")
+        return _god_back(role_id)
+
+    @app.post("/god/<int:role_id>/unbindqq")
+    @login_required
+    def god_unbindqq(role_id):
+        """解除这个角色绑的一个 QQ 号（绑错了的）。只认这个角色自己名下的，额外账号走「拿掉」。"""
+        qq = request.form.get("qq", "").strip()
+        mine = qq in roles_core.qqs_of_role(role_id) and qq not in {e["qq"] for e in extra_core.list_for(role_id)}
+        done = mine and roles_core.unbind_qq(qq)
+        if done:
+            qqpool_core.unbind_trpg(qq)                      # 跟「QQ 小号与群号组」页的「解除」一样，跑团那边也一起解
+        flash(f"已解除 QQ {qq}" if done else "没找到这个 QQ 号，可能已经解除了", "message" if done else "error")
         return _god_back(role_id)
 
     @app.post("/god/<int:role_id>/extra/<int:extra_id>/remove")

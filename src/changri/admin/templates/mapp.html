@@ -231,7 +231,7 @@ document.addEventListener('click',function(ev){var l=ev.target.closest('a[href]'
 var PAGE1={reviews_page:0,update_page:0,backup_pool_page:'pool',relations_page:'relations/gongzhi',rpg_page:'items',rpg_places_page:'places',gacha_page:'gacha',phone_page:'phone',rpg_attrs_page:0};
 function openPage(p){if(PAGE1[p]){open1(PAGE1[p]);return}var go1=function(){var h=null;ALL.groups.forEach(function(g){g.items.forEach(function(i){if(i.id===p)h=i.href})});if(h){shut();visit(h)}else toast('这个功能关着，到「功能与设置」打开')};ALL?go1():get('all').then(function(d){ALL=d;go1()},bad)}
 function todo(k){var t=D.todos.filter(function(x){return x.key===k})[0];if(!t)return;var send={remind:['remind',{room:t.arg.room}],rel:['rel',{rel:t.arg.rel}],nag:['nag',{which:t.arg.which}]}[t.act];
-if(t.act==='fix'){history.replaceState(null,'','#fix');go('fix',false);return}if(t.act==='pool'){poolSheet();return}if(t.act==='open'){openPage(t.arg.page);return}if(t.act==='go'){open1(t.arg.go);return}
+if(t.act==='fix'){history.replaceState(null,'','#fix');go('fix',false);return}if(t.act==='pool'){poolSheet();return}if(t.act==='resume'){now('switch',{key:'msg_paused',on:'0'},function(r){if(r.ok)changed()});return}if(t.act==='open'){openPage(t.arg.page);return}if(t.act==='go'){open1(t.arg.go);return}
 if(send){shut();bye(k,function(){later(t.act==='nag'?'6 秒后催 '+t.arg.n+' 个人':'6 秒后发出提醒',send[0],send[1],function(){delete hide[k];nav()})})}}
 function bye(k,cb){hide[k]=1;var c=[].filter.call(document.querySelectorAll('.todo'),function(x){return x.dataset.k===k})[0];if(c)c.classList.add('bye');setTimeout(function(){draw(true);nav();cb()},180)}
 var val=function(i){var x=$(i);return x?x.value.trim():''};

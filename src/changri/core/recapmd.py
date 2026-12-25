@@ -55,12 +55,12 @@ Seg = tuple[str, str]
 def render(segs: list[Seg]) -> str:
     out, last = [], ""
     for name, body in segs:
-        out.append(body if not name or name == last else f"**{md_escape(name.removesuffix(_CONT))}**{_CONT if name.endswith(_CONT) else ''}  \n{body}")
-        last = name.removesuffix(_CONT)
+        out.append(body if not name or name == last else f"**{md_escape(name.removesuffix(CONT))}**{CONT if name.endswith(CONT) else ''}  \n{body}")
+        last = name.removesuffix(CONT)
     return "\n\n".join(out)
 
 
-_CONT = "（接上条）"
+CONT = "（接上条）"
 
 
 def pack(segs: list[Seg], size: int = PART) -> list[list[Seg]]:
@@ -81,12 +81,26 @@ def split(part: list[Seg]) -> list[list[Seg]]:
     if len(part) > 1:
         return pack(part, len(render(part)) // 2)
     name, body = part[0]
-    out, base = [], name.removesuffix(_CONT)
+    out, base = [], name.removesuffix(CONT)
     while body:
         n = len(body) if len(body) <= PART_SMALL - 100 else _cut(body, PART_SMALL - 100)
-        out.append([((base + _CONT if out else name) if name else "", body[:n].rstrip())])
+        out.append([((base + CONT if out else name) if name else "", body[:n].rstrip())])
         body = body[n:].lstrip()
     return out
+
+
+def halve(part: list[Seg]) -> list[list[Seg]]:
+    """这一条里有 QQ 不让发的字：对半分开，一步步找出是哪一段。只剩一段、又短得不用再切了，返回空列表。"""
+    if len(part) > 1:
+        k = len(part) // 2
+        return [part[:k], part[k:]]
+    return split(part)
+
+
+def gap(seg: Seg, where: str) -> Seg:
+    """代替被 QQ 拦下的那一段的一行字。where：去哪里看全文，空的就不写。"""
+    name = seg[0].removesuffix(CONT)
+    return "", md_escape(f"（{name + '的' if name else ''}这一段 QQ 没让发{'，' + where if where else ''}）")
 
 
 def parts(room_id: int) -> list[list[Seg]]:

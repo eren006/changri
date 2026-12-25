@@ -368,7 +368,7 @@ async def _reply_alias(event, me, p: dict, images: list, lost_note: str) -> None
         await social_msg.finish(f"回匿名要用自己的名字，不能再署名。发「短信 {a['alias']} 内容」。")
     if images and not p["content"].strip():
         await social_msg.finish("回匿名只能发文字。")
-    gate = phonegate.check_send(me["name"], "匿名短信", "", p["content"], "")
+    gate = phonegate.check_send(me["name"], "匿名短信", "", p["content"], "", phone=False)
     if gate:
         await social_msg.finish(gate)
     ok, text = await aliases.send(me, a["id"], p["content"], _make_send(), sub_id=p["sub_id"])
@@ -407,6 +407,10 @@ async def _(event: GroupMessageCreateEvent, args=CommandArg()):
         await recall.finish("你还没有角色。在你的个人群里发「创建新角色 名字」就能创建。")
     arg = args.extract_plain_text().strip()
     m, rows = messaging.pick_recallable(me["id"], arg)
+    late = None if m else messaging.too_late(me["id"], to_name="" if arg.isdigit() else arg)
+    if late and (not rows or not arg.isdigit()):       # 要撤的那条已经过了 2 分钟
+        more = f"\n2 分钟内还有 {len(rows)} 条能撤，发「撤回」撤最近的那条。" if rows else ""
+        await recall.finish("❌ " + sendmsg.too_late_text(late) + more)
     if not rows:
         await recall.finish("没有可以撤回的：只能撤回自己 2 分钟内发出的短信/礼物。")
     if not m:                                  # 好几条可撤、没说撤哪条，或者写的序号/名字对不上：列出来让 TA 选
@@ -417,10 +421,10 @@ async def _(event: GroupMessageCreateEvent, args=CommandArg()):
     try:
         await sendmsg.recall(m)
     except RecallTooLate:
-        await recall.finish("❌ 撤回失败：已经超过 2 分钟，QQ 不让撤了。")
+        await recall.finish("❌ " + sendmsg.too_late_text(m))
     except Exception as e:  # noqa: BLE001
         logger.warning(f"[撤回] 失败：{e}")
-        await recall.finish("❌ 撤回失败：可能已经超过 2 分钟、机器人刚好不在线，或者那条消息已经不在了。过一会儿再试一次；还不行就请对方忽略那条。")
+        await recall.finish("❌ 撤回失败：可能已经超过 2 分钟、机器人刚好不在线，或者那条消息已经不在了。过一会儿再试一次；还不行，" + sendmsg.ASK_ADMIN + "")
     more = len(rows) - 1
     await recall.finish(f"✅ 已撤回发给「{m['to_name']}」的{sendmsg.word_of(m)}，今天的次数已返还。"
                         + (f"\n2 分钟内还有 {more} 条能撤，发「撤回 对方名」或「撤回 序号」撤指定的那条。" if more else ""))

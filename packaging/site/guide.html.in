@@ -1105,7 +1105,7 @@ article h2 .n::after{top:-9px;width:6px;height:7px}
         <li>开了「混乱短信」扩展时，短信可能错字、丢半截、被误投、被撕成两半……</li>
         <li><code>我的图鉴</code>：看看收到过哪些礼物。<code>礼品店</code>：送礼时可以直接写编号。</li>
         <li><code>我的数量</code>：今天用了几次、还剩几次，也能看全员今天的总数。<code>我的待回</code>：还有哪些消息、邀请没处理。</li>
-        <li>季度没开始、管理员暂停通讯、内容里有违禁词时，短信和礼物发不出去。QQ 群和小手机一样。</li>
+        <li>季度没开始、管理员打开了「暂停短信、礼物和论坛」、内容里有违禁词时，短信和礼物发不出去。QQ 群和小手机一样。</li>
       </ul>
 
       <h2 id="s-date"><span class="n">04</span>约会、电话、踩点</h2>
@@ -1411,11 +1411,11 @@ article h2 .n::after{top:-9px;width:6px;height:7px}
       <details class="qa"><summary>发了指令机器人没反应</summary><div>① 对应的扩展可能没开（后台「功能与设置」）；② 后台开了「指令必须带前缀」，需要在前面加 <code>/</code>；③ 这个群是跑团或长期群模式，恋综指令会静音（<code>/模式</code> 看现在是哪种）；④ 你还没在个人群「创建新角色」。</div></details>
       <details class="qa"><summary>回复下面没有按钮</summary><div>按钮要机器人在 QQ 开放平台有群 Markdown 和按钮权限，没有的话会自动发纯文字，照文字提示手打指令就行。也可能是主持人在后台「功能与设置 → 基础」关掉了「列表下面挂按钮」。</div></details>
       <details class="qa"><summary>玩家原来的 QQ 号用不了了</summary><div>不用重建角色。管理员到后台「角色」，点这个人，在「账号」里点「帮玩家挂新号」的「生成码」，把页面上那段话转给玩家；玩家用新号到有这个机器人的群里发 <code>额外账号 码 新号的QQ号</code>，新号发的指令、短信就都算这个角色了。码 24 小时有效，用一次就作废。挂好以后，在同一页的「提醒 @ 哪个号」里选新号，通知就会 @ 新号。</div></details>
-      <details class="qa"><summary>短信发错人了</summary><div>2 分钟内在自己群里发 <code>撤回</code>，对方群里那条一起删，次数返还。<code>撤回 对方名</code> 或 <code>撤回 序号</code> 撤指定的那条；小手机里每条旁边都有「撤回」。超过 2 分钟请联系管理员。</div></details>
+      <details class="qa"><summary>短信发错人了</summary><div>2 分钟内在自己群里发 <code>撤回</code>，对方群里那条一起删，次数返还。<code>撤回 对方名</code> 或 <code>撤回 序号</code> 撤指定的那条；小手机里每条旁边都有「撤回」。超过 2 分钟自己撤不了，请联系管理员：管理员到对方的个人群里长按那条消息、点「撤回」（得是那个群的群主或管理员）。</div></details>
       <details class="qa"><summary>短信被说有违禁词</summary><div>换个说法再发。觉得不该拦，请主持人在管理员手机的「违禁词」里停用那个词，马上生效。</div></details>
       <details class="qa"><summary>点歌、礼物播报没发到公告群</summary><div>点歌、论坛新帖只发戏群，要先设好戏群。礼物、混乱短信、心动信掉落默认发戏群，没设戏群才发公告群；主持人在后台对应的设置里可以改成公告群，或者两个都发。</div></details>
       <details class="qa"><summary>主账号忘了密码</summary><div>Linux 在安装目录运行 <code>sudo ./changri reset-owner</code>，Windows 双击 <code>Reset-Owner-Password.bat</code>，会显示一个新密码，旧密码立刻失效。</div></details>
-      <details class="qa"><summary>复盘说「没有记到戏文」</summary><div>房间群里要有官方机器人（开着「接收全部消息」）或监听的 QQ 号。靠 QQ 号记的群，说话的人要用 <code>绑定qq 你的QQ号</code> 绑过。戏文要按「角色名：正文」写，电话里可以只写冒号。漏记的可以用 <code>补录 R房间号</code> 补。</div></details>
+      <details class="qa"><summary>复盘说「没有记到戏文」</summary><div>房间群里要有官方机器人（开着「接收全部消息」）或监听的 QQ 号。靠 QQ 号记的群，说话的人要用 <code>绑定qq 你的QQ号</code> 绑过。戏文要按「角色名：正文」写，电话里可以只写冒号；微信里说的话都会记，不用写名字。漏记的可以用 <code>补录 R房间号</code> 补。</div></details>
       <details class="qa"><summary>群池用完了怎么办</summary><div>新的约会、电话会无法开启，机器人会告知玩家，不会排队。主持人可以多准备几个群，在里面发 <code>设为备用群 群号</code>。</div></details>
       <h2 id="f-wish"><span class="n">03</span>许个愿</h2>
       <p>想要什么功能？许个愿。审核通过后会出现在下面的墙上；看到别人许的愿你也想要，点「我也想要」，想要的人越多越靠前。</p>

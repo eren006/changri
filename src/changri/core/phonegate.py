@@ -182,13 +182,19 @@ def blocked_hit(role: str, field: str, *texts: str) -> str | None:
     return hit
 
 
+def msg_paused() -> bool:
+    """「暂停短信、礼物和论坛」：群里和小手机一起停；约会、电话、心动信、心愿这些照常（作者 2026-12-25 定）。"""
+    return get_config("msg_paused", "0") == "1"
+
+
 def comm_paused() -> bool:
+    """「只暂停小手机」：小手机里能看，什么都不能发；群里照常。"""
     return get_config("phone_paused", "0") == "1"
 
 
-def check_send(role: str, field: str, *texts: str) -> str:
+def check_send(role: str, field: str, *texts: str, phone: bool = True) -> str:
     """能发返回空串，不能发返回要告诉玩家的原因。顺序：暂停通讯 → 档期 → 违禁词。"""
-    if comm_paused():
+    if msg_paused() or (phone and comm_paused()):
         return PAUSE_MSG
     if season.phase() in ("none", "ended"):
         return "现在没有进行中的季度，暂时不能发送"

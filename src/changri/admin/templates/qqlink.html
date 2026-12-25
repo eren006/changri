@@ -210,7 +210,7 @@
       <form class="form" method="post" action="{{ url_for('qqlink_bind') }}">{{ csrf() }}
         <div class="fields">
           <div><label>角色</label><input type="text" name="role" list="rolenames" placeholder="角色名"></div>
-          <div><label>QQ 号</label><input type="text" name="qq" placeholder="5 到 12 位数字" inputmode="numeric"></div>
+          <div><label>QQ 号</label><input type="text" name="qq" placeholder="5 到 10 位数字" inputmode="numeric"></div>
         </div>
         <datalist id="rolenames">{% for n in role_names %}<option value="{{ n }}">{% endfor %}</datalist>
         <p class="note">人齐回执、房间群里的发言记录都要靠这个绑定才认得出谁是谁：参与房间的每个人都得绑过。玩家自己绑就在群里发 /绑定QQ，你也可以在这里替他绑。</p>

@@ -57,10 +57,30 @@ class PhoneColon(unittest.TestCase):
         self.assertEqual(self.say("：在吗")[2], 1)
 
     def test_other_rooms_need_name(self):
-        for k in ("约会", "官约", "心愿", "微信", "踩点"):
+        for k in ("约会", "官约", "心愿", "踩点"):
             self.kind(k)
             self.assertEqual(self.say("：在吗"), ("小满", "：在吗", 0, 0), k)
             self.assertEqual(self.say("小满：在吗")[2], 1, k)
+
+    def test_wechat_keeps_everything(self):
+        """微信里说的话都进复盘，不用写名字、不用冒号；括号里的、指令、只有图的除外。"""
+        self.kind("微信")
+        for t, want in (("在吗", "在吗"), ("：你好，钱", "你好，钱"), ("：【转账10000元】", "【转账10000元】"), ("？", "？"), ("：……", "……"), (":)", ":)"), ("1", "1"),
+                        ("小满：在吗", "在吗"), ("好（我先去吃饭）", "好"), ("今天 很冷", "今天 很冷"), ("时间：八点", "时间：八点")):
+            self.assertEqual(self.say(t), ("小满", f"小满：{want}", 1, len(want)), t)
+        for t in ("（我先去吃饭）", "：（场外）", "小满：（场外）", "/帮助", "[图片]"):
+            self.assertEqual(self.say(t)[2], 0, t)
+        self.assertEqual(self.say("在吗", "999999")[2], 0)      # 不是这一场的人
+        self.assertIn("小满：你好，钱", roomlog.review_text(self.rid))
+
+    def test_wechat_backfill(self):
+        self.kind("微信")
+        self.say("：你好，钱")
+        self.say("在吗")
+        items = [{"nickname": "昵称", "text": "：你好，钱"}, {"nickname": "昵称", "text": "在吗"}, {"nickname": "昵称", "text": "漏掉的一句"}]
+        self.assertEqual(roomlog.backfill_quoted(self.rid, [dict(x) for x in items]), {"added": 1, "skipped": 2, "empty": 0, "chat": 0})
+        self.assertEqual(self.last(), ("小满", "小满：漏掉的一句", 1, 5))
+        self.assertEqual(roomlog.backfill_quoted(self.rid, items)["added"], 0)
 
     def test_emoticons_are_chat(self):
         for t in (":)", ":D", "：）", ":3", "：", "：（场外）", "在吗"):
@@ -96,9 +116,9 @@ class PhoneColon(unittest.TestCase):
     def test_backfill(self):
         self.say("：第一句话")
         items = [{"nickname": "QQ昵称", "text": "：第一句话"}, {"nickname": "小雨", "text": "：第二句话"}, {"nickname": "QQ昵称", "text": "：第三句"}]
-        self.assertEqual(roomlog.backfill_quoted(self.rid, items), {"added": 2, "skipped": 1, "empty": 0})
+        self.assertEqual(roomlog.backfill_quoted(self.rid, items), {"added": 2, "skipped": 1, "empty": 0, "chat": 0})
         got = {x["text"]: x["is_rp"] for x in roomlog.lines(self.rid)}
-        self.assertEqual(got, {"小满：第一句话": 1, "小雨：第二句话": 1, "：第三句": 0})      # 认不出昵称的还是闲聊
+        self.assertEqual(got, {"小满：第一句话": 1, "小雨：第二句话": 1, "小满：第三句": 1})      # 同一个昵称的「第一句话」对上了小满
         self.assertEqual(roomlog.backfill_quoted(self.rid, items)["added"], 0)
 
     def test_format_menu_tip(self):

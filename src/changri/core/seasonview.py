@@ -131,7 +131,8 @@ def _room_item(r: dict) -> dict:
     return {"type": "room", "id": r["id"], "kind": r["kind"], "kind_name": r["kind_name"], "tag": KIND_TAG.get(r["kind"], "private"), "place": r.get("place") or "",
             "who": r["members"], "time": "" if r["kind"] in NO_TIME else f"{hm_text(r['start_hm'], r['end_hm'])}", "story": "",
             "ts": r["created_ts"], "ended_ts": r.get("ended_ts") or (rp[-1]["ts"] if rp else r["created_ts"]),
-            "day_num": num, "day_label": label, "rp_n": len(counted), "rp_chars": sum(_chars(x) for x in counted), "raw": r}
+            "day_num": num, "day_label": label, "rp_n": len(counted), "rp_chars": sum(_chars(x) for x in counted),
+            "said": len(rp) if r["kind"] == "微信" else None, "raw": r}       # said：微信不算字数，网页上只写说了几条
 
 
 def _chars(line: dict) -> int:

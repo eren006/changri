@@ -4,7 +4,17 @@
 .ln{display:grid;grid-template-columns:48px 110px 1fr;gap:10px;padding:5px 0;border-bottom:1px solid var(--line);align-items:baseline}
 .ln .t{color:var(--mute);font-size:12.5px} .ln .w{font-weight:600} .ln.chat .x{color:var(--mute)} .ln .x{white-space:pre-wrap;word-break:break-word}
 @media (max-width:560px){.ln{grid-template-columns:44px 1fr}.ln .x{grid-column:1 / -1}}
-.ln{grid-template-columns:48px 110px 1fr auto}
+.ln{grid-template-columns:24px 48px 110px 1fr auto}
+.ln .pk{width:18px;height:18px;margin:0;align-self:center;accent-color:var(--dusk)}
+.ln .w{overflow-wrap:anywhere}
+.tag{display:inline-block;margin-left:6px;padding:0 6px;border:1px solid var(--line);border-radius:99px;font-size:12px;font-weight:400;color:var(--mute);white-space:nowrap}
+.pickbar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:12px 0 8px}
+.pickbar label{display:inline-flex;gap:6px;align-items:center;margin:0}
+.dobar{position:sticky;bottom:0;z-index:5;display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px;padding:10px 12px;background:var(--surface);border:1px solid var(--card-line);border-radius:10px;box-shadow:var(--shadow-sm)}
+.dobar[hidden]{display:none}
+.dobar label{display:inline-flex;gap:6px;align-items:center;margin:0;white-space:nowrap}
+.dobar select{width:auto;max-width:220px}
+#lines.only .ln:not(.chat){display:none}
 .ln .acts{display:flex;gap:10px;align-items:baseline;white-space:nowrap}
 .ln details.ed{grid-column:1 / -1}
 .ln details.ed summary{cursor:pointer;color:var(--mute);font-size:13px;list-style:none;display:inline}
@@ -13,7 +23,7 @@
 .addline{margin:0 0 12px}
 .addline summary{cursor:pointer}
 .addline form{display:grid;gap:8px;margin-top:10px;max-width:560px}
-@media (max-width:560px){.ln{grid-template-columns:auto 1fr auto}.ln .t{white-space:nowrap}.ln .acts{grid-row:1;grid-column:3}}
+@media (max-width:560px){.ln{grid-template-columns:24px auto 1fr auto}.ln .t{white-space:nowrap}.ln .acts{grid-row:1;grid-column:4}}
 </style>
 <p><a href="{{ url_for('reviews_page') }}">← 复盘</a></p>
 <h1>R{{ room.id }} {{ room.sub or room.kind }}</h1>
@@ -36,7 +46,9 @@
       <p class="muted">写成「角色名：内容」或「角色名「内容」」这类戏文格式，会算进戏文字数。</p>
       <div><button class="btn sm" type="submit">添加</button></div>
     </form></details>
-  {% for l in lines %}<div class="ln {{ '' if l.is_rp else 'chat' }}"><span class="t">{{ l.ts|ts }}</span><span class="w">{{ l.name }}</span><span class="x">{{ l.text }}</span>
+  {% if lines %}<p class="note">复盘里只放戏文，标着「闲聊」的不会出现。要把闲聊放进复盘：勾上那几条，再点「改成戏文」。改错了也能勾上改回去。</p>
+  <div class="pickbar"><label><input type="checkbox" id="only"> 只看闲聊</label><button type="button" class="btn sm ghost" id="pickchat">勾上全部闲聊</button></div>{% endif %}
+  {% for l in lines %}<div class="ln {{ '' if l.is_rp else 'chat' }}"><input class="pk" type="checkbox" form="mark" name="line" value="{{ l.id }}" aria-label="勾选这条发言"><span class="t">{{ l.ts|ts }}</span><span class="w">{{ l.name }}{% if not l.is_rp %}<span class="tag">闲聊</span>{% endif %}</span><span class="x">{{ l.text }}</span>
     <span class="acts"><form method="post" action="{{ url_for('review_line_delete', rid=room.id, line_id=l.id) }}" onsubmit="return confirm('删除这条发言？')" style="margin:0">{{ csrf() }}<button class="linkbtn">删除</button></form></span>
     <details class="ed"><summary>编辑</summary>
       <form method="post" action="{{ url_for('review_line_edit', rid=room.id, line_id=l.id) }}">{{ csrf() }}
@@ -45,5 +57,25 @@
         <div><button class="btn sm" type="submit">保存</button></div>
       </form></details></div>
   {% else %}<p class="empty">没有记录。</p>{% endfor %}
+  <form class="dobar" id="mark" method="post" action="{{ url_for('review_lines_mark', rid=room.id) }}" hidden>{{ csrf() }}
+    <b id="picked">已选 0 条</b>
+    <label>算谁说的<select name="role"><option value="">不变</option>{% for m in members %}<option value="{{ m.role_id }}">{{ m.name }}</option>{% endfor %}</select></label>
+    <button class="btn sm" name="to" value="rp">改成戏文</button>
+    <button class="btn sm ghost" name="to" value="chat">改成闲聊</button>
+    <button type="button" class="linkbtn" id="unpick">取消勾选</button>
+  </form>
 </section>
+<script>
+(function(){
+  var sec=document.getElementById('lines'),bar=document.getElementById('mark'),only=document.getElementById('only');
+  if(!only)return;
+  var all=[].slice.call(sec.querySelectorAll('.pk'));
+  function show(){var n=all.filter(function(x){return x.checked}).length;bar.hidden=!n;document.getElementById('picked').textContent='已选 '+n+' 条'}
+  function set(f){all.forEach(function(x){x.checked=f(x)});show()}
+  sec.addEventListener('change',function(e){if(e.target===only){sec.classList.toggle('only',only.checked);if(only.checked)set(function(x){return x.checked&&x.closest('.ln').classList.contains('chat')})}else show()});
+  document.getElementById('pickchat').onclick=function(){set(function(x){return x.closest('.ln').classList.contains('chat')})};
+  document.getElementById('unpick').onclick=function(){set(function(){return false})};
+  show();
+})();
+</script>
 {% endblock %}

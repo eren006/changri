@@ -86,8 +86,8 @@ def new_reply(post_id: int, role_id: int, sign: str, content: str, quote_floor: 
 
 def vote(ref: str, role_id: int, val: int) -> tuple[bool, str]:
     """同一个人对同一个目标只能有一票；再投同一边提示已投，投另一边改票。"""
-    from . import godmode
-    closed = godmode.check(role_id, "forum")
+    from . import godmode, windows
+    closed = windows.check("forum") or godmode.check(role_id, "forum")      # 发帖、回帖都看开放时段，点赞点踩也要看
     if closed:
         return False, closed
     with get_conn() as c:

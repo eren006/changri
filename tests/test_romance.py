@@ -307,7 +307,7 @@ class RelationTests(Base):
         relations.add_detail(self.a, self.b, "乙", "写错了"); relations.add_detail(self.b, self.a, "甲", "好")
         self.assertIsNone(relations.withdraw(self.a, self.b, "不存在"))
         self.assertIsNone(relations.withdraw(self.a, self.b, "好"))               # 只能撤回自己发的
-        self.assertEqual(relations.withdraw(self.a, self.b, "写错了"), "写错了")
+        self.assertEqual(relations.withdraw(self.a, self.b, "写错了")["text"], "写错了")
         self.assertEqual(relations.withdraw(self.a, self.c, "x"), "")              # 没有关系线
         self.assertEqual(relations.stats()[0]["n"], 1)
 

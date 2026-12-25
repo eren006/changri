@@ -46,6 +46,11 @@ SETTING_TYPES = {"int", "string", "text", "bool", "choice"}
 PHONE_FEATURES = {"moments": False, "masquerade": False, "games": True, "chatroom": False, "groupchat": False, "dailyquote": False}
 
 
+def phone_open() -> bool:
+    """玩家现在打不打得开小手机：扩展开着，「开放小手机」也开着。"""
+    return get_config("phone_enabled", "0") == "1" and is_enabled("phone")
+
+
 def is_enabled(ext_id: str) -> bool:
     """没手动开关过的，按官方扩展自己的默认（大多数默认开；心愿默认关）。"""
     if ext_id == "phone" and get_config("qqdown_phone_auto", "0") == "1":

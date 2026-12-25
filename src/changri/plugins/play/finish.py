@@ -9,7 +9,7 @@ from changri.core import announce, pool, qqmanager, qqpool, roles, rooms, season
 from changri.core.buttons import Btn
 from changri.core.db import get_config, get_conn, get_int
 from changri.core.overview import slot_text as _slot
-from changri.core.qqsend import GroupGone, push_parts, reply_buttons, reply_long, reply_parts
+from changri.core.qqsend import GroupGone, push_parts, reply_buttons, reply_parts, send_images
 from changri.core.textutil import hm_text, parse_id
 
 from .common import NEED_ROLE, NOT_ADMIN, _cmd, _is_admin, _me, _push, _to_group
@@ -56,6 +56,17 @@ def _review_btns(room_id: int) -> list[Btn]:
     return [Btn("图片", f"复盘 R{room_id} 图片", style="secondary")]
 
 
+REVIEW_FIX = "戏文都存着，没有丢。想让它也能发出来，到后台「弧长与复盘」点开这一场，把那几个字改掉，再让玩家发一次「复盘」。"
+
+
+def _review_where() -> str:
+    """复盘里有一段 QQ 不让发时，去哪里看全文：小手机关着就别让玩家去小手机。"""
+    from changri.core import extensions
+    if extensions.phone_open():
+        return "打开小手机的「戏录」"
+    return "找管理员"
+
+
 async def _push_review(role_id: int, room_id: int) -> None:
     """自动复盘：发到一个参与者的个人群，开头 @ 本人，超字数发多条。没有戏文不发。"""
     from changri.core import recapmd, roomlog
@@ -71,7 +82,7 @@ async def _push_review(role_id: int, room_id: int) -> None:
         mine = [[("", at), *parts[0]], *parts[1:]] if at else parts
         try:
             await push_parts(g["bot_id"], g["group_openid"], mine, _review_btns(room_id), roomlog.review_text(room_id),
-                             f"复盘 R{room_id} 图片", lambda i: f"复盘 R{room_id} 第{i + 1}页")
+                             f"复盘 R{room_id} 图片", lambda i: f"复盘 R{room_id} 第{i + 1}页", where=_review_where(), fix=REVIEW_FIX)
             return
         except GroupGone as e:             # 个人群解散了 / 机器人被移出了：只在本机后台提醒一次，说清是谁的群；以后直接跳过
             if e.first:
@@ -195,7 +206,6 @@ def _review_line(r, my_id: int) -> str:
 async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     """发「复盘 R12」：把那一场房间的戏文发出来（只有参与者和管理员能看），默认是能复制的文字，后面加「图片」发长图，超字数发多条；没发完的加「第3页」接着发。不带编号先列出我结束了的场次（房间号、和谁、几点、在哪），点按钮看。"""
     from changri.core import recapmd, roomlog
-    from changri.core.qqsend import IMG
     me = _me(bot, event)
     if not me and not _is_admin(bot, event):
         await review_cmd.finish(NEED_ROLE)
@@ -220,16 +230,25 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     text = roomlog.review_text(room["id"])
     if not text:
         logger.info(f"[复盘] R{room['id']} 没有戏文：房间群里要有官方机器人（开着「接收全部消息」），或者有监听的 QQ 号（说话的人要绑定过 QQ）")
+        if room["kind"] in roomlog.ALL_KINDS:
+            await review_cmd.finish(f"这场{tr('微信')}没有记到话。说话的人要是这一场的参与者、机器人认得出是谁，才会记下来；可以找管理员看看。")
         await review_cmd.finish("这场没有记到戏文。戏文要按「角色名：正文」的格式写" + (f"，{tr('电话')}里也可以不写名字、直接冒号开头" if room["kind"] in roomlog.COLON_KINDS else "") + "；格式没问题还是没有的话，可以找管理员看看。")
-    if as_img:
-        await reply_long(review_cmd, IMG + text)
-        await review_cmd.finish()
     r = room["id"]
+    if as_img:
+        try:
+            done = await send_images(review_cmd.send, text)
+        except Exception as e:  # noqa: BLE001 限频、断网：图可能已经发出去了，不接着发文字
+            logger.warning(f"[复盘] R{r} 长图没发完：{e}")
+            await review_cmd.finish(f"网络卡了一下，长图没发完。过一会儿再发一次「复盘 R{r} 图片」。")
+        if done:
+            await review_cmd.finish()
+        await review_cmd.send("长图没发出去，改发文字。")
     parts = recapmd.parts(r)
-    parts[-1] = parts[-1] + [("", f"长图：复盘 R{r} 图片")]
+    if not as_img:
+        parts[-1] = parts[-1] + [("", f"长图：复盘 R{r} 图片")]
     start = min(max(1, page), len(parts)) - 1              # 「第3页」= 从第 3 条接着发
-    await reply_parts(review_cmd, bot, event.group_openid, parts[start:], _review_btns(r), text, f"复盘 R{r} 图片",
-                      lambda i: f"复盘 R{r} 第{start + i + 1}页")
+    await reply_parts(review_cmd, bot, event.group_openid, parts[start:], [] if as_img else _review_btns(r), "" if as_img else text, f"复盘 R{r} 图片",
+                      lambda i: f"复盘 R{r} 第{start + i + 1}页", where=_review_where(), fix=REVIEW_FIX)
 
 
 end_room = _cmd("结束约会", {"结束私约", "结束电话", "结束官约", "结束微信", "结束心愿", "结束前置电话", "结束踩点"})
@@ -290,6 +309,8 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     res = roomlog.backfill_quoted(room["id"], items)
     logger.info(f"[补录·卡拉] R{room['id']}：{res}")
     await backfill_cmd.finish(f"📥 R{room['id']} 补录好了：补进 {res['added']} 条，已经有的 {res['skipped']} 条跳过。"
+                              + (f"\n⚠️ 其中有 {res['chat']} 条在这一场里存成了闲聊，复盘只放戏文，所以复盘里看不到。原因多半是没写角色名、认不出是谁说的。"
+                                 f"想让它们进复盘，请管理员打开后台「弧长与复盘」，找到 R{room['id']}，勾上那几条，选好「算谁说的」，再点「改成戏文」。\n" if res["chat"] else "") +
                               "拿不到原来的时间，缺的按顺序插在已有发言之间；同一个群用过好几场的话，转发时只选这一场的消息。")
 
 

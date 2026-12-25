@@ -75,6 +75,7 @@ class PlayE2E(unittest.TestCase):
         nonebot.get_bots()["B1"] = self.bot
         admins.claim(admins.make_code(), "B1", "ADMIN")
         set_config("qq_buttons", "0")         # 老测试断言的是纯文字；按钮的路径在 test_buttons.py 里测
+        set_config("ext:wishes", "1")         # 心愿默认关；关着时群里的指令不回（plugins/extgate.py）
         self.n = 0
         self.say(f"预订季度 甲季 {rng()}", member="ADMIN", group="ADM")
         self.say("开始季度 确认", member="ADMIN", group="ADM")
@@ -104,6 +105,39 @@ class PlayE2E(unittest.TestCase):
         for i in range(n):
             pool.register("B1", f"POOL{i}", real_gid=f"{real}{i}", set_name="A组")
             pool.set_in_pool(pool.is_pool_group("B1", f"POOL{i}")["id"], True)
+
+    def test_card_off_stops_group_commands(self):
+        """功能卡片关着时，群里的指令一条都不能回。用 play 的 _cmd 建指令的几个以前拦不住（2026-12-25）。"""
+        from nonebot.matcher import matchers
+        from changri.core import extensions
+        from changri.plugins.extgate import _gate
+        from nonebot.exception import IgnoredException
+        seen = set()
+        for m in [m for ms in list(matchers.values()) for m in ms]:
+            for ext in {extensions.ext_of_module(h.call.__module__) for h in m.handlers} - {""}:
+                seen.add(ext)
+                for on in (False, True):
+                    extensions.set_enabled(ext, on)
+                    try:
+                        asyncio.new_event_loop().run_until_complete(_gate(m))
+                        ok = True
+                    except IgnoredException:
+                        ok = False
+                    self.assertEqual(ok, on, (ext, m))
+        self.addCleanup(lambda: [get_conn().execute("DELETE FROM config WHERE key=?", (f"ext:{e}",)).connection.commit() for e in seen])
+        self.assertLessEqual({"wishes", "bottle", "alarm", "dinner", "song", "gacha", "letters"}, seen)
+        for ext, cmd in (("wishes", "挂心愿 花园 1500-1600 看花"), ("bottle", "漂流瓶 你好")):
+            extensions.set_enabled(ext, False)
+            self.assertEqual(self.say(cmd), [], cmd)
+            extensions.set_enabled(ext, True)
+            self.assertTrue(self.say(cmd), cmd)
+
+    def test_forum_vote_outside_window(self):
+        self.say("发帖 你好")
+        set_config("window_forum", "3:00-3:01")
+        self.assertIn("没有开放", self.say("点赞 001")[0])
+        set_config("window_forum", "")
+        self.assertIn("已记下", self.say("点赞 001")[0])
 
     # ---------- 角色卡、背包、转账、兑换 ----------
     def _econ(self):
@@ -1823,10 +1857,13 @@ class PlayE2E(unittest.TestCase):
         self.assertIn("没有这个帖子", self.say("回复帖子 099 嗯")[0])
         self.assertIn("你在 6 楼", self.say("回复帖子 001 引用1 顶", member="M2", group="P2")[0])   # 1 楼是主帖，也能引用
         self.assertIn("路人甲：今天天气真好", forum.thread(1)[1][4]["quote"])
-        set_config("phone_paused", "1")                                                 # 暂停通讯：群里发帖、回帖也停（以前只管小手机）
+        set_config("phone_paused", "1")                                                 # 只停小手机：群里照常
+        self.assertNotIn("通讯暂时关闭", self.say("回复帖子 001 照常")[0])
+        set_config("phone_paused", "0")
+        set_config("msg_paused", "1")                                              # 暂停短信、礼物和论坛：群里发帖、回帖也停
         self.assertIn("通讯暂时关闭", self.say("回复帖子 001 嗯")[0])
         self.assertIn("通讯暂时关闭", self.say("发帖 嗯")[0])
-        set_config("phone_paused", "0")
+        set_config("msg_paused", "0")
         set_config("window_forum", "3:00-3:01")                                          # 不在开放时段：回帖也不行
         out = self.say("回复帖子 001 嗯")[0]
         self.assertNotIn("你在", out)
@@ -1878,6 +1915,30 @@ class PlayE2E(unittest.TestCase):
         self.assertIn("第三段", self.say("撤回关系 乙 第三段", member="M0", group="P0")[-1])   # 原文照旧能撤
         self.assertIn("只有数字", self.say("拉线 乙 123", member="M0", group="P0")[0])
         self.assertIn("#1**  \n第一段", "\n".join(self.say("查看关系线 乙", member="M0", group="P0")))
+
+    def test_relation_withdraw_group_message(self):
+        """撤回关系：2 分钟内把发到对方群里的那条也撤掉；超过了照样从线里删，并说群里那条要找管理员。"""
+        from unittest import mock
+        undone = []
+
+        async def fake_recall(bot, grp, msg_id):
+            undone.append(grp)
+        self.say("拉线 乙 第一段", member="M0", group="P0")
+        with get_conn() as c:
+            c.execute("UPDATE rel_details SET told_msg_id='T1'")
+            self.assertEqual(c.execute("SELECT told_group FROM rel_details").fetchone()[0], "P1")
+        with mock.patch("changri.core.qqsend.recall_group_message", fake_recall):
+            out = self.say("撤回关系 乙 1", member="M0", group="P0")[-1]
+        self.assertEqual(undone, ["P1"])
+        self.assertNotIn("联系管理员", out)
+        self.say("拉线 乙 第二段", member="M0", group="P0")
+        with get_conn() as c:
+            c.execute("UPDATE rel_details SET created_ts=created_ts-300")
+        with mock.patch("changri.core.qqsend.recall_group_message", fake_recall):
+            out = self.say("撤回关系 乙 1", member="M0", group="P0")[-1]
+        self.assertEqual(undone, ["P1"])
+        self.assertIn("第二段", out)
+        self.assertIn("超过 2 分钟", out); self.assertIn("请联系管理员帮你撤回", out)
 
     def test_relation_confirm_tells_other(self):
         """确认关系线：对方个人群收到「标成完成了」；再确认一次不重复打扰。"""
