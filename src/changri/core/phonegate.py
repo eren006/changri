@@ -1,4 +1,5 @@
 """小手机里「玩家能写字」的入口都要过的三道闸：违禁词、暂停通讯、档期。后续每个能发内容的功能都从这里调。"""
+import contextvars
 import json
 import os
 import re
@@ -192,8 +193,13 @@ def comm_paused() -> bool:
     return get_config("phone_paused", "0") == "1"
 
 
-def check_send(role: str, field: str, *texts: str, phone: bool = True) -> str:
-    """能发返回空串，不能发返回要告诉玩家的原因。顺序：暂停通讯 → 档期 → 违禁词。"""
+_from_phone: contextvars.ContextVar[bool] = contextvars.ContextVar("send_from_phone", default=True)
+
+
+def check_send(role: str, field: str, *texts: str, phone: bool | None = None) -> str:
+    """能发返回空串，不能发返回要告诉玩家的原因。顺序：暂停通讯 → 档期 → 违禁词。phone 不给就看 gate_send 记下的，都没有算小手机。"""
+    if phone is None:
+        phone = _from_phone.get()
     if msg_paused() or (phone and comm_paused()):
         return PAUSE_MSG
     if season.phase() in ("none", "ended"):
@@ -201,3 +207,14 @@ def check_send(role: str, field: str, *texts: str, phone: bool = True) -> str:
     if blocked_hit(role, field, *texts):
         return "内容里有不能发送的词，请改一改再发"
     return ""
+
+
+def gate_send(role: str, field: str, *texts: str, phone: bool) -> str:
+    """程序里发短信、礼物前都从这里过，不直接调 check_send：用户装的扩展会把 check_send 换成自己的，照老写法只认 (role, field, *texts)，
+    直接多传一个参数它就出错，群里的短信礼物全发不出去（2026-12-27）。是不是小手机发的另外记着，扩展转回原来的 check_send 时照样看得到。
+    以后要给 check_send 加东西，也照这样带过去，别加参数。"""
+    token = _from_phone.set(phone)
+    try:
+        return check_send(role, field, *texts)
+    finally:
+        _from_phone.reset(token)

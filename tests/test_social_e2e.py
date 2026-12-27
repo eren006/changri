@@ -124,6 +124,30 @@ class SocialE2E(unittest.TestCase):
                 self.assertTrue(any("[GB]" in o and "你好呀" in o for o in self.say("短信 乙 你好呀")))
                 self.assertTrue(any("[GB]" in o and "花束" in o for o in self.say("送礼 乙 花束")))
 
+    def test_extension_replaced_check_send(self):
+        """用户装的扩展把 check_send 换成老写法（不认 phone）：短信、送礼、回匿名照常能发，扩展自己的规则和「只暂停小手机」都照样管用。"""
+        from unittest import mock
+        from changri.core import aliases, messaging, phonegate
+        orig, seen = phonegate.check_send, []
+
+        def old_style(role, field, *texts):
+            seen.append(field)
+            return "扩展不让发" if "拦我" in texts else orig(role, field, *texts)
+        with mock.patch.object(phonegate, "check_send", old_style):
+            self.assertTrue(any("[GB]" in o and "你好" in o for o in self.say("短信 乙 你好")))
+            self.assertTrue(any("[GB]" in o and "花束" in o for o in self.say("送礼\n对象：乙\n礼物：花束\n留言：1")))
+            self.assertEqual(self.say("短信 乙 拦我"), ["扩展不让发"])
+            set_config("phone_paused", "1")                       # 只停小手机：群里照常，小手机发的拦住
+            self.assertTrue(any("[GB]" in o and "还在" in o for o in self.say("短信 乙 还在")))
+            self.assertIn("暂时关闭", phonegate.gate_send("甲", "短信", "你好", phone=True))
+            set_config("phone_paused", "0")
+            a, b = roles.get_role_by_name("甲"), roles.get_role_by_name("乙")
+            ok, why, aid = aliases.claim(b["id"], a["id"], "黑猫")
+            self.assertTrue(ok, why)
+            messaging.queue_message("sms", b["id"], a["id"], "", "猜我是谁", "黑猫", alias_id=aid)
+            self.assertTrue(any("[GB]" in o and "是你吗" in o for o in self.say("短信 黑猫 是你吗")))
+        self.assertIn("匿名短信", seen)
+
     def test_qq_refuses_content(self):
         """QQ 说内容违规：当场告诉发件人换个说法，不说「对方暂时收不到」；不重试、不算次数、不进冷却。匿名回信一样。"""
         from changri.core import messaging

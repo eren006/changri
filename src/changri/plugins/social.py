@@ -441,7 +441,7 @@ async def _reply_alias(event, me, p: dict, images: list, lost_note: str) -> None
         await social_msg.finish(f"回匿名要用自己的名字，不能再署名。发「短信 {a['alias']} 内容」。")
     if images and not p["content"].strip():
         await social_msg.finish("回匿名只能发文字。")
-    gate = phonegate.check_send(me["name"], "匿名短信", "", p["content"], "", phone=False)
+    gate = phonegate.gate_send(me["name"], "匿名短信", "", p["content"], "", phone=False)
     if gate:
         await social_msg.finish(gate)
     ok, text = await aliases.send(me, a["id"], p["content"], _make_send(), sub_id=p["sub_id"])

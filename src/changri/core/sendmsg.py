@@ -54,7 +54,7 @@ async def send(me, target, kind: str, gift: str, content: str, sign: str, send_f
     from . import phonegate, qqface
     content = qqface.to_text(content)                        # 要赶在查字数、违禁词、混乱短信撕字之前
     # 暂停通讯 → 没有进行中的季度 → 违禁词（连礼物名、自定义落款一起查）。QQ 和小手机同一道闸（作者 2026-11-28 要统一）；只有「小手机暂停」不管群里（作者 2026-12-25 定）
-    gate = phonegate.check_send(me["name"], KIND_NAME[kind], gift, content, sign, phone=from_phone)
+    gate = phonegate.gate_send(me["name"], KIND_NAME[kind], gift, content, sign, phone=from_phone)
     if gate:
         return False, gate
     images = list(images or [])[:1]                          # 每条最多 1 张
