@@ -5,6 +5,7 @@
 - 分组：只看异性（默认）/ 男女分开两个列表 / 混在一起。
 - 匿名（默认开）：选人阶段只显示「匿名 #编号」，电话接通后互相公开真名。
 - 配对后在小手机里直接聊（每人可以有句数上限，0 = 不限），不建 QQ 群、不经过机器人；谁都能挂断，挂了双方都不能再说。
+- 换季收尾时跟着角色一起清空，轮数回到第 1 轮；聊天在这之前已经进了季度档案，复盘网页、后台往季都能看（review_rooms）。
 - 管理员可以「新开一轮」（大家的选人次数重新算，已接通的电话保留）、隐藏某人的资料、看所有电话（真名）、替人挂断。"""
 import io
 import secrets
@@ -187,6 +188,7 @@ def candidates(role_id: int) -> list[dict]:
 
 def like(from_id: int, pid: str, now: int | None = None) -> dict:
     """选 TA（确认过的）→ {ok, msg, matched, session_id, left}。选了不能撤回。"""
+    from .season import day_key
     k = cfg()
     now = int(now or time.time())
     if not ready(from_id):
@@ -211,7 +213,7 @@ def like(from_id: int, pid: str, now: int | None = None) -> dict:
             back = c.execute("SELECT 1 FROM precall_likes WHERE round=? AND from_id=? AND to_id=?", (k["round"], to, from_id)).fetchone()
             if not k["mutual"] or back:
                 x, y = _pair(from_id, to)
-                sid = c.execute("INSERT INTO precall_sessions(role_lo, role_hi, round, created_ts) VALUES(?,?,?,?)", (x, y, k["round"], now)).lastrowid
+                sid = c.execute("INSERT INTO precall_sessions(role_lo, role_hi, round, created_ts, dkey) VALUES(?,?,?,?,?)", (x, y, k["round"], now, day_key())).lastrowid
                 matched = True
     return {"ok": True, "msg": "", "matched": matched, "session_id": sid, "left": left(from_id, k)}
 
@@ -303,6 +305,88 @@ def badge(role_id: int) -> int:
         return sum(x["unread"] + (1 if x["fresh"] and not x["unread"] else 0) for x in sessions_for(role_id))
     except Exception:  # noqa: BLE001
         return 0
+
+
+# ---------- 超时提醒 ----------
+
+def waiting(now: float | None = None) -> list[dict]:
+    """还没挂断的电话现在在等谁：[{session_id, role_id, other, since}]。说过话的看最后一轮轮到谁；还没人开口的，等选人的那个先说。
+    句数已经用完的不算（他想回也回不了）。"""
+    k = cfg()
+    out = []
+    with get_conn() as c:
+        names = {r["id"]: r["name"] for r in c.execute("SELECT id, name FROM roles")}
+        for s in c.execute("SELECT * FROM precall_sessions WHERE ended=0 ORDER BY id").fetchall():
+            pair = (s["role_lo"], s["role_hi"])
+            msgs = c.execute("SELECT from_id, created_ts FROM precall_msgs WHERE session_id=? ORDER BY id", (s["id"],)).fetchall()
+            if msgs:
+                last = msgs[-1]["from_id"]
+                who, since = pair[1] if last == pair[0] else pair[0], 0
+                for m in reversed(msgs):                       # 对方连着说了几句：从第一句开始等
+                    if m["from_id"] == who:
+                        break
+                    since = m["created_ts"]
+            else:
+                like_ = c.execute("SELECT from_id FROM precall_likes WHERE (from_id=? AND to_id=?) OR (from_id=? AND to_id=?) ORDER BY id DESC LIMIT 1",
+                                  (*pair, *pair[::-1])).fetchone()
+                if not like_:
+                    continue
+                who, since = like_["from_id"], s["created_ts"]
+            if k["msg_limit"] and sum(m["from_id"] == who for m in msgs) >= k["msg_limit"]:
+                continue
+            out.append({"session_id": s["id"], "role_id": who, "other": names.get(pair[1] if who == pair[0] else pair[0], "？"), "since": since})
+    return out
+
+
+# ---------- 复盘 ----------
+
+KIND = "前置电话"
+REVIEW_BASE = 1_000_000        # 复盘里跟房间排在一起，编号错开，免得和 R1、R2 撞上
+
+
+def review_rooms() -> list[dict]:
+    """说过话的电话，整理成跟房间一样的样子，给复盘和季度档案用。用真名（接通后本来就互相公开了）。
+    跟微信一个规矩：说的话都算，不用写名字和冒号，整句在括号里的不放；不算字数、不发奖励。"""
+    from .roomlog import _day_of, body_of, plain, strip_ooc
+    out = []
+    with get_conn() as c:
+        names = {r["id"]: r["name"] for r in c.execute("SELECT id, name FROM roles")}
+        for s in c.execute("SELECT * FROM precall_sessions ORDER BY id").fetchall():
+            lines = []
+            for m in c.execute("SELECT from_id, text, created_ts FROM precall_msgs WHERE session_id=? ORDER BY id", (s["id"],)):
+                who = names.get(m["from_id"], "？")
+                said = strip_ooc(plain(body_of(who, m["text"])))
+                if said:
+                    lines.append({"ts": m["created_ts"], "name": who, "text": f"{who}：{said}", "rp": 1, "chars": len(said)})
+            if not lines:
+                continue
+            num, label = _day_of(s["dkey"] or time.strftime("%Y-%m-%d", time.localtime(s["created_ts"])))
+            out.append({"id": REVIEW_BASE + s["id"], "code": f"前置{s['id']}", "pre": True, "kind": KIND, "sub": "", "day": None, "start_hm": "", "end_hm": "", "place": "",
+                        "status": "ended", "hung_up": bool(s["ended"]), "created_ts": s["created_ts"], "ended_ts": lines[-1]["ts"],
+                        "day_num": num, "day_label": label, "members": [names.get(s["role_lo"], "？"), names.get(s["role_hi"], "？")], "lines": lines})
+    return out
+
+
+def review_export(session_id: int) -> str:
+    """后台复盘里导出一通电话的文字；没有这通电话、没说过话返回空串。"""
+    r = next((x for x in review_rooms() if x["id"] == REVIEW_BASE + session_id), None)
+    if not r:
+        return ""
+    head = [f"{KIND}　{r['day_label']}", "参与者：" + "、".join(r["members"]), ""]
+    return "\n".join(head + [f"[{time.strftime('%m-%d %H:%M', time.localtime(x['ts']))}] {x['text']}" for x in r["lines"]])
+
+
+def calls_count() -> int:
+    with get_conn() as c:
+        return c.execute("SELECT COUNT(*) FROM precall_sessions").fetchone()[0]
+
+
+def reset_season() -> None:
+    """换季收尾：资料、照片、选人、电话和聊天全部清空，下一季从第 1 轮重新开始。规则设置不动。"""
+    with get_conn() as c:
+        for t in ("precall_msgs", "precall_sessions", "precall_likes", "precall_profiles"):
+            c.execute(f"DELETE FROM {t}")
+    set_config("precall_round", "1")
 
 
 # ---------- 管理员 ----------

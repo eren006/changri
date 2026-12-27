@@ -13,7 +13,7 @@ from changri.core.overview import slot_text as _slot
 from changri.core.qqsend import make_send
 from changri.core.textutil import join_time_range
 
-from .common import NEED_ROLE, _announce_in_room, _cmd, _me, _missed_line, _push, _push_group, _qq_hint, _to_group
+from .common import NEED_ROLE, _announce_in_room, _cmd, _end_btn, _me, _missed_line, _push, _push_group, _qq_hint, _to_group
 from .finish import _ensure_clean, _finish_room, _room_arg, _sweep_cleaning, _warn_expiring
 from .launch import _send_official_invites
 from .timeline import _decline, _propose_in_room, _vote_result, old_reject_hint
@@ -115,6 +115,7 @@ async def _receipt_all_here(room) -> None:
     from changri.core.db import current_bot
     gi = rooms.group_info(room)
     mem = rooms.members(room["id"])
+    btns = [b for b in (_end_btn(room),) if b]
     if gi and gi[1].startswith(pool.QQ_PREFIX):
         qqs = [q for m in mem for q in extra_accounts.at_qqs(m["role_id"])]      # 默认 @ 主号；后台角色页可改成 @ 某个额外账号
         names = "、".join(m["name"] for m in mem)
@@ -128,11 +129,11 @@ async def _receipt_all_here(room) -> None:
         names = "、".join(m["name"] for m in mem)
         text = (f"✅ 人都到齐了：R{room['id']} {room_kind(room)}\n时间地点：{_slot(room)}\n参与者：{names}\n"
                 f"聊完了，直接在这个群里发「结束{room_kind(room)}」就行。")
-        if await _to_group(gi[0], gi[1], text):
+        if await _to_group(gi[0], gi[1], text, btns):
             return
         logger.warning(f"[房间] R{room['id']} 官方机器人在群里发人齐提示失败，改发各人自己的群")
     for m in mem:
-        await _push(m["role_id"], f"✅ R{room['id']} {room_kind(room)}：人都到齐了。\n{_slot(room)}\n聊完了发「结束{room_kind(room)} R{room['id']}」。")
+        await _push(m["role_id"], f"✅ R{room['id']} {room_kind(room)}：人都到齐了。\n{_slot(room)}\n聊完了发「结束{room_kind(room)} R{room['id']}」。", buttons=btns)
 
 
 async def _check_presence(only_gid: str = "") -> None:
@@ -152,7 +153,7 @@ async def _check_presence(only_gid: str = "") -> None:
             await _receipt_all_here(rooms.get(room["id"]))
 
 
-_ROOM_CMD = re.compile(r"[/.。]?(结束(?:约会|私约|电话|官约|微信|心愿|前置电话|踩点)|修改时间线|同意时间线|拒绝时间线|拒绝约会|取消约会)\s*(.*)")
+_ROOM_CMD = re.compile(r"[/.。]?(结束(?:约会|私约|电话|官约|微信|心愿|前置电话|踩点)|修改时间线|同意时间线|不同意改时间|不同意时间线|拒绝时间线|拒绝约会|取消约会)\s*(.*)")
 _LEAD_AT = re.compile(r"^(?:@\S+\s*)+")          # QQ 里「回复」一条消息会自动在开头 @ 原发送人
 
 
@@ -204,6 +205,8 @@ async def _listen_cmd(app_id, msg) -> bool:
             await say(_propose_in_room(me, room, others, day, hm) if ok else f"❌ {why}")
     elif cmd == "同意时间线":
         await say(await _vote_result(room, me, True, True))
+    elif cmd in ("不同意改时间", "不同意时间线"):
+        await say(await _vote_result(room, me, False, True))
     elif cmd == "拒绝时间线":                                   # 老叫法，不再取消，只提示
         await say(old_reject_hint(room))
     else:
@@ -225,7 +228,12 @@ def _not_member_text(room, mine: set) -> str:
 async def _on_listened(app_id, msg) -> None:
     """QQ 号听到房间群里有人说话 = 到场（群里没有卡拉，靠这个补上）；最后一个人到了，私下回执给每个参与者。"""
     try:
-        from changri.core import roomlog
+        from changri.core import qqrecall, roomlog
+        told = await qqrecall.handle(app_id, msg)                     # 回复一条消息发「撤回」：放在记复盘之前，这句不进戏
+        if told is not None:
+            if told:
+                await _to_group(app_id, pool.QQ_PREFIX + msg.group_id, told)
+            return
         roomlog.record(app_id, msg)                                  # 复盘：房间群里的发言存下来（补录只由卡拉做）
         if await _listen_cmd(app_id, msg):
             return

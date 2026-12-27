@@ -16,7 +16,7 @@ from .common import (  # noqa: F401
     NEED_ROLE, NOT_ADMIN, SEP, _cmd, _me, _own_clash, _is_admin,
     _names, _resolve, _push, _qq_hint, _push_group, _to_group,
     _group_line, _slot, finish_with_gid, RP_FORMAT_TIP, _room_text,
-    _invite, _why_missed, _missed_line, _announce_in_room,
+    _invite, _why_missed, _missed_line, notified_line, _announce_in_room,
 )
 from .finish import (  # noqa: F401
     _finish_room, _leave_group, remove_room, _warn_expiring, NO_GROUP_TEXT, _ensure_clean,
@@ -34,7 +34,7 @@ from .joinreq import (  # noqa: F401
 )
 from .timeline import (  # noqa: F401
     tl, _timeline_text, del_slot, todo, chg, _when,
-    CHG_USAGE, _vote_result, _propose_in_room, _decline, _vote, agree_tl,
+    CHG_USAGE, _vote_result, _propose_in_room, _decline, _vote, agree_tl, disagree_tl,
     reject_tl, old_reject, old_reject_hint, my_count, my_arc, see_arc,
 )
 from .ticks import (  # noqa: F401

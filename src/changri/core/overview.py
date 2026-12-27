@@ -92,7 +92,12 @@ def todo_rows(role, lingering: list | None = None, now: float | None = None) -> 
 
     from . import arclen, pool as pool_core
     now = now or _time.time()
-    lim_h = arclen.max_hours()
+    lim_h, rest = arclen.max_hours(), arclen.skipped_rest()
+
+    def waited(start: float) -> tuple[float, str]:
+        """等了多久：(秒数, 给人看的字)。扣掉了睡觉时间就说一声，免得跟钟对不上。"""
+        s = arclen.counted(start, now, rest)
+        return s, fmt_wait(s) + ("，睡觉时间没算" if now - start - s >= 60 else "")
     turn: list[tuple[bool, float, str, str, dict]] = []
     items: list[tuple[str, str, dict]] = []
     with get_conn() as c:
@@ -115,25 +120,25 @@ def todo_rows(role, lingering: list | None = None, now: float | None = None) -> 
             elif not r["pool_id"] and not rooms.web_mode() and r["kind"] != "微信":     # 微信本来就不分 QQ 群
                 items.append((f"g:{r['id']}", f"{head}：备用群池没有空群，还在等群", card | {"tag": "等空群", "tone": "off", "note": "现在没有空的群，排到了会通知你"}))
             elif last and last["role_id"] != role["id"]:
-                wait = now - (since or last["ts"])
+                wait, took = waited(since or last["ts"])
                 over = bool(lim_h and wait > lim_h * 3600)
                 tail = "" if r["entered_ts"] else f"\n　⚠️ 你好像还没进这个群，{group_line(r)}"
                 turn.append((over, wait, f"t:{r['id']}:{last['ts']}",
-                             f"{'🔴 已超时' if over else '⏳'} {head}：轮到你回（{names.get(last['role_id'], '对方')} 说完到现在 {fmt_wait(wait)}）{tail}",
+                             f"{'🔴 已超时' if over else '⏳'} {head}：轮到你回（{names.get(last['role_id'], '对方')} 说完到现在 {took}）{tail}",
                              card | join | {"tag": "已超时" if over else "轮到你", "tone": "over" if over else "live", "face": names.get(last["role_id"], ""),
-                                            "note": f"{names.get(last['role_id'], '对方')} 说完到现在 {fmt_wait(wait)}"}))
+                                            "note": f"{names.get(last['role_id'], '对方')} 说完到现在 {took}"}))
             elif not r["entered_ts"] and r["pool_id"]:
                 items.append((f"e:{r['id']}", f"{head}：你还没进群发言，{group_line(r)}",
                               card | join | {"tag": "还没进群", "tone": "live", "note": f"和 {others}" if others else ""}))
             elif last:
-                items.append((f"w:{r['id']}:{last['ts']}", f"{head}：你说完了，等 {others or '对方'} 回（已经等了 {fmt_wait(now - last['ts'])}）",
-                              card | {"tag": "等对方", "tone": "off", "note": f"你说完 {fmt_wait(now - last['ts'])}了，等 {others or '对方'} 回"}))
+                items.append((f"w:{r['id']}:{last['ts']}", f"{head}：你说完了，等 {others or '对方'} 回（已经等了 {waited(last['ts'])[1]}）",
+                              card | {"tag": "等对方", "tone": "off", "note": f"等 {others or '对方'} 回，已经等了 {waited(last['ts'])[1]}"}))
             else:
                 items.append((f"n:{r['id']}", f"{head}：进行中，还没有人说话，聊完记得「结束{room_kind(r)}」",
                               card | {"tag": "进行中", "tone": "off", "note": "还没有人说话"}))
             if r["pending_change"] and not r["agree"]:
-                items.append((f"c:{r['id']}:{r['pending_change']}", f"R{r['id']} 有人想改时间线，同意就发「同意时间线 R{r['id']}」（在那个房间群里可以不带房间号），不同意不用理",
-                              card | {"tag": "改时间", "tone": "live", "note": f"有人想改时间。同意就在群里发「同意时间线 R{r['id']}」，不同意不用理"}))
+                items.append((f"c:{r['id']}:{r['pending_change']}", f"R{r['id']} 有人想改时间线，同意就发「同意时间线 R{r['id']}」，不同意就发「不同意改时间 R{r['id']}」（在那个房间群里可以不带房间号）",
+                              card | {"tag": "改时间", "tone": "live", "note": f"有人想改时间。在群里发「同意时间线 R{r['id']}」或「不同意改时间 R{r['id']}」"}))
     for q in rooms.pending_requests(role["id"]):
         items.append((f"j:{q['id']}", f"{q['applicant']} 想加入 R{q['room_id']}，发「同意加入 {q['id']}」或「拒绝加入 {q['id']}」",
                       {"title": f"{q['applicant']} 想加入", "face": q["applicant"], "room": q["room_id"], "tag": "等你点头", "tone": "live", "note": "在「邀约」里同意或拒绝", "goto": "appoint"}))

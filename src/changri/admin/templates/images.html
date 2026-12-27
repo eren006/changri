@@ -9,13 +9,13 @@
 </div>
 
 <nav class="tabs" aria-label="图片来源">{% for s, label in sources %}<a class="tab{{ ' on' if s == src }}" href="{{ url_for('images_page', src=s) }}">{{ label }}<span class="n">{{ counts[s] }}</span></a>{% endfor %}</nav>
-{% if src == 'sms' and not sms_on %}<div class="callout">现在不允许短信带图片。要打开，到「功能与设置 → 短信」里改「短信/礼物可以带图片」（单张最大 {{ max_mb }} MB）。</div>{% endif %}
-{% if src == 'lovemail' and not mail_on %}<div class="callout">现在心动信不能附图。要打开，到「功能与设置 → 心动信」里改「心动信可以附一张图」。</div>{% endif %}
+{% if src == 'sms' and not sms_on %}<div class="callout">现在不允许短信带图片。要打开，到「功能 → 短信」里改「短信/礼物可以带图片」（单张最大 {{ max_mb }} MB）。</div>{% endif %}
+{% if src == 'lovemail' and not mail_on %}<div class="callout">现在心动信不能附图。要打开，到「功能 → 心动信」里改「心动信可以附一张图」。</div>{% endif %}
 
-{% if src == 'forum' and not forum_on %}<div class="callout">现在论坛主帖不能带图。要打开，到「功能与设置 → 论坛」里点「进入设置」，打开「主帖可以带图」。</div>{% endif %}
+{% if src == 'forum' and not forum_on %}<div class="callout">现在论坛主帖不能带图。要打开，到「功能 → 论坛」里点「进入设置」，打开「主帖可以带图」。</div>{% endif %}
 
 {% if src == 'moments' %}
-<form class="form" method="post" action="{{ url_for('images_moments_settings') }}" style="margin:0 0 18px">{{ csrf() }}
+<form class="form" method="post" action="{{ url_for('images_moments_settings') }}" style="margin:0 0 16px">{{ csrf() }}
   <div class="fields"><div><label for="mq">每人图片额度（张；删图能腾出位置，文字保留）</label><input id="mq" type="number" min="0" name="moment_image_quota" value="{{ mom_quota }}"></div>
   <div><label for="mm">全部图片总容量上限（MB）</label><input id="mm" type="number" min="1" name="moment_total_mb" value="{{ mom_mb }}"></div></div>
   <div class="actions"><button class="btn" type="submit">保存</button></div>
@@ -43,16 +43,16 @@
   {% else %}<p class="empty">这里还没有图片。</p>{% endif %}
 </section>
 <style>
-.ui .tabs{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 14px}
-.ui .tab{display:inline-flex;align-items:center;gap:8px;min-height:38px;padding:0 14px;border:1px solid var(--card-line);border-radius:999px;background:var(--surface);color:var(--ink);text-decoration:none;font-size:14.5px}
+.ui .tabs{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 12px}
+.ui .tab{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 16px;border:1px solid var(--card-line);border-radius:999px;background:var(--surface);color:var(--ink);text-decoration:none;font-size:14px}
 .ui .tab.on{background:var(--ink);border-color:var(--ink);color:var(--paper)}
 .ui .tab .n{color:inherit;opacity:.65;font-variant-numeric:tabular-nums}
-.ui .imggrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:14px}
+.ui .imggrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
 .ui .tile{margin:0;border:1px solid var(--card-line);background:var(--surface);border-radius:var(--r-card);box-shadow:var(--shadow-sm);overflow:hidden;min-width:0}
 .ui .tile img{display:block;width:100%;aspect-ratio:1/1;object-fit:cover;background:var(--soft)}
-.ui .tile figcaption{padding:10px 12px 8px;font-size:13.5px;display:flex;flex-direction:column;gap:2px}
+.ui .tile figcaption{padding:8px 12px;font-size:14px;display:flex;flex-direction:column;gap:2px}
 .ui .tile .txt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ui .pager{display:flex;gap:10px;margin:18px 0}
-@media (max-width:720px){.ui .imggrid{grid-template-columns:repeat(2,1fr);gap:10px}}
+.ui .pager{display:flex;gap:12px;margin:16px 0}
+@media (max-width:720px){.ui .imggrid{grid-template-columns:repeat(2,1fr);gap:12px}}
 </style>
 {% endblock %}

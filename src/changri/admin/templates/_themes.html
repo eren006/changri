@@ -138,7 +138,7 @@
 /* 花环挂在内容区顶上；手机宽度挂在顶栏下沿 */
 :root[data-theme="xmas"] main::before{content:"";position:absolute;left:0;right:0;top:0;height:26px;pointer-events:none;background:url({{ xm }}garland.svg) 0 0/400px 26px repeat-x;filter:drop-shadow(0 3px 3px rgb(60 30 10 / .25))}
 /* 每页标题上面挂一颗球：金 / 红 / 绿三种大小 */
-:root[data-theme="xmas"] main h1::before{content:"";display:block;width:64px;height:26px;margin:0 0 14px;
+:root[data-theme="xmas"] main h1::before{content:"";display:block;width:64px;height:26px;margin:0 0 12px;
   background:url({{ xm }}orb-gold.webp) 0 0/26px 26px no-repeat,url({{ xm }}orb-red.webp) 25px 4px/20px 20px no-repeat,url({{ xm }}orb-green.webp) 46px 8px/16px 16px no-repeat}
 :root[data-theme="xmas"] .rail{position:sticky}
 :root[data-theme="xmas"] .brand b{color:#f3e2a8}
@@ -235,10 +235,10 @@
   }
 }
 /* 侧栏底下那幅小景跟着菜单一起滚，摆在所有菜单项后面，不压字 */
-@media (min-width:861px){:root[data-theme="catdiary"] .rail{padding-bottom:150px}}
-@media (max-width:860px){:root[data-theme="catdiary"] .msheet{padding-bottom:calc(150px + env(safe-area-inset-bottom))}}
+@media (min-width:861px){:root[data-theme="catdiary"] .rail{padding-bottom:152px}}
+@media (max-width:860px){:root[data-theme="catdiary"] .msheet{padding-bottom:calc(152px + env(safe-area-inset-bottom))}}
 /* 页面大标题上方：三个小脚印（橘、粉、灰，两只猫走过去的） */
-:root[data-theme="catdiary"] main h1::before{content:"";display:block;width:66px;height:22px;background:url({{ cd }}pawline.svg) left center/contain no-repeat;margin:0 0 10px}
+:root[data-theme="catdiary"] main h1::before{content:"";display:block;width:66px;height:22px;background:url({{ cd }}pawline.svg) left center/contain no-repeat;margin:0 0 8px}
 /* 两只猫坐在标题右上角。垫在内容后面（z-index:-1），万一碰上按钮也是按钮在上面、看得见。
    右上角本来就有按钮的页面，猫往左挪 --cat-shift，坐到按钮左边：角色列表的「全体设置」、排单这类页的「帮助」、单个角色页换人的下拉框 */
 :root[data-theme="catdiary"] main::after{content:"";position:absolute;z-index:-1;top:22px;right:calc(clamp(24px,5vw,72px) + var(--cat-shift,0px));width:204px;height:121px;pointer-events:none;
@@ -250,7 +250,7 @@
 :root[data-theme="catdiary"] main:has(>.flash,>.au-note)::after{display:none}
 @media (max-width:1100px){:root[data-theme="catdiary"] main::after{width:150px;height:89px;top:16px}}
 @media (max-width:860px){
-  :root[data-theme="catdiary"] main{padding-top:40px}
+  :root[data-theme="catdiary"] main{padding-top:32px}
   :root[data-theme="catdiary"] main::after{width:112px;height:66px;top:10px;right:calc(16px + var(--cat-shift,0px))}
 }
 /* 手机上换人的下拉框自己占一行，猫不用挪 */
@@ -348,8 +348,8 @@
 :root[data-theme="starry"]{scrollbar-color:#b9b2a2 transparent}
 :root[data-theme="starry"] .rail{scrollbar-color:rgb(190 205 255 / .35) transparent}
 /* 选主题：平时折成一行（当前主题的色块 + 名字），点开才列出全部 */
-.themes{margin:18px 0 0;font-size:13px;color:var(--night-mute)}
-.themes summary{position:relative;display:flex;align-items:center;gap:10px;padding:7px 8px 7px 36px;border-radius:8px;cursor:pointer;list-style:none;color:var(--night-mute);
+.themes{margin:16px 0 0;font-size:14px;color:var(--night-mute)}
+.themes summary{position:relative;display:flex;align-items:center;gap:12px;padding:8px 8px 8px 32px;border-radius:8px;cursor:pointer;list-style:none;color:var(--night-mute);
   transition:background-color .15s ease,color .15s ease}
 .themes summary::-webkit-details-marker{display:none}
 .themes summary:hover{background:var(--rail-hover,rgba(255,255,255,.06));color:var(--night-ink)}
@@ -359,9 +359,9 @@
 .themes[open] .chev{transform:rotate(180deg)}
 /* 色块用绝对定位放在左边留好的空里，文字从留白后面开始：不靠 flex 的 gap 排，作者的浏览器里色块曾经压住名字的头两个字 */
 .themes .dot{position:absolute;left:9px;top:50%;width:18px;height:18px;margin:-9px 0 0;border-radius:50%;background:var(--sw);box-shadow:inset 0 0 0 1.5px var(--night-line)}
-.themes form{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:6px 0 0}
-.themes button{position:relative;display:flex;align-items:center;min-height:36px;padding:6px 8px 6px 34px;border:1px solid transparent;border-radius:8px;cursor:pointer;
-  background:none;color:var(--night-ink);font:inherit;font-size:13px;text-align:left;transition:background-color .15s ease,border-color .15s ease}
+.themes form{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:4px 0 0}
+.themes button{position:relative;display:flex;align-items:center;min-height:36px;padding:4px 8px 4px 32px;border:1px solid transparent;border-radius:8px;cursor:pointer;
+  background:none;color:var(--night-ink);font:inherit;font-size:14px;text-align:left;transition:background-color .15s ease,border-color .15s ease}
 .themes button:hover{background:var(--rail-hover,rgba(255,255,255,.06))}
 .themes button[aria-pressed="true"]{border-color:var(--night-line);background:var(--rail-active,rgba(255,255,255,.08));font-weight:600}
 .themes button[aria-pressed="true"] .dot{box-shadow:inset 0 0 0 1.5px var(--night-line),0 0 0 2px var(--rail-accent,var(--night-ink))}
@@ -376,7 +376,7 @@
 {% endmacro %}
 
 {% macro theme_picker(current) %}
-{%- set opts = [("", "默认", "conic-gradient(#1d1f33 0 50%, #c43a63 0)"),
+{%- set opts = [("", "默认", "conic-gradient(#1d1f33 0 50%, #bd355e 0)"),
                 ("starry", "星夜", "conic-gradient(#18224a 0 40%, #2f4ea0 0 72%, #e8bd4f 0)"),
                 ("lily", "睡莲", "conic-gradient(#cfe0e0 0 40%, #4f6fa0 0 70%, #d58aa6 0)"),
                 ("ballet", "芭蕾", "conic-gradient(#2b2630 0 33%, #f4ba84 0 66%, #e8a4b4 0)"),

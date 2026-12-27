@@ -1,19 +1,19 @@
 {#- 「快速开关」手把手引导（作者 2026-12-13 要的：互动式，带人亲手点一次星星）。
-    总览：第 1 步圈出「快速开关」→ 去「功能与设置」；第 2 步圈出设置框里的☆，等人点；第 3 步回总览圈出刚加的那一格。
+    总览：第 1 步圈出「快速开关」→ 去「功能」；第 2 步圈出设置框里的☆，等人点；第 3 步回总览圈出刚加的那一格。
     「快速开关」还空着时第一次打开总览会自己弹一次，之后只在点「怎么加？」「带我加一个」时出来；随时能跳过（Esc 也行）。
     走到哪一步记在 sessionStorage（换页接着走），看过没有记在 localStorage。qt_page = hub / ext -#}
 <style>
-.qt-ring{position:fixed;z-index:2147483000;border-radius:14px;box-shadow:0 0 0 3px #e0a100,0 0 0 9999px rgb(10 10 25 / .55);pointer-events:none;transition:all .2s ease}
-.qt-tip{position:fixed;z-index:2147483001;width:min(340px,calc(100vw - 24px));box-sizing:border-box;padding:16px 18px 14px;border-radius:14px;background:var(--surface);color:var(--ink);border:1px solid var(--card-line);box-shadow:0 18px 50px -12px rgb(0 0 0 / .5);font-size:14.5px;line-height:1.65}
-.qt-tip .qt-n{display:block;margin:0 0 4px;font-size:12.5px;color:var(--mute)}
+.qt-ring{position:fixed;z-index:2147483000;border-radius:12px;box-shadow:0 0 0 3px #e0a100,0 0 0 9999px rgb(10 10 25 / .55);pointer-events:none;transition:all .2s ease}
+.qt-tip{position:fixed;z-index:2147483001;width:min(340px,calc(100vw - 24px));box-sizing:border-box;padding:12px 20px;border-radius:12px;background:var(--surface);color:var(--ink);border:1px solid var(--card-line);box-shadow:0 18px 50px -12px rgb(0 0 0 / .5);font-size:14px;line-height:24px}
+.qt-tip .qt-n{display:block;margin:0 0 4px;font-size:12px;line-height:20px;color:var(--mute)}
 .qt-tip b{font-weight:600}
 .qt-tip p{margin:0}
-.qt-tip .qt-act{display:flex;justify-content:flex-end;align-items:center;gap:14px;margin-top:12px}
-.qt-tip .qt-skip{all:unset;cursor:pointer;color:var(--mute);font-size:13.5px;padding:6px 2px}
+.qt-tip .qt-act{display:flex;justify-content:flex-end;align-items:center;gap:12px;margin-top:12px}
+.qt-tip .qt-skip{all:unset;cursor:pointer;color:var(--mute);font-size:14px;padding:4px 2px}
 .qt-tip .qt-skip:hover{color:var(--ink);text-decoration:underline}
 .qt-tip .qt-skip:focus-visible{outline:2px solid var(--dusk)}
 .qt-tip .qt-star{color:#e0a100}
-.qt-tip .qt-wait{font-size:13px;color:var(--mute);margin-right:auto}
+.qt-tip .qt-wait{font-size:14px;color:var(--mute);margin-right:auto}
 @media (prefers-reduced-motion: reduce){.qt-ring{transition:none}}
 </style>
 <script>

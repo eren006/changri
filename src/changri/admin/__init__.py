@@ -158,7 +158,7 @@ def create_app() -> Flask:
         in_bot = bool(request.script_root)
         theme = request.cookies.get(THEME_COOKIE, "")
         own = owncolor.parse(request.cookies.get(owncolor.COOKIE)) or owncolor.DEFAULT
-        ctx = {"admin_theme": theme if theme in THEMES else "", "own_color": own, "own_css": Markup(owncolor.css(own)) if theme == owncolor.KEY else "", "own_paper": owncolor.papers(own) if theme == owncolor.KEY else ("", ""), "me": session.get("name", ""), "is_owner": bool(session.get("owner")), "disabled_nav": ext_core.disabled_nav(),
+        ctx = {"admin_theme": theme if theme in THEMES else "", "own_color": own, "own_css": Markup(owncolor.css(own)) if theme == owncolor.KEY else "", "own_paper": owncolor.papers(own) if theme == owncolor.KEY else ("", ""), "me": session.get("name", ""), "is_owner": bool(session.get("owner")), "disabled_nav": ext_core.disabled_nav(), "nav_ext": ext_core.nav_ext(),
                "in_bot": in_bot, "bot_id": request.environ.get("changri.bot", ""), "bots": [], "bot_label": "",
                "root_url": lambda ep, **kw: url_for(ep, **kw)[len(request.script_root):], "update_dot": "", "author_notices": [], "auto_note": None, "autostart_need": None}
         if session.get("uid") and in_bot:            # 模式圆钮：当前是哪个模式、点一下换成哪个
@@ -285,7 +285,7 @@ def create_app() -> Flask:
     PLAIN_ERRORS = {
         400: ("没提交成功", "刚才那一下没送到。返回上一页再点一次就好。"),
         403: ("不能这样做", "这一步没有权限。用主账号登录再试，或者返回上一页。"),
-        404: ("找不到这个页面", "可能是网址打错了，或者这个功能还没打开（在「功能与设置」里打开）。"),
+        404: ("找不到这个页面", "可能是网址打错了，或者这个功能还没打开（在「功能」里打开）。"),
         405: ("没提交成功", "这个页面不能这样打开。返回上一页再点一次。"),
         413: ("文件太大", "上传的文件太大了，换一个小一点的再试。"),
         500: ("这一页出了点问题", "机器人照常在运行，不影响群里。刷新一下再试；还不行的话，「报错日志」里已经自动记下了，可以发给作者看。"),
@@ -493,9 +493,9 @@ def create_app() -> Flask:
                 flash("QQ 号要是 5 到 12 位数字。没保存，下次打开总览还会问你。", "error")
                 return redirect(url_for("dashboard"))
             set_config("contact_qq", qq)
-            flash(f"已保存联系 QQ {qq}。以后报错发给作者时会带上它；想改或删：总览「报错日志」展开后点「联系 QQ」，或者「功能与设置 → 基础 → 进入设置」。")
+            flash(f"已保存联系 QQ {qq}。以后报错发给作者时会带上它；想改或删：总览「报错日志」展开后点「联系 QQ」，或者「功能 → 基础 → 进入设置」。")
         else:
-            flash("好的，不填。以后想填：总览「报错日志」展开后点「联系 QQ」，或者「功能与设置 → 基础 → 进入设置」。")
+            flash("好的，不填。以后想填：总览「报错日志」展开后点「联系 QQ」，或者「功能 → 基础 → 进入设置」。")
         set_config(CONTACT_PROMPT_DONE, "1")
         return redirect(url_for("dashboard"))
 
@@ -542,7 +542,7 @@ def create_app() -> Flask:
         if "ChangriAdminApp/" in request.headers.get("User-Agent", "") and resp.mimetype == "text/html" and resp.status_code == 200 and not resp.direct_passthrough and not resp.is_streamed:
             body = resp.get_data(as_text=True)
             if 'class="shell"' in body and "</head>" in body:
-                resp.set_data(body.replace("</head>", '<link rel="stylesheet" href="/static/app/skin.css?v=2"></head>', 1).replace("</body>", '<script src="/static/app/skin.js?v=1"></script></body>', 1))
+                resp.set_data(body.replace("</head>", '<link rel="stylesheet" href="/static/app/skin.css?v=3"></head>', 1).replace("</body>", '<script src="/static/app/skin.js?v=1"></script></body>', 1))
         return resp
 
     @app.after_request
@@ -1007,7 +1007,9 @@ def create_app() -> Flask:
             it["load_error"] = it.get("error") or ext_core.load_error(it["id"])
             if it["kind"] == "user":
                 it["vals"] = {st["key"]: ext_core.get_setting(it["id"], st["key"]) for st in it.get("settings", [])}
+        from changri.core import leftovers
         for it in items:
+            it["left"] = "" if it["enabled"] or it["kind"] != "official" else leftovers.note(it["id"])       # 关着的：还有什么没处理完
             it["group"] = "core" if it["kind"] == "core" else ("custom" if it.get("personal") else "aux")
         tab = request.args.get("tab", "core")
         from changri.admin import quick
@@ -1069,7 +1071,9 @@ def create_app() -> Flask:
         if ext_core.pending_restart():                 # 用户扩展这次启动还没加载过：要重启
             flash(("已打开" if on else "已关闭") + "（只管这个机器人），重启后生效（点右上角「重启并生效」）")
         else:
-            flash(("已打开" if on else "已关闭") + "，马上生效。只管这个机器人，别的机器人不受影响")
+            from changri.core import leftovers
+            left = "" if on else leftovers.note(ext_id)
+            flash(("已打开" if on else "已关闭") + "，马上生效。只管这个机器人，别的机器人不受影响" + (f"。{left}" if left else ""))
         return redirect(_back_here(url_for("extensions_page")))
 
     @app.post("/extensions/upload")

@@ -1,13 +1,13 @@
 """历史季度档案：结束 / 收尾季度时，把本季的统计和房间复盘存成一份快照，收尾清空数据后还能回看。
 
-summary（JSON）：角色名单、各项数量、每个玩家的数据；rooms（gzip JSON）：每场房间的参与者和全部发言。
+summary（JSON）：角色名单、各项数量、每个玩家的数据、双选谁选了谁（pairpick，只给后台看，复盘网页不放）；rooms（gzip JSON）：每场房间的参与者和全部发言。
 同一季重复存会覆盖（结束时存一次，收尾前再存一次，取最后一份）。
 """
 import gzip
 import json
 import time
 
-from . import seasonreport
+from . import pairpick, seasonreport
 from .db import get_conn
 from .textutil import hm_text
 from changri.core.terms import custom, tr
@@ -71,13 +71,15 @@ def snapshot(season_id: int) -> dict:
         events = _events(c)
     counts["rooms"] = sum(1 for r in rooms if r["status"] == "ended")
     counts["lines"] = sum(len(r["lines"]) for r in rooms)
+    from .precall import review_rooms
+    rooms += review_rooms()                                    # 前置电话的聊天：跟房间放在一起，不算进约会场数
     players = []
     for r in roles:
         st = _stats_for(r["id"])
         players.append({"name": r["name"], "npc": bool(r["is_npc"]), "chars": chars.get(r["id"], 0),
                         **{k: st.get(k, 0) for k in seasonreport.STAT_KEYS},
                         "time_title": st.get("time_title", ""), "report": st})          # report：季末海报要的完整数据，以后还能重画、下载
-    summary = {"counts": counts, "players": players, "events": events, "terms": custom()}      # events：复盘网页（core/seasonview.py）的短信、礼物、心动信
+    summary = {"counts": counts, "players": players, "events": events, "terms": custom(), "pairpick": pairpick.archive()}      # events：复盘网页（core/seasonview.py）的短信、礼物、心动信
     blob = gzip.compress(json.dumps(rooms, ensure_ascii=False).encode("utf-8"))
     with get_conn() as c:
         c.execute("INSERT OR REPLACE INTO season_archives(season_id, created_ts, summary, rooms) VALUES(?,?,?,?)",
@@ -103,10 +105,16 @@ def archived_ids() -> set[int]:
         return {r[0] for r in c.execute("SELECT season_id FROM season_archives")}
 
 
+def code_of(room: dict) -> str:
+    """复盘里显示的编号：房间是 R12，前置电话是「前置3」。"""
+    return room.get("code") or f"R{room['id']}"
+
+
 def room_text(season_name: str, room: dict, public: bool = False) -> str:
     """一场的 TXT：只放戏文，不带闲聊（括号里的场外话、没写角色名的）；微信没写名字的也留（见 roomlog.export_body）。
     public=True 是复盘网页上谁都能下载的那份：跟网页一样只有戏文，微信里随便聊的不放。"""
-    head = [f"{season_name} · R{room['id']} {room.get('kind_name') or room['kind']}　" + (f"D{room['day']} " if room["day"] is not None else "") + f"{hm_text(room['start_hm'], room['end_hm'])} {room['place']}".strip(),
+    when = room["day_label"] if room.get("pre") else ((f"D{room['day']} " if room["day"] is not None else "") + f"{hm_text(room['start_hm'], room['end_hm'])} {room['place']}".strip())
+    head = [f"{season_name} · {code_of(room)} {room.get('kind_name') or room['kind']}　{when}",
             "参与者：" + "、".join(room["members"]), ""]
     from .roomlog import export_body
     kind = "" if public else room["kind"]

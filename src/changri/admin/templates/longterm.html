@@ -6,7 +6,7 @@
 <section>
   <div class="sec-head"><h2>我的长期群<span class="n">{{ lt_groups|length }}</span></h2>
     <details class="panel"><summary class="btn sm">新建</summary>
-      <form class="inline" method="post" action="{{ url_for('longterm_new') }}" style="margin-top:10px">{{ csrf() }}
+      <form class="inline" method="post" action="{{ url_for('longterm_new') }}" style="margin-top:8px">{{ csrf() }}
         <label>名字<input type="text" name="name" required maxlength="16" placeholder="春日长期群" style="width:200px"></label><button class="btn sm">建好</button></form>
     </details></div>
   {% if lt_groups %}
@@ -22,7 +22,7 @@
   <div class="sec-head"><h2>怎么接到 QQ 群</h2></div>
   <p class="note" style="margin:0">QQ 群里机器人管理员发「/模式 长期群」，再发「/切换长期群 名字」。之后谁都可以发「/长期群帮助」看全部指令（管理员看到的多一节管理指令）。</p>
   <details style="margin-top:12px"><summary>群里的指令一览</summary>
-  <div class="tablewrap" style="margin-top:10px"><table class="rt">
+  <div class="tablewrap" style="margin-top:8px"><table class="rt">
     <tr><th>指令</th><th>做什么</th></tr>
     <tr><td>/注册 名字</td><td>注册；后台设了注册项的，换行写「项目：内容」。再发一次就是改资料</td></tr>
     <tr><td>/我的　/属性　/背包</td><td>看自己（后面写名字或 @ 人看别人）</td></tr>

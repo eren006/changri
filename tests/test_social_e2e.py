@@ -259,9 +259,9 @@ class SocialE2E(unittest.TestCase):
             self.assertEqual(c.execute("SELECT content FROM messages ORDER BY id DESC LIMIT 1").fetchone()[0], "同学[勾引]")
 
     def test_mine_quick_reference(self):
-        out = self.say("我的")[0]
-        self.assertIn("我的数量：", out)
-        self.assertIn("全服今天的总数", out)
+        out = self.say("我的更多")[0]
+        self.assertIn("我的图鉴：", out)
+        self.assertIn("换绑码", out)
 
     def test_ping_random_line(self):
         """「/ping 的回复」写好几行：每次随机回一行；空着回「收到。」"""
@@ -301,6 +301,19 @@ class SocialE2E(unittest.TestCase):
         from changri.core import collect
         out = self.say("收集")
         self.assertEqual(out, [collect.describe_open()])
+
+    def test_collect_shared(self):
+        """新建时开了「大家都能看」：群里发「看收集」；这时交的内容过一遍违禁词。"""
+        from unittest import mock
+        from changri.core import collect
+        self.assertIn("现在没有", self.say("看收集")[0])
+        cid = int(collect.create("公开的", "", shared=True)[1])
+        self.addCleanup(collect.delete, cid)
+        with mock.patch("changri.core.phonegate.blocked_hit", return_value=True):
+            self.assertIn("不能发送的词", self.say("收集 坏话")[0])
+        self.assertIn("看收集", self.say("收集 大家好")[0])
+        self.assertIn("大家好", self.say("看收集")[0]); self.assertIn("大家好", self.say(f"看收集 {cid}")[0])
+        self.assertIn("写编号", self.say("看收集 随便")[0])
 
     def test_sms_face_code_becomes_text(self):
         """短信里带 QQ 表情：收信人看到 [爱心]，不是一串 faceType 代码（2026-12-02）。"""
@@ -493,6 +506,7 @@ class SocialE2E(unittest.TestCase):
         self.assertIn("请联系管理员帮你撤回", self.say("撤回 乙")[0])
         with get_conn() as c:                                                      # 被静默拉黑的：发件人看到的跟送到了一样
             c.execute("UPDATE messages SET status='failed', error='被拉黑（静默，发件人以为已送达）'")
+        self.assertIn("已撤回发给「乙」的短信", self.say("撤回")[0])                  # 2 分钟内：一样撤得掉，不能说「没有可以撤回的」
         self.assertIn("已经超过 2 分钟", self.say("撤回")[0])
 
     def test_recall_pick_which(self):

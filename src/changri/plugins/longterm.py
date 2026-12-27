@@ -9,6 +9,7 @@ from nonebot.matcher import current_bot
 from nonebot.params import CommandArg
 from nonebot.rule import Rule
 
+from changri.core.textutil import split_count
 from changri.core import admins, longterm as lt, roomlog, trpg
 from changri.core.qqsend import reply_long
 
@@ -290,6 +291,9 @@ async def _(event: GroupMessageCreateEvent, args=CommandArg()):
     if _mentioned(event):
         text = "@ " + text                                   # @ 的人已经从文字里拿掉了，补一个占位
     who, what, qty = lt.parse_give(text)
+    whole = _split_first(text)[1]
+    if what and lt.item_def(g["id"], whole):                  # 道具名最后就是数字（「药水 2」）：整串当名字，不拆成数量
+        what, qty = whole, 1
     if not what:
         await give_cmd.finish(usage)
     dst = _target(event, g, who)
@@ -317,13 +321,10 @@ async def _(event: GroupMessageCreateEvent):
 @buy_cmd.handle()
 async def _(event: GroupMessageCreateEvent, args=CommandArg()):
     _, me = await _need_me(buy_cmd, event)
-    parts = args.extract_plain_text().split()
-    qty = 1
-    if len(parts) >= 2 and parts[-1].lstrip("xX×").isdigit():
-        qty = int(parts.pop().lstrip("xX×"))
-    if not parts:
+    name, qty = split_count(args.extract_plain_text(), lambda x: lt.item_def(me["group_id"], x))
+    if not name:
         await buy_cmd.finish("用法：/购买 道具名 数量（数量不写 = 1）。发 /商城 看在卖什么。")
-    ok, msg = lt.buy(me["id"], " ".join(parts), qty)
+    ok, msg = lt.buy(me["id"], name, qty)
     await buy_cmd.finish(msg)
 
 
@@ -434,14 +435,11 @@ async def _(event: GroupMessageCreateEvent):
 @craft_cmd.handle()
 async def _(event: GroupMessageCreateEvent, args=CommandArg()):
     g, me = await _need_me(craft_cmd, event)
-    parts = args.extract_plain_text().split()
-    times = 1
-    if len(parts) >= 2 and parts[-1].lstrip("xX×").isdigit():
-        times = int(parts.pop().lstrip("xX×"))
-    if not parts:
+    name, times = split_count(args.extract_plain_text(), lambda x: lt.find_recipe(g["id"], x))
+    if not name:
         await reply_long(craft_cmd, lt.recipes_text(g["id"]))
         return
-    ok, msg = lt.craft(me["id"], " ".join(parts), times)
+    ok, msg = lt.craft(me["id"], name, times)
     await craft_cmd.finish(msg)
 
 

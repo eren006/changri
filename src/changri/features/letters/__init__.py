@@ -1,6 +1,6 @@
 """写信综（个性化模块）。"""
 
-# 功能声明：设置平台「功能与设置」页的卡片、开关默认值、设置组、左侧菜单、群指令模块。由 features/registry.py 收集。
+# 功能声明：设置平台「功能」页的卡片、开关默认值、设置组、左侧菜单、群指令模块。由 features/registry.py 收集。
 FEATURE = {'id': 'letters',
  'name': '写信综',
  'module': 'changri.plugins.letters',

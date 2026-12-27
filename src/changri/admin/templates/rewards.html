@@ -21,7 +21,7 @@
       <div class="chips kinds"><label class="chip"><input type="checkbox" data-all {{ 'checked' if not r or not r.kind_list }}>全部</label>
         {% for k in kinds %}<label class="chip"><input type="checkbox" name="kinds" value="{{ k }}" {{ 'checked' if not r or not r.kind_list or k in r.kind_list }}>{{ k }}</label>{% endfor %}</div></div>
   </div>
-  <p class="note" style="margin-top:14px">再加条件（不加就不限制，参加了就发）：</p>
+  <p class="note" style="margin-top:12px">再加条件（不加就不限制，参加了就发）：</p>
   {% set shown = r.conds if r else {} %}
   <div class="rg">
     {% for key, label, unit in rewards.METRICS %}
@@ -91,7 +91,7 @@
         <button class="btn sm ghost" type="submit">保存调整</button>{% if s.adjusted %}<button class="linkbtn" name="reset" value="1">恢复原数据</button>{% endif %}</form></div></div>
   {% endfor %}
   </div>
-  <form method="post" action="{{ url_for('rewards_reissue', room_id=sel) }}" style="margin-top:14px">{{ csrf() }}<button class="btn" type="submit">补发奖励</button></form>
+  <form method="post" action="{{ url_for('rewards_reissue', room_id=sel) }}" style="margin-top:12px">{{ csrf() }}<button class="btn" type="submit">补发奖励</button></form>
   {% else %}<p class="empty">还没有结束过的房间。</p>{% endif %}
 </section>
 
@@ -136,29 +136,29 @@ document.addEventListener('change', function (ev) {
 });
 </script>
 <style>
-.ui .sub{font-size:15px;margin:22px 0 4px}
-.ui .line{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}
+.ui .sub{font-size:16px;margin:20px 0 4px}
+.ui .line{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0}
 .ui .line input[type=number]{width:84px}
 .ui .chips{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.ui .chip{display:inline-flex;gap:6px;align-items:center;margin:0}
+.ui .chip{display:inline-flex;gap:8px;align-items:center;margin:0}
 .ui .rg{margin:8px 0}
-.ui .rgrow{display:grid;grid-template-columns:200px 120px 120px;gap:8px 10px;align-items:center;margin:8px 0}
+.ui .rgrow{display:grid;grid-template-columns:200px 120px 120px;gap:8px 12px;align-items:center;margin:8px 0}
 .ui .rgrow[hidden],.ui .addc [hidden]{display:none}
 .ui .rgrow>span{font-size:14px;color:var(--ink)}
-.ui .rgrow .linkbtn{padding:0 0 0 8px;min-height:0;font-size:12.5px}
-.ui .addc{margin:6px 0 0}
+.ui .rgrow .linkbtn{padding:0 0 0 8px;min-height:0;font-size:12px;line-height:20px}
+.ui .addc{margin:4px 0 0}
 .ui .luck[hidden],.ui .addlotto[hidden]{display:none}
-.ui .luck .sub .linkbtn{margin-left:12px;font-size:12.5px;padding:0;min-height:0}
-.ui .addlotto{margin-top:18px}
-.ui .rl{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:6px 0}
-.ui .rl select{flex:1 1 150px;min-width:0;max-width:280px;font-size:14.5px}
+.ui .luck .sub .linkbtn{margin-left:12px;font-size:12px;line-height:20px;padding:0;min-height:0}
+.ui .addlotto{margin-top:16px}
+.ui .rl{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0}
+.ui .rl select{flex:1 1 150px;min-width:0;max-width:280px;font-size:14px}
 .ui .rl input[type=number]{flex:none;width:64px;text-align:center}
 .ui .rl .x{color:var(--mute);font-size:14px}
 .ui .rl .x.w{margin-left:4px}
 @media (max-width:720px){
-  .ui .rgrow{grid-template-columns:1fr 1fr;gap:6px 8px}
-  .ui .rgrow>span{grid-column:1/-1;margin-top:8px;font-size:13px;color:var(--mute)}
-  .ui .rl select{font-size:15px;max-width:none}
+  .ui .rgrow{grid-template-columns:1fr 1fr;gap:4px 8px}
+  .ui .rgrow>span{grid-column:1/-1;margin-top:8px;font-size:14px;color:var(--mute)}
+  .ui .rl select{font-size:16px;max-width:none}
   .ui .rl.pool select{flex:1 1 100%}
   .ui .chip{padding:4px 12px 4px 8px;font-size:14px}
   .ui .line input[type=number]{width:72px}

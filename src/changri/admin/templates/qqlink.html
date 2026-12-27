@@ -13,16 +13,16 @@
 <section class="gd">
   <h2>第一次用：把小号连上来（三步）</h2>
   <p style="margin:12px 0 8px">长日bot 自己登录不了 QQ 号。小号要先登录在一个叫 <b>LLBot</b> 的程序里，长日bot 再连过去。</p>
-  <ol style="margin:0 0 10px;padding-left:1.4em;line-height:1.8">
+  <ol style="margin:0 0 8px;padding-left:1.4em;line-height:1.8">
     <li><b>装 LLBot、登录小号</b>：打开 <a href="https://www.llonebot.com/" target="_blank" rel="noopener">LLBot 官网（llonebot.com）</a>，按官网的说明在服务器上下载并安装，用小号扫码登录。别用自己的大号。<b>建议和长日bot 装在同一台服务器上</b>，这样下面的地址直接填 <code>127.0.0.1</code>，不用开放端口，更稳也更安全。</li>
     <li><b>在 LLBot 里打开连接</b>：
       <ol style="padding-left:1.2em;margin:4px 0">
         <li>左边栏点「Bot配置」。
-          <img src="{{ url_for('static', filename='llbot-bot-config.png') }}" alt="LLBot 左边栏的「Bot配置」按钮" width="98" height="107" style="display:block;margin:6px 0;border-radius:8px"></li>
+          <img src="{{ url_for('static', filename='llbot-bot-config.png') }}" alt="LLBot 左边栏的「Bot配置」按钮" width="98" height="107" style="display:block;margin:4px 0;border-radius:8px"></li>
         <li>打开「WebSocket 服务端(正向)」这一栏，<b>勾上「启用」</b>。没有这一栏的话，到页面最下方的「添加连接」点「WebSocket 服务端(正向)」加一个。
-          <img src="{{ url_for('static', filename='llbot-add-connection.png') }}" alt="LLBot 页面下方的「添加连接」，第一个按钮是 WebSocket 服务端(正向)" width="733" height="94" style="display:block;max-width:100%;height:auto;margin:6px 0;border-radius:8px"></li>
+          <img src="{{ url_for('static', filename='llbot-add-connection.png') }}" alt="LLBot 页面下方的「添加连接」，第一个按钮是 WebSocket 服务端(正向)" width="733" height="94" style="display:block;max-width:100%;height:auto;margin:4px 0;border-radius:8px"></li>
         <li><b>记下「端口」</b>（比如 3001）和<b>下面的「Token」</b>（就是口令，可以不填，建议设一个），点右下角保存。
-          <img src="{{ url_for('static', filename='llbot-ws-server.png') }}" alt="LLBot 的 WebSocket 服务端(正向) 设置：勾上启用，端口 3001，下方是 Token" width="786" height="375" style="display:block;max-width:100%;height:auto;margin:6px 0;border-radius:8px"></li>
+          <img src="{{ url_for('static', filename='llbot-ws-server.png') }}" alt="LLBot 的 WebSocket 服务端(正向) 设置：勾上启用，端口 3001，下方是 Token" width="786" height="375" style="display:block;max-width:100%;height:auto;margin:4px 0;border-radius:8px"></li>
       </ol></li>
     <li><b>省内存（建议）</b>：在 LLBot 的设置里打开「无头模式」：打开以后服务器上不再弹出 QQ 窗口，QQ 只在后台跑，能省下不少内存，服务器内存小（比如 2G）的尤其要开。少数时候会更容易掉线，掉了在 LLBot 里重新扫码登录就行。</li>
     <li><b>回到这里连上</b>：到<a href="{{ url_for('qqlink_page') }}?view=settings">「设置」</a>里点「连一个 QQ 小号」，地址填 <code>ws://127.0.0.1:端口</code>，口令填刚才的 Token（<b>Token 是空的，口令也空着不填</b>）。显示「已连上 · QQ 小号」就成功了。</li>
@@ -72,7 +72,7 @@
         {% elif r.st.connected %}<span class="kind ok">已连上{% if r.st.self_id %} · QQ {{ r.st.self_id }}{% endif %}</span>
         {% elif r.st.error %}<span class="kind bad">连不上：{{ r.st.error }}</span>{% else %}<span class="kind warn">正在连接，稍等一下</span>{% endif %}
         {% if r.enabled and r.st.running and not r.st.connected and r.st.error %}<p class="note" style="margin:4px 0 0">{{ r.st.error_how }}</p>
-          {% if r.st.error_raw %}<details><summary class="muted">给作者看的原文</summary><pre style="white-space:pre-wrap;font-size:12px;overflow-wrap:anywhere">{{ r.st.error_raw }}</pre></details>{% endif %}{% endif %}
+          {% if r.st.error_raw %}<details><summary class="muted">给作者看的原文</summary><pre style="white-space:pre-wrap;font-size:12px;line-height:20px;overflow-wrap:anywhere">{{ r.st.error_raw }}</pre></details>{% endif %}{% endif %}
         <div class="muted">名下 {{ r.groups }} 个群，收到池里的群消息 {{ r.st.count }} 条{% if r.st.last %}，最近一条 {{ r.st.last|ts }}{% endif %}{% if r.used %}；{{ r.used }} 个群正被使用或等人退群，暂时不能删{% endif %}</div></div>
       <div class="acts">
         <details class="panel"><summary class="btn sm ghost">编辑</summary>
@@ -91,7 +91,7 @@
     </div>
     {% else %}<p class="empty">还没有连 QQ 小号。点上面的「连一个 QQ 小号」，第一次用先看<a href="{{ url_for('qqlink_page') }}?view=guide">「教程」</a>里的三步。</p>{% endfor %}
   </div>
-  <div class="btns" style="margin-top:10px"><details class="panel"><summary class="btn ghost">{{ ic.sliders() }}不记进 log 的发言人</summary>
+  <div class="btns" style="margin-top:8px"><details class="panel"><summary class="btn ghost">{{ ic.sliders() }}不记进 log 的发言人</summary>
     <form class="form" method="post" action="{{ url_for('qqlink_skip') }}">{{ csrf() }}
       <label for="skip">QQ 号或昵称，一行一个</label><textarea id="skip" name="skip" rows="3">{{ skip }}</textarea>
       <p class="note">填官方机器人自己在群里的 QQ 号或昵称。它的骰子回复已经另外记了，不填会记两遍。</p>
@@ -106,7 +106,7 @@
   <p class="note">约会房间开起来时，从「可用」的组里随机领一个空群，小号把群名改成房间名；房间结束后改回空闲群名「{{ free_name }}」。玩家按房间消息里给的群号自己进群。小号掉线时没改成的群名，恢复后会自动补上。群名看着不对，就点「重新改群名」，正在用的群会全部重改一遍。</p>
   <p class="note">想把某个群交给官方机器人管：在那个群里发「设为备用群 本群群号」。交过去的群标「归官方机器人」，点「转回小号群」能交回来；交回来以后点「转到官方备用群」又能一键交过去。一开始就是官方备用群的，想交给小号：先把小号拉进群、设为管理员，在群里发「转为小号群」。</p>
   {% for x in sets %}
-  <div class="sec-head keep" style="margin-top:20px"><h3 style="margin:0;font:600 17px var(--sans)">{{ x.name }} <span class="kind {{ 'ok' if x.enabled }}">{{ '可用' if x.enabled else '暂停使用' }}</span>
+  <div class="sec-head keep" style="margin-top:20px"><h3 style="margin:0;font:600 16px/24px var(--sans)">{{ x.name }} <span class="kind {{ 'ok' if x.enabled }}">{{ '可用' if x.enabled else '暂停使用' }}</span>
       <span class="n">{{ x.groups|length }} 个群{% if x.busy %}，{{ x.busy }} 个占用中{% endif %}</span></h3>
     <div class="acts">
       <details class="panel"><summary class="btn sm ghost">改名</summary>
@@ -130,12 +130,12 @@
   </div>
   {% else %}<p class="empty">还没有群号组。点下面的「从群列表加群」，选几个群，给它起个名字。</p>{% endfor %}
 
-  <div class="btns" style="margin-top:14px">
+  <div class="btns" style="margin-top:12px">
     <details class="panel"><summary class="btn">{{ ic.plus() }}从群列表加群</summary>
       {% if live %}
       <form class="form" method="post" action="{{ url_for('qqlink_sets_add') }}">{{ csrf() }}
         <input type="search" id="gfilter" placeholder="搜群名或群号" style="margin-bottom:8px">
-        <div style="max-height:280px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:6px 10px">
+        <div style="max-height:280px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:4px 12px">
           {% for g in live %}<label class="grow" style="display:flex;gap:8px;align-items:center;margin:0;padding:8px 0;color:var(--ink);flex-wrap:wrap" data-t="{{ g.group_name }} {{ g.group_id }}">
             <input type="checkbox" name="gid" value="{{ g.link_id }}:{{ g.group_id }}" {{ 'disabled' if in_sets.get(g.group_id|string) or held.get(g.group_id|string) }}>
             <span>{{ g.group_name or '（没有群名）' }}</span><span class="muted tabular">{{ g.group_id }}{% if g.member_count %} · {{ g.member_count }} 人{% endif %}</span>{% if multi %}<span class="kind">{{ g.link_name }}</span>{% endif %}
@@ -167,8 +167,8 @@
     <details class="panel"><summary class="btn ghost">{{ ic.sliders() }}群名怎么起</summary>
       <form class="form" method="post" action="{{ url_for('qqlink_roomname') }}">{{ csrf() }}
         <p class="note">房间占用时的群名（例子：小明和小红的约会，房间号 12）</p>
-        {% for t, ex in presets %}<label class="check" style="display:flex;gap:8px;align-items:center;color:var(--ink);margin:6px 0"><input type="radio" name="preset" value="{{ t }}" {{ 'checked' if t == tpl }}> <span>{{ ex }}</span></label>{% endfor %}
-        <label class="check" style="display:flex;gap:8px;align-items:center;color:var(--ink);margin:6px 0;flex-wrap:wrap"><input type="radio" name="preset" value="custom" {{ 'checked' if not is_preset }}> <span>自己写</span>
+        {% for t, ex in presets %}<label class="check" style="display:flex;gap:8px;align-items:center;color:var(--ink);margin:4px 0"><input type="radio" name="preset" value="{{ t }}" {{ 'checked' if t == tpl }}> <span>{{ ex }}</span></label>{% endfor %}
+        <label class="check" style="display:flex;gap:8px;align-items:center;color:var(--ink);margin:4px 0;flex-wrap:wrap"><input type="radio" name="preset" value="custom" {{ 'checked' if not is_preset }}> <span>自己写</span>
           <input type="text" name="custom" value="{{ '' if is_preset else tpl }}" placeholder="{kind} {day} {time} {place} {names}" style="flex:1 1 200px"></label>
         <p class="note">默认跟长日系统一样：类型、D几、时间段、地点、人名；超过 30 字会依次缩短地点、人名、时间。自己写时可以用 {kind}、{day}、{time}、{place}、{names}（三人以内用「×」连）、{id}。现在的效果：<b>{{ preview }}</b></p>
         <div class="fields"><div><label>空闲时的群名</label><input name="free_name" value="{{ free_name }}"></div></div>

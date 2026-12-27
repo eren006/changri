@@ -4,94 +4,94 @@
 <style>
 /* 作者的通知（base.html 里同一份也会弹一次）：中性色，不跟「出问题了」的红黄混 */
 .ui .callout.an{border-color:var(--line);background:var(--surface)}
-.ui .callout.an .an-k{margin:0 0 4px;color:var(--mute);font-size:13px}
-.ui .callout.an .an-i{padding:10px 0 0}
-.ui .callout.an .an-i + .an-i{margin-top:10px;border-top:1px solid var(--line)}
-.ui .callout.an .an-d{color:var(--mute);font-size:13px;margin-left:8px;white-space:nowrap}
-.ui .callout.an .an-b{margin:6px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7}
+.ui .callout.an .an-k{margin:0 0 4px;color:var(--mute);font-size:14px}
+.ui .callout.an .an-i{padding:8px 0 0}
+.ui .callout.an .an-i + .an-i{margin-top:8px;border-top:1px solid var(--line)}
+.ui .callout.an .an-d{color:var(--mute);font-size:14px;margin-left:8px;white-space:nowrap}
+.ui .callout.an .an-b{margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7}
 /* 通知群卡片：二维码 + 说明，窄屏上下排 */
 .ios .ng{display:flex;gap:20px;align-items:center;flex-wrap:wrap}
-.ios .ng img{border-radius:10px;flex:none}
+.ios .ng img{border-radius:8px;flex:none}
 .ios .ng p{margin:0 0 8px}
 /* 总览：iOS 风——大标题、圆角卡片、分组列表、行尾箭头。颜色全部走 base.html 的变量，深色模式自动跟着变 */
 
 /* 数字：一排小卡片，只放数字和名字 */
-.ios .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:0 0 28px}
+.ios .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:0 0 24px}
 .ios .tile{display:block;padding:12px 16px;text-decoration:none;color:inherit;transition:transform .15s ease,box-shadow .15s ease}
 a.tile:hover{transform:translateY(-2px);box-shadow:0 8px 20px -8px rgb(0 0 0 / .18)}
 a.tile:active{transform:scale(.97)}
-.ios .tile .v{display:block;font:700 24px/1.2 var(--sans);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
-.ios .tile .n{display:block;color:var(--mute);font-size:13px;line-height:1.4}
+.ios .tile .v{display:block;font:700 24px/32px var(--sans);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.ios .tile .n{display:block;color:var(--mute);font-size:14px;line-height:24px}
 .ios #todo{margin:0 0 20px}
-.ios .grow .go{flex:none;font-size:13.5px;font-weight:600;color:var(--dusk);white-space:nowrap}
+.ios .grow .go{flex:none;font-size:14px;font-weight:600;color:var(--dusk);white-space:nowrap}
 .ios .ck{margin-bottom:24px}
 /* 总览上的清单排紧一点：「去看 ›」放到每行右边，一行字一件事（窄屏照旧上下排） */
 @media (min-width:861px){
-  .ios .ck .ck-row{padding:10px 0}
-  .ios .ck .ck-tx{position:relative;padding-right:230px;min-height:26px}
-  .ios .ck .ck-tx>span{margin-top:0;font-size:13.5px}
+  .ios .ck .ck-row{padding:8px 0}
+  .ios .ck .ck-tx{position:relative;padding-right:232px;min-height:26px}
+  .ios .ck .ck-tx>span{margin-top:0;font-size:14px}
   .ios .ck .ck-acts{position:absolute;right:0;top:0;margin:0;max-width:220px;justify-content:flex-end;text-align:right}
   .ios .ck .ck-shot[open]{position:static}
 }
 /* 常用开关：和今日通告并排；第一组摊开，其余收进「更多开关」 */
-.ios .card.qk{padding:6px 20px 14px}
-.ios .qk-more{border-top:1px solid var(--line);margin-top:4px;padding-top:10px}
-.ios .qk-more>summary{cursor:pointer;list-style:none;display:flex;align-items:baseline;gap:8px;padding:6px 0;font-weight:600;color:var(--dusk)}
+.ios .card.qk{padding:4px 20px 12px}
+.ios .qk-more{border-top:1px solid var(--line);margin-top:4px;padding-top:8px}
+.ios .qk-more>summary{cursor:pointer;list-style:none;display:flex;align-items:baseline;gap:8px;padding:4px 0;font-weight:600;color:var(--dusk)}
 .ios .qk-more>summary::-webkit-details-marker{display:none}
 .ios .qk-more>summary::after{content:" ▾";color:var(--mute)}
 .ios .qk-more[open]>summary::after{content:" ▴"}
-.ios .qk-more>summary .qk-n{font-weight:400;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.ios .qk-more>summary .qk-n{font-weight:400;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 
 /* 两列：通告 + 待办 */
-.ios .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:28px;margin:0 0 36px;align-items:start}
+.ios .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:24px;margin:0 0 32px;align-items:start}
 .ios .cols>*{min-width:0}   /* 手机上一列时别被里面的长行撑宽（以前总览在 390 宽的手机上能左右拖） */
-.ios .time{flex:none;min-width:58px;text-align:center;font:700 15px var(--sans);font-variant-numeric:tabular-nums;padding:5px 0;border-radius:9px;background:var(--soft);color:var(--mute)}
+.ios .time{flex:none;min-width:58px;text-align:center;font:700 16px/24px var(--sans);font-variant-numeric:tabular-nums;padding:4px 0;border-radius:8px;background:var(--soft);color:var(--mute)}
 .ios .grow.done{opacity:.5}
 .ios .todo-act a.tx{color:inherit;text-decoration:none}
 .ios .todo-act a.tx:hover b{text-decoration:underline}
 .ios .todo-act form{flex:none}
-.ios .qk .group{padding:0;margin:0 0 18px}
+.ios .qk .group{padding:0;margin:0 0 16px}
 .ios .qk .group:last-child{margin-bottom:0}
 .ios .qk .grow{padding:12px 0}
 .ios .qk .grow+.grow::before{left:0}
 .ios .qk-t{margin-left:0}
-.ios .qk-go{flex:none;font-size:13px;color:var(--mute);white-space:nowrap}
+.ios .qk-go{flex:none;font-size:14px;color:var(--mute);white-space:nowrap}
 .ios .qk-go:hover{color:var(--ink)}
 .ios .qk-v{flex:none;font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}
-.ios .qk-sub{margin:0 0 18px}
-.ios .qk-sub>summary{cursor:pointer;list-style:none;display:flex;align-items:baseline;gap:8px;margin-bottom:6px}
+.ios .qk-sub{margin:0 0 16px}
+.ios .qk-sub>summary{cursor:pointer;list-style:none;display:flex;align-items:baseline;gap:8px;margin-bottom:4px}
 .ios .qk-sub>summary::-webkit-details-marker{display:none}
 .ios .qk-sub>summary::before{content:"›";display:inline-block;transition:transform .15s}
 .ios .qk-sub[open]>summary::before{transform:rotate(90deg)}
 .ios .qk-n{font-weight:400;color:var(--mute);text-transform:none;letter-spacing:0}
 .ios .qk-sub:not([open]){margin-bottom:12px}
 .ios .grow.next .time{background:var(--dusk);color:var(--dusk-ink)}
-.ios .pill{flex:none;font-size:12px;font-weight:600;padding:2px 10px;border-radius:999px;background:color-mix(in srgb,var(--dusk) 14%,transparent);color:var(--dusk)}
+.ios .pill{flex:none;font-size:12px;line-height:20px;font-weight:600;padding:2px 12px;border-radius:999px;background:color-mix(in srgb,var(--dusk) 14%,transparent);color:color-mix(in srgb,var(--dusk) 76%,var(--ink))}
 
 /* 可展开的卡片（房间、角色与群、报错日志）：标题行 + 数量 + 箭头 */
 .ios details.dcard{margin:0 0 16px;overflow:hidden}
-.ios details.dcard>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:14px;padding:16px 20px;min-height:64px;transition:background-color .15s ease}
+.ios details.dcard>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:12px;padding:12px 20px;min-height:64px;transition:background-color .15s ease}
 .ios details.dcard>summary::-webkit-details-marker{display:none}
 .ios details.dcard>summary:hover{background:var(--soft)}
 .ios details.dcard>summary .tx{flex:1;min-width:0}
-.ios details.dcard>summary .tx b{display:block;font:600 16px var(--sans)}
-.ios details.dcard>summary .tx span{display:block;color:var(--mute);font-size:13px}
+.ios details.dcard>summary .tx b{display:block;font:600 16px/24px var(--sans)}
+.ios details.dcard>summary .tx span{display:block;color:var(--mute);font-size:14px}
 .ios details.dcard>summary .chev{transition:transform .2s ease}
 .ios details.dcard[open]>summary .chev{transform:rotate(135deg)}
 .ios details.dcard[open]>summary{border-bottom:1px solid var(--line)}
-.ios details.dcard .body{padding:20px 24px 24px}
-.ios .errrow{padding:14px 0;border-bottom:1px solid var(--line)}
+.ios details.dcard .body{padding:16px 24px}
+.ios .errrow{padding:12px 0;border-bottom:1px solid var(--line)}
 .ios .errrow:last-of-type{border-bottom:0}
 .ios .errrow summary{cursor:pointer}
 
 @media (max-width:860px){.ios .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:720px){
-  .ios .lt{font-size:32px}
+  .ios .lt{font-size:32px;line-height:40px}
   .ios .tiles{gap:12px}
   .ios .cols{grid-template-columns:1fr;gap:24px}
-  .ios .grow{padding:14px 16px}
+  .ios .grow{padding:12px 16px}
   .ios .grow+.grow::before{left:16px}
-  .ios details.dcard .body{padding:16px 16px 20px}
+  .ios details.dcard .body{padding:12px 16px}
 }
 @media (prefers-reduced-motion: reduce){a.tile:hover,a.tile:active{transform:none}}
 </style>
@@ -113,7 +113,7 @@ a.tile:active{transform:scale(.97)}
 {% block body %}
 {% set nx = (d.sheet|selectattr('state','equalto','next')|list|first) if d.sheet else none %}
 {% set facts = d.facts %}
-{% set fact_ico = [('person','c-pink',url_for('god_page')),('door','c-blue',url_for('backup_pool_page')),('chat','c-green',url_for('reviews_page', tab='sms')),('mail','c-orange',url_for('lovemail_page')),('link','c-purple',url_for('relations_page'))] %}
+{% set fact_ico = [('person','c-pink',url_for('god_page')),('door','c-blue',url_for('backup_pool_page')),('chat','c-green',url_for('reviews_page', tab='sms')),('mail','c-orange',url_for('lovemail_page') if 'lovemail_page' not in disabled_nav else ''),('link','c-purple',url_for('relations_page') if 'relations_page' not in disabled_nav else '')] %}
 <div class="ios">
 {#- 总览一屏看完（作者 2026-12-04 定）：顶上一句话说现在几点、下一件事；接着是出问题的提醒和「还要做的事」；
     数字只留一排；今日通告和常用开关并排；不常用的开关收起来。原来那块大的「现在 08:08」渐变卡片和顶上的时间重复，去掉了 -#}
@@ -122,7 +122,7 @@ a.tile:active{transform:scale(.97)}
 {% for b in d.offline %}
 <section class="callout bad" role="alert">
   <b>{{ '这个机器人' if b.mine else '机器人' }}（{{ b.id }}）不在线</b>
-  <p class="note" style="margin:6px 0 0">{% if b.mine %}群里发指令不会有反应，短信、提醒都发不出去（会先记下，连上后补发）。{% endif %}最后一次在线：{{ b.seen_txt }}。看看服务有没有在运行、QQ 开放平台里机器人有没有被停用。<a href="{{ url_for('bots_page') }}">去「机器人」页</a></p>
+  <p class="note" style="margin:4px 0 0">{% if b.mine %}群里发指令不会有反应，短信、提醒都发不出去（会先记下，连上后补发）。{% endif %}最后一次在线：{{ b.seen_txt }}。看看服务有没有在运行、QQ 开放平台里机器人有没有被停用。<a href="{{ url_for('bots_page') }}">去「机器人」页</a></p>
 </section>
 {% endfor %}
 {% if author_notices %}
@@ -177,7 +177,7 @@ a.tile:active{transform:scale(.97)}
 <div class="tiles">
   {% for k, v in facts %}
   {% set meta = fact_ico[loop.index0] if loop.index0 < fact_ico|length else ('bell','c-gray','#') %}
-  <a class="card tile" href="{{ meta[2] }}"><span class="v">{{ v }}</span><span class="n">{{ k }}</span></a>
+  <a class="card tile"{% if meta[2] %} href="{{ meta[2] }}"{% endif %}><span class="v">{{ v }}</span><span class="n">{{ k }}</span></a>
   {% endfor %}
 </div>
 
@@ -255,11 +255,11 @@ a.tile:active{transform:scale(.97)}
     <div class="tx"><b>报错日志</b><span>{% if err_serious %}{{ err_serious }} 条报错{% if err_notices %}，{{ err_notices }} 条提醒{% endif %}{% elif err_notices %}一切正常，{{ err_notices }} 条提醒{% else %}一切正常{% endif %}</span></div>
     <span class="badge{{ ' bad' if err_serious }}">{{ err_serious }}</span><i class="chev" aria-hidden="true"></i></summary>
   <div class="body">
-    <p class="note" style="margin:0 0 12px">程序出错、或上次没有正常退出（崩溃）时自动记在这里，不用你做什么。「提醒」是出了小岔子但程序自己兜住了（比如连接断了一下、发图失败改发文字），偶尔有几条不用管。超过一天的会自动清掉。{% if err_url %}每小时自动发到你填的报错接收地址。{% else %}没有填报错接收地址，只存在本机（在「功能与设置」的基础设置里填）。{% endif %}</p>
+    <p class="note" style="margin:0 0 12px">程序出错、或上次没有正常退出（崩溃）时自动记在这里，不用你做什么。「提醒」是出了小岔子但程序自己兜住了（比如连接断了一下、发图失败改发文字），偶尔有几条不用管。超过一天的会自动清掉。{% if err_url %}每小时自动发到你填的报错接收地址。{% else %}没有填报错接收地址，只存在本机（在「功能」的基础设置里填）。{% endif %}</p>
     <p class="note" style="margin:0 0 12px">联系 QQ：{% if err_contact %}<b class="tabular">{{ err_contact }}</b>（报错发给作者时会带上，作者需要时可以加你）{% else %}没填（选填：填了以后报错发给作者时会带上，作者需要时可以加你）{% endif %}　<a href="{{ url_for('extensions_page', open='contact_qq') }}">{{ '改' if err_contact else '去填' }}</a></p>
     <p class="note" style="margin:0 0 12px">运行记录：{% if runlog_ok %}作者排查问题时可以调最近的运行记录（不带聊天内容，QQ 号、群号只留后 4 位）。{% if runlog_sent %}上次发给作者：<span class="tabular">{{ runlog_sent|ts }}</span>。{% endif %}
       <form method="post" action="{{ url_for('runlog_send') }}" style="display:inline">{{ csrf() }}<button class="btn sm ghost">马上发给作者</button></form>
-      {% else %}没有允许作者调取（在「功能与设置」的基础设置里打开「允许作者调取运行记录」）。{% endif %}</p>
+      {% else %}没有允许作者调取（在「功能」的基础设置里打开「允许作者调取运行记录」）。{% endif %}</p>
     {% for e in errors %}
     <div class="errrow">
       {# 装的人多半没有电脑基础：只有「要你设置」的那种直接写给他看；程序自己的错写一句人话，原文收进「给作者看的原文」（作者 2026-12-01 定） #}
@@ -267,11 +267,11 @@ a.tile:active{transform:scale(.97)}
       <span class="tabular muted">{{ e.ts|ts }}</span>{% if e.reported and e.kind != 'config' %} <span class="muted">· 已发给作者</span>{% endif %}
       {% if e.kind in ('config', 'notice') %}<div>{{ e.message }}</div>
       {% else %}<div>{{ '程序上次没有正常退出，已经自动重新开起来了。' if e.kind == 'crash' else '程序里出了个错。' }}{{ '已经自动发给作者，不用你处理。' if err_url else '不用你处理；想让作者看看，就把下面的原文发给作者。' }}</div>{% endif %}
-      {% if e.kind not in ('config', 'notice') or e.trace %}<details><summary class="muted">给作者看的原文</summary><pre style="white-space:pre-wrap;font-size:12px;overflow-wrap:anywhere">{% if e.kind not in ('config', 'notice') %}{{ e.source }}：{{ e.message }}
+      {% if e.kind not in ('config', 'notice') or e.trace %}<details><summary class="muted">给作者看的原文</summary><pre style="white-space:pre-wrap;font-size:12px;line-height:20px;overflow-wrap:anywhere">{% if e.kind not in ('config', 'notice') %}{{ e.source }}：{{ e.message }}
 {% endif %}{{ e.trace }}</pre></details>{% endif %}
     </div>
     {% else %}<p class="empty">没有报错。</p>{% endfor %}
-    {% if errors %}<form method="post" action="{{ url_for('errors_clear') }}" style="margin-top:14px">{{ csrf() }}<button class="btn sm ghost">清空</button></form>{% endif %}
+    {% if errors %}<form method="post" action="{{ url_for('errors_clear') }}" style="margin-top:12px">{{ csrf() }}<button class="btn sm ghost">清空</button></form>{% endif %}
   </div>
 </details>
 
@@ -305,13 +305,13 @@ a.tile:active{transform:scale(.97)}
   </form>
 </dialog>
 <style>
-.cq{border:1px solid var(--card-line);border-radius:14px;background:var(--surface);color:var(--ink);padding:26px 26px 22px;width:min(440px,calc(100vw - 32px));box-shadow:0 24px 60px -20px rgb(0 0 0 / .45)}
+.cq{border:1px solid var(--card-line);border-radius:12px;background:var(--surface);color:var(--ink);padding:16px 24px;width:min(440px,calc(100vw - 32px));box-shadow:0 24px 60px -20px rgb(0 0 0 / .45)}
 .cq::backdrop{background:rgb(10 10 25 / .45)}
-.cq h2{font:700 21px/1.35 var(--sans);margin:0 0 10px}
-.cq p{margin:0 0 10px}
-.cq .cq-note{color:var(--mute);font-size:13.5px;margin-bottom:18px}
-.cq label{display:block;font-weight:600;font-size:14px;margin-bottom:6px}
-.cq-act{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+.cq h2{font:700 20px/28px var(--sans);margin:0 0 8px}
+.cq p{margin:0 0 8px}
+.cq .cq-note{color:var(--mute);font-size:14px;margin-bottom:16px}
+.cq label{display:block;font-weight:600;font-size:14px;margin-bottom:4px}
+.cq-act{display:flex;gap:12px;flex-wrap:wrap;margin-top:16px}
 </style>
 <script>
 /* 每次打开总览都弹，直到点了「保存」或「不用了」。按 Esc 只是这次先关掉，这个浏览器标签页里不再弹 */

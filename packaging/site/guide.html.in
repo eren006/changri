@@ -42,7 +42,7 @@
   --shadow:0 1px 0 rgba(255,255,255,.08) inset,0 0 0 1px rgba(255,255,255,.06) inset,0 30px 60px -28px rgba(0,0,0,.7);color-scheme:dark}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth;scroll-padding-top:84px}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.8 var(--sans);-webkit-font-smoothing:antialiased;overflow-x:hidden;position:relative}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/28px var(--sans);-webkit-font-smoothing:antialiased;overflow-x:hidden;position:relative}
 /* soft ambient light behind all the glass */
 body::before{content:"";position:fixed;inset:-10%;z-index:-1;pointer-events:none;
   background:radial-gradient(40% 35% at 18% 22%,rgba(212,169,74,.38),transparent 70%),
@@ -53,7 +53,7 @@ body::before{content:"";position:fixed;inset:-10%;z-index:-1;pointer-events:none
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) body::before{background:radial-gradient(40% 35% at 18% 22%,rgba(184,137,42,.28),transparent 70%),radial-gradient(45% 40% at 80% 75%,rgba(138,100,20,.22),transparent 70%)}}
 a{color:var(--accent);text-decoration:none}
 a:hover{text-decoration:underline;text-underline-offset:3px}
-code{font-family:var(--mono);font-size:.86em;background:var(--code);border:1px solid var(--hair);padding:.08em .45em;border-radius:6px}
+code{font-family:var(--mono);font-size:.86em;background:var(--code);border:1px solid var(--hair);padding:.08em .45em;border-radius:8px}
 ::selection{background:rgba(201,160,67,.3)}
 .wrap{max-width:1180px;margin:0 auto;padding:0 24px}
 .glass,.feat,.cmd,.play,.tbl,.gloss div,.callout,.anat,.phone,.season,.ex .chat,.kbtn,.ibtn,.search{
@@ -62,23 +62,25 @@ code{font-family:var(--mono);font-size:.86em;background:var(--code);border:1px s
 
 /* ---------- top bar ---------- */
 .top{position:sticky;top:0;z-index:40;padding:12px 0}
-.top .wrap{display:flex;align-items:center;gap:18px;height:56px;background:var(--glass2);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);padding:0 10px 0 18px;max-width:1150px}
-.brand{display:flex;align-items:center;gap:9px;color:var(--ink);font-weight:700;font-size:17px;letter-spacing:.02em;white-space:nowrap}
+.top .wrap{display:flex;align-items:center;gap:16px;height:56px;background:var(--glass2);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:0 12px 0 20px;max-width:1150px}
+.brand{display:flex;align-items:center;gap:8px;color:var(--ink);font-weight:700;font-size:16px;letter-spacing:.02em;white-space:nowrap}
 .brand:hover{text-decoration:none}
 .brand .mark{width:22px;height:22px;border-radius:50%;flex:none;background:radial-gradient(circle at 32% 28%,#fff 0,#f1e2b8 22%,#c9a043 58%,#6d4e0e 100%);box-shadow:0 3px 8px -2px rgba(109,78,14,.5)}
 .brand small{font-weight:500;color:var(--faint);font-size:14px}
 nav.main{display:flex;gap:2px;margin-left:8px}
-nav.main a{color:var(--mute);padding:6px 13px;border-radius:999px;font-size:14px;white-space:nowrap;font-weight:500}
+nav.main a{color:var(--mute);padding:4px 12px;border-radius:999px;font-size:14px;white-space:nowrap;font-weight:500}
 nav.main a:hover{color:var(--ink);text-decoration:none;background:rgba(255,255,255,.35)}
+@media (max-width:1320px){nav.main a{padding:4px 8px}}
 nav.main a.on{color:var(--ink);background:var(--glass2);box-shadow:0 0 0 1px var(--line) inset,0 2px 8px -4px rgba(90,65,15,.3)}
 .top .sp{flex:1}
-.kbtn{display:flex;align-items:center;gap:10px;color:var(--faint);border-radius:999px;padding:6px 8px 6px 14px;font:inherit;font-size:13px;cursor:pointer;min-width:190px;box-shadow:none}
+.kbtn{display:flex;align-items:center;gap:12px;color:var(--faint);border-radius:999px;padding:4px 8px 4px 16px;font:inherit;font-size:14px;cursor:pointer;min-width:190px;box-shadow:none}
 .kbtn:hover{color:var(--mute)}
+.kbtn .lbl{white-space:nowrap}
 .kbtn kbd{margin-left:auto}
-kbd{font-family:var(--mono);font-size:11px;border:1px solid var(--line2);border-radius:6px;padding:1px 6px;color:var(--mute);background:var(--glass2)}
+kbd{font-family:var(--mono);font-size:12px;line-height:20px;border:1px solid var(--line2);border-radius:8px;padding:1px 8px;color:var(--mute);background:var(--glass2)}
 .ibtn{width:36px;height:36px;border-radius:50%;color:var(--mute);display:grid;place-items:center;cursor:pointer;flex:none;box-shadow:none}
 .ibtn:hover{color:var(--ink)}
-.ver{font-family:var(--mono);font-size:12px;color:#fff;background:var(--btn);border-radius:999px;padding:4px 12px;white-space:nowrap}
+.ver{font-family:var(--mono);font-size:12px;line-height:20px;color:#fff;background:var(--btn);border-radius:999px;padding:4px 12px;white-space:nowrap}
 :root[data-theme="dark"] .ver{color:var(--btn-ink)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .ver{color:var(--btn-ink)}}
 .menu{display:none}
@@ -104,122 +106,122 @@ kbd{font-family:var(--mono);font-size:11px;border:1px solid var(--line2);border-
 @keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
 
 /* ---------- hero ---------- */
-.hero{position:relative;padding:36px 0 72px}
-.frame{position:relative;border-radius:34px;padding:56px;background:rgba(255,255,255,.22);border:1px solid var(--line);box-shadow:var(--shadow);}
-.frame .inner{position:relative;z-index:1;display:grid;grid-template-columns:1.1fr .9fr;gap:40px;align-items:center}
-.lavcard{position:relative;border-radius:26px;padding:44px 40px;background:var(--lavgrad);border:1px solid rgba(255,255,255,.7);box-shadow:var(--shadow);overflow:hidden}
+.hero{position:relative;padding:32px 0 72px}
+.frame{position:relative;border-radius:16px;padding:48px;background:rgba(255,255,255,.22);border:1px solid var(--line);box-shadow:var(--shadow);}
+.frame .inner{position:relative;z-index:1;display:grid;grid-template-columns:1.1fr .9fr;gap:32px;align-items:center}
+.lavcard{position:relative;border-radius:16px;padding:48px 32px;background:var(--lavgrad);border:1px solid rgba(255,255,255,.7);box-shadow:var(--shadow);overflow:hidden}
 .lavcard::after{content:"";position:absolute;inset:0;pointer-events:none;background-image:radial-gradient(circle,rgba(255,255,255,.9) 0 1px,transparent 1.5px);background-size:23px 29px;opacity:.5;-webkit-mask:linear-gradient(120deg,transparent 30%,#000);mask:linear-gradient(120deg,transparent 30%,#000)}
-.eyebrow{font-size:12.5px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--plum);margin:0 0 16px;display:inline-flex;align-items:center;gap:8px;padding:4px 12px;border-radius:999px;background:rgba(255,255,255,.5);border:1px solid rgba(255,255,255,.8)}
+.eyebrow{font-size:12px;line-height:20px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--plum);margin:0 0 16px;display:inline-flex;align-items:center;gap:8px;padding:4px 12px;border-radius:999px;background:rgba(255,255,255,.5);border:1px solid rgba(255,255,255,.8)}
 :root[data-theme="dark"] .eyebrow{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.12)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .eyebrow{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.12)}}
-.hero h1{font-weight:700;font-size:clamp(32px,4.4vw,52px);line-height:1.2;letter-spacing:-.005em;margin:0 0 18px}
+.hero h1{font-weight:700;font-size:clamp(32px,4.4vw,52px);line-height:1.2;letter-spacing:-.005em;margin:0 0 16px}
 .hero h1 em{font-style:normal;color:#fff;text-shadow:0 2px 18px rgba(109,78,14,.45)}
 :root[data-theme="dark"] .hero h1 em{color:var(--plum);text-shadow:none}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .hero h1 em{color:var(--plum);text-shadow:none}}
-.hero p.lead{font-size:15.5px;color:color-mix(in srgb,var(--ink) 75%,transparent);max-width:32em;margin:0 0 28px}
-.cta{display:flex;gap:10px;flex-wrap:wrap;position:relative;z-index:1}
-.btn{display:inline-flex;align-items:center;gap:8px;padding:10px 20px;border-radius:999px;font-weight:600;font-size:14.5px;border:1px solid transparent;cursor:pointer;font-family:inherit;transition:transform .15s,box-shadow .15s}
+.hero p.lead{font-size:16px;color:color-mix(in srgb,var(--ink) 75%,transparent);max-width:32em;margin:0 0 24px}
+.cta{display:flex;gap:12px;flex-wrap:wrap;position:relative;z-index:1}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:12px 20px;border-radius:999px;font-weight:600;font-size:14px;border:1px solid transparent;cursor:pointer;font-family:inherit;transition:transform .15s,box-shadow .15s}
 .btn:hover{text-decoration:none;transform:translateY(-1px)}
 .btn.pri{background:var(--btn);color:var(--btn-ink);box-shadow:0 10px 20px -10px rgba(35,28,14,.6)}
 .btn.sec{background:rgba(255,255,255,.35);color:var(--ink);border-color:rgba(29,27,34,.55)}
 :root[data-theme="dark"] .btn.sec{border-color:rgba(255,255,255,.35);background:rgba(255,255,255,.06)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .btn.sec{border-color:rgba(255,255,255,.35);background:rgba(255,255,255,.06)}}
-.meta{display:flex;gap:12px;margin-top:30px;color:var(--mute);font-size:12.5px;flex-wrap:wrap;position:relative;z-index:1}
-.meta div{padding:10px 14px;border-radius:16px;background:rgba(255,255,255,.4);border:1px solid rgba(255,255,255,.75)}
+.meta{display:flex;gap:12px;margin-top:32px;color:var(--mute);font-size:12px;line-height:20px;flex-wrap:wrap;position:relative;z-index:1}
+.meta div{padding:12px 16px;border-radius:16px;background:rgba(255,255,255,.4);border:1px solid rgba(255,255,255,.75)}
 :root[data-theme="dark"] .meta div{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.1)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .meta div{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.1)}}
-.meta b{display:block;font-size:20px;font-weight:700;color:var(--ink);line-height:1.2}
+.meta b{display:block;font-size:20px;font-weight:700;color:var(--ink);line-height:28px}
 
 /* chat demo */
-.phone{position:relative;border-radius:26px;overflow:hidden}
-.phone .bar{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--hair);font-size:13.5px}
-.phone .bar .av{width:30px;height:30px;border-radius:50%;background:radial-gradient(circle at 32% 28%,#fff 0,#f1e2b8 20%,#c9a043 60%,#6d4e0e);color:#fff;display:grid;place-items:center;font-weight:700;font-size:12px}
-.phone .bar small{color:var(--faint);display:block;font-size:11.5px;line-height:1.3}
-.chat{padding:18px;display:flex;flex-direction:column;gap:10px;min-height:340px}
-.msg{max-width:86%;padding:9px 13px;border-radius:16px;font-size:13.5px;line-height:1.6;white-space:pre-wrap;opacity:0;transform:translateY(6px);transition:opacity .35s,transform .35s}
+.phone{position:relative;border-radius:16px;overflow:hidden}
+.phone .bar{display:flex;align-items:center;gap:12px;padding:12px 20px;border-bottom:1px solid var(--hair);font-size:14px}
+.phone .bar .av{width:30px;height:30px;border-radius:50%;background:radial-gradient(circle at 32% 28%,#fff 0,#f1e2b8 20%,#c9a043 60%,#6d4e0e);color:#fff;display:grid;place-items:center;font-weight:700;font-size:12px;line-height:20px}
+.phone .bar small{color:var(--faint);display:block;font-size:12px;line-height:20px}
+.chat{padding:16px;display:flex;flex-direction:column;gap:12px;min-height:340px}
+.msg{max-width:86%;padding:8px 12px;border-radius:16px;font-size:14px;line-height:24px;white-space:pre-wrap;opacity:0;transform:translateY(6px);transition:opacity .35s,transform .35s}
 .msg.show{opacity:1;transform:none}
-.msg.me{align-self:flex-end;background:var(--btn);color:var(--btn-ink);border-bottom-right-radius:5px;font-family:var(--mono);font-size:12.5px}
-.msg.bot{align-self:flex-start;background:rgba(255,255,255,.65);border:1px solid rgba(255,255,255,.9);border-bottom-left-radius:5px}
+.msg.me{align-self:flex-end;background:var(--btn);color:var(--btn-ink);border-bottom-right-radius:4px;font-family:var(--mono);font-size:12px;line-height:20px}
+.msg.bot{align-self:flex-start;background:rgba(255,255,255,.65);border:1px solid rgba(255,255,255,.9);border-bottom-left-radius:4px}
 :root[data-theme="dark"] .msg.bot{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.1)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .msg.bot{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.1)}}
-.msg .who{display:block;font-size:11px;color:var(--faint);margin-bottom:2px;font-family:var(--sans)}
+.msg .who{display:block;font-size:12px;line-height:20px;color:var(--faint);margin-bottom:2px;font-family:var(--sans)}
 .chat.static .msg{opacity:1;transform:none}
 
 /* ---------- sections ---------- */
 .band{padding:72px 0;position:relative}
 .band.alt{background:transparent}
-.shead{display:flex;align-items:end;justify-content:space-between;gap:24px;margin-bottom:36px;flex-wrap:wrap}
+.shead{display:flex;align-items:end;justify-content:space-between;gap:24px;margin-bottom:32px;flex-wrap:wrap}
 .shead h2{font-weight:700;font-size:clamp(26px,3vw,36px);line-height:1.3;margin:0}
 .shead p{color:var(--mute);margin:0;max-width:34em}
-.num{display:inline-block;font-size:12px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--lav);margin-bottom:10px}
+.num{display:inline-block;font-size:12px;line-height:20px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--lav);margin-bottom:8px}
 .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
-.feat{border-radius:22px;padding:24px 22px 22px;position:relative;transition:transform .25s,box-shadow .25s}
+.feat{border-radius:16px;padding:16px 24px;position:relative;transition:transform .25s,box-shadow .25s}
 .feat:hover{transform:translateY(-3px)}
 .feat .ic{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;color:#fff;margin-bottom:16px;background:radial-gradient(circle at 32% 28%,#fff 0,#ecdba8 16%,#c9a043 55%,#8a6414);box-shadow:0 10px 18px -8px rgba(109,78,14,.6)}
-.feat h3{font-size:17px;margin:0 0 6px;font-weight:600}
+.feat h3{font-size:16px;margin:0 0 4px;font-weight:600}
 .feat p{margin:0;color:var(--mute);font-size:14px}
-.feat .cmds{margin-top:14px;display:flex;flex-wrap:wrap;gap:6px}
-.chip{font-family:var(--mono);font-size:11.5px;padding:3px 10px;border-radius:999px;border:1px solid var(--line2);color:var(--mute);background:rgba(255,255,255,.4);cursor:pointer;white-space:nowrap}
+.feat .cmds{margin-top:12px;display:flex;flex-wrap:wrap;gap:8px}
+.chip{font-family:var(--mono);font-size:12px;line-height:20px;padding:4px 12px;border-radius:999px;border:1px solid var(--line2);color:var(--mute);background:rgba(255,255,255,.4);cursor:pointer;white-space:nowrap}
 .chip:hover{color:var(--ink);border-color:var(--lav)}
 :root[data-theme="dark"] .chip{background:rgba(255,255,255,.04)}
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .chip{background:rgba(255,255,255,.04)}}
 
 /* season strip */
-.season{display:grid;grid-template-columns:repeat(5,1fr);gap:0;border-radius:24px;overflow:hidden}
-.season > div{padding:24px 22px;border-right:1px solid var(--hair);position:relative}
+.season{display:grid;grid-template-columns:repeat(5,1fr);gap:0;border-radius:16px;overflow:hidden}
+.season > div{padding:16px 24px;border-right:1px solid var(--hair);position:relative}
 .season > div:last-child{border-right:0}
-.season .d{display:inline-grid;place-items:center;width:38px;height:38px;border-radius:50%;font-size:13px;font-weight:700;color:#fff;background:radial-gradient(circle at 32% 28%,#fff 0,#ecdba8 14%,#c9a043 55%,#8a6414)}
-.season h4{margin:14px 0 4px;font-size:15.5px;font-weight:600}
-.season p{margin:0;color:var(--mute);font-size:13.5px}
+.season .d{display:inline-grid;place-items:center;width:38px;height:38px;border-radius:50%;font-size:14px;font-weight:700;color:#fff;background:radial-gradient(circle at 32% 28%,#fff 0,#ecdba8 14%,#c9a043 55%,#8a6414)}
+.season h4{margin:12px 0 4px;font-size:16px;font-weight:600}
+.season p{margin:0;color:var(--mute);font-size:14px}
 
 /* ---------- doc layout ---------- */
-.doc{display:grid;grid-template-columns:230px minmax(0,1fr);gap:48px;padding-top:28px;padding-bottom:96px}
-.toc{position:sticky;top:96px;align-self:start;max-height:calc(100vh - 120px);overflow:auto;font-size:13.5px;padding:16px 10px;border-radius:20px;background:var(--glass);border:1px solid var(--line);box-shadow:var(--shadow);}
-.toc .t{font-size:11.5px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--lav);margin:0 0 8px 10px}
-.toc a{display:block;color:var(--mute);padding:6px 10px;border-radius:10px;line-height:1.45}
+.doc{display:grid;grid-template-columns:230px minmax(0,1fr);gap:48px;padding-top:24px;padding-bottom:96px}
+.toc{position:sticky;top:96px;align-self:start;max-height:calc(100vh - 120px);overflow:auto;font-size:14px;padding:16px 12px;border-radius:12px;background:var(--glass);border:1px solid var(--line);box-shadow:var(--shadow);}
+.toc .t{font-size:12px;line-height:20px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--lav);margin:0 0 8px 12px}
+.toc a{display:block;color:var(--mute);padding:4px 12px;border-radius:8px;line-height:1.45}
 .toc a:hover{color:var(--ink);text-decoration:none;background:rgba(255,255,255,.35)}
 .toc a.on{color:var(--ink);background:var(--glass2);box-shadow:0 0 0 1px var(--line) inset;font-weight:600}
 .toc a.on::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--lav);margin-right:8px;vertical-align:2px}
 article{min-width:0;max-width:800px;position:relative}
 .ptitle{font-weight:700;font-size:clamp(30px,3.6vw,42px);line-height:1.25;margin:0 0 12px}
-.psub{color:var(--mute);font-size:16px;margin:0 0 36px;max-width:38em}
-article h2{font-size:23px;font-weight:700;margin:60px 0 16px;padding-top:8px;display:flex;align-items:center;gap:12px}
-article h2 .n{display:inline-grid;place-items:center;width:32px;height:32px;border-radius:50%;font-size:12px;font-weight:700;color:#fff;flex:none;background:radial-gradient(circle at 32% 28%,#fff 0,#ecdba8 14%,#c9a043 55%,#8a6414);box-shadow:0 6px 12px -6px rgba(109,78,14,.6)}
-article h3{font-size:17.5px;margin:32px 0 10px;font-weight:600}
+.psub{color:var(--mute);font-size:16px;margin:0 0 32px;max-width:38em}
+article h2{font-size:24px;line-height:32px;font-weight:700;margin:64px 0 16px;padding-top:8px;display:flex;align-items:center;gap:12px}
+article h2 .n{display:inline-grid;place-items:center;width:32px;height:32px;border-radius:50%;font-size:12px;line-height:20px;font-weight:700;color:#fff;flex:none;background:radial-gradient(circle at 32% 28%,#fff 0,#ecdba8 14%,#c9a043 55%,#8a6414);box-shadow:0 6px 12px -6px rgba(109,78,14,.6)}
+article h3{font-size:20px;line-height:28px;margin:32px 0 8px;font-weight:600}
 article p,article li{color:color-mix(in srgb,var(--ink) 84%,var(--mute))}
 article ul,article ol{padding-left:1.3em}
-article li{margin:5px 0}
-hr.orn{border:0;height:1px;background:linear-gradient(90deg,transparent,var(--line2),transparent);margin:52px 0}
+article li{margin:4px 0}
+hr.orn{border:0;height:1px;background:linear-gradient(90deg,transparent,var(--line2),transparent);margin:48px 0}
 
-.callout{border-radius:18px;padding:15px 18px 15px 50px;position:relative;margin:20px 0;font-size:14.5px}
+.callout{border-radius:12px;padding:16px 20px 16px 48px;position:relative;margin:20px 0;font-size:14px}
 .callout::before{content:"";position:absolute;left:18px;top:18px;width:18px;height:18px;border-radius:50%;background:radial-gradient(circle at 32% 28%,#fff 0,#ecdba8 16%,#c9a043 55%,#8a6414)}
 .callout.warn::before{background:radial-gradient(circle at 32% 28%,#fff 0,#f3d9c3 18%,#d39a6a 60%,#a86a3e)}
 .callout b{color:var(--ink)}
 .callout p{margin:0}
 
-.cmdline{display:flex;align-items:center;gap:10px;background:#231c0e;color:#f3ecdc;border-radius:16px;padding:12px 12px 12px 18px;font-family:var(--mono);font-size:13.5px;margin:14px 0;overflow-x:auto;box-shadow:0 18px 30px -18px rgba(35,28,14,.6)}
+.cmdline{display:flex;align-items:center;gap:12px;background:#231c0e;color:#f3ecdc;border-radius:16px;padding:12px 12px 12px 20px;font-family:var(--mono);font-size:14px;margin:12px 0;overflow-x:auto;box-shadow:0 18px 30px -18px rgba(35,28,14,.6)}
 .cmdline .pr{color:var(--lav2);user-select:none}
 .cmdline code{background:none;border:0;padding:0;color:inherit;white-space:pre;flex:1}
-.copy{flex:none;font:600 12px var(--sans);border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.06);color:inherit;border-radius:999px;padding:5px 12px;cursor:pointer}
+.copy{flex:none;font:600 12px/20px var(--sans);border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.06);color:inherit;border-radius:999px;padding:4px 12px;cursor:pointer}
 .copy:hover{background:rgba(255,255,255,.14)}
 
 /* steps */
 .steps{counter-reset:s;list-style:none;padding:0;margin:20px 0}
-.steps > li{counter-increment:s;position:relative;padding:0 0 24px 52px;margin:0}
-.steps > li::before{content:counter(s);position:absolute;left:0;top:0;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13px;color:var(--plum);background:var(--glass2);border:1px solid var(--line);box-shadow:var(--shadow)}
+.steps > li{counter-increment:s;position:relative;padding:0 0 24px 48px;margin:0}
+.steps > li::before{content:counter(s);position:absolute;left:0;top:0;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:14px;color:var(--plum);background:var(--glass2);border:1px solid var(--line);box-shadow:var(--shadow)}
 .steps > li::after{content:"";position:absolute;left:17px;top:40px;bottom:4px;width:1px;background:linear-gradient(var(--line2),transparent)}
 .steps > li:last-child::after{display:none}
-.steps > li > b:first-child{display:block;font-size:15.5px;font-weight:600;color:var(--ink);margin-bottom:2px;padding-top:5px}
+.steps > li > b:first-child{display:block;font-size:16px;font-weight:600;color:var(--ink);margin-bottom:2px;padding-top:4px}
 
 /* tabs */
-.tabs{display:inline-flex;gap:4px;padding:4px;background:var(--glass);border:1px solid var(--line);border-radius:999px;margin:8px 0 18px;}
-.tabs button{font:inherit;font-size:13.5px;border:0;background:transparent;color:var(--mute);padding:6px 18px;border-radius:999px;cursor:pointer;font-weight:600}
+.tabs{display:inline-flex;gap:4px;padding:4px;background:var(--glass);border:1px solid var(--line);border-radius:999px;margin:8px 0 16px;}
+.tabs button{font:inherit;font-size:14px;border:0;background:transparent;color:var(--mute);padding:4px 20px;border-radius:999px;cursor:pointer;font-weight:600}
 .tabs button.on{background:var(--btn);color:var(--btn-ink)}
 .pane{display:none}.pane.on{display:block}
 
 /* table */
-.tbl{width:100%;border-collapse:separate;border-spacing:0;font-size:14px;margin:16px 0;border-radius:20px;overflow:hidden}
-.tbl th{font-weight:600;text-align:left;font-size:11.5px;color:var(--faint);letter-spacing:.1em;padding:11px 16px;border-bottom:1px solid var(--hair);background:rgba(255,255,255,.25)}
+.tbl{width:100%;border-collapse:separate;border-spacing:0;font-size:14px;margin:16px 0;border-radius:12px;overflow:hidden}
+.tbl th{font-weight:600;text-align:left;font-size:12px;line-height:20px;color:var(--faint);letter-spacing:.1em;padding:12px 16px;border-bottom:1px solid var(--hair);background:rgba(255,255,255,.25)}
 .tbl td{padding:12px 16px;border-top:1px solid var(--hair);vertical-align:top}
 .tbl tr:nth-child(2) td{border-top:0}
 :root[data-theme="dark"] .tbl th{background:rgba(255,255,255,.04);color:var(--mute)}
@@ -228,16 +230,16 @@ hr.orn{border:0;height:1px;background:linear-gradient(90deg,transparent,var(--li
 .tblwrap{overflow-x:auto}
 
 /* glossary */
-.gloss{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin:18px 0}
-.gloss div{border-radius:18px;padding:14px 18px}
+.gloss{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin:16px 0}
+.gloss div{border-radius:12px;padding:12px 20px}
 .gloss dt{font-weight:600;margin-bottom:2px}
 .gloss dd{margin:0;color:var(--mute);font-size:14px}
 
 /* role switch */
-.roleswitch{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:-12px 0 32px;padding:14px 18px;border-radius:20px;font-size:14px;color:var(--mute);background:var(--lavgrad);border:1px solid rgba(255,255,255,.7);box-shadow:var(--shadow)}
+.roleswitch{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:-12px 0 32px;padding:12px 20px;border-radius:12px;font-size:14px;color:var(--mute);background:var(--lavgrad);border:1px solid rgba(255,255,255,.7);box-shadow:var(--shadow)}
 .roleswitch > span:first-child{color:var(--ink);font-weight:600}
 body[data-role="player"] .only-admin,body[data-role="admin"] .only-player{display:none!important}
-.tag{display:inline-block;font-size:11px;font-weight:600;padding:1px 9px;border-radius:999px;vertical-align:2px;margin-left:6px;white-space:nowrap}
+.tag{display:inline-block;font-size:12px;line-height:20px;font-weight:600;padding:1px 8px;border-radius:999px;vertical-align:2px;margin-left:8px;white-space:nowrap}
 .tag.a{color:#fff;background:#231c0e}
 :root[data-theme="dark"] .tag.a{color:#15120b;background:#f3ecdc}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .tag.a{color:#15120b;background:#f3ecdc}}
@@ -247,155 +249,155 @@ body[data-role="player"] .only-admin,body[data-role="admin"] .only-player{displa
 .tag.m.on{color:var(--amber);background:rgba(196,138,92,.15);border-color:transparent}
 
 /* example pair */
-.ex{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:16px 0}
-.ex .chat{min-height:0;border-radius:22px;padding:16px}
+.ex{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:16px 0}
+.ex .chat{min-height:0;border-radius:16px;padding:16px}
 .ex .note{font-size:14px;color:var(--mute);align-self:center}
 
 /* flow */
-.flow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:18px 0;font-size:13.5px}
-.flow span{background:var(--glass2);border:1px solid var(--line);box-shadow:var(--shadow);padding:6px 14px;border-radius:999px;font-weight:500}
+.flow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:16px 0;font-size:14px}
+.flow span{background:var(--glass2);border:1px solid var(--line);box-shadow:var(--shadow);padding:4px 16px;border-radius:999px;font-weight:500}
 .flow i{color:var(--lav);font-style:normal}
 
 /* anatomy */
-.anat{border-radius:24px;padding:30px 24px 20px;margin:20px 0}
-.anat .line{font-family:var(--mono);font-size:clamp(18px,3vw,28px);display:flex;flex-wrap:wrap;justify-content:center;gap:3px;margin-bottom:22px}
-.anat .line span{padding:4px 8px;border-radius:10px;border-bottom:3px solid var(--c);cursor:default;transition:background .15s}
+.anat{border-radius:16px;padding:32px 24px 20px;margin:20px 0}
+.anat .line{font-family:var(--mono);font-size:clamp(18px,3vw,28px);display:flex;flex-wrap:wrap;justify-content:center;gap:4px;margin-bottom:20px}
+.anat .line span{padding:4px 8px;border-radius:8px;border-bottom:3px solid var(--c);cursor:default;transition:background .15s}
 .anat .line span.on,.anat .line span:hover{background:color-mix(in srgb,var(--c) 22%,transparent)}
-.anat .parts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-.anat .parts div{padding:10px 12px;border-radius:12px;border-left:3px solid var(--c);background:rgba(255,255,255,.35);font-size:13.5px;transition:background .15s}
+.anat .parts{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.anat .parts div{padding:8px 12px;border-radius:12px;border-left:3px solid var(--c);background:rgba(255,255,255,.35);font-size:14px;transition:background .15s}
 :root[data-theme="dark"] .anat .parts div{background:rgba(255,255,255,.04)}
 .anat .parts div.on{background:color-mix(in srgb,var(--c) 18%,transparent)}
-.anat .parts b{display:block;font-size:13px}
+.anat .parts b{display:block;font-size:14px}
 .anat .parts span{color:var(--mute)}
 
 /* ---------- commands ---------- */
-.cbar{position:sticky;top:80px;z-index:20;padding:12px 0;margin-bottom:10px}
-.cbar .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
-.search{flex:1;min-width:220px;display:flex;align-items:center;gap:10px;border-radius:999px;padding:0 18px;height:46px;background:var(--glass2)}
+.cbar{position:sticky;top:80px;z-index:20;padding:12px 0;margin-bottom:8px}
+.cbar .row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.search{flex:1;min-width:220px;display:flex;align-items:center;gap:12px;border-radius:999px;padding:0 20px;height:46px;background:var(--glass2)}
 .search input{border:0;outline:0;background:transparent;font:inherit;color:var(--ink);flex:1;height:100%;min-width:0}
-.seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:3px;background:var(--glass2);box-shadow:var(--shadow)}
-.seg button{font:inherit;font-size:13px;border:0;background:transparent;color:var(--mute);padding:7px 14px;border-radius:999px;cursor:pointer;white-space:nowrap;font-weight:500}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:4px;background:var(--glass2);box-shadow:var(--shadow)}
+.seg button{font:inherit;font-size:14px;border:0;background:transparent;color:var(--mute);padding:8px 16px;border-radius:999px;cursor:pointer;white-space:nowrap;font-weight:500}
 .seg button.on{background:var(--btn);color:var(--btn-ink)}
-.cats{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
-.cats button{font:inherit;font-size:12.5px;border:1px solid var(--line);background:var(--glass);color:var(--mute);padding:4px 13px;border-radius:999px;cursor:pointer;white-space:nowrap}
+.cats{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.cats button{font:inherit;font-size:12px;line-height:20px;border:1px solid var(--line);background:var(--glass);color:var(--mute);padding:4px 12px;border-radius:999px;cursor:pointer;white-space:nowrap}
 .cats button.on{background:var(--lavgrad);color:var(--ink);border-color:rgba(255,255,255,.8);font-weight:600}
-.cgroup{margin:34px 0 0}
-.cgroup h3{font-size:19px;font-weight:700;margin:0 0 4px;display:flex;align-items:baseline;gap:10px}
-.cgroup h3 small{font-weight:400;font-size:13px;color:var(--faint)}
-.cgroup > p{margin:0 0 14px;color:var(--mute);font-size:14px}
-.flow{margin:22px 0 8px}
-.flow>a{display:block;max-height:440px;overflow:hidden;border-radius:14px;border:1px solid var(--line2);-webkit-mask-image:linear-gradient(#000 72%,transparent);mask-image:linear-gradient(#000 72%,transparent)}
+.cgroup{margin:32px 0 0}
+.cgroup h3{font-size:20px;line-height:28px;font-weight:700;margin:0 0 4px;display:flex;align-items:baseline;gap:12px}
+.cgroup h3 small{font-weight:400;font-size:14px;color:var(--faint)}
+.cgroup > p{margin:0 0 12px;color:var(--mute);font-size:14px}
+.flow{margin:20px 0 8px}
+.flow>a{display:block;max-height:440px;overflow:hidden;border-radius:12px;border:1px solid var(--line2);-webkit-mask-image:linear-gradient(#000 72%,transparent);mask-image:linear-gradient(#000 72%,transparent)}
 .flow img{display:block;width:100%;height:auto}
 .flowbox{margin:16px 0}
-.appid{display:flex;align-items:center;gap:14px;margin:16px 0}
+.appid{display:flex;align-items:center;gap:12px;margin:16px 0}
 .appid img{border-radius:16px}
 .appid small{display:block;color:var(--mute)}
-.pickup{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:22px 0;padding:18px 20px;border-radius:18px;color:inherit;text-decoration:none}
-.pickup b{display:block;font-size:17px}.pickup small{color:var(--mute);font-size:14px}.pickup .btn{flex:none}
+.pickup{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:20px 0;padding:12px 20px;border-radius:12px;color:inherit;text-decoration:none}
+.pickup b{display:block;font-size:16px}.pickup small{color:var(--mute);font-size:14px}.pickup .btn{flex:none}
 @media (max-width:480px){.pickup{flex-direction:column;align-items:stretch;text-align:center}.pickup .btn{justify-content:center}}
-.grp{display:flex;align-items:center;gap:18px;margin:22px 0;padding:18px 20px;border-radius:18px}
-.grp img{flex:none;width:112px;height:112px;border-radius:12px;background:#fff;padding:6px}
-.grp b{display:block;font-size:17px;margin-bottom:2px}.grp p{margin:4px 0;color:var(--mute);font-size:14px;line-height:1.65}
+.grp{display:flex;align-items:center;gap:16px;margin:20px 0;padding:12px 20px;border-radius:12px}
+.grp img{flex:none;width:112px;height:112px;border-radius:12px;background:#fff;padding:8px}
+.grp b{display:block;font-size:16px;margin-bottom:2px}.grp p{margin:4px 0;color:var(--mute);font-size:14px;line-height:24px}
 @media (max-width:480px){.grp{flex-direction:column;text-align:center}}
-.shots{display:flex;gap:14px;overflow-x:auto;padding:4px 2px 14px;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch}
+.shots{display:flex;gap:12px;overflow-x:auto;padding:4px 2px 12px;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch}
 .shots figure{flex:0 0 210px;margin:0;scroll-snap-align:start}
 .cheerband{display:grid;grid-template-columns:1fr 300px;gap:32px;align-items:center;margin-top:16px;color:inherit;text-decoration:none;padding-bottom:0;padding-top:0}
-.cheerband>div{padding:26px 0}.cheerband h3{margin-top:10px}.cheerband .go{display:inline-block;margin-top:14px;font-size:15px;font-weight:600}
-.cheerband img{display:block;width:100%;height:250px;object-fit:cover;object-position:50% 29%;border-radius:20px 20px 0 0;align-self:end;margin-top:24px;border:1px solid var(--line2);border-bottom:0}
-.cheer-shots{margin-top:18px}
+.cheerband>div{padding:24px 0}.cheerband h3{margin-top:8px}.cheerband .go{display:inline-block;margin-top:12px;font-size:16px;font-weight:600}
+.cheerband img{display:block;width:100%;height:250px;object-fit:cover;object-position:50% 29%;border-radius:12px 12px 0 0;align-self:end;margin-top:24px;border:1px solid var(--line2);border-bottom:0}
+.cheer-shots{margin-top:16px}
 .cheer-tbl td,.cheer-tbl th{white-space:nowrap}
 @media(max-width:640px){.cheerband{grid-template-columns:1fr;gap:0}.cheerband>div{padding-bottom:0}}
-.shots img{display:block;width:100%;height:auto;border-radius:20px;border:1px solid var(--line2)}
+.shots img{display:block;width:100%;height:auto;border-radius:12px;border:1px solid var(--line2)}
 #qqcopy{border-color:var(--line2);color:var(--ink);background:var(--glass2)}
 .shots figcaption,.shotn figcaption{font-size:14px;color:var(--mute);margin-top:8px;text-align:center}
 .shotn{margin:8px 0 0;max-width:420px}
 .shotn img{display:block;width:100%;height:auto;border-radius:16px}
 .flowbox .flow{margin:0;display:block}
 .flowbox .flow>a{max-height:none;-webkit-mask-image:none;mask-image:none}
-.flow figcaption{font-size:14px;line-height:1.7;color:var(--mute,inherit);margin-top:8px}
-.cwho{margin:0 0 40px}.cwho+.cwho{padding-top:28px;border-top:1px solid var(--line2)}.cwho-h{display:flex;align-items:center;gap:10px}
+.flow figcaption{font-size:14px;line-height:24px;color:var(--mute,inherit);margin-top:8px}
+.cwho{margin:0 0 32px}.cwho+.cwho{padding-top:24px;border-top:1px solid var(--line2)}.cwho-h{display:flex;align-items:center;gap:12px}
 .clist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.cmd{border-radius:20px;padding:15px 17px;position:relative;transition:transform .2s}
+.cmd{border-radius:12px;padding:12px 16px;position:relative;transition:transform .2s}
 .cmd:hover{transform:translateY(-2px)}
-.cmd .h{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding-right:56px}
-.cmd .nm{font-weight:600;font-size:15.5px}
-.cmd .al{font-size:12px;color:var(--faint)}
-.cmd .d{font-size:13.5px;color:var(--mute);margin:4px 0 8px}
-.cmd .u{font-family:var(--mono);font-size:12.3px;background:var(--code);border:1px solid var(--hair);border-radius:12px;padding:7px 11px;white-space:pre-wrap;word-break:break-all;color:var(--ink)}
-.cmd .cp{position:absolute;top:13px;right:13px;font:600 11.5px var(--sans);border:0;background:var(--btn);color:var(--btn-ink);border-radius:999px;padding:4px 11px;cursor:pointer}
+.cmd .h{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-right:48px}
+.cmd .nm{font-weight:600;font-size:16px}
+.cmd .al{font-size:12px;line-height:20px;color:var(--faint)}
+.cmd .d{font-size:14px;color:var(--mute);margin:4px 0 8px}
+.cmd .u{font-family:var(--mono);font-size:12px;line-height:20px;background:var(--code);border:1px solid var(--hair);border-radius:12px;padding:8px 12px;white-space:pre-wrap;word-break:break-all;color:var(--ink)}
+.cmd .cp{position:absolute;top:13px;right:13px;font:600 12px/20px var(--sans);border:0;background:var(--btn);color:var(--btn-ink);border-radius:999px;padding:4px 12px;cursor:pointer}
 .cmd .cp:hover{opacity:.85}
-.empty{padding:60px 0;text-align:center;color:var(--faint)}
-.plays{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start;margin-bottom:14px}
-.play{border-radius:24px;padding:18px 20px}
-.play .ph{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
-.play .ph b{font-size:17px}
-.play .ph small{color:var(--faint);font-size:12.5px}
-.play .pi{color:var(--mute);font-size:14px;margin:4px 0 14px;line-height:1.65}
-.play ol{list-style:none;margin:0;padding:0;counter-reset:s;display:grid;gap:13px}
-.play li{display:grid;grid-template-columns:24px minmax(0,1fr);gap:10px;counter-increment:s;transition:opacity .2s}
-.play li::before{content:counter(s);width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:600;color:var(--ink);background:var(--glass2);border:1px solid var(--line2);margin-top:1px}
+.empty{padding:64px 0;text-align:center;color:var(--faint)}
+.plays{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start;margin-bottom:12px}
+.play{border-radius:16px;padding:12px 20px}
+.play .ph{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.play .ph b{font-size:16px}
+.play .ph small{color:var(--faint);font-size:12px;line-height:20px}
+.play .pi{color:var(--mute);font-size:14px;margin:4px 0 12px;line-height:24px}
+.play ol{list-style:none;margin:0;padding:0;counter-reset:s;display:grid;gap:12px}
+.play li{display:grid;grid-template-columns:24px minmax(0,1fr);gap:12px;counter-increment:s;transition:opacity .2s}
+.play li::before{content:counter(s);width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:12px;line-height:20px;font-weight:600;color:var(--ink);background:var(--glass2);border:1px solid var(--line2);margin-top:1px}
 .play li.dim{opacity:.38}
-.play .st{font-size:14px;line-height:1.65}
-.play .st .tag{margin:0 6px 0 0;vertical-align:1px}
-.play .us{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
-.play .us button{font:12.3px/1.5 var(--mono);background:var(--code);border:1px solid var(--hair);border-radius:10px;padding:5px 10px;color:var(--ink);cursor:pointer;white-space:pre-wrap;word-break:break-all;text-align:left;max-width:100%}
+.play .st{font-size:14px;line-height:24px}
+.play .st .tag{margin:0 8px 0 0;vertical-align:1px}
+.play .us{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.play .us button{font:12px/20px var(--mono);background:var(--code);border:1px solid var(--hair);border-radius:8px;padding:4px 12px;color:var(--ink);cursor:pointer;white-space:pre-wrap;word-break:break-all;text-align:left;max-width:100%}
 .play .us button:hover{border-color:var(--line2)}
-.play .more{margin:14px 0 0;padding-top:10px;border-top:1px solid var(--hair);font-size:13px;color:var(--mute);line-height:1.65}
-.loose{margin:6px 0 4px;font-size:13px;color:var(--faint)}
-mark{background:rgba(201,160,67,.35);color:inherit;border-radius:3px;padding:0 1px}
+.play .more{margin:12px 0 0;padding-top:8px;border-top:1px solid var(--hair);font-size:14px;color:var(--mute);line-height:24px}
+.loose{margin:4px 0 4px;font-size:14px;color:var(--faint)}
+mark{background:rgba(201,160,67,.35);color:inherit;border-radius:4px;padding:0 1px}
 
 /* faq */
-.chat .qbtns{display:flex;gap:6px;margin-top:8px}
-.chat .qbtns span{font-size:12.5px;padding:3px 12px;border-radius:8px;border:1px solid var(--line);color:var(--ink);background:var(--glass2)}
+.chat .qbtns{display:flex;gap:8px;margin-top:8px}
+.chat .qbtns span{font-size:12px;line-height:20px;padding:4px 12px;border-radius:8px;border:1px solid var(--line);color:var(--ink);background:var(--glass2)}
 .chat .caret{color:var(--faint)}
-.wl{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:12px}
-.wl li.w{display:flex;gap:14px;align-items:flex-start;border-radius:18px;padding:14px 16px;background:var(--glass);border:1px solid var(--line);box-shadow:var(--shadow)}
-.wl .wt{flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px}
-.wl .wm{display:block;margin-top:6px;font-size:12.5px;color:var(--faint)}
-.wl .up{flex:none;font:inherit;font-size:13px;border-radius:12px;padding:7px 12px;border:1px solid var(--line);background:var(--glass2);color:var(--ink);cursor:pointer;min-width:84px}
-.wl .up b{display:block;font-size:17px}
+.wl{list-style:none;padding:0;margin:12px 0 0;display:grid;gap:12px}
+.wl li.w{display:flex;gap:12px;align-items:flex-start;border-radius:12px;padding:12px 16px;background:var(--glass);border:1px solid var(--line);box-shadow:var(--shadow)}
+.wl .wt{flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:16px}
+.wl .wm{display:block;margin-top:4px;font-size:12px;line-height:20px;color:var(--faint)}
+.wl .up{flex:none;font:inherit;font-size:14px;border-radius:12px;padding:8px 12px;border:1px solid var(--line);background:var(--glass2);color:var(--ink);cursor:pointer;min-width:84px}
+.wl .up b{display:block;font-size:16px}
 .wl .up[disabled]{opacity:.65;cursor:default}
 .wl li.done .wt{color:var(--faint)}
 .wl .wempty{color:var(--faint);padding:8px 2px}
 .wmsg{margin:12px 0 0;font-size:14px;min-height:1.4em}
-details.qa{border-radius:18px;padding:2px 20px;margin:10px 0;background:var(--glass);border:1px solid var(--line);box-shadow:var(--shadow);}
-details.qa summary{cursor:pointer;list-style:none;padding:15px 36px 15px 0;font-weight:600;font-size:15.5px;position:relative}
+details.qa{border-radius:12px;padding:2px 20px;margin:8px 0;background:var(--glass);border:1px solid var(--line);box-shadow:var(--shadow);}
+details.qa summary{cursor:pointer;list-style:none;padding:16px 32px 16px 0;font-weight:600;font-size:16px;position:relative}
 details.qa summary::-webkit-details-marker{display:none}
-details.qa summary::after{content:"+";position:absolute;right:0;top:9px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:18px;color:#fff;background:radial-gradient(circle at 32% 28%,#fff 0,#ecdba8 14%,#c9a043 55%,#8a6414);transition:transform .2s}
+details.qa summary::after{content:"+";position:absolute;right:0;top:9px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:20px;line-height:28px;color:#fff;background:radial-gradient(circle at 32% 28%,#fff 0,#ecdba8 14%,#c9a043 55%,#8a6414);transition:transform .2s}
 details.qa[open] summary::after{transform:rotate(45deg)}
 details.qa > div{padding:0 0 16px;color:var(--mute)}
 
 /* palette */
 .pal{position:fixed;inset:0;z-index:80;background:rgba(35,28,14,.22);display:none;align-items:flex-start;justify-content:center;padding:12vh 16px 16px}
 .pal.on{display:flex}
-.pal .box{width:min(620px,100%);background:var(--glass2);border:1px solid var(--line);border-radius:24px;box-shadow:0 40px 90px -30px rgba(40,30,80,.55);overflow:hidden}
-.pal input{width:100%;border:0;border-bottom:1px solid var(--hair);background:transparent;font:inherit;font-size:16px;padding:18px 22px;outline:0;color:var(--ink)}
+.pal .box{width:min(620px,100%);background:var(--glass2);border:1px solid var(--line);border-radius:16px;box-shadow:0 40px 90px -30px rgba(40,30,80,.55);overflow:hidden}
+.pal input{width:100%;border:0;border-bottom:1px solid var(--hair);background:transparent;font:inherit;font-size:16px;padding:16px 24px;outline:0;color:var(--ink)}
 .pal ul{list-style:none;margin:0;padding:8px;max-height:52vh;overflow:auto}
-.pal li{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:14px;cursor:pointer}
+.pal li{display:flex;align-items:center;gap:12px;padding:8px 12px;border-radius:12px;cursor:pointer}
 .pal li.on{background:var(--lavgrad)}
-.pal li .k{font-size:11px;color:var(--mute);border:1px solid var(--line2);border-radius:999px;padding:0 8px;flex:none}
+.pal li .k{font-size:12px;line-height:20px;color:var(--mute);border:1px solid var(--line2);border-radius:999px;padding:0 8px;flex:none}
 .pal li .t{font-weight:600}
-.pal li .s{color:var(--faint);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
+.pal li .s{color:var(--faint);font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
 .pal li.on .s{color:var(--mute)}
-.pal .foot{display:flex;gap:16px;padding:10px 18px;border-top:1px solid var(--hair);font-size:12px;color:var(--faint)}
+.pal .foot{display:flex;gap:16px;padding:12px 20px;border-top:1px solid var(--hair);font-size:12px;line-height:20px;color:var(--faint)}
 
-.toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,20px);background:var(--btn);color:var(--btn-ink);padding:9px 18px;border-radius:999px;font-size:13.5px;opacity:0;transition:.25s;z-index:90;pointer-events:none}
+.toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,20px);background:var(--btn);color:var(--btn-ink);padding:12px 20px;border-radius:999px;font-size:14px;opacity:0;transition:.25s;z-index:90;pointer-events:none}
 .toast.on{opacity:1;transform:translate(-50%,0)}
 
-footer{padding:24px 0 48px;color:var(--faint);font-size:13px}
-footer .wrap{display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap;padding-top:28px;border-top:1px solid var(--line2)}
-footer .brand{font-size:15px}
+footer{padding:24px 0 48px;color:var(--faint);font-size:14px}
+footer .wrap{display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap;padding-top:24px;border-top:1px solid var(--line2)}
+footer .brand{font-size:16px}
 
 .page{display:none}.page.on{display:block;animation:fade .35s ease}
 @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 
 /* ---------- responsive ---------- */
-@media (max-width:1200px){.ver{display:none}.kbtn{min-width:0}.kbtn .lbl{display:none}nav.main a{padding:6px 10px}}
+@media (max-width:1200px){.ver{display:none}.kbtn{min-width:0}.kbtn .lbl{display:none}nav.main a{padding:4px 12px}}
 @media (max-width:1000px){
   nav.main{display:none}
   .menu{display:grid}
   .kbtn{min-width:0;padding:0;width:36px;height:36px;justify-content:center;border-radius:50%}.kbtn .lbl,.kbtn kbd{display:none}
-  .frame{padding:28px}
+  .frame{padding:24px}
   .frame .inner{grid-template-columns:1fr;gap:24px}
   .grid3{grid-template-columns:1fr 1fr}
   .season{grid-template-columns:1fr 1fr}
@@ -408,12 +410,12 @@ footer .brand{font-size:15px}
 @media (max-width:640px){
   .wrap{padding:0 16px}
   .top{padding:8px 0}
-  .top .wrap{gap:8px;padding:0 6px 0 14px;margin:0 8px}
+  .top .wrap{gap:8px;padding:0 8px 0 16px;margin:0 8px}
   .ver{display:none}
   .brand small{display:none}
-  .hero{padding:16px 0 40px}
-  .frame{padding:10px;border-radius:26px}
-  .lavcard{padding:30px 22px;border-radius:20px}
+  .hero{padding:16px 0 32px}
+  .frame{padding:12px;border-radius:16px}
+  .lavcard{padding:32px 24px;border-radius:12px}
   .orb,.squig,.dust{display:none}
   .grid3,.season,.gloss,.ex,.anat .parts{grid-template-columns:1fr}
   .season > div{border-right:0}
@@ -422,7 +424,7 @@ footer .brand{font-size:15px}
   .roleswitch{margin-top:0}
   .cbar{top:72px}
 }
-.drawer{position:fixed;top:76px;left:16px;right:16px;z-index:39;background:var(--glass2);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow);padding:8px 14px;display:none}
+.drawer{position:fixed;top:76px;left:16px;right:16px;z-index:39;background:var(--glass2);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:12px 16px;display:none}
 .drawer.on{display:block}
 .drawer a{display:block;padding:12px 4px;color:var(--ink);border-bottom:1px solid var(--hair);font-weight:500}
 .drawer a:last-child{border-bottom:0}
@@ -435,37 +437,37 @@ nav.main a.glow{animation:navGlow 2.4s ease-in-out infinite}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}html{scroll-behavior:auto}}
 
 /* form */
-.form{border-radius:24px;padding:26px 26px 22px;max-width:600px}
+.form{border-radius:16px;padding:16px 24px;max-width:600px}
 .form .row{margin:0 0 16px}
-.form label{display:block;font-size:14px;font-weight:600;margin-bottom:6px}
-.form label small{font-weight:400;color:var(--faint);margin-left:6px}
-.form input[type=text],.form textarea{width:100%;font:inherit;font-size:15px;color:var(--ink);background:var(--glass2);border:1px solid var(--line);border-radius:14px;padding:10px 14px;outline:0;box-shadow:0 1px 2px rgba(90,65,15,.06) inset;resize:vertical}
+.form label{display:block;font-size:14px;font-weight:600;margin-bottom:4px}
+.form label small{font-weight:400;color:var(--faint);margin-left:8px}
+.form input[type=text],.form textarea{width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(--glass2);border:1px solid var(--line);border-radius:12px;padding:12px 16px;outline:0;box-shadow:0 1px 2px rgba(90,65,15,.06) inset;resize:vertical}
 .form input[type=text]:focus,.form textarea:focus{border-color:var(--lav2);box-shadow:0 0 0 4px rgba(201,160,67,.18)}
 .colorrow{display:flex;align-items:center;gap:12px}
-.colorrow input[type=color]{width:46px;height:40px;border:1px solid var(--line);border-radius:12px;background:var(--glass2);padding:3px;cursor:pointer}
-.colorrow #cv{font-family:var(--mono);font-size:13px;color:var(--mute)}
+.colorrow input[type=color]{width:46px;height:40px;border:1px solid var(--line);border-radius:12px;background:var(--glass2);padding:4px;cursor:pointer}
+.colorrow #cv{font-family:var(--mono);font-size:14px;color:var(--mute)}
 .colorrow .swatch{width:28px;height:28px;border-radius:50%;box-shadow:inset -4px -5px 10px rgba(0,0,0,.25),inset 3px 3px 6px rgba(255,255,255,.6)}
 /* architecture */
 .arch{display:grid;grid-template-columns:1fr 92px 1.05fr 92px 1fr;align-items:center;margin:8px 0 12px}
-.arch .node{position:relative;border-radius:24px;padding:22px 20px 18px;background:var(--glass);border:1px solid var(--line);box-shadow:var(--shadow);}
-.arch .node.core{background:var(--lavgrad);border-color:rgba(255,255,255,.8);padding:28px 22px 22px}
+.arch .node{position:relative;border-radius:16px;padding:12px 20px;background:var(--glass);border:1px solid var(--line);box-shadow:var(--shadow);}
+.arch .node.core{background:var(--lavgrad);border-color:rgba(255,255,255,.8);padding:24px 24px 20px}
 .arch h4{margin:12px 0 2px;font-size:16px}
-.arch .node > p{margin:0 0 10px;color:var(--mute);font-size:12.5px;line-height:1.55}
-.arch ul{margin:0;padding:0;list-style:none;font-size:13.2px}
-.arch li{padding:5px 0;border-top:1px solid var(--hair);color:color-mix(in srgb,var(--ink) 82%,var(--mute))}
+.arch .node > p{margin:0 0 8px;color:var(--mute);font-size:12px;line-height:20px}
+.arch ul{margin:0;padding:0;list-style:none;font-size:14px}
+.arch li{padding:4px 0;border-top:1px solid var(--hair);color:color-mix(in srgb,var(--ink) 82%,var(--mute))}
 .orbic{display:block;width:30px;height:30px;border-radius:50%;background:radial-gradient(circle at 32% 26%,#fff 0,#f6ecd0 14%,#d4a94a 48%,#8a6414 85%);box-shadow:0 10px 18px -8px rgba(109,78,14,.6)}
 .orbic.big{width:40px;height:40px}
 .orbic.silver,.ic.silver{background:repeating-conic-gradient(from 10deg,rgba(255,255,255,.55) 0 3deg,rgba(255,255,255,0) 3deg 9deg),radial-gradient(circle at 32% 28%,#fff 0,#f0e9d6 22%,#c9bc98 58%,#8f8061 100%)!important;box-shadow:0 10px 18px -8px rgba(80,65,30,.5)}
-.wire{position:relative;height:2px;margin:0 6px;background:linear-gradient(90deg,var(--lav2),var(--lav))}
-.wire span{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);font-size:10.5px;line-height:1.35;color:var(--mute);text-align:center;width:120px}
+.wire{position:relative;height:2px;margin:0 8px;background:linear-gradient(90deg,var(--lav2),var(--lav))}
+.wire span{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);font-size:12px;line-height:20px;color:var(--mute);text-align:center;width:120px}
 .wire i{position:absolute;top:-3px;left:0;width:8px;height:8px;border-radius:50%;background:#fff;box-shadow:0 0 0 3px rgba(201,160,67,.45);animation:pulse 2.6s linear infinite}
 @keyframes pulse{0%{left:0}50%{left:calc(100% - 8px)}100%{left:0}}
 .duo{display:grid;grid-template-columns:1fr 140px 1fr;align-items:center;gap:0}
 .duo .feat{color:inherit;text-decoration:none}
 .duo-mid{display:flex;flex-direction:column;align-items:center;gap:4px;position:relative}
 .duo-mid::before{content:"";position:absolute;top:20px;left:-10px;right:-10px;height:2px;background:linear-gradient(90deg,var(--lav2),var(--lav),var(--lav2));z-index:-1}
-.duo-mid b{font-size:14px;margin-top:4px}.duo-mid small{color:var(--faint);font-size:12px}
-.relay .who{display:inline-block;font-size:11px;font-weight:600;padding:0 9px;border-radius:999px;margin-left:8px;vertical-align:2px}
+.duo-mid b{font-size:14px;margin-top:4px}.duo-mid small{color:var(--faint);font-size:12px;line-height:20px}
+.relay .who{display:inline-block;font-size:12px;line-height:20px;font-weight:600;padding:0 8px;border-radius:999px;margin-left:8px;vertical-align:2px}
 .relay .who.k{color:#fff;background:#231c0e}
 .relay .who.c{color:var(--plum);background:rgba(201,160,67,.22)}
 .relay .who.q{color:#5d5d6b;background:rgba(160,160,175,.25)}
@@ -485,20 +487,20 @@ nav.main a.glow{animation:navGlow 2.4s ease-in-out infinite}
 
 /* dice */
 .rules{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:0 0 8px}
-.rule{border-radius:22px;padding:20px 18px 16px;background:var(--glass);border:1px solid var(--line);box-shadow:var(--shadow);display:flex;flex-direction:column}
+.rule{border-radius:16px;padding:12px 20px;background:var(--glass);border:1px solid var(--line);box-shadow:var(--shadow);display:flex;flex-direction:column}
 .rule.dg{background:var(--lavgrad);border-color:rgba(255,255,255,.8)}
 .rule h4{margin:12px 0 4px;font-size:16px}
-.rule p{margin:0 0 14px;font-size:13px;color:var(--mute);line-height:1.6;flex:1}
-.rule code{align-self:flex-start;cursor:pointer;background:var(--btn);color:var(--btn-ink);border:0;border-radius:999px;padding:4px 12px;font-size:12px}
+.rule p{margin:0 0 12px;font-size:14px;color:var(--mute);line-height:24px;flex:1}
+.rule code{align-self:flex-start;cursor:pointer;background:var(--btn);color:var(--btn-ink);border:0;border-radius:999px;padding:4px 12px;font-size:12px;line-height:20px}
 .tbl.dt td:first-child{width:42%}
 .tbl.dt td:first-child code{cursor:pointer;white-space:nowrap}
 .tbl.dt td:first-child code:hover{border-color:var(--lav)}
 .dgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:16px 0}
-.dgcard{border-radius:20px;padding:16px 18px;font-size:14px}
-.dgcard > b{font-size:15px}
-.dgcard p{margin:4px 0 6px;color:var(--mute)}
+.dgcard{border-radius:12px;padding:12px 20px;font-size:14px}
+.dgcard > b{font-size:16px}
+.dgcard p{margin:4px 0 4px;color:var(--mute)}
 .dgcard ul{margin:0;padding-left:1.1em}
-.dgcard li{margin:3px 0}
+.dgcard li{margin:4px 0}
 .dgcard em{font-style:normal;color:var(--accent);font-weight:600}
 @media (max-width:640px){
   .rules,.dgrid{grid-template-columns:1fr}
@@ -528,7 +530,7 @@ nav.main a.glow{animation:navGlow 2.4s ease-in-out infinite}
 .frame{background:var(--noise),linear-gradient(140deg,rgba(255,255,255,.42),rgba(255,255,255,.12))!important;box-shadow:inset 2px 2px 0 rgba(255,255,255,.9),inset -1px -1px 0 rgba(255,255,255,.3),inset 0 0 40px rgba(255,255,255,.3),0 50px 90px -40px rgba(90,65,15,.35)!important}
 :root[data-theme="dark"] .frame{background:var(--noise),linear-gradient(140deg,rgba(255,255,255,.08),rgba(255,255,255,.02))!important}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .frame{background:var(--noise),linear-gradient(140deg,rgba(255,255,255,.08),rgba(255,255,255,.02))!important}}
-.slab{position:absolute;z-index:0;left:24%;top:9%;width:42%;height:86%;border-radius:44px;pointer-events:none;
+.slab{position:absolute;z-index:0;left:24%;top:9%;width:42%;height:86%;border-radius:16px;pointer-events:none;
   background:var(--noise),linear-gradient(150deg,rgba(255,255,255,.5),rgba(255,255,255,.12));border:1px solid rgba(255,255,255,.7);
   box-shadow:inset 2px 2px 0 rgba(255,255,255,.9),inset 0 0 30px rgba(255,255,255,.35),0 30px 60px -30px rgba(90,65,15,.3);}
 :root[data-theme="dark"] .slab{background:linear-gradient(150deg,rgba(255,255,255,.035),rgba(255,255,255,.01));border-color:rgba(255,255,255,.05);box-shadow:none}:root[data-theme="dark"] .lavcard{background:var(--noise),radial-gradient(70% 80% at 72% 40%,rgba(201,160,67,.55),rgba(138,100,20,.28) 50%,rgba(30,25,12,.35) 100%)!important}:root[data-theme="dark"] .phone{background-image:var(--noise),linear-gradient(140deg,rgba(38,32,18,.75),rgba(33,28,16,.7))!important}
@@ -985,7 +987,7 @@ article h2 .n::after{top:-9px;width:6px;height:7px}
       <div class="roleswitch">
         <span>我是</span>
         <div class="seg" id="roleSeg"><button data-role="all" class="on">都看</button><button data-role="player">玩家</button><button data-role="admin">主持人 / 管理员</button></div>
-        <span style="font-size:13px">指令前面加不加 <code>/</code> <code>.</code> <code>。</code> 都行；后台开了「指令必须带前缀」时必须加。</span>
+        <span style="font-size:14px">指令前面加不加 <code>/</code> <code>.</code> <code>。</code> 都行；后台开了「指令必须带前缀」时必须加。</span>
       </div>
 
       <h2 id="s-words"><span class="n">00</span>先认识几个词</h2>
@@ -1012,17 +1014,17 @@ article h2 .n::after{top:-9px;width:6px;height:7px}
       <ul>
         <li><b>发 <code>帮助</code></b>：最常用的入口都在这一排——格式、我的、时间线、看公知、看关系线、好友列表、看心愿、看帖子。还没交公知的看到的是「公知格式」，还没有关系线的看到的是「开始关系线」。</li>
         <li><b>发 <code>好友列表</code></b>：所有角色一人一个按钮（NPC 在后面）。点名字出 TA 的小卡片：档案、你们的关系线有几段、轮没轮到你回、最近一次来往；下面是能对 TA 做的事——短信、送礼、心动信、约会、电话、拉线、看公知，晚餐时坐你旁边还能戳一下。点了把对象已经写好的格式填进输入框，补完就发。</li>
-        <li><b>只发指令名</b>：<code>短信</code> <code>送礼</code> <code>心动信</code> <code>约会</code> <code>电话</code> <code>拉线</code> 后面什么都不写，出一排名字，点谁就把谁填好（常联系的在前）。心动信的署名空着，不写就是匿名。约会在后台录了预设地点时分两步：先点人，再点地点。</li>
+        <li><b>只发指令名</b>：<code>短信</code> <code>送礼</code> <code>心动信</code> <code>约会</code> <code>电话</code> <code>拉线</code> 后面什么都不写，出一排名字，点谁就把谁填好（常联系的在前）。心动信的署名空着，不写就是匿名。约会先点人、再点地点（后台没录预设地点就自己写上），最后点时间；电话点完人就点时间。</li>
         <li><b>发 <code>格式</code></b>：一排按钮，只列出本季开着的功能。点一下，空白格式就填进输入框（比如「短信／对象：／内容：」），填好直接发。</li>
         <li><b>发 <code>我的</code></b>：角色卡、时间线、待回、数量、统计、关系线、心动信、背包……集中在一处，随时点。<code>角色卡</code> 后面也跟一排按钮，有要处理的事会把数写在按钮上（「待回 3」「关系线 2待回」）。</li>
-        <li><b>收到短信、礼物、关系线新细节</b>：下面有「回短信」「回礼」「回一段」。匿名、自定义署名发来的短信也能回：点「回短信」，送回那个名字，看不到背后是谁。</li>
+        <li><b>收到短信、礼物、关系线新细节</b>：下面有「回短信」「回礼」「回复 TA」。关系线两个人都写过以后，还有「确认」。匿名、自定义署名发来的短信也能回：点「回短信」，送回那个名字，看不到背后是谁。</li>
         <li><b>列表点名字</b>：查看关系线、查看公知（点谁看谁，带他自己的图；玩家、NPC 分两组）、加入请求、看心愿、查看帖子、商城。看完一条关系线，下面有「接着写」。</li>
         <li><b>写错了</b>：「用法：……」下面有「填入输入框」，照着补完再发。填进去的「时间」「地点」两个字忘了换，机器人会提醒，不会真约在叫「地点」的地方。</li>
         <li>按钮上的名字有简称用简称，最多显示 3 个字，人太多时缩成两个字；点了发出去的指令里还是全名。</li>
         <li>点按钮时，输入框前面会自动带上「@机器人」，<b>不用删，直接发</b>。</li>
         <li>会开房间或花钱的（摘心愿、购买）只填进输入框、不直接发出，确认没问题再自己按发送。</li>
       </ul>
-      <div class="only-admin"><div class="callout"><p><b>主持人：</b>按钮要机器人有 QQ 的群 Markdown 和按钮权限；没有的话会自动改发纯文字，玩家照文字提示手打指令，功能不受影响。不想要按钮：后台「功能与设置 → 基础」关掉「列表下面挂按钮」。</p></div></div>
+      <div class="only-admin"><div class="callout"><p><b>主持人：</b>按钮要机器人有 QQ 的群 Markdown 和按钮权限；没有的话会自动改发纯文字，玩家照文字提示手打指令，功能不受影响。不想要按钮：后台「功能 → 基础」关掉「列表下面挂按钮」。</p></div></div>
 
       <h2 id="s-before"><span class="n">01</span>开季之前</h2>
       <div class="only-admin">
@@ -1039,7 +1041,7 @@ article h2 .n::after{top:-9px;width:6px;height:7px}
           <li><b>NPC（可选）</b>NPC 除了不收群体闹钟、不抽出场、不算弧长和季末报告、不当漂流瓶 / 混乱短信的随机对象，其他功能跟玩家一样。分三步建：
             ① 在后台群发 <code>创建NPC 名字</code>，回执里有一个认群码；
             ② 把机器人拉进给 NPC 用的群，NPC 在那个群里发 <code>认群 码</code>；
-            ③ 接着发 <code>绑定QQ NPC的QQ号</code>，绑好机器人发完整回执。已经建好的玩家角色也可以 <code>设为NPC 角色名</code>。
+            ③ 接着发 <code>绑定QQ NPC的QQ号</code>，绑好就建完了。已经建好的玩家角色也可以 <code>设为NPC 角色名</code>。
             <br><b>万能 NPC</b>：想让 NPC 在别人的约会里突然出场，管理员在后台「角色」页最下面点「添加万能 NPC」（只能在后台加，群里 <code>创建NPC</code> 建的是普通 NPC），再把扮 TA 的号加进约会用的群。之后 TA 在哪个群说话都进复盘：写 <code>神秘快递员：开门。</code>，或者第一行写名字、换行写内容，就记成这个名字；不写名字的记成旁白；写在括号里的算闲聊。（0.24.0 起）</li>
           <li><b>老角色补 QQ</b>以前建的角色没绑 QQ 的，可以在设置平台「角色 → 点进这个人 → 概况 → 账号」里替他们补绑。</li>
         </ol>
@@ -1052,9 +1054,9 @@ article h2 .n::after{top:-9px;width:6px;height:7px}
         <h3>玩家：建好自己的个人群 <span class="tag p">玩家</span></h3>
         <ol class="steps">
           <li><b>建群并拉机器人</b>建立或确定个人群，管理员把官方机器人拉入。要等管理员「开始季度」以后才能创建角色。</li>
-          <li><b>第 1 步：创建角色</b>在这个群里发 <code>创建新角色 名字</code>，这个群就成了你的个人群。</li>
+          <li><b>第 1 步：创建角色</b>在这个群里发 <code>创建新角色 名字</code>，这个群就成了你的个人群。机器人会接着发一张群设置图，请群主照着设好两项，不然你会收不到别人的邀请和短信。</li>
           <li><b>第 2 步：绑定 QQ</b>机器人会提示你发 <code>绑定QQ 你的QQ号</code>。填你自己正在用的号：房间群里说话要靠它认出你，填错了说的话不算你到场。</li>
-          <li><b>第 3 步：收好回执</b>绑好 QQ，机器人发完整回执：初始档案、能改什么、接下来能填什么。（没用 QQ 小号的服务器跳过第 2 步，建好直接发回执。）</li>
+          <li><b>建好了</b>绑好 QQ 就建完了。机器人会列出接下来可以先做的几件事：看看有谁、交公知、开小手机。想改名字、皮相这些，发 <code>改资料</code>。</li>
           <li><b>小手机（可选）</b>如果已经激活小手机，发 <code>手机码</code>，拿网页链接和激活码，在手机浏览器里打开。</li>
           <li><b>查看格式</b>发 <code>格式短信</code> <code>格式送礼</code>，拿到能直接复制的写法。</li>
         </ol>
@@ -1063,9 +1065,10 @@ article h2 .n::after{top:-9px;width:6px;height:7px}
         <div class="ex">
           <div class="chat static">
             <div class="msg me">创建新角色 阿林</div>
-            <div class="msg bot"><span class="who">机器人</span>✅ 第 1 步完成：角色「阿林」创建好了，这个群就是你的个人群。第 2 步：发「绑定QQ 你的QQ号」……</div>
+            <div class="msg bot"><span class="who">机器人</span>✅ 阿林 来了，这个群以后就是你的个人群。还差一步：填你正在用的 QQ 号。</div>
+            <div class="msg bot"><span class="who">机器人</span>（设置图）再请群主照这张图设好两项，不然别人约你、给你发消息，你会收不到。</div>
             <div class="msg me">绑定QQ 12345678</div>
-            <div class="msg bot"><span class="who">机器人</span>✅ 第 2 步完成：QQ 12345678 认到「阿林」名下了。第 3 步：这是你的完整回执……</div>
+            <div class="msg bot"><span class="who">机器人</span>✅ 都好了，阿林。资料先按默认填好了，想改发「改资料」。</div>
           </div>
           <p class="note">名字就是别人给你发短信、约你时要写的名字，起好再发。想换个人群：在原群发 <code>换绑码</code>，到新群发 <code>认群 码</code>。</p>
         </div>
@@ -1091,11 +1094,11 @@ article h2 .n::after{top:-9px;width:6px;height:7px}
         </div>
         <div class="note">
           <p><b>竖着写也行</b>，适合长内容：</p>
-          <div class="cmd" style="padding:12px 14px"><div class="u">短信
+          <div class="cmd" style="padding:12px 16px"><div class="u">短信
 对象：小满
 内容：今晚的月色很好
 署名：神秘人（选填）</div></div>
-          <p style="margin-top:10px">发错了？<b>2 分钟内</b>发 <code>撤回</code>，撤最近一条，对方群里那条一起删，次数返还。要撤更早的，发 <code>撤回 小满</code> 或 <code>撤回 2</code>（第几条）。</p>
+          <p style="margin-top:8px">发错了？<b>2 分钟内</b>发 <code>撤回</code>，撤最近一条，对方群里那条一起删，次数返还。要撤更早的，发 <code>撤回 小满</code> 或 <code>撤回 2</code>（第几条）。</p>
         </div>
       </div>
       <p>收到短信、礼物时，下面有「回短信」「回礼」按钮，点一下名字就填好了。</p>
@@ -1118,10 +1121,18 @@ article h2 .n::after{top:-9px;width:6px;height:7px}
         <tr><td>多人群聊</td><td>小手机 → 发现 → 邀约</td><td>在小手机里聊，不占群</td></tr>
         <tr><td>微信 <small>扩展，默认关</small></td><td><code>微信 小满/阿川</code></td><td>从群池分一个 QQ 群随便聊，不占时间线、默认不复盘（后台能打开），聊完发 <code>结束微信</code>。开了以后小手机不能再建新的多人群聊</td></tr>
       </table></div>
+      <h3>时间直接点</h3>
+      <ul>
+        <li>只发 <code>约会 小满 咖啡厅</code> 或 <code>电话 小满</code>，不写时间，机器人会给 6 个大家都空着的时间，点一个就约好了。点错了，约成的消息下面有「取消」。</li>
+        <li>都不合适点「换一批」；想约久一点、约别的钟点，点「自己写时间」，在最后写上时间再发。</li>
+        <li>自己写的时间约不了时，下面也会给几个能点的时间。今天一个都凑不出，就换个人约，或者明天再来。</li>
+        <li>按故事里的日期（比如 3 月 5 日）约的，没有钟点可以点，还是自己写。</li>
+      </ul>
       <h3>房间里</h3>
       <div class="callout"><p><b>戏文格式：</b>首行写角色名，再跟换行 / 空格 / 冒号，后面是正文，例如「阿林：你也来了？」。不按格式的算闲聊，不计入存档和字数。</p></div>
       <ul>
         <li><code>结束约会</code>（电话、官约、踩点都能用这一条）：聊完结束，写进双方时间线。</li>
+        <li><b>撤掉一句：</b>在 QQ 小号管的房间群里，长按那条消息点「回复」，发 <code>撤回</code>（@ 不 @ 小号都行），小号就把它撤掉，复盘和字数里的也一起去掉。玩家只能撤自己发的，管理员谁的都能撤。小号要是这个群的管理员；群主和别的群管理员发的，小号撤不了。</li>
         <li><code>复盘 R12</code>：发这一场的戏文，能选中复制；长的会接着发下一条，一个人的一段不拆开。要长图发 <code>复盘 R12 图片</code>。</li>
         <li><code>补录 R12</code>：监听的 QQ 号掉线漏记了？把聊天记录合并转发到个人群，回复这段合并记录发「补录 + 房间号」。</li>
         <li><code>时间线</code>看今天的排期，<code>时间线 D2</code> 看某一天，<code>完整时间线</code> 看全部，后面加「图片」发长图；管理员 <code>时间线 角色名</code> 看别人的。要改：在房间群里发 <code>修改时间线 D1 1400-1500</code>；在<b>个人群</b>里也能改，带上房间号：<code>修改时间线 R12 D1 1400-1500</code>，其他参与者会在自己的个人群收到申请，点「同意」或「拒绝」。所有参与者同意后生效。</li>
@@ -1158,10 +1169,11 @@ article h2 .n::after{top:-9px;width:6px;height:7px}
       <h2 id="s-relations"><span class="n">07</span>关系线、公知与二表</h2>
       <ul>
         <li><code>拉线 小满 第一次见面是在雨里</code>：给你和对方的关系线添一条细节，会同步到对方的群并且通知。</li>
-        <li><code>查看关系线 小满</code> 看你们之间已经写了的所有细节；自己写的每段标了编号，<code>撤回关系 小满 2</code> 撤第 2 段（照抄那段内容也行）；双方都认可关系线，决定结束时 <code>确认关系线 小满</code>。</li>
+        <li><code>查看关系线 小满</code> 看你们之间已经写了的所有细节；自己写的每段标了编号，<code>撤回关系 小满 2</code> 撤第 2 段（照抄那段内容也行）；双方都认可关系线，决定结束时 <code>确认关系线 小满</code>，两边都会收到一份盘点：一共写了几段、多少字，自己写了几段、多少字。</li>
         <li><code>提交公知 内容</code>：大家都能看到的公知，可带图，重复提交会覆盖。管理员开放展示（或到了截止时间）之前，<code>查看公知</code> 只看得到自己的；开放以后点名字看谁的，<code>查看公知 全部</code> 一次看所有人的文字。公知、二表、关系线默认发能复制的文字，后面加「图片」发长图。</li>
         <li><code>提交二表 内容</code>：向管理员上传你的二表。</li>
         <li class="only-admin"><span class="tag a">管理员</span> <code>关系线统计</code>：每个人拉了几条关系线。</li>
+        <li class="only-admin"><span class="tag a">管理员</span> <b>名额之外再加线</b>：每人能拉几条，在「功能」里关系线的设置中定。和 NPC 的线平时不占名额，NPC 可以跟每个人都拉一条。想给两个玩家另外多加一条，在后台「公知、二表与关系线」页点「加一条关系线」，选好两个人就行，名额满了也能加，两个人的群里都会收到消息。</li>
         <li class="only-admin"><span class="tag a">管理员</span> <b>截止时间</b>：后台「公知、二表与关系线」页可以给公知、二表、关系线各设一个截止时间（不设就不截止）。公知到点自动对所有人展示，公告群发一句「公知已截止，可以互相查看了」，玩家不能再交或修改，后台还能改；关系线到点全部只能看；二表到点不能再交、再改。截止以后有「重新开放」按钮，再按一次就重新关闭。</li>
         <li class="only-admin"><span class="tag a">管理员</span> <b>催交</b>：设了截止时间，机器人会在截止前 12 小时和 1 小时，到个人群 @ 还没交公知、二表的人，只发给本人。想马上催，点后台同一页的「催交公知」「催交二表」。</li>
       </ul>
@@ -1214,11 +1226,12 @@ article h2 .n::after{top:-9px;width:6px;height:7px}
       <p>想要安卓 App？可以<a href="#/app">申请一个你们恋综专属的</a>。</p>
 
       <h2 id="s-extras"><span class="n">09</span>可选玩法</h2>
-      <p>这些在后台「功能与设置」「扩展」里按需打开，没开的指令不会响应，无需设置。</p>
+      <p>这些在后台「功能」「扩展」里按需打开，没开的指令不会响应，无需设置。</p>
       <div class="grid3" style="grid-template-columns:repeat(2,1fr)">
         <div class="feat"><h3>论坛</h3><p><code>发帖 内容</code> 发帖，想换个署名写 <code>发帖 署名：路人甲 内容</code>（不能用别的角色的名字）；<code>回复帖子 001 内容</code>，<code>点赞 001</code>，<code>查看帖子</code>。小手机「发现 → 论坛」是同一个论坛，还能引用某一楼。后台打开「主帖可以带图」后，发帖时能一起带图，最多 3 张；回帖不能带图。</p></div>
-        <div class="feat"><h3>心愿</h3><p><code>挂心愿 花园 1400-1500 一起散步</code>，别人 <code>摘心愿 编号</code> 就开一场约会。<code>| 昵称</code> 结尾可以不露真名。<code>看心愿</code> 下面别人的给「摘」，自己的给「撤」，那个时段你已经有安排的标「有约」。</p></div>
-        <div class="feat"><h3>前置电话</h3><p>在小手机「发现 → 前置电话」填资料卡，翻别人的卡、向左滑选 TA，配对了就在小手机里聊。</p></div>
+        <div class="feat"><h3>心愿</h3><p><code>挂心愿 花园 一起散步 1400-1500</code>，别人 <code>摘心愿 编号</code> 就开一场约会。<code>| 昵称</code> 结尾可以不露真名。<code>看心愿</code> 下面别人的给「摘」，自己的给「撤」，那个时段你已经有安排的标「有约」。</p></div>
+        <div class="feat"><h3>前置电话</h3><p>在小手机「发现 → 前置电话」填资料卡，翻别人的卡、向左滑选 TA，配对了就在小手机里聊。聊天会进复盘，换季收尾时清空。</p></div>
+        <div class="feat"><h3>双选</h3><p>季末用：管理员在后台「双选」页点开始，每个人在自己的个人群里点名字悄悄选人（选 1 个，或者按顺序选前 2、3 名），互相选了才算配成。也能在小手机「发现 → 双选」里选，群里不会显示。都选完了提醒后台群，管理员点公布，每个人的个人群才收到自己的结果；也能设成所有人选完自动公布。</p></div>
         <div class="feat"><h3>物品与商城</h3><p><code>背包</code> <code>商城</code> <code>购买</code> <code>使用</code> <code>转账 小明 金币 50</code>，还有兑换与合成。商城在小手机里也能逛、能买，群里、小手机、后台是同一份数据。</p></div>
         <div class="feat"><h3>申请加入</h3><p><code>申请加入 小满 14:00</code> 想加入别人正在进行的约会；对方 <code>加入请求</code> 查看，<code>同意加入 编号</code> / <code>拒绝加入 编号</code>。没开时这几条都不响应。</p></div>
         <div class="feat"><h3>晚餐</h3><p>管理员 <code>开始晚餐 8</code>，座位表下面是空位按钮，点了直接入座（换座再点一个）。相邻的人可以 <code>戳你一下 名字</code>，不写名字就给两边邻座的按钮。</p></div>
@@ -1351,8 +1364,8 @@ article h2 .n::after{top:-9px;width:6px;height:7px}
 
       <h2 id="p-install"><span class="n">01</span>怎么装</h2>
       <ol class="steps">
-        <li><b>装上</b>后台「功能与设置 → 插件接口」，最上面是现成插件，点「安装」。也可以点「下载」拿到插件的文件，照着改成自己的。</li>
-        <li><b>打开</b>到「功能与设置 → 辅助功能」找到它，打开开关。装上默认是关着的。</li>
+        <li><b>装上</b>后台「功能 → 插件接口」，最上面是现成插件，点「安装」。也可以点「下载」拿到插件的文件，照着改成自己的。</li>
+        <li><b>打开</b>到「功能 → 辅助功能」找到它，打开开关。装上默认是关着的。</li>
         <li><b>重启一次</b>页面上方会提示需要重启，点一下，大约 20 秒后生效。</li>
         <li><b>按需调设置</b>每个插件能调的东西（发多少金币、摇几下必喷……）在开关旁边。</li>
       </ol>
@@ -1382,11 +1395,11 @@ article h2 .n::after{top:-9px;width:6px;height:7px}
 
       <h2 id="p-write"><span class="n">05</span>自己写一个</h2>
       <ol class="steps">
-        <li><b>复制模板</b>后台「功能与设置 → 给 AI 的模板」，点「复制全部」，把最后「我想要的扩展」那几项改成你想要的，比如「做一个每天抽一张塔罗的插件，连抽 7 天送一个徽章」。</li>
+        <li><b>复制模板</b>后台「功能 → 给 AI 的模板」，点「复制全部」，把最后「我想要的扩展」那几项改成你想要的，比如「做一个每天抽一张塔罗的插件，连抽 7 天送一个徽章」。</li>
         <li><b>发给 AI</b>发给 DeepSeek 或别的 AI 助手。模板里写好了能用哪些接口、数据怎么存、要不要提醒玩家认人，AI 会写出两个文件。</li>
-        <li><b>装上试试</b>把两个文件放进一个文件夹打成 zip，在「功能与设置 → 辅助功能」点「上传扩展」，上传时会自动检查，有问题会告诉你哪一行。然后打开开关、重启。哪里不对，把群里的回复或后台的报错截图发回给 AI 改。</li>
+        <li><b>装上试试</b>把两个文件放进一个文件夹打成 zip，在「功能 → 辅助功能」点「上传扩展」，上传时会自动检查，有问题会告诉你哪一行。然后打开开关、重启。哪里不对，把群里的回复或后台的报错截图发回给 AI 改。</li>
       </ol>
-      <div class="callout"><p><b>只装信得过的插件。</b>插件是 Python 代码，装上就有和主程序一样的权限。别人发来的插件，先让 AI 帮你看一遍它做了什么。能用的接口都列在「功能与设置 → 插件接口」里，主程序更新后会自动跟着变。</p></div>
+      <div class="callout"><p><b>只装信得过的插件。</b>插件是 Python 代码，装上就有和主程序一样的权限。别人发来的插件，先让 AI 帮你看一遍它做了什么。能用的接口都列在「功能 → 插件接口」里，主程序更新后会自动跟着变。</p></div>
     </article>
   </div>
 </section>
@@ -1408,8 +1421,8 @@ article h2 .n::after{top:-9px;width:6px;height:7px}
       <details class="qa"><summary>怎么升级到新版本？</summary><div>设置平台「更新」页，点「检查更新」，再点「立即更新」，一键完成，大约一分钟。不用重新安装、不用传文件。见<a href="#/install#i-update">更新到新版本</a>。</div></details>
       <details class="qa"><summary>升级失败会不会丢数据？</summary><div>升级前会先备份所有数据库；新版本起不来会自动退回旧版本。</div></details>
       <h2 id="f-play"><span class="n">02</span>玩法</h2>
-      <details class="qa"><summary>发了指令机器人没反应</summary><div>① 对应的扩展可能没开（后台「功能与设置」）；② 后台开了「指令必须带前缀」，需要在前面加 <code>/</code>；③ 这个群是跑团或长期群模式，恋综指令会静音（<code>/模式</code> 看现在是哪种）；④ 你还没在个人群「创建新角色」。</div></details>
-      <details class="qa"><summary>回复下面没有按钮</summary><div>按钮要机器人在 QQ 开放平台有群 Markdown 和按钮权限，没有的话会自动发纯文字，照文字提示手打指令就行。也可能是主持人在后台「功能与设置 → 基础」关掉了「列表下面挂按钮」。</div></details>
+      <details class="qa"><summary>发了指令机器人没反应</summary><div>① 对应的扩展可能没开（后台「功能」）；② 后台开了「指令必须带前缀」，需要在前面加 <code>/</code>；③ 这个群是跑团或长期群模式，恋综指令会静音（<code>/模式</code> 看现在是哪种）；④ 你还没在个人群「创建新角色」。</div></details>
+      <details class="qa"><summary>回复下面没有按钮</summary><div>按钮要机器人在 QQ 开放平台有群 Markdown 和按钮权限，没有的话会自动发纯文字，照文字提示手打指令就行。也可能是主持人在后台「功能 → 基础」关掉了「列表下面挂按钮」。</div></details>
       <details class="qa"><summary>玩家原来的 QQ 号用不了了</summary><div>不用重建角色。管理员到后台「角色」，点这个人，在「账号」里点「帮玩家挂新号」的「生成码」，把页面上那段话转给玩家；玩家用新号到有这个机器人的群里发 <code>额外账号 码 新号的QQ号</code>，新号发的指令、短信就都算这个角色了。码 24 小时有效，用一次就作废。挂好以后，在同一页的「提醒 @ 哪个号」里选新号，通知就会 @ 新号。</div></details>
       <details class="qa"><summary>短信发错人了</summary><div>2 分钟内在自己群里发 <code>撤回</code>，对方群里那条一起删，次数返还。<code>撤回 对方名</code> 或 <code>撤回 序号</code> 撤指定的那条；小手机里每条旁边都有「撤回」。超过 2 分钟自己撤不了，请联系管理员：管理员到对方的个人群里长按那条消息、点「撤回」（得是那个群的群主或管理员）。</div></details>
       <details class="qa"><summary>短信被说有违禁词</summary><div>换个说法再发。觉得不该拦，请主持人在管理员手机的「违禁词」里停用那个词，马上生效。</div></details>
@@ -1436,7 +1449,7 @@ article h2 .n::after{top:-9px;width:6px;height:7px}
     <aside class="toc"></aside>
     <article>
       <h1 class="ptitle">许愿池审核</h1>
-      <form id="wadmf" class="form glass" autocomplete="off" style="margin-bottom:18px">
+      <form id="wadmf" class="form glass" autocomplete="off" style="margin-bottom:16px">
         <div class="row"><label for="wtok">口令</label><input id="wtok" type="password" required></div>
         <button class="btn pri" type="submit">载入</button> <span class="wmsg" id="wadmmsg" role="status"></span>
       </form>
@@ -1503,7 +1516,7 @@ article h2 .n::after{top:-9px;width:6px;height:7px}
       <h2 id="h-safe"><span class="n">03</span>小号只做这些事</h2>
       <ul>
         <li><b>只看群号组里的群。</b>不在群号组里的群，消息在内存里就丢掉，不写进数据库。</li>
-        <li><b>只放行几种操作：</b>改群名、读群列表和群成员、读合并转发，以及在房间群里发提示。踢人、禁言这些在代码里就不予放行。</li>
+        <li><b>只放行几种操作：</b>改群名、读群列表和群成员、读合并转发、在房间群里发提示，以及有人回复一条消息发「撤回」时把那条撤掉。踢人、禁言这些在代码里就不予放行。</li>
         <li><b>只在本机连接：</b>默认连 <code>ws://127.0.0.1:3001</code>，带口令。客户端和长日bot 放在同一台服务器最省心。</li>
         <li><b>不用它聊天：</b>平时收发消息、回指令的始终是官方机器人。小号只在官方机器人不在的备用群里，保护小号。</li>
       </ul>
@@ -1578,8 +1591,8 @@ article h2 .n::after{top:-9px;width:6px;height:7px}
 
 <footer>
   <div class="wrap">
-    <div><a class="brand" href="#/"><span class="mark"></span>长日<small>bot</small></a><p style="margin:10px 0 0">对接恋综的 QQ 官方机器人 · v@VERSION@</p></div>
-    <div style="text-align:right"><a href="@BASE@/install">下载安装包</a> · <a href="https://github.com/eren006/changri" target="_blank" rel="noopener">GitHub</a> · <a href="#/app">申请专属 App</a> · <a href="#/faq#f-group">交流群 120287262</a><p style="margin:10px 0 0">投诉举报 QQ：3052553938 · <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener" style="color:inherit">浙ICP备2026078867号-1</a></p><p style="margin:2px 0 0">部分规则改编自「长日将尽」CC BY-NC-SA 作品</p></div>
+    <div><a class="brand" href="#/"><span class="mark"></span>长日<small>bot</small></a><p style="margin:8px 0 0">对接恋综的 QQ 官方机器人 · v@VERSION@</p></div>
+    <div style="text-align:right"><a href="@BASE@/install">下载安装包</a> · <a href="https://github.com/eren006/changri" target="_blank" rel="noopener">GitHub</a> · <a href="#/app">申请专属 App</a> · <a href="#/faq#f-group">交流群 120287262</a><p style="margin:8px 0 0">投诉举报 QQ：3052553938 · <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener" style="color:inherit">浙ICP备2026078867号-1</a></p><p style="margin:2px 0 0">部分规则改编自「长日将尽」CC BY-NC-SA 作品</p></div>
   </div>
 </footer>
 
@@ -1598,7 +1611,7 @@ article h2 .n::after{top:-9px;width:6px;height:7px}
 // ---------- data: [名称, 别名, 用法, 说明, 谁(p 玩家 / a 管理员), 分组] ----------
 var G = [
  ["start","入门与群","在任意群里","建角色三步：创建新角色 → 绑定QQ → 收回执。管理员在这里认管理员、设置群用途。"],
- ["social","短信与礼物","在自己的个人群里发","每天的次数、冷却在后台「功能与设置」调。"],
+ ["social","短信与礼物","在自己的个人群里发","每天的次数、冷却在后台「功能」调。"],
  ["date","约会与时间线","约会 / 电话 / 踩点 / 官约","发起后从群池领房间，聊完结束，自动写进时间线。"],
  ["love","心动信与关系线","夜间派送 · 关系细节",""],
  ["season","季度与出场","主持人主导","季度推进、游戏天数、出场顺序、NPC。"],
@@ -1616,7 +1629,7 @@ var C = [
  ["认群","","认群 6位认群码","用认群码把当前群绑给你的角色。","p","start"],
  ["换绑码","","换绑码 → 在新群发 认群 码","把个人群换到一个新群（码 10 分钟有效）。","p","start"],
  ["手机码","","手机码","拿网页小手机的链接（点开就登录）和激活码。","p","start"],
- ["绑定qq","绑定QQ、绑QQ","绑定QQ 你的QQ号","第 2 步：让监听号认出你，房间戏文才能记到你名下；绑好发完整回执。","p","start"],
+ ["绑定qq","绑定QQ、绑QQ","绑定QQ 你的QQ号","第 2 步：让监听号认出你，房间戏文才能记到你名下；绑好就建完了。","p","start"],
  ["额外账号","小号","额外账号","把另一个 QQ 号挂到自己的角色名下，那个号发指令、发短信都算你。","p","start"],
  ["修改名字 / 性别 / 年龄 / 皮相 / 签名 / 简称","修改名字、修改性别、修改年龄、修改皮相、修改签名、修改简称","修改皮相 某某","改自己的档案，可以一次发多行。皮相 2 小时、签名 12 小时能改一次。","p","start"],
  ["好友列表","联系人、玩家名单、角色名单","好友列表 小满","名字可以不写。所有角色一人一个按钮；点名字出 TA 的小卡片和能对 TA 做的事，格式里对象已填好。","p","start"],
@@ -1634,7 +1647,9 @@ var C = [
  ["送礼","送礼物","送礼 对象 礼物 留言","留言可以不写。送一份礼物；礼品店里的可以直接写编号。只发「送礼」出选人按钮。一次送好几个人：「送礼 张三、李四 巧克力」，送几个人算几次。","p","social"],
  ["撤回","","撤回 小满","名字也可以换成序号。撤回 2 分钟内发的短信 / 礼物，次数返还；不写就撤最近一条。","p","social"],
  ["格式","格式短信、格式送礼、格式心动信……","格式","一排按钮，只列开着的功能；点一下把空白格式填进输入框。发「格式短信」看带例子的完整写法。","p","social"],
- ["我的","","我的","角色卡、时间线、待回、数量、统计……一排按钮，随时点。","p","social"],
+ ["改资料","修改资料、我的资料","改资料","看自己现在的资料，点按钮改名字、性别、年龄、皮相、签名、简称。","p","social"],
+ ["去玩","","去玩","礼品店、商城、抽取、抽卡、漂流瓶、点歌、签到、地点，开着的一排按钮。","p","social"],
+ ["我的","","我的","等你办的事、下一场、今天的数量，能当场办的直接有按钮；角色卡、统计这些在「更多」里。","p","social"],
  ["我的匿名","匿名列表","我的匿名","谁匿名找过你、你在用哪些匿名，点按钮就能回。只能在个人群用。","p","social"],
  ["我的图鉴","图鉴、我的礼物","我的图鉴","收到过的所有礼物。","p","social"],
  ["礼品店","","礼品店","逛一逛：货架上随机一件你还没有的礼物收进图鉴，24 小时换一次。","p","social"],
@@ -1643,16 +1658,17 @@ var C = [
  ["我的数量","","我的数量","今天各类用了几次、还能用几次，和全员今天的总数。","p","social"],
  ["我的待回","","我的待回","还没处理的消息和邀请。","p","social"],
  // date
- ["约会","","约会 小满/阿川 咖啡厅 1400-1500","发起约会，多人用 / 隔开。只发「约会」出选人按钮，有预设地点时再选地点。管理员加了小类的话，开头换成小类的名字，比如「秘密约会 小满 咖啡厅 2000-2100」。","p","date"],
- ["电话","","电话 小满 2100-2200","发起电话，不能中途加入。只发「电话」出选人按钮。管理员加了小类的话，开头换成小类的名字，比如「深夜电话 小满 2200-2300」。","p","date"],
+ ["约会","","约会 小满/阿川 咖啡厅 1400-1500","发起约会，多人用 / 隔开。只发「约会」出选人按钮，再选地点、点时间；不写时间也会出时间按钮。管理员加了小类的话，开头换成小类的名字，比如「秘密约会 小满 咖啡厅 2000-2100」。","p","date"],
+ ["电话","","电话 小满 2100-2200","发起电话，不能中途加入。只发「电话」出选人按钮，再点时间。管理员加了小类的话，开头换成小类的名字，比如「深夜电话 小满 2200-2300」。","p","date"],
  ["踩点","","踩点 大图书馆 1400-1500","一个人去某个地点。","p","date"],
  ["结束约会","结束电话、结束官约、结束踩点、结束心愿、结束微信","结束约会 R12","哪种房间都用这一条；不在房间里发就带上房间号。","p","date"],
+ ["撤回一句戏","","撤回","在 QQ 小号管的房间群里，长按那条消息点「回复」再发。玩家撤自己的，管理员谁的都能撤；复盘和字数一起去掉。","p","date"],
  ["申请加入","","申请加入 小满 14:00","申请加入对方正在进行的约会（扩展，默认关）。","p","date"],
  ["同意加入 / 拒绝加入","加入请求","同意加入 编号","处理别人的加入申请（扩展，默认关）。","p","date"],
  ["复盘","","复盘 R12","发房间的戏文（文字），后面加「图片」画成长图。","p","date"],
  ["补录","","（回复合并转发）补录 R12","补记监听号掉线期间漏掉的戏。","p","date"],
  ["时间线","","时间线 D2","看今天的排期；写 D几 看某一天，「完整时间线」看全部，加「图片」发长图。","p","date"],
- ["修改时间线","同意时间线","修改时间线 R12 D1 1400-1500","在房间群里可以不写 R 号；在个人群里要写。全员同意后生效；不同意不用理。","p","date"],
+ ["修改时间线","同意时间线","修改时间线 R12 D1 1400-1500","在房间群里可以不写 R 号；在个人群里要写。全员同意后生效；不同意发「不同意改时间」，申请的人会收到消息。","p","date"],
  ["拒绝约会","取消约会","拒绝约会 R12","不想参加：只能在开始写戏之前发，整场取消，所有人的时间线都拿掉；官约、官电、心愿不能拒。","p","date"],
  ["本场统计","我的统计","本场统计","这一季的数据。","p","date"],
  ["我的弧长","","我的弧长","自己每场戏的弧长。","p","date"],
@@ -1682,6 +1698,7 @@ var C = [
  ["关系线统计","","关系线统计","每人拉了几根线。","a","love"],
  // season
  ["季度状态","","季度状态","现在在哪一步、下一步做什么。","a","season"],
+ ["设置状态","查看设置、当前设置","设置状态","在后台群里发，看现在什么停着、什么开着、几点派送和截止、每天的次数上限、还剩几个空群。每天晚上 11 点会自动发一条，带上今天所有的数量，后台「功能 → 基础」里能改时间、能关。","a","season"],
  ["预订季度","","预订季度 长日将尽 1115-1120 补戏1123","预订档期。","a","season"],
  ["开始季度 / 结束季度","","开始季度","","a","season"],
  ["收尾","","收尾 → 收尾 确认","预览并清空本季数据。","a","season"],
@@ -1710,7 +1727,7 @@ var C = [
  ["点赞 / 点踩","点赞楼层、点踩楼层","点赞 001","后面加楼层就是赞那一楼：点赞 001 3。","p","ext"],
  ["看帖","查看帖子、论坛","看帖 001","不写贴号就是看最近的帖子。","p","ext"],
  ["删帖 / 删楼层","","删帖 001","","a","ext"],
- ["挂心愿","","挂心愿 花园 1400-1500 一起散步 | 昵称","挂出一个心愿等人来摘；| 后面写昵称就不显示真名。24 小时没人摘自动消失，每人最多 3 条。","p","ext"],
+ ["挂心愿","","挂心愿 花园 一起散步 1400-1500 | 昵称","挂出一个心愿等人来摘；| 后面写昵称就不显示真名。24 小时没人摘自动消失，每人最多 3 条。","p","ext"],
  ["看心愿 / 摘心愿 / 撤心愿","","摘心愿 编号","摘走后自动开约会房间；看心愿下面有摘 / 撤按钮，那个时段你已有安排的标「有约」。","p","ext"],
  ["背包","我的背包","背包","","p","ext"],
  ["商城 / 购买 / 使用","道具商城","商城","看商品，再按提示购买、使用。","p","ext"],
@@ -1723,6 +1740,7 @@ var C = [
  ["抽取","我的抽取次数、我的保底、查看池子","抽取 池子 次数","池子、次数可以不写。","p","ext"],
  ["抽卡","","抽卡 牌堆名 张数","张数可以不写。只发「抽卡」列出全部牌堆；牌堆由管理员在后台「跑团 → 牌堆」里照模板添加（牌堆一直开着，不用另外打开）","p","ext"],
  ["发放抽取","","发放抽取 角色名 次数 池子","池子可以不写。给所有人发：发放抽取 全体 1 新年池；哪个池子都能抽的次数：发放抽取 乙 3 通用","a","ext"],
+ ["双选","","双选 名字","管理员开始双选以后，在自己的个人群里悄悄选人。只发「双选」出名字按钮；「双选 谁都不选」「双选 就选这些」「双选 重新选」也可以点按钮。","p","ext"],
  ["漂流瓶","","漂流瓶 内容","扔一个；「漂流瓶 编号 内容」回信。","p","ext"],
  ["点歌","","点歌 歌名","只发戏群，要先设好戏群。小手机点歌台可以先搜再挑。","p","ext"],
  ["提醒","","提醒 时间 内容","设一个提醒，到点在你的个人群里叫你（30分钟后、21:00、每天08:00……）。","p","ext"],
@@ -1730,6 +1748,7 @@ var C = [
  ["删除提醒","","删除提醒 编号","编号在「我的提醒」里。","p","ext"],
  ["再提醒我","","再提醒我 10","数字是几分钟，可以不写。提醒响了以后，过一会儿再叫你一次。","p","ext"],
  ["收集","","收集 内容","看正在收集什么，或提交。","p","ext"],
+ ["看收集","","看收集 编号","看大家交的。管理员新建时开了「交的内容大家都能看」的才有；只有一个时不用写编号。","p","ext"],
  // dinner
  ["开始晚餐","结束晚餐","开始晚餐 5 现代西餐","开一桌晚餐，座位数 + 风格。","a","dinner"],
  ["入座 / 戳你一下","","入座 3","座位表下面有空位按钮，点了直接入座；相邻座位可以戳，不写名字给邻座按钮。","p","dinner"],
@@ -1830,7 +1849,7 @@ var C = [
 var F = [
  ["start","建角色","第一次进来先做这个","每个玩家一个角色、一个个人群；短信、礼物、提醒都发到个人群。",
   [["p","在你想当个人群的群里建角色，这个群就成了你的个人群",["创建新角色 名字"]],
-   ["p","绑定自己的 QQ：监听号认出你，房间里的戏文才会记到你名下；绑好会发完整回执",["绑定QQ 你的QQ号"]],
+   ["p","绑定自己的 QQ：监听号认出你，房间里的戏文才会记到你名下；绑好就建完了",["绑定QQ 你的QQ号"]],
    ["p","随时看自己的角色和绑了哪些群",["我的角色"]],
    ["p","拿网页小手机的链接和激活码（开了小手机才有）",["手机码"]]],
   "",["创建新角色","绑定qq","我的角色","手机码"]],
@@ -1875,7 +1894,7 @@ var F = [
   [["p","发起：多人用 / 隔开；电话不写地点；踩点是一个人去某个地点（扩展，默认关）",["约会 小满/阿川 咖啡厅 1400-1500","电话 小满 2100-2200","踩点 大图书馆 1400-1500"]],
    ["p","管理员给约会、电话加了小类（比如「秘密约会」「深夜电话」）的话，开头换成那个名字，结束时也一样",["秘密约会 小满 咖啡厅 2000-2100","结束秘密约会"]],
    ["p","大家收到房间群号，进群写戏：首行写角色名，再跟正文，例如「阿林：你也来了？」",[]],
-   ["p","要改时间：一人提出，房间里所有人同意后生效（在房间群里可以不写 R 号）",["修改时间线 R12 D1 1400-1500","同意时间线"]],
+   ["p","要改时间：一人提出，房间里所有人同意后生效（在房间群里可以不写 R 号）",["修改时间线 R12 D1 1400-1500","同意时间线","不同意改时间"]],
    ["p","不想参加：开始写戏之前发，整场取消、所有人的时间线拿掉；官约、官电、心愿不能拒。别人申请改时间、你不同意的话不用理它",["拒绝约会 R12"]],
    ["p","写完结束，记进双方时间线；电话、官约、踩点、心愿也用这一条。不在房间群里发就带上房间号",["结束约会","结束约会 R12"]]],
   "",["约会","电话","踩点","修改时间线","结束约会"]],
@@ -1930,7 +1949,7 @@ var F = [
   [["p","拿出一瓶汽水（一个群同时只有一瓶）",["摇汽水"]],
    ["p","轮流摇；默认同一个人不能连着摇",["摇一下"]],
    ["p","不玩了就收走",["不摇了"]]],
-  "最多摇几下、中招后的小惩罚、多久没人摇自动收走，都在后台「功能与设置」里改。",["摇汽水","摇一下","不摇了"]],
+  "最多摇几下、中招后的小惩罚、多久没人摇自动收走，都在后台「功能」里改。",["摇汽水","摇一下","不摇了"]],
  ["ext","每日签到","现成插件「每日签到」","每天签一次，连签和总天数跟着人走，换季不清零。",
   [["p","签到；有恋综角色的会领金币，连签每天多给一点",["签到"]],
    ["p","换个群签到前，先把两个群里的你认成同一个人",["认人","认人 码"]]],
@@ -1942,7 +1961,7 @@ var F = [
    ["p","提醒响了还没空，过一会儿再叫一次",["再提醒我 10"]]],
   "",["提醒","我的提醒","删除提醒","再提醒我"]],
  ["ext","心愿","扩展「心愿」","挂一个想做的事等人来摘，摘走就自动开一场约会。",
-  [["p","挂出心愿；| 后面写昵称就不显示真名。24 小时没人摘自动消失，每人最多 3 条",["挂心愿 花园 1400-1500 一起散步 | 昵称"]],
+  [["p","挂出心愿；| 后面写昵称就不显示真名。24 小时没人摘自动消失，每人最多 3 条",["挂心愿 花园 一起散步 1400-1500 | 昵称"]],
    ["p","看大家挂的心愿",["看心愿"]],
    ["p","摘走一个，自动开约会房间",["摘心愿 编号"]],
    ["p","撤回自己的（不带编号会列出自己的）",["撤心愿 编号"]]],
@@ -2010,7 +2029,7 @@ var F = [
    ["p","望远镜：对方寄出的下一封信抄一份给你；羽毛笔：对方的下一封信先截到你手里",["使用望远镜 小满","使用羽毛笔 小满"]],
    ["p","改截下来的信，改完照常寄出",["羽毛笔修改 1 新内容"]]],
   "完整玩法：「写信综指南」。写信币、望远镜、羽毛笔第一次用到时自动建好，不用手动注册。",["发送信件","信件状态","使用望远镜 / 使用羽毛笔","羽毛笔修改","写信综指南"]],
- ["longterm","开一个长期群","管理员先做这个","长期群是个性化模块：先在后台「功能与设置 → 个性化模块」打开，再到后台「长期群」页起个名字建一个。可以建好几个，彼此不相通。",
+ ["longterm","开一个长期群","管理员先做这个","长期群是个性化模块：先在后台「功能 → 个性化模块」打开，再到后台「长期群」页起个名字建一个。可以建好几个，彼此不相通。",
   [["a","在要用的 QQ 群里切到长期群模式（恋综指令在这个群里收起来）",["模式 长期群"]],
    ["a","接到后台建好的那个长期群；一个长期群可以接好几个 QQ 群",["切换长期群 春日长期群"]],
    ["p","谁都可以看全部指令",["长期群帮助"]]],
@@ -2240,7 +2259,7 @@ function wadmLoad(){
   fetch(WISH_API+"/admin",{headers:{Authorization:"Bearer "+t},cache:"no-store"}).then(function(r){return r.json().then(function(d){return [r.ok,d]})}).then(function(x){
     if(!x[0]){m.textContent=x[1].error||"载入失败";return}
     var ws=x[1].wishes||[];m.textContent="共 "+ws.length+" 条，待审核 "+ws.filter(function(w){return w.status==="pending"}).length+" 条";
-    $("#wadm").innerHTML=ws.map(function(w){return '<li class="w"><div class="wt">'+esc(w.text)+'<span class="wm">#'+w.id+' · '+WST[w.status]+' · '+(w.name?esc(w.name)+" · ":"")+w.votes+' 人想要 · '+new Date(w.ts*1000).toLocaleString()+'</span></div><div style="display:flex;flex-direction:column;gap:6px">'+
+    $("#wadm").innerHTML=ws.map(function(w){return '<li class="w"><div class="wt">'+esc(w.text)+'<span class="wm">#'+w.id+' · '+WST[w.status]+' · '+(w.name?esc(w.name)+" · ":"")+w.votes+' 人想要 · '+new Date(w.ts*1000).toLocaleString()+'</span></div><div style="display:flex;flex-direction:column;gap:8px">'+
       (WACT[w.status]||[]).concat([["delete","删除"]]).map(function(a){return '<button class="up" data-id="'+w.id+'" data-a="'+a[0]+'">'+a[1]+'</button>'}).join("")+'</div></li>'}).join("")||'<li class="wempty">还没有愿望。</li>';
   }).catch(function(){m.textContent="连不上"});
 }

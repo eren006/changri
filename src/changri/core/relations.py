@@ -39,8 +39,83 @@ def details(rel_id: int) -> list:
         ).fetchall()
 
 
-def _count_all(conn, role_id: int) -> int:
-    return conn.execute("SELECT COUNT(*) FROM relations WHERE role_lo=? OR role_hi=?", (role_id, role_id)).fetchone()[0]
+def npc_free() -> bool:
+    """和 NPC 的关系线不占名额（作者 2026-12-27 定，默认开）：不管谁发起，两边都不算。"""
+    return get_config("rel_npc_free", "1") != "0"
+
+
+def _is_free(row, npc_pair: bool) -> bool:
+    """这条线占不占名额：管理员加的不占；开着上面那个开关时，有一边是 NPC 的也不占。"""
+    return bool(row["extra"]) or (npc_pair and npc_free())
+
+
+def _quota_problem(conn, from_id: int, to_id: int, to_name: str) -> str:
+    """from 想跟 to 拉一条新线，名额够不够。够返回空，不够返回给玩家看的话。群里和小手机都用这一份。"""
+    npcs = {r["id"] for r in conn.execute("SELECT id FROM roles WHERE is_npc=1")}
+    free = npc_free()
+    if free and (from_id in npcs or to_id in npcs):
+        return ""
+
+    def counted(role_id: int) -> list:
+        return [r for r in conn.execute("SELECT * FROM relations WHERE role_lo=? OR role_hi=?", (role_id, role_id))
+                if not r["extra"] and not (free and (r["role_lo"] in npcs or r["role_hi"] in npcs))]
+    mine = counted(from_id)
+    max_rel, max_total = get_int("max_relationships_per_user", 20), get_int("max_relationships_total", 0)
+    if sum(1 for r in mine if r["initiator_id"] == from_id) >= max_rel:
+        return f"你发起的关系线已经有 {max_rel} 条，到上限了。"
+    if max_total > 0:
+        if len(mine) >= max_total:
+            return f"你的关系线已经有 {max_total} 条（发起的和收到的加起来），到上限了。"
+        if len(counted(to_id)) >= max_total:
+            return f"「{to_name}」的关系线已经满了（{max_total} 条），暂时不能再和 TA 拉线。"
+    return ""
+
+
+def quota_used(items: list[dict]) -> tuple[int, int, int]:
+    """list_for 的结果里：(占名额的发起几条, 占名额的一共几条, 不占名额的几条)。"""
+    counted = [x for x in items if not x["free"]]
+    return sum(1 for x in counted if x["mine"]), len(counted), len(items) - len(counted)
+
+
+def admin_add(a: int, b: int, opening: str = "") -> tuple[bool, str]:
+    """管理员直接给两个人加一条线：不看名额，也不占名额。关系线关着、截止了也能加（玩家要等重新开放才能写）。"""
+    from .roles import get_role
+    ra, rb = get_role(a), get_role(b)
+    if not ra or not rb:
+        return False, "先选好两个人。"
+    if a == b:
+        return False, "两边选的是同一个人，换一个再加。"
+    opening = opening.strip()
+    mx = get_int("max_detail_chars", 500)
+    if len(opening) > mx:
+        return False, f"开头有 {len(opening)} 字，最多 {mx} 字，删短一点再加。"
+    lo, hi = _pair(a, b)
+    with get_conn() as conn:
+        done = conn.execute("INSERT OR IGNORE INTO relations(role_lo, role_hi, initiator_id, created_ts, extra, opening) VALUES(?,?,?,?,1,?)",
+                            (lo, hi, a, int(time.time()), opening)).rowcount
+    if not done:
+        return False, f"{ra['name']} 和 {rb['name']} 已经有一条关系线了，不用再加。"
+    return True, f"加好了：{ra['name']} 和 {rb['name']}，不占名额"
+
+
+async def tell_added(a: int, b: int, send) -> list[str]:
+    """admin_add 之后告诉两个人。返回没收到的人的名字。"""
+    from .buttons import Btn, card
+    from .messaging import push_to_role
+    from .roles import get_role
+    rel, locked, missed = get_rel(a, b), closed_note(), []
+    for me, other in ((a, b), (b, a)):
+        name = get_role(other)["name"]
+        title = f"管理员给你和 {name} 加了一条关系线"
+        body = "这条不占你的名额。" + ("关系线现在只能看，等管理员开放了再写。" if locked else "接下来怎么发展，由你们两个人写。")
+        how = f"看看 TA 发「好友列表 {name}」。" if locked else f"开始写发「拉线 {name} 内容」；看看 TA 发「好友列表 {name}」。"
+        btns = [] if locked else [Btn("开始写", f"拉线 {name} ", enter=False)]
+        btns.append(Btn("看看 TA", f"好友列表 {name}", style="secondary"))
+        opening = [rel["opening"]] if rel["opening"] else []
+        ok, _ = await push_to_role(me, "\n".join([f"📝 {title}", *opening, "", body, how]), send, buttons=btns, md=card(title, opening, [body]))
+        if not ok:
+            missed.append(get_role(me)["name"])
+    return missed
 
 
 def add_detail(from_id: int, to_id: int, to_name: str, text: str) -> tuple[bool, str]:
@@ -63,16 +138,8 @@ def add_detail(from_id: int, to_id: int, to_name: str, text: str) -> tuple[bool,
         rel = conn.execute("SELECT * FROM relations WHERE role_lo=? AND role_hi=?", (lo, hi)).fetchone()
         new = rel is None
         if new:
-            max_rel = get_int("max_relationships_per_user", 20)
-            started = conn.execute("SELECT COUNT(*) FROM relations WHERE initiator_id=?", (from_id,)).fetchone()[0]
-            if started >= max_rel:
-                return False, f"⚠️ 你发起的关系线已经有 {max_rel} 条，到上限了。"
-            max_total = get_int("max_relationships_total", 0)
-            if max_total > 0:
-                if _count_all(conn, from_id) >= max_total:
-                    return False, f"⚠️ 你的关系线已经有 {max_total} 条（发起的和收到的加起来），到上限了。"
-                if _count_all(conn, to_id) >= max_total:
-                    return False, f"⚠️「{to_name}」的关系线已经满了（{max_total} 条），暂时不能再和 TA 拉线。"
+            if why := _quota_problem(conn, from_id, to_id, to_name):
+                return False, "⚠️ " + why
             rel_id = conn.execute(
                 "INSERT INTO relations(role_lo, role_hi, initiator_id, created_ts) VALUES(?,?,?,?)", (lo, hi, from_id, now)
             ).lastrowid
@@ -153,9 +220,9 @@ def list_for(role_id: int) -> list[dict]:
     """某角色的所有关系线，带对方名字、段数、字数、是否轮到自己回。"""
     with get_conn() as conn:
         rels = conn.execute(
-            "SELECT r.*, o.id AS other_id, o.name AS other_name FROM relations r "
+            "SELECT r.*, o.id AS other_id, o.name AS other_name, (o.is_npc OR me.is_npc) AS npc_pair FROM relations r JOIN roles me ON me.id=? "
             "JOIN roles o ON o.id = CASE WHEN r.role_lo=? THEN r.role_hi ELSE r.role_lo END "
-            "WHERE r.role_lo=? OR r.role_hi=? ORDER BY r.id", (role_id, role_id, role_id)).fetchall()
+            "WHERE r.role_lo=? OR r.role_hi=? ORDER BY r.id", (role_id,) * 4).fetchall()
         out = []
         for r in rels:
             n, chars = conn.execute("SELECT COUNT(*), COALESCE(SUM(LENGTH(text)),0) FROM rel_details WHERE rel_id=?", (r["id"],)).fetchone()
@@ -163,6 +230,7 @@ def list_for(role_id: int) -> list[dict]:
             out.append({
                 "rel_id": r["id"], "other_id": r["other_id"], "other_name": r["other_name"], "confirmed": bool(r["confirmed"]),
                 "mine": r["initiator_id"] == role_id, "count": n, "chars": chars,
+                "extra": bool(r["extra"]), "opening": r["opening"], "free": _is_free(r, bool(r["npc_pair"])),
                 "pending": (not r["confirmed"]) and n > 0 and last and last["from_role_id"] != role_id,
             })
         return out
@@ -250,7 +318,7 @@ def other_of(rel, role_id: int) -> int:
 
 
 def start(from_id: int, to_id: int, to_name: str):
-    """没有关系线就建一条（先闲聊也算发起，占发起额度）。返回 (关系线行 or None, 提示)。"""
+    """没有关系线就建一条（先闲聊也算发起，占不占名额看 _quota_problem）。返回 (关系线行 or None, 提示)。"""
     if not enabled():
         return None, "关系线现在没有开放。"
     if from_id == to_id:
@@ -260,16 +328,10 @@ def start(from_id: int, to_id: int, to_name: str):
     rel = get_rel(from_id, to_id)
     if rel:
         return rel, ""
-    r = rule()
     lo, hi = _pair(from_id, to_id)
     with get_conn() as conn:
-        if conn.execute("SELECT COUNT(*) FROM relations WHERE initiator_id=?", (from_id,)).fetchone()[0] >= r["max_rel"]:
-            return None, f"你发起的关系线已经有 {r['max_rel']} 条，到上限了。"
-        if r["max_total_rel"] > 0:
-            if _count_all(conn, from_id) >= r["max_total_rel"]:
-                return None, f"你的关系线已经有 {r['max_total_rel']} 条（发起的和收到的加起来），到上限了。"
-            if _count_all(conn, to_id) >= r["max_total_rel"]:
-                return None, f"「{to_name}」的关系线已经满了，暂时不能再和 TA 拉线。"
+        if why := _quota_problem(conn, from_id, to_id, to_name):
+            return None, why
         conn.execute("INSERT INTO relations(role_lo, role_hi, initiator_id, created_ts) VALUES(?,?,?,?)", (lo, hi, from_id, int(time.time())))
     return get_rel(from_id, to_id), ""
 
@@ -355,6 +417,58 @@ def counts(rel_id: int) -> dict:
         tm = conn.execute("SELECT COUNT(*) FROM rel_items WHERE rel_id=? AND kind='time'", (rel_id,)).fetchone()[0]
         last = conn.execute("SELECT text, from_role_id FROM rel_items WHERE rel_id=? AND kind='chat' ORDER BY id DESC LIMIT 1", (rel_id,)).fetchone()
     return {"n_detail": n, "n_chars": chars, "n_chat": chat, "n_time": tm, "last_chat": last["text"][:30] if last else "", "last_chat_from": last["from_role_id"] if last else 0}
+
+
+def tally(rel_id: int, role_id: int) -> str:
+    """盘点：这条关系线一共写了几段、多少字，role_id 自己写了几段、多少字（两行）。还没写过内容返回空串。
+    只算正式的细节，跟「最多几段、最多多少字」的上限是同一个数；小手机里的闲谈、时间点不算。"""
+    ds = details(rel_id)
+    if not ds:
+        return ""
+    mine = [d["text"] for d in ds if d["from_role_id"] == role_id]
+    return f"一共 {len(ds)} 段、{sum(len(d['text']) for d in ds)} 字\n你写了 {len(mine)} 段、{sum(map(len, mine))} 字"
+
+
+def _stopped_at(text: str, size: int = 24) -> str:
+    """自己上一段的结尾，给人回想写到哪了。"""
+    text = " ".join(text.split())
+    return text if len(text) <= size else "……" + text[-size:]
+
+
+def notice(from_id: int, to_id: int, from_name: str, text: str) -> tuple[str, str, list]:
+    """收到对方新写的一段（群里、小手机写的都用这个，作者 2026-12-26 看图选的「接下一段」）。
+    返回 (发不了按钮时的文字, 排好版的正文, 按钮)，按钮跟着进度变：
+    · 头一段：回复 TA、先看看 TA；之后：回复 TA、看全部。写满了就不给「回复 TA」。
+    · 两个人都写过、还没标完成，才有「确认」（= 确认关系线，只填进输入框）。"""
+    from .buttons import Btn, Rows, card
+    rel = get_rel(from_id, to_id)
+    ds = details(rel["id"]) if rel else []
+    n = max(1, len(ds))
+    mine = [d["text"] for d in ds if d["from_role_id"] == to_id]
+    r = rule()
+    full = n >= r["max_count"] or sum(len(d["text"]) for d in ds) >= r["max_total"]
+    btns = Rows([] if full else [Btn("回复 TA", f"拉线 {from_name} ", enter=False)])
+    btns.per_row = 3
+    if n == 1:
+        title, body = f"{from_name} 给你们的故事开了个头", "这是第 1 段，接下来怎么发展由你写。"
+        btns.append(Btn("先看看 TA", f"好友列表 {from_name}", style="secondary"))
+        ways = [f"看看 TA 发「好友列表 {from_name}」"]
+    else:
+        title = f"{from_name} 写了第 {n} 段"
+        body = f"你上一段停在：「{_stopped_at(mine[-1])}」" if mine else "你还没接过，可以先看看前面写了什么。"
+        btns.append(Btn("看全部", f"查看关系线 {from_name}", style="secondary"))
+        ways = [f"看全部发「查看关系线 {from_name}」"]
+    if full:
+        body = "你们的关系线已经写满了，不能再加新的。"
+    else:
+        ways.insert(0, f"回复发「拉线 {from_name} 内容」")
+    note = ""
+    if mine and not rel["confirmed"]:
+        btns.append(Btn("确认", f"确认关系线 {from_name}", enter=False, style="secondary"))
+        note = "确认：两边都算写完" + ("。" if full else "，之后还能接着写。")
+        ways.append(f"都写好了发「确认关系线 {from_name}」")
+    plain = f"📝 {title}：\n{text}\n\n{body}\n{'；'.join(ways)}。"
+    return plain, card(title, [text], [body], note), btns
 
 
 def unread(role_id: int) -> dict[int, dict]:

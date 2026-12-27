@@ -4,36 +4,36 @@
    格子的名字：前缀 + 名字 + 后缀，限定条件存在隐藏格子里，后端用 core/limits.py 的 from_form(表单, 前缀, 后缀) 读。 #}
 {% macro css() %}<style>
 .ui .kr{border-top:1px solid var(--line)}
-.ui .kr .hd{display:flex;align-items:center;gap:10px;min-height:50px}
-.ui .kr .tg{flex:1;min-width:0;min-height:46px;display:flex;align-items:center;gap:10px;padding:0;border:0;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
-.ui .kr .tg b{font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:60%;flex:none}
-.ui .kr .tg small{flex:1;min-width:0;font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ui .kr .hd{display:flex;align-items:center;gap:12px;min-height:50px}
+.ui .kr .tg{flex:1;min-width:0;min-height:46px;display:flex;align-items:center;gap:12px;padding:0;border:0;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.ui .kr .tg b{font-weight:600;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:60%;flex:none}
+.ui .kr .tg small{flex:1;min-width:0;font-size:14px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ui .kr .tg::after{content:"";flex:none;width:7px;height:7px;margin:-4px 4px 0;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:rotate(45deg)}
 .ui .kr.op .tg::after{transform:rotate(225deg);margin-top:4px}.ui .kr.off .tg b{color:var(--mute)}
 .ui .kr .bd{padding:0 0 12px}.ui .kr .bd[hidden],.ui .kr .ed[hidden]{display:none}
-.ui .kr .ln{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px}
+.ui .kr .ln{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px}
 .ui .kr .ln.ln label{display:flex;align-items:center;gap:8px;margin:0;font-weight:400;font-size:14px;color:var(--ink);white-space:nowrap}
-.ui .kr .hd input.nm{display:none;flex:0 1 240px;min-width:0;width:auto;min-height:38px;margin:0;padding:6px 12px}.ui .kr.op .hd input.nm{display:block}.ui .kr.op .nm+.tg b{display:none}.ui .kr .tg{justify-content:flex-end}
-.ui .kr .ln .tool{margin-left:-6px;font-size:13px;color:var(--mute);text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
-.ui .kr .ln .end{margin-left:auto;font-size:13px;color:var(--mute)}
-.ui .kr .tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
-.ui .kr .tags>span,.ui .kr .tags .ad,.ui .kr .pl button{display:inline-flex;align-items:center;min-height:32px;border:1px solid var(--line);border-radius:999px;background:none;color:var(--ink);font:inherit;font-size:13px;font-variant-numeric:tabular-nums}
+.ui .kr .hd input.nm{display:none;flex:0 1 240px;min-width:0;width:auto;min-height:40px;margin:0;padding:4px 12px}.ui .kr.op .hd input.nm{display:block}.ui .kr.op .nm+.tg b{display:none}.ui .kr .tg{justify-content:flex-end}
+.ui .kr .ln .tool{margin-left:-6px;font-size:14px;color:var(--mute);text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+.ui .kr .ln .end{margin-left:auto;font-size:14px;color:var(--mute)}
+.ui .kr .tags{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.ui .kr .tags>span,.ui .kr .tags .ad,.ui .kr .pl button{display:inline-flex;align-items:center;min-height:36px;border:1px solid var(--line);border-radius:999px;background:none;color:var(--ink);font:inherit;font-size:14px;font-variant-numeric:tabular-nums}
 .ui .kr .tags>span{background:var(--soft)}.ui .kr .tags>span.on{border-color:var(--ok)}
-.ui .kr .tags span button{border:0;background:none;color:inherit;font:inherit;min-height:32px;padding:0 2px 0 12px;cursor:pointer}
-.ui .kr .tags span button.x{padding:0 11px 0 7px;color:var(--mute);font-size:16px}
-.ui .kr .tags .ad[hidden]{display:none}.ui .kr .tags .ad{padding:0 13px;cursor:pointer;border-color:var(--field)}
-.ui .kr .ed{margin-top:8px;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:14px}
-.ui .kr .pl{display:flex;flex-wrap:wrap;gap:6px}.ui .kr .pl button{padding:0 11px;min-width:42px;justify-content:center;cursor:pointer}
+.ui .kr .tags span button{border:0;background:none;color:inherit;font:inherit;min-height:36px;padding:0 2px 0 12px;cursor:pointer}
+.ui .kr .tags span button.x{padding:0 12px 0 8px;color:var(--mute);font-size:16px}
+.ui .kr .tags .ad[hidden]{display:none}.ui .kr .tags .ad{padding:0 12px;cursor:pointer;border-color:var(--field)}
+.ui .kr .ed{margin-top:8px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;font-size:14px}
+.ui .kr .pl{display:flex;flex-wrap:wrap;gap:8px}.ui .kr .pl button{padding:0 12px;min-width:42px;justify-content:center;cursor:pointer}
 .ui .kr .pl button[aria-pressed=true]{background:var(--ok);border-color:var(--ok);color:var(--surface);font-weight:600}
 .ui .kr .ed select{width:auto;min-height:36px;margin:0;padding:4px 8px}
-.ui .kr .st{display:inline-flex;align-items:center}.ui .kr .st button{width:36px;height:34px;border:1px solid var(--field);border-radius:8px;background:none;color:var(--ink);font-size:17px;cursor:pointer}
+.ui .kr .st{display:inline-flex;align-items:center}.ui .kr .st button{width:36px;height:34px;border:1px solid var(--field);border-radius:8px;background:none;color:var(--ink);font-size:16px;cursor:pointer}
 .ui .kr .st b{min-width:54px;text-align:center;font-weight:600;font-variant-numeric:tabular-nums}
 .ui .kr button:focus-visible{outline:2px solid var(--dusk);outline-offset:1px}
-.ui .kr-how{display:inline-block;margin:0 0 6px;font-size:13px;color:var(--mute)}.ui .kr-how summary{cursor:pointer;text-decoration:underline;text-underline-offset:3px}
-.ui .kr-how ul{margin:6px 0 4px;padding-left:18px}.ui .kr-how li{margin:2px 0}
+.ui .kr-how{display:inline-block;margin:0 0 4px;font-size:14px;color:var(--mute)}.ui .kr-how summary{cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.ui .kr-how ul{margin:4px 0 4px;padding-left:20px}.ui .kr-how li{margin:2px 0}
 .ui .kr-add{display:block;width:100%;min-height:44px;padding:0;text-align:left;border:0;border-top:1px solid var(--line);background:none;color:var(--ink);font:inherit;font-size:14px;cursor:pointer}
-.ui form.kr-dirty>.actions{position:sticky;bottom:0;z-index:5;margin:12px 0 0;padding:10px 0 calc(10px + env(safe-area-inset-bottom));background:var(--paper);border-top:1px solid var(--line)}
-@media (max-width:720px){.ui .kr .ln{gap:8px 14px}.ui .kr .ln .tool{padding:8px 0}.ui .kr .hd input.nm{flex:1 1 60%}.ui .kr.op .nm+.tg{flex:0 0 auto;min-width:32px}.ui .kr .ln .linkbtn{min-height:32px;padding:4px 0}
+.ui form.kr-dirty>.actions{position:sticky;bottom:0;z-index:5;margin:12px 0 0;padding:8px 0 calc(8px + env(safe-area-inset-bottom));background:var(--paper);border-top:1px solid var(--line)}
+@media (max-width:720px){.ui .kr .ln{gap:8px 16px}.ui .kr .ln .tool{padding:8px 0}.ui .kr .hd input.nm{flex:1 1 60%}.ui .kr.op .nm+.tg{flex:0 0 auto;min-width:32px}.ui .kr .ln .linkbtn{min-height:36px;padding:4px 0}
  .ui .kr .tags>span,.ui .kr .tags .ad,.ui .kr .pl button,.ui .kr .tags span button{min-height:36px}.ui .kr .st button{width:42px;height:38px}}
 </style>{% endmacro %}
 

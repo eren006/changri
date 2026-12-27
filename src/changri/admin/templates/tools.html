@@ -2,25 +2,25 @@
 {% block title %}小工具{% endblock %}
 {% block body %}
 <style>
-.ui .grp{border:1px solid var(--card-line);border-radius:var(--r-card);background:var(--surface);padding:12px 14px;margin:0 0 12px}
-.ui .grp h3{margin:0 0 8px;font-size:15px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.ui .grp h3 .n{font-weight:400;color:var(--mute);font-size:12.5px}
+.ui .grp{border:1px solid var(--card-line);border-radius:var(--r-card);background:var(--surface);padding:12px 16px;margin:0 0 12px}
+.ui .grp h3{margin:0 0 8px;font-size:16px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ui .grp h3 .n{font-weight:400;color:var(--mute);font-size:12px;line-height:20px}
 .ui .grp h3 .sp{flex:1}
-.ui .pp{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;background:var(--soft);font-size:13px;margin:0 6px 6px 0;cursor:pointer;user-select:none}
+.ui .pp{display:inline-flex;align-items:center;gap:8px;padding:4px 12px;border-radius:999px;background:var(--soft);font-size:14px;margin:0 8px 4px 0;cursor:pointer;user-select:none}
 .ui .pp input{margin:0}
 .ui .pp.sel{outline:2px solid var(--dusk)}
-.ui .pp .npc{color:var(--mute);font-size:11.5px}
-.ui .none{color:var(--mute);font-size:13px;margin:0}
-.ui .moverow{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:8px 0 14px}
+.ui .pp .npc{color:var(--mute);font-size:12px;line-height:20px}
+.ui .none{color:var(--mute);font-size:14px;margin:0}
+.ui .moverow{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:8px 0 12px}
 .ui .drawrow{display:flex;gap:12px;flex-wrap:wrap;align-items:end}
-.ui .drawrow label{display:block;font-size:13px;margin-bottom:4px}
+.ui .drawrow label{display:block;font-size:14px;margin-bottom:4px}
 .ui .drawrow input[type=number]{width:90px}
-.ui .res{margin-top:14px}
+.ui .res{margin-top:12px}
 .ui .res .grp b{font-size:14px}
-.ui .tg{color:var(--dusk);font-size:11.5px;font-weight:600}
-.ui .tagbox{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin:6px 0}
-.ui .tagbox label{display:block;font-size:13px;margin-bottom:4px}
-.ui .cat{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:6px 0;font-size:14px}
+.ui .tg{color:var(--dusk);font-size:12px;line-height:20px;font-weight:600}
+.ui .tagbox{display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin:4px 0}
+.ui .tagbox label{display:block;font-size:14px;margin-bottom:4px}
+.ui .cat{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:4px 0;font-size:14px}
 </style>
 <h1>小工具</h1>
 <p class="lede">随机分组：只在这个页面里算，不会改动任何角色、房间或数据。一开始所有人都在「未分组」里，先建好分组，勾选人移进去；每个人同一时间只会在一个分组里，不会重复。分好以后可以每组抽几人，或者随机抽几个组。分组结果会记在这台浏览器里。</p>

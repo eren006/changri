@@ -2,6 +2,7 @@
 import time
 from flask import abort, flash, redirect, render_template, request, url_for
 from changri.core import collect as collect_core
+from changri.core.db import get_config
 
 
 def register(app, login_required):
@@ -15,11 +16,13 @@ def register(app, login_required):
     def collect_add():
         f = request.form
         ok, msg = collect_core.create(f.get("title", ""), f.get("prompt", ""), collect_core.parse_local(f.get("start", "")) if f.get("timed") == "1" else 0,
-                                      collect_core.parse_local(f.get("end", "")) if f.get("timed") == "1" else 0)
+                                      collect_core.parse_local(f.get("end", "")) if f.get("timed") == "1" else 0,
+                                      shared=f.get("shared") == "1")
         if not ok:
             flash(msg, "error")
             return redirect(url_for("collect_page"))
-        flash("已创建")
+        col = collect_core.get(int(msg))
+        flash("已创建" + ("" if get_config("collect_open_notice", "1") != "1" else "，马上会在每个玩家的个人群说一声" if collect_core.active_round(col) is not None else "，到开始时间会在每个玩家的个人群说一声"))
         return redirect(url_for("collect_view", cid=int(msg)))
 
     @app.route("/collect/<int:cid>")
@@ -41,6 +44,13 @@ def register(app, login_required):
     def collect_close(cid):
         collect_core.set_closed(cid, request.form.get("reopen") != "1")
         flash("已重新开放" if request.form.get("reopen") == "1" else "已关闭")
+        return redirect(url_for("collect_view", cid=cid))
+
+    @app.post("/collect/<int:cid>/unshare")
+    @login_required
+    def collect_unshare(cid):
+        collect_core.unshare(cid)
+        flash("改好了，现在只有管理员看得到")
         return redirect(url_for("collect_view", cid=cid))
 
     @app.post("/collect/<int:cid>/delete")

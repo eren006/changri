@@ -5,6 +5,7 @@ import os
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
@@ -363,8 +364,8 @@ class ButtonsE2E(unittest.TestCase):
         self.assertEqual(btns[-2:], [("自己写", "约会 ", False), ("帮助", "帮助", True)])
         _t, btns = self.say("电话", member="M1", group="G1")[0]
         self.assertIn(("乙", "电话 乙 ", False), btns)
-        self.assertIn("「时间、地点」两个字还没换", self.say("约会 时间 地点 乙", member="M1", group="G1")[0][0])   # 忘了换占位字
-        self.assertIn("「地点」两个字还没换", self.say("约会 1400-1500 地点 乙", member="M1", group="G1")[0][0])
+        self.assertIn("还差地点、时间没写", self.say("约会 时间 地点 乙", member="M1", group="G1")[0][0])   # 忘了换占位字
+        self.assertIn("「地点」两个字还没换", self.say("约会 乙 地点 1400-1500", member="M1", group="G1")[0][0])
 
     def test_date_picker_with_places(self):
         """有预设地点：选人卡片点名字直接发「约会 名字」，回地点卡片；上锁没钥匙的不列；只能用预设地点时没有「别的地方」。"""
@@ -663,7 +664,112 @@ class ButtonsE2E(unittest.TestCase):
         self.say("拉线 乙 那天雨很大")
         text, btns = self.pushed_to("G2")[-1]
         self.assertIn("那天雨很大", text)
-        self.assertEqual([(b[0], b[1], b[2]) for b in btns], [("回一段", "拉线 甲 ", False), ("看全部", "查看关系线 甲", True)])
+        self.assertIn("甲 给你们的故事开了个头", text)
+        self.assertEqual([(b[0], b[1], b[2]) for b in btns], [("回复 TA", "拉线 甲 ", False), ("先看看 TA", "好友列表 甲", True)])
+
+    def test_relation_notice_follows_progress(self):
+        """收到关系线：按钮跟着进度变；两边都写过才有「确认」，标完成了、写满了就没有对应的按钮。"""
+        from changri.core import relations
+        a, b = roles.get_role_by_name("甲")["id"], roles.get_role_by_name("乙")["id"]
+        labels = lambda got: [x.label for x in got[2]]
+        for t in ("开头", "又补一段"):
+            relations.add_detail(a, b, "乙", t)
+        plain, md, btns = got = relations.notice(a, b, "甲", "又补一段")
+        self.assertEqual(labels(got), ["回复 TA", "看全部"])                      # 乙还没写过：不催着写完
+        self.assertIn("你还没接过", md)
+        relations.add_detail(b, a, "甲", "我" * 40 + "等你先开口。")
+        relations.add_detail(a, b, "乙", "*第四段*")
+        plain, md, btns = got = relations.notice(a, b, "甲", "*第四段*")
+        self.assertEqual([(x.label, x.cmd, x.enter) for x in btns],
+                         [("回复 TA", "拉线 甲 ", False), ("看全部", "查看关系线 甲", True), ("确认", "确认关系线 甲", False)])
+        self.assertEqual([len(r) for r in buttons.fitted(btns, btns.per_row)[0]], [3])      # 三个排一行
+        self.assertIn("等你先开口。」", md); self.assertIn("甲 写了第 4 段", md); self.assertNotIn("*第四段*", md)
+        for way in ("拉线 甲 内容", "查看关系线 甲", "确认关系线 甲"):
+            self.assertIn(way, plain)                                              # 发不了按钮时，文字里写着怎么打
+        relations.confirm(a, b)
+        self.assertEqual(labels(relations.notice(a, b, "甲", "x")), ["回复 TA", "看全部"])
+        set_config("max_detail_count", "4")
+        got = relations.notice(a, b, "甲", "x")
+        self.assertEqual(labels(got), ["看全部"]); self.assertIn("写满了", got[1])
+
+    def _room(self, kind="约会", place="咖啡厅"):
+        """直接往库里放一场甲、乙的房间：这里只看邀请长什么样，不走开季、分群。"""
+        from changri.core import rooms
+        with get_conn() as c:
+            rid = c.execute("INSERT INTO rooms(kind, creator_id, day, start_hm, end_hm, place, status, created_ts) VALUES(?,?,?,?,?,?,'open',0)",
+                            (kind, roles.get_role_by_name("甲")["id"], 2, "14:00", "15:00", place)).lastrowid
+            for n in ("甲", "乙"):
+                c.execute("INSERT INTO room_members(room_id, role_id) VALUES(?,?)", (rid, roles.get_role_by_name(n)["id"]))
+        return rooms.get(rid)
+
+    def _run(self, coro):
+        return asyncio.new_event_loop().run_until_complete(coro)
+
+    def _invited(self, room, **kw):
+        from changri.plugins.play.common import _invite
+        PUSHED.clear()
+        self._run(_invite(roles.get_role_by_name("乙")["id"], room, "甲", **kw))
+        return self.pushed_to("G2")[0]
+
+    def test_invite_card(self):
+        """约会邀请：排好版的短卡片；「改时间」「不去了」都只填进输入框，免得误点就取消整场。"""
+        room = self._room()
+        rid = room["id"]
+        text, btns = self._invited(room)
+        self.assertTrue(text.startswith("[MD]"))
+        self.assertIn("**💌 甲 向你发起了约会**", text)
+        self.assertIn("> D2 14:00-15:00  \n> 咖啡厅  \n> 甲、乙", text)
+        self.assertIn("结束约会", text)
+        self.assertEqual(btns, [("改时间", f"修改时间线 R{rid} D2 ", False), ("不去了", f"拒绝约会 R{rid}", False)])
+
+    def test_invite_falls_back_to_full_text(self):
+        """按钮发不出去：还是原来那段，写着每条指令怎么打。"""
+        self.bot.reject = True
+        room = self._room()
+        text, btns = self._invited(room)
+        self.assertEqual(btns, [])
+        self.assertIn(f"拒绝约会 R{room['id']}", text)
+        self.assertIn(f"修改时间线 R{room['id']} D2 新时间", text)
+
+    def test_invite_buttons_follow_room_kind(self):
+        """心愿不能拒、官约改不了时间也不能拒：不给点了也没用的按钮。"""
+        self.assertEqual([b[0] for b in self._invited(self._room("心愿"))[1]], ["改时间"])
+        text, btns = self._invited(self._room("官约"))
+        self.assertTrue(text.startswith("[MD]"))
+        self.assertEqual(btns, [])
+        self.assertIn("请联系管理员", text)
+        text, btns = self._invited(self._room("电话", ""))
+        self.assertEqual([b[0] for b in btns], ["改时间", "不去了"])
+        self.assertIn("冒号", text)
+
+    def test_join_request_buttons(self):
+        from changri.plugins.play.launch import notify_join_request
+        PUSHED.clear()
+        self._run(notify_join_request({"name": "丙"}, self._room(), 7))
+        text, btns = self.pushed_to("G2")[0]
+        self.assertIn("丙 想加入", text)
+        self.assertEqual(btns, [("同意", "同意加入 7", True), ("拒绝", "拒绝加入 7", True)])
+
+    def test_draw_buttons(self):
+        """抽完给「再抽」「看奖品」；没次数了不给「再抽」；名字最后是数字的池子写编号，不然会当成抽几次。"""
+        from changri.core import extensions, gacha, rpg
+        for e in ("gacha", "rpg"):
+            was = extensions.is_enabled(e)
+            extensions.set_enabled(e, True)
+            self.addCleanup(extensions.set_enabled, e, was)
+        me = roles.get_role_by_name("甲")["id"]
+        rpg.save_item("bt_a", "发卡", "item", description="会发光")
+        for name, by_id in (("新年池", False), ("新年 2", True)):
+            gacha.save_pool(name, "")
+            pid = gacha.find_pool(name)[0]["id"]
+            gacha.add_prize(pid, "bt_a", 1, 1)
+            gacha.grant(me, name, 2)
+            ref = str(pid) if by_id else name
+            text, btns = self.say(f"抽取 {ref}")[0]
+            self.assertIn(f"**🎰 {name} · 抽了 1 次**", text)
+            self.assertIn("> · 发卡×1  \n> 会发光", text)
+            self.assertEqual(btns, [("再抽", f"抽取 {ref}", True), ("看奖品", f"查看池子 {ref}", True), ("背包", "背包", True)])
+            self.assertEqual([b[0] for b in self.say(btns[0][1])[0][1]], ["看奖品", "背包"])       # 点「再抽」真的能抽；抽完没次数了
 
     def test_push_falls_back_to_text_when_rejected(self):
         set_config("sms_cooldown_sec", "0")
@@ -672,19 +778,253 @@ class ButtonsE2E(unittest.TestCase):
         got = self.pushed_to("G2")
         self.assertTrue(any("你好" in t and not b for t, b in got), got)    # 没按钮权限：照常收到文字
 
-    def test_mine_menu(self):
+    # ---------- 「我的」 ----------
+
+    def _season(self, day=2, start="2026-01-01"):
+        """开一季、放到第几天（None = 筹备期）。"""
+        from changri.core import season
+        with get_conn() as c:
+            c.execute("DELETE FROM seasons")
+            for t in ("rooms", "room_members", "wishes", "role_profiles"):
+                c.execute(f"DELETE FROM {t}")
+            c.execute("INSERT INTO seasons(name, start_date, end_date, supp_end, status) VALUES('测试', ?, '2999-01-01', '', 'running')", (start,))
+        set_config("game_day", "" if day is None else str(day))
+        self.addCleanup(self._no_season)
+        return season
+
+    def _no_season(self):
+        with get_conn() as c:
+            c.execute("DELETE FROM seasons")
+        set_config("game_day", "")
+
+    def test_mine_shows_what_waits(self):
+        """有事等着：没回的短信直接给「回」，回过就不再列；数量写自己的和全场的。"""
+        self._season()
+        set_config("sms_cooldown_sec", "0"); set_config("sms_daily_limit", "6")
+        self.say("短信 甲 在吗", member="M2", group="G2")
+        self.say("短信 丙 你好", member="M2", group="G2")
         text, btns = self.say("我的")[0]
-        self.assertIn("「甲」", text)
-        labels = [b[0] for b in btns]
-        for x in ("时间线", "待回", "数量", "统计", "图鉴"):
+        self.assertIn("**甲 · D2**", text)
+        self.assertIn("> **等你 1 件**  \n> 1　乙 的短信还没回", text)
+        self.assertIn("短信　你 0/6，全场 2 条", text)
+        self.assertIn(("回 乙", "短信 乙 ", False), btns)
+        self.assertEqual([b[0] for b in btns][-1], "更多")
+        self.say("短信 乙 在")
+        text, btns = self.say("我的")[0]
+        self.assertNotIn("还没回", text)
+        self.assertIn("没有要回的，今天也没有安排", text)
+        self.assertIn(("找人", "好友列表", True), btns)
+
+    def test_mine_never_names_anonymous(self):
+        """匿名短信只写匿名，按钮也只填匿名。"""
+        self._season()
+        set_config("allow_custom_sign", "1")
+        self.say("黑猫短信 甲 猜猜我是谁", member="M2", group="G2")
+        text, btns = self.say("我的")[0]
+        self.assertIn("黑猫 的短信还没回", text)
+        self.assertNotIn("乙", text)
+        self.assertIn("短信 黑猫 ", [b[1] for b in btns])
+        self.assertFalse(any("乙" in b[1] for b in btns), btns)
+
+    def test_mine_join_request_and_next_room(self):
+        from changri.core import rooms
+        self._season()
+        set_config("ext:joinreq", "1")
+        room = self._room()
+        with get_conn() as c:
+            c.execute("UPDATE rooms SET start_hm='23:59', end_hm='23:59' WHERE id=?", (room["id"],))
+        ok, _m, qid = rooms.request_join(room["id"], roles.get_role_by_name("丙")["id"])
+        self.assertTrue(ok, _m)
+        text, btns = self.say("我的")[0]
+        self.assertIn(f"丙 想加入 R{room['id']}", text)
+        self.assertIn(("同意 丙", f"同意加入 {qid}", True), btns)
+        self.assertIn("> **下一场**  \n> 23:59 和 乙，咖啡厅", text)
+
+    def test_mine_in_public_group_only_totals(self):
+        """大家都看得到的群里：不写和谁有约、谁在等。"""
+        self._season()
+        self.say("短信 甲 在吗", member="M2", group="G2")
+        text, btns = self.say("我的", group="G9")[0]
+        self.assertIn("**D2 · 今天全场**", text)
+        self.assertIn("短信 1 条", text)
+        self.assertNotIn("乙", text)
+        self.assertNotIn("甲", text)
+        self.assertEqual([b[0] for b in btns if "乙" in b[1]], [])
+
+    def test_mine_prep_checklist(self):
+        """筹备期：没做的排前面、给按钮；做完的打勾；都做完就不列了。"""
+        import datetime
+        self._season(None, (datetime.date.today() + datetime.timedelta(days=2)).isoformat())
+        a, b = roles.get_role_by_name("甲"), roles.get_role_by_name("乙")
+        relations.add_detail(b["id"], a["id"], "甲", "你递给我一把伞")
+        text, btns = self.say("我的")[0]
+        self.assertIn("还有 2 天开始", text)
+        self.assertIn("○　交公知", text)
+        self.assertIn("○　确认关系线，还差 乙", text)
+        self.assertIn(("交公知", "提交公知 ", False), btns)
+        self.assertIn(("确认关系线", "确认关系线 乙", False), btns)
+        sheets.submit(a["id"], "gongzhi", "我是甲")
+        relations.confirm(a["id"], b["id"])
+        text, _b = self.say("我的")[0]
+        self.assertIn("✓　公知", text)
+        self.assertIn("✓　关系线都确认了", text)
+        sheets.submit(a["id"], "erbiao", "二表")
+        self.say("修改皮相 刘亦菲")
+        with get_conn() as c:
+            c.execute("INSERT INTO person_qq(member_openid, qq, created_ts) VALUES('M1', '10001', 0)")
+        self.addCleanup(self._no_qq)
+        text, _b = self.say("我的")[0]
+        self.assertNotIn("开始前要做的", text)
+        self.assertIn("要做的都做完了", text)
+
+    def _no_qq(self):
+        with get_conn() as c:
+            c.execute("DELETE FROM person_qq WHERE member_openid='M1'")
+
+    def test_mine_text_when_no_buttons(self):
+        """按钮发不出去：每件事后面写着怎么打。"""
+        self._season()
+        self.say("短信 甲 在吗", member="M2", group="G2")
+        self.bot.reject = True
+        text, btns = self.say("我的")[0]
+        self.assertEqual(btns, [])
+        self.assertIn("乙 的短信还没回（发「短信 乙 …」）", text)
+        self.assertIn("我的更多", text)
+
+    def test_mine_more(self):
+        self.assertIn(("更多", "我的更多", True), self.say("我的")[0][1])
+        for w in ("我的", "帮助"):                                              # 「我的数量」两处都直接放着
+            self.assertIn(("看数量", "我的数量", True), self.say(w)[0][1])
+        labels = [b[0] for b in self.say("我的更多")[0][1]]
+        for x in ("角色卡", "待回", "统计", "复盘", "图鉴", "我的群"):
             self.assertIn(x, labels)
-        self.assertIn(("时间线", "时间线", True), btns)
+        self.assertNotIn("时间线", labels)                                     # 「我的」下面已经有了
         set_config("ext:rpg", "0")
-        after = [b[0] for b in self.say("我的")[0][1]]
-        self.assertNotIn("背包", after)                                        # 关掉的功能不出现
-        self.assertIn("角色卡", after)                                         # 角色卡是常规功能，商城关着也在
+        self.assertNotIn("物品", [b[0] for b in self.say("我的")[0][1]])        # 关掉的功能不出现
         self.assertEqual(self.say("我的角色")[0][0][:3], "角色：")              # 原来的「我的角色」不受影响
         self.assertEqual(self.say("我的不存在的东西"), [])                       # 打错的不理
+        self.assertIn("更多自查", self.say("/我的更多")[0][0])                  # 带「/」也认，不当成打错
+        self.assertIn("改资料", labels)
+
+    def test_play_menu(self):
+        """「去玩」：只列开着的；会用掉次数、要接着写的只填进输入框；一个都没开就不出现在「帮助」里。"""
+        ids = ("giftshop", "rpg", "gacha", "decks", "bottle", "song", "places")
+        for x in ids:
+            set_config(f"ext:{x}", "1")
+        self.assertIn(("去玩", "去玩", True), self.say("帮助")[0][1])
+        btns = self.say("去玩")[0][1]
+        self.assertEqual([b[0] for b in btns], ["礼品店", "商城", "抽取", "抽卡", "漂流瓶", "点歌", "地点"])
+        self.assertIn(("抽取", "抽取 ", False), btns)
+        set_config("ext:daily_signin", "1")                                    # 现成插件「每日签到」装了、打开了才有
+        self.assertEqual(self.say("去玩")[0][1][0], ("签到", "签到", True))
+        set_config("ext:song", "0")
+        self.assertNotIn("点歌", [b[0] for b in self.say("去玩")[0][1]])
+        self.assertEqual(self.say("去玩吧"), [])
+        for x in (*ids, "daily_signin"):
+            set_config(f"ext:{x}", "0")
+        self.assertNotIn("去玩", [b[0] for b in self.say("帮助")[0][1]])
+        self.assertIn("现在没有开着的玩法", self.say("去玩")[0][0])
+
+    def test_end_button(self):
+        """聊完了能点「结束」：人到齐的通知、「我的待回」里已经开始写的场次；没开始写的不给。"""
+        from changri.plugins.play.ticks import _receipt_all_here
+        self._season()
+        room = self._room(); rid = room["id"]
+        PUSHED.clear()
+        self._run(_receipt_all_here(room))
+        self.assertEqual(self.pushed_to("G1")[0][1], [("结束约会", f"结束约会 R{rid}", False)])
+        self.assertEqual([b for _t, bs in self.say("我的待回") for b in bs], [])
+        with get_conn() as c:
+            c.execute("INSERT INTO room_lines(room_id, role_id, name, text, ts, is_rp) VALUES(?,?,'乙','你来啦',?,1)", (rid, roles.get_role_by_name("乙")["id"], 1))
+        self.assertIn((f"结束 R{rid}", f"结束约会 R{rid}", False), self.say("我的待回")[0][1])
+
+    # ---------- 发出去以后的「撤回」、约会回执、约回去、提交出场 ----------
+
+    def test_sent_has_recall(self):
+        text, btns = self.say("短信 乙 你好")[0]
+        self.assertIn("已送达「乙」", text)
+        self.assertEqual(btns, [("撤回", "撤回 乙", False)])
+
+    def test_silent_block_looks_the_same(self):
+        """静默拉黑：回执、按钮、撤回的结果都跟平常一样，不能从撤回里看出来。"""
+        from changri.core import blocks, messaging
+        set_config("sms_cooldown_sec", "0")
+        a, b = roles.get_role_by_name("甲"), roles.get_role_by_name("乙")
+        normal, n_back = self.say("短信 乙 你好"), None
+        with unittest.mock.patch("changri.core.qqsend.recall_group_message", new=unittest.mock.AsyncMock()):
+            n_back = self.say("撤回 乙")
+            blocks.block(b["id"], a["id"], silent=True)
+            self.addCleanup(blocks.unblock, b["id"], a["id"])
+            self.assertEqual(self.say("短信 乙 你好"), normal)
+            self.assertEqual(len(messaging.recallable(a["id"])), 1)
+            self.assertEqual(self.say("撤回 乙"), n_back)
+        self.assertEqual(messaging.recallable(a["id"]), [])
+        self.assertEqual(messaging.day_count(a["id"], "sms"), 0)
+
+    def test_open_block_has_no_recall(self):
+        from changri.core import blocks
+        a, b = roles.get_role_by_name("甲"), roles.get_role_by_name("乙")
+        blocks.block(b["id"], a["id"], silent=False)
+        self.addCleanup(blocks.unblock, b["id"], a["id"])
+        _t, btns = self.say("短信 乙 你好")[0]
+        self.assertNotIn("撤回", [x[0] for x in btns])
+
+    def test_gift_to_many_has_recall_each(self):
+        _t, btns = self.say("送礼 乙、丙 巧克力")[0]
+        self.assertEqual(btns, [("撤回 乙", "撤回 乙", False), ("撤回 丙", "撤回 丙", False)])
+
+    def _receipt(self, room):
+        from nonebot.exception import FinishedException
+        from changri.plugins.play.common import finish_with_gid
+        got = []
+
+        class M:
+            async def send(self, m):
+                got.append(_parts(m))
+
+            async def finish(self, m=None):
+                if m is not None:
+                    got.append(_parts(m))
+                raise FinishedException
+        with self.assertRaises(FinishedException):
+            self._run(finish_with_gid(M(), "✅ 约会已发起", room))
+        return got
+
+    def test_starter_can_change_or_cancel(self):
+        """发起的人也有「改时间」「取消」；心愿不能单方面取消；节目组排的、微信没有。"""
+        room = self._room(); rid = room["id"]
+        self.assertEqual(self._receipt(room)[0][1], [("改时间", f"修改时间线 R{rid} D2 ", False), ("取消", f"拒绝约会 R{rid}", False)])
+        self.assertEqual([b[0] for b in self._receipt(self._room("心愿"))[0][1]], ["改时间"])
+        for kind in ("官约", "微信"):
+            self.assertEqual(self._receipt(self._room(kind))[0][1], [])
+
+    def test_ask_back(self):
+        """撞了时间没约成：被约的人那边有「约回去」；没开放的种类不挂。"""
+        from unittest import mock
+        from changri.core import datekinds
+        from changri.plugins.play.launch import _ask_back
+        miss = {"role_id": roles.get_role_by_name("乙")["id"], "kind": "约会", "sub": ""}
+        btns, how = _ask_back(miss, "甲")
+        self.assertEqual([(b.label, b.cmd, b.enter) for b in btns], [("约回去", "约会 甲 ", False)])
+        self.assertIn("约会 甲 ", how)
+        with mock.patch.object(datekinds, "open_names", return_value=[]):
+            self.assertEqual(_ask_back(miss, "甲"), ([], ""))
+        self.assertEqual(_ask_back({**miss, "kind": "官约"}, "甲"), ([], ""))
+
+    def test_entrance_turn_has_submit(self):
+        from changri.core import entrance
+        from changri.core.qqsend import make_send
+        PUSHED.clear()
+        with get_conn() as c:
+            c.execute("DELETE FROM entrance")
+        set_config("stage_group", "B1|G9")
+        entrance.draw()
+        set_config("entrance_active", "1")
+        self.addCleanup(set_config, "entrance_active", "0")
+        self._run(entrance.advance_safe(make_send(), True))
+        who = entrance.current()["name"]
+        _t, btns = self.pushed_to({"甲": "G1", "乙": "G2", "丙": "G3"}[who])[0]
+        self.assertEqual(btns, [("提交出场", f"提交出场 {who} ", False)])
 
     def test_relation_list_has_name_buttons(self):
         a, b, c = (roles.get_role_by_name(n) for n in ("甲", "乙", "丙"))

@@ -24,17 +24,17 @@ e.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then
 
 # 「全部」页：按平时要找的东西分，不照左侧菜单抄。(组, [(页面, 名字)])
 PAGES = [
-    ("这一季", [("season_page", "季度与出场"), ("lovemail_page", "心动信"), ("relations_page", "公知、二表与关系线"), ("official_page", "官约"), ("reviews_page", "复盘与弧长"), ("collect_page", "收集"), ("terms_page", "叫法"), ("sms_kinds_page", "短信种类")]),
-    ("玩法", [("extensions_page", "功能与设置"), ("phone_page", "小手机"), ("forum_page", "论坛"), ("rpg_page", "物品与商城"), ("rpg_places_page", "地点"), ("rpg_attrs_page", "属性与货币"), ("rewards_page", "结戏奖励"), ("giftshop_page", "礼品店"), ("gacha_page", "抽取池"),
-              ("sighting_page", "目击"), ("bottles_page", "漂流瓶"), ("precall_admin", "前置电话"), ("wishes_admin", "心愿"), ("autoreply_page", "自定义回复"), ("alarm_page", "群体闹钟"), ("images_page", "图片管理")]),
+    ("这一季", [("season_page", "季度与出场"), ("lovemail_page", "心动信"), ("relations_page", "公知、二表与关系线"), ("official_page", "官约"), ("reviews_page", "复盘与弧长"), ("collect_page", "收集"), ("terms_page", "叫法"), ("sms_kinds_page", "短信种类"), ("words_page", "违禁词")]),
+    ("玩法", [("extensions_page", "功能"), ("phone_page", "小手机"), ("forum_page", "论坛"), ("rpg_page", "物品与商城"), ("rpg_places_page", "地点"), ("rpg_attrs_page", "属性与货币"), ("rewards_page", "结戏奖励"), ("giftshop_page", "礼品店"), ("gacha_page", "抽取池"),
+              ("sighting_page", "目击"), ("bottles_page", "漂流瓶"), ("precall_admin", "前置电话"), ("pairpick_page", "双选"), ("wishes_admin", "心愿"), ("autoreply_page", "自定义回复"), ("alarm_page", "群体闹钟"), ("images_page", "图片管理")]),
     ("跑团", [("trpg_page", "角色库"), ("trpglog_page", "日志"), ("decks_page", "牌堆"), ("longterm_page", "长期群")]),
     ("群和管理员", [("backup_pool_page", "备用群池"), ("qqlink_page", "QQ 小号与群号组"), ("msgmon_page", "消息监听"), ("admins_page", "QQ 管理员"), ("god_page", "角色")]),
     ("机器人和服务器", [("update_page", "更新"), ("bots_page", "机器人接入"), ("accounts_page", "账号"), ("app_page", "登录的手机"), ("https_page", "HTTPS"), ("remote_page", "远程访问"), ("settings", "外观"), ("manual_page", "使用手册")]),
 ]
 # 「全部」页上不铺开图标的几组，点了才弹出来：tile = 在「玩法」最后占一个图标，row = 最下面一行
 TUCKED = {"跑团": "tile", "群和管理员": "row", "机器人和服务器": "row"}
-SHORT = {"season_page": "季度", "relations_page": "关系线", "reviews_page": "复盘", "extensions_page": "功能开关", "rpg_page": "物品商城", "rpg_attrs_page": "属性", "autoreply_page": "自动回复", "alarm_page": "闹钟", "images_page": "图片"}
-OWNER_ONLY = {"update_page", "https_page", "remote_page", "wizard"}
+SHORT = {"season_page": "季度", "relations_page": "关系线", "reviews_page": "复盘", "rpg_page": "物品商城", "rpg_attrs_page": "属性", "autoreply_page": "自动回复", "alarm_page": "闹钟", "images_page": "图片"}
+OWNER_ONLY = {"update_page", "setbackup_page", "https_page", "remote_page", "wizard"}
 
 
 def register(app, login_required):
@@ -445,13 +445,13 @@ def register(app, login_required):
         return True, f"{x['label']}：" + (("开" if x["on"] else "关") if x["kind"] == "bool" else x["show"])
 
     def do_ext(f):
-        from changri.core import extensions
+        from changri.core import extensions, leftovers
         c = next((e for e in extensions.OFFICIAL if e["id"] == f["id"]), None)
         if not c:
             return False, "没有这个功能"
         on = f["v"] == "1"
         extensions.set_enabled(c["id"], on)
-        if c["id"] == "phone":                   # 跟网页端「功能与设置」一样：小手机网页立刻启停
+        if c["id"] == "phone":                   # 跟网页端「功能」一样：小手机网页立刻启停
             from changri.core import outage, phoneserver
             outage.phone_set_by_admin()
             set_config("phone_enabled", "1" if on else "0")
@@ -459,7 +459,8 @@ def register(app, login_required):
             if on:
                 from changri.platform import service
                 service.open_firewall_async()
-        return True, ("打开" if on else "关") + "了，马上生效，只管这个机器人"
+        left = "" if on else leftovers.note(c["id"])
+        return True, f"关了。{left}" if left else ("打开" if on else "关") + "了，马上生效，只管这个机器人"
 
     def do_ext_restart(f):
         from changri.core import extensions
@@ -487,6 +488,13 @@ def register(app, login_required):
         kind, _, rid = f["key"].partition("/")
         ok = kind == "gongzhi" and rid.isdigit() and sheets.set_text(int(rid), kind, f["v"])
         return ok, "改好了" if ok else "TA 还没交公知"
+
+    def do_rel_add(f):
+        from changri.core import relations
+        from changri.features.relations.admin import tell_both
+        a, b = (int(f[k]) if str(f[k]).isdigit() else 0 for k in ("a", "b"))
+        ok, msg = relations.admin_add(a, b, f.get("text", ""))
+        return ok, msg + "。" + tell_both(a, b) if ok else msg
 
     def do_rel_del(f):
         from changri.core import relations

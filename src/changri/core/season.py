@@ -515,18 +515,21 @@ async def _season_view_to_staff(send) -> str:
 
 def wipe_preview() -> dict[str, int]:
     """收尾会清掉什么、各有多少。角色一直列；其余有才列（以前只列 4 项，论坛帖子、信件、房间也会被删却没说）。
-    房间的戏录收尾前存进往季档案（复盘网页、后台往季能看）；论坛、信件、心愿不存档。"""
+    房间的戏录收尾前存进往季档案（复盘网页、后台往季能看），双选也存（只有后台往季能看）；论坛、信件、心愿不存档。"""
     items = [("角色", "SELECT COUNT(*) FROM roles"),
              ("短信和礼物", "SELECT COUNT(*) FROM messages"),
              ("心动信", "SELECT COUNT(*) FROM lovemails"),
              ("关系线", "SELECT COUNT(*) FROM relations"),
              ("房间（戏录已存档）", "SELECT COUNT(*) FROM rooms"),
+             ("前置电话（聊天已存档）", "SELECT COUNT(*) FROM precall_sessions"),
+             ("前置电话的资料", "SELECT COUNT(*) FROM precall_profiles"),
              ("论坛帖子", "SELECT COUNT(*) FROM posts"),
              ("论坛图片", "SELECT COUNT(*) FROM forum_images"),
              ("论坛回复", "SELECT COUNT(*) FROM replies"),
              ("信件", "SELECT COUNT(*) FROM letters"),
              ("心愿", "SELECT COUNT(*) FROM wishes"),
              ("出场", "SELECT COUNT(*) FROM entrance"),
+             ("双选（结果已存档）", "SELECT COUNT(*) FROM pair_picks"),
              ("拉黑", "SELECT COUNT(*) FROM blocks")]
     out = {}
     with get_conn() as conn:
@@ -577,7 +580,8 @@ def wipe() -> None:
         _archive(last["id"])
     with get_conn() as conn:
         gone_roles = conn.execute("SELECT id, name FROM roles").fetchall()        # 删之前记下来：清插件里按角色记的旧数据要用
-    from . import masquerade
+    from . import masquerade, precall
+    precall.reset_season()
     try:
         masquerade.new_session()                                              # 舞会：这一场先存档（要趁角色还在，存档里有真名对照），再清空
     except Exception as e:  # noqa: BLE001  舞会存不了档不能拦住收尾
@@ -586,7 +590,7 @@ def wipe() -> None:
     for k in ("masq_on", "masq_open_at", "masq_close_at"):                   # 舞会关掉，定好的开场/打烊也取消
         set_config(k, "0")
     with get_conn() as conn:
-        for t in ("tap_outbox", "item_taps", "letter_effects", "letters", "forum_notices", "votes", "replies", "forum_images", "posts", "wishes", "join_requests", "room_lines", "room_members", "rooms", "lovemails", "rel_details", "relations", "messages", "blocks", "entrance_images", "entrance", "bind_codes", "role_attrs", "role_groups", "roles",
+        for t in ("pair_picks", "pair_members", "pair_rounds", "tap_outbox", "item_taps", "letter_effects", "letters", "forum_notices", "votes", "replies", "forum_images", "posts", "wishes", "join_requests", "room_lines", "room_members", "rooms", "lovemails", "rel_details", "relations", "messages", "blocks", "entrance_images", "entrance", "bind_codes", "role_attrs", "role_groups", "roles",
                   "public_feed", "phone_reacts", "masq_reacts", "masq_dance_msgs", "masq_invites", "masq_msgs", "masq_sched", "masq_members"):
             conn.execute(f"DELETE FROM {t}")
         conn.execute("DELETE FROM sqlite_sequence WHERE name='rooms'")        # 新季度的 R 号从 1 重新开始

@@ -2,14 +2,14 @@
 {% block title %}不用 @ 也能回{% endblock %}
 {% block body %}
 <style>
-.ui .na-steps{margin:0 0 28px;padding:0;list-style:none;counter-reset:s;max-width:62ch}
-.ui .na-steps>li{position:relative;padding:0 0 18px 44px;line-height:1.8;counter-increment:s}
+.ui .na-steps{margin:0 0 24px;padding:0;list-style:none;counter-reset:s;max-width:62ch}
+.ui .na-steps>li{position:relative;padding:0 0 16px 48px;line-height:1.8;counter-increment:s}
 .ui .na-steps>li::before{content:counter(s);position:absolute;left:0;top:0;width:30px;height:30px;border-radius:50%;
-  display:grid;place-items:center;font:700 15px/1 var(--sans);color:var(--dusk-ink);background:var(--dusk)}
-.ui .na-path{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0 2px}
-.ui .na-path b{display:inline-block;padding:3px 10px;border-radius:999px;background:var(--soft);font-weight:600;font-size:14px}
+  display:grid;place-items:center;font:700 16px/1 var(--sans);color:var(--dusk-ink);background:var(--dusk)}
+.ui .na-path{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:4px 0 2px}
+.ui .na-path b{display:inline-block;padding:4px 12px;border-radius:999px;background:var(--soft);font-weight:600;font-size:14px}
 .ui .na-path i{font-style:normal;color:var(--mute)}
-.ui .na-copy{border:1px solid var(--card-line);border-radius:var(--r-card);background:var(--surface);padding:14px 16px;margin:8px 0 28px;max-width:62ch}
+.ui .na-copy{border:1px solid var(--card-line);border-radius:var(--r-card);background:var(--surface);padding:12px 16px;margin:8px 0 24px;max-width:62ch}
 .ui .na-copy textarea{width:100%;min-height:9.5em;resize:vertical;font:inherit;line-height:1.7;border:0;background:transparent;color:var(--ink);padding:0}
 .ui .na-copy .actions{margin-top:8px}
 </style>
@@ -22,13 +22,13 @@
     <div class="na-path"><b>右上角 ≡（群设置）</b><i>→</i><b>群机器人</b><i>→</i><b>管理</b><i>→</i><b>点这个机器人</b></div></li>
   <li><b>「机器人可获取的群聊消息范围」选「获取群内全部消息」</b>。不选的话，机器人只听得到 @ 它的话，复盘也记不全。</li>
   <li><b>打开「机器人主动在群聊内发言」</b>。不开的话，机器人没法在群里发通知（短信、礼物、提醒）。
-    <img src="{{ url_for('static', filename='qq-bot-group-permissions.jpg') }}" alt="群机器人管理里：获取群内全部消息、机器人主动在群聊内发言已打开" width="393" height="171" style="display:block;max-width:100%;height:auto;margin:10px 0 4px;border-radius:8px"></li>
+    <img src="{{ url_for('static', filename='qq-bot-group-permissions.jpg') }}" alt="群机器人管理里：获取群内全部消息、机器人主动在群聊内发言已打开" width="393" height="171" style="display:block;max-width:100%;height:auto;margin:8px 0 4px;border-radius:8px"></li>
   <li><b>试一下</b>：在群里<b>不 @</b> 直接发「格式」，机器人回了就设好了。</li>
 </ol>
 
 <h2 id="check">现在每个群开没开</h2>
 {% if rows %}
-<p class="note" style="margin:0 0 10px;max-width:62ch">机器人看不到群设置，只能从收发消息里推出来：群里有人<b>不 @</b> 机器人说过话，就说明「全部消息」开着；机器人在群里自己发出去过消息，就说明「主动发言」开着。还不确定的，开季前点下面的按钮试发一条。</p>
+<p class="note" style="margin:0 0 8px;max-width:62ch">机器人看不到群设置，只能从收发消息里推出来：群里有人<b>不 @</b> 机器人说过话，就说明「全部消息」开着；机器人在群里自己发出去过消息，就说明「主动发言」开着。还不确定的，开季前点下面的按钮试发一条。</p>
 <p style="margin:0 0 12px"><b>{{ n_ok }} / {{ rows|length }}</b> 个群两个开关都确认开好了。</p>
 <div class="tablewrap"><table class="rt">
   <tr><th>群</th><th>获取群内全部消息</th><th>主动在群聊内发言</th></tr>
@@ -39,17 +39,17 @@
   {% endfor %}
 </table></div>
 {% if n_probe %}
-<form method="post" action="{{ url_for('noat_probe') }}" style="margin:12px 0 28px">{{ csrf() }}
+<form method="post" action="{{ url_for('noat_probe') }}" style="margin:12px 0 24px">{{ csrf() }}
   <p class="note" style="margin:0 0 8px">会在 {{ n_probe }} 个「主动发言」还没确认的群里各发一句「（机器人测试：能看到这条，说明机器人可以在这个群主动发消息。不用回复。）」</p>
   <button class="btn" type="submit">试发一条，看主动发言开没开</button>
 </form>
-{% else %}<div style="margin-bottom:28px"></div>{% endif %}
+{% else %}<div style="margin-bottom:24px"></div>{% endif %}
 {% else %}
-<p class="note" style="margin:0 0 28px">还没有要查的群。设好公告群、后台群，玩家建好角色、认好个人群以后，这里会列出每个群。</p>
+<p class="note" style="margin:0 0 24px">还没有要查的群。设好公告群、后台群，玩家建好角色、认好个人群以后，这里会列出每个群。</p>
 {% endif %}
 
 <h2>要注意</h2>
-<ul class="note" style="margin:0 0 28px;padding-left:1.2em;font-size:14px">
+<ul class="note" style="margin:0 0 24px;padding-left:1.2em;font-size:14px">
   <li><b>只有群主能改</b>，管理员改不了。</li>
   <li><b>每个有官方 QQ 机器人的群都要设</b>：每个玩家的个人群、公告群、后台群（还有设了的水群、戏群）、备用群池里官方机器人在的群。QQ 小号管的群里没有官方机器人，不用设。新拉机器人进的群也要再设一次。</li>
   <li>华为（鸿蒙）手机上的 QQ 可能找不到这两项，换一台别的手机试试。</li>

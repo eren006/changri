@@ -352,6 +352,13 @@ async def read_forward(app_id: str, gid: str, reply_id: str = "", forward_id: st
     return None, err
 
 
+def link_heard(app_id: str, m: GroupMsg):
+    """听到这条消息的那个 QQ 号连接（消息编号只有它自己认得，不能换别的号去撤）。没连着返回 None。"""
+    ups = [k for k in _keys(app_id) if _links[k].connected]
+    hit = next((k for k in ups if m.self_id and _links[k].self_id == m.self_id), None)
+    return _links[hit] if hit else None
+
+
 async def room_say(app_id: str, gid: str, text: str, at_qqs: list[str]) -> str:
     """QQ 号在房间群里发一条话并 @ 指定的人（只用于「人到齐了」这类房间提示）。池外的群不发。返回空串表示成功，否则是原因。"""
     with use_bot(app_id):

@@ -8,12 +8,13 @@ import inspect
 import itertools
 import json
 import logging
+import re
 import time
 from dataclasses import dataclass, field
 
 log = logging.getLogger("qqlink")
 
-ALLOWED_ACTIONS = {"set_group_name", "get_group_list", "get_login_info", "get_group_member_list", "send_group_msg", "get_msg", "get_forward_msg", "set_group_add_request"}     # 只放行这几个：不踢人、不禁言；set_group_add_request 只用来批准加群申请；send_group_msg 只给房间群提示用；get_msg / get_forward_msg 只读（补录合并转发）
+ALLOWED_ACTIONS = {"set_group_name", "get_group_list", "get_login_info", "get_group_member_list", "send_group_msg", "get_msg", "get_forward_msg", "set_group_add_request", "delete_msg"}     # 只放行这几个：不踢人、不禁言；delete_msg 只在有人回复一条消息发「撤回」时用（core/qqrecall.py）；set_group_add_request 只用来批准加群申请；send_group_msg 只给房间群提示用；get_msg / get_forward_msg 只读（补录合并转发）
 
 
 class QQLinkError(Exception):
@@ -31,18 +32,38 @@ class GroupMsg:
     message_id: str
     reply_id: str = ""                                      # 回复了哪条消息（补录：回复合并转发发「补录」）
     forward_ids: list = field(default_factory=list)         # 这条消息本身是合并转发：转发记录的 id
+    plain: str = ""                                         # 去掉所有 @ 之后的文字（@ 的昵称里可能有空格，从 text 里切不干净）
+
+
+_CQ = re.compile(r"\[CQ:([A-Za-z0-9_-]+)((?:,[^\[\]]*)?)\]")
+
+
+def _uncq(s: str) -> str:
+    return s.replace("&#91;", "[").replace("&#93;", "]").replace("&#44;", ",").replace("&amp;", "&")
+
+
+def to_segments(message) -> list[dict]:
+    """小号程序的「消息格式」有两种：Array（一段一段）和 String（一整串，引用写成 [CQ:reply,id=1]）。都变成一段一段的，后面只认这一种。"""
+    if isinstance(message, list):
+        return [s for s in message if isinstance(s, dict)]
+    if not isinstance(message, str):
+        return []
+    out, pos = [], 0
+    for m in _CQ.finditer(message):
+        if m.start() > pos:
+            out.append({"type": "text", "data": {"text": _uncq(message[pos:m.start()])}})
+        data = dict(kv.split("=", 1) for kv in m[2].split(",") if "=" in kv)
+        out.append({"type": m[1], "data": {k: _uncq(v) for k, v in data.items()}})
+        pos = m.end()
+    if pos < len(message):
+        out.append({"type": "text", "data": {"text": _uncq(message[pos:])}})
+    return out
 
 
 def segments_to_text(message) -> str:
     """OneBot 消息（字符串或消息段数组）转成纯文字；图片、表情等写成 [图片] 这样的占位。"""
-    if isinstance(message, str):
-        return message
     out = []
-    if not isinstance(message, list):
-        return ""
-    for seg in message:
-        if not isinstance(seg, dict):
-            continue
+    for seg in to_segments(message):
         kind, data = seg.get("type"), seg.get("data") if isinstance(seg.get("data"), dict) else {}
         if kind == "text":
             out.append(str(data.get("text", "")))
@@ -66,9 +87,8 @@ def parse_group_message(ev: dict) -> GroupMsg | None:
     # 各家实现偶尔给出奇怪的字段（sender 不是对象、消息段里混着字符串、time 不是数字）：能认的认，认不出的当没有，不抛错
     sender = ev.get("sender") if isinstance(ev.get("sender"), dict) else {}
     nick = str(sender.get("card") or sender.get("nickname") or ev.get("user_id", ""))
-    message = ev.get("message")
-    segs = [s for s in message if isinstance(s, dict)] if isinstance(message, list) else []
-    text = segments_to_text(message if isinstance(message, str) else segs) or str(ev.get("raw_message", "")).strip()
+    segs = to_segments(ev.get("message"))
+    text = segments_to_text(segs) or str(ev.get("raw_message", "")).strip()
 
     def seg_data(s) -> dict:
         return s.get("data") if isinstance(s.get("data"), dict) else {}
@@ -81,7 +101,12 @@ def parse_group_message(ev: dict) -> GroupMsg | None:
     return GroupMsg(self_id=str(ev.get("self_id", "")), group_id=str(ev.get("group_id", "")),
                     user_id=str(ev.get("user_id", "")), nickname=nick, text=text,
                     time=ts, message_id=str(ev.get("message_id", "")),
-                    reply_id=reply, forward_ids=fwd)
+                    reply_id=reply, forward_ids=fwd, plain=segments_to_text([s for s in segs if s.get("type") != "at"]))
+
+
+def _msg_id(x: str):
+    """消息编号有的实现是数字（可能是负数），有的是一串字母。"""
+    return int(x) if re.fullmatch(r"-?\d+", x) else x
 
 
 def forward_nodes(data) -> list[dict]:
@@ -97,7 +122,7 @@ def forward_nodes(data) -> list[dict]:
             n = n.get("data") or {}
         sender = n.get("sender") or {}
         body = n.get("message", n.get("content"))
-        if isinstance(body, list) and any(s.get("type") == "forward" for s in body if isinstance(s, dict)):
+        if any(s.get("type") == "forward" for s in to_segments(body)):
             text = "[合并转发]"
         else:
             text = segments_to_text(body) if body is not None else ""
@@ -380,7 +405,7 @@ class QQLink:
         """读一条合并转发里的每条消息。给 forward_id 直接读；给 reply_id（被回复的那条）先取那条消息、找出里面的转发。"""
         if not forward_id and reply_id:
             msg = await self.call("get_msg", {"message_id": int(reply_id) if reply_id.isdigit() else reply_id})
-            segs = (msg or {}).get("message") or []
+            segs = to_segments((msg or {}).get("message"))
             forward_id = next((str((s.get("data") or {}).get("id", "")) for s in segs if isinstance(s, dict) and s.get("type") == "forward"), "")
             inline = next(((s.get("data") or {}).get("content") for s in segs if isinstance(s, dict) and s.get("type") == "forward"), None)
             if inline:                                       # 有的实现把转发内容直接放在消息段里
@@ -389,6 +414,17 @@ class QQLink:
             raise QQLinkError("回复的那条不是合并转发")
         data = await self.call("get_forward_msg", {"id": forward_id, "message_id": forward_id}, timeout=20.0)
         return forward_nodes(data)
+
+    async def message_of(self, message_id: str) -> dict:
+        """一条消息是谁、在哪个群发的：{"qq", "group_id"}，没给的是空串。"""
+        d = await self.call("get_msg", {"message_id": _msg_id(message_id)})
+        d = d if isinstance(d, dict) else {}
+        sender = d.get("sender") if isinstance(d.get("sender"), dict) else {}
+        return {"qq": str(sender.get("user_id") or d.get("user_id") or ""), "group_id": str(d.get("group_id") or "")}
+
+    async def delete_msg(self, message_id: str) -> None:
+        """撤回一条消息。别人的消息要这个号是群主或管理员。"""
+        await self.call("delete_msg", {"message_id": _msg_id(message_id)})
 
     async def group_list(self) -> list[dict]:
         return await self.call("get_group_list") or []

@@ -1,9 +1,12 @@
 """设置平台 · 公知、二表与关系线。由 changri.admin.create_app 调用 register(app, login_required) 挂上路由（路由名不变，模板里的 url_for 照常用）。"""
+import logging
+
 from flask import Response, abort, flash, jsonify, redirect, render_template, request, url_for
 from changri.core import relations as relations_core, sheets as sheets_core
 from changri.core.db import get_config, get_conn, set_config
 from changri.admin.common import _fmt_ts
 
+log = logging.getLogger(__name__)
 
 # 公知、二表、关系线各自的开关（作者 2026-12-14 要的）：设置项键名 → (页面上的名字, 开着时说什么, 关着时说什么)
 SWITCHES = {
@@ -11,6 +14,8 @@ SWITCHES = {
                 "已关闭「收公知」：玩家不能再交、改公知，也不催交；已经交的照样能看"),
     "erbiao": ("erbiao_enabled", "收二表", "已打开「收二表」：玩家又可以交、改二表了",
                "已关闭「收二表」：玩家不能再交、改二表，也不催交；已经交的照样能看"),
+    "npc_free": ("rel_npc_free", "和 NPC 的线不占名额", "已打开：和 NPC 的关系线不占名额，NPC 可以跟每个人都拉一条",
+                 "已关闭：和 NPC 的关系线也算进名额了，已经拉好的不受影响"),
     "rel": ("rel_enabled", "关系线", "已打开关系线：玩家又可以拉线、接着写了",
             "已关闭关系线：玩家不能拉新线，也不能接着写、改、撤回或确认；已有的照样能看"),
 }
@@ -20,13 +25,29 @@ def _switches() -> dict[str, bool]:
     return {k: get_config(key, "1") != "0" for k, (key, *_rest) in SWITCHES.items()}
 
 
+def tell_both(a: int, b: int) -> str:
+    """加好以后告诉两个人，返回给管理员看的一句。没送到不影响，线已经加上了。电脑和手机后台都用。"""
+    from changri.core import loopbridge
+    from changri.core.qqsend import make_send
+    try:
+        missed = loopbridge.run(relations_core.tell_added(a, b, make_send()), timeout=30)
+    except loopbridge.StillRunning:
+        return "消息还在发。"
+    except Exception:  # noqa: BLE001 机器人没连上
+        log.warning("加关系线的通知没发出去", exc_info=True)
+        return "不过机器人现在没连上，两个人都没收到消息，你跟他们说一声。"
+    if missed:
+        return f"不过 {'、'.join(missed)} 没收到消息，你跟 TA 说一声，或者看看 TA 的个人群开没开「机器人主动在群聊内发言」。"
+    return "两个人的群里都收到消息了。"
+
+
 def register(app, login_required):
     @app.route("/relations")
     @login_required
     def relations_page():
         with get_conn() as conn:
             rels = conn.execute(
-                "SELECT x.*, a.name AS a_name, b.name AS b_name, i.name AS init_name, "
+                "SELECT x.*, a.name AS a_name, b.name AS b_name, i.name AS init_name, a.is_npc OR b.is_npc AS npc_pair, "
                 "(SELECT COUNT(*) FROM rel_details d WHERE d.rel_id=x.id) AS n, "
                 "(SELECT COALESCE(SUM(LENGTH(text)),0) FROM rel_details d WHERE d.rel_id=x.id) AS chars "
                 "FROM relations x JOIN roles a ON a.id=x.role_lo JOIN roles b ON b.id=x.role_hi JOIN roles i ON i.id=x.initiator_id "
@@ -35,17 +56,20 @@ def register(app, login_required):
         people: dict[int, dict] = {}                       # 每个角色：发起几条、收到几条、各条线的概况（页面上点开才看）
         for r in rels:
             for me, other, sent in ((r["role_lo"], r["b_name"], r["initiator_id"] == r["role_lo"]), (r["role_hi"], r["a_name"], r["initiator_id"] == r["role_hi"])):
-                p = people.setdefault(me, {"id": me, "name": r["a_name"] if me == r["role_lo"] else r["b_name"], "sent": 0, "got": 0, "lines": []})
-                p["sent" if sent else "got"] += 1
+                p = people.setdefault(me, {"id": me, "name": r["a_name"] if me == r["role_lo"] else r["b_name"], "sent": 0, "got": 0, "free": 0, "lines": []})
+                free = relations_core._is_free(r, bool(r["npc_pair"]))
+                p["free" if free else "sent" if sent else "got"] += 1
                 w = waits.get(r["id"])
                 p["lines"].append({"id": r["id"], "other": r["b_name"] if me == r["role_lo"] else r["a_name"], "sent": sent, "n": r["n"], "chars": r["chars"],
-                                   "confirmed": r["confirmed"], "wait": w})
+                                   "confirmed": r["confirmed"], "wait": w, "extra": r["extra"], "free": free})
+        with get_conn() as conn:
+            roles = conn.execute("SELECT id, name, is_npc FROM roles ORDER BY is_npc, name").fetchall()
         sheets = sheets_core.overview()
         view = "relations" if request.args.get("view") == "relations" else "sheets"
         from changri.core import deadlines
         dl = {k: {"at": deadlines.get(k), "passed": deadlines.passed(k), "reopened": deadlines.reopened(k)} for k in deadlines.KEYS}
         nag = {k: {"n": len(deadlines.missing(k)), "wait": deadlines.now_wait(k), "locked": deadlines.locked(k)} for k in deadlines.NAG_KINDS}
-        return render_template("relations.html", nag=nag, view=view, rels=rels, people=sorted(people.values(), key=lambda x: x["name"]), stats=relations_core.stats(), waits=waits,
+        return render_template("relations.html", nag=nag, view=view, roles=roles, max_rel=relations_core.rule()["max_rel"], max_chars=relations_core.rule()["max_chars"], rels=rels, people=sorted(people.values(), key=lambda x: x["name"]), stats=relations_core.stats(), waits=waits,
                                late=relations_core.overdue(), limit=relations_core.alert_hours(), sheets=sheets, dl=dl,
                                sheets_public=get_config("gongzhi_public", "0") == "1", sw=_switches(),
                                n_gz=sum(1 for x in sheets if x["gongzhi"]), n_eb=sum(1 for x in sheets if x["erbiao"]))
@@ -57,7 +81,7 @@ def register(app, login_required):
             r = conn.execute("SELECT x.*, a.name AS a_name, b.name AS b_name FROM relations x JOIN roles a ON a.id=x.role_lo JOIN roles b ON b.id=x.role_hi WHERE x.id=?", (rel_id,)).fetchone()
         if not r:
             abort(404)
-        return jsonify({"title": f"{r['a_name']} ⇄ {r['b_name']}", "confirmed": bool(r["confirmed"]),
+        return jsonify({"title": f"{r['a_name']} ⇄ {r['b_name']}", "confirmed": bool(r["confirmed"]), "opening": r["opening"],
                         "details": [{"id": d["id"], "from": d["from_name"], "text": d["text"], "ts": _fmt_ts(d["created_ts"])} for d in relations_core.details(rel_id)],
                         "chats": _items(rel_id, "chat"), "times": _items(rel_id, "time")})
 
@@ -123,7 +147,7 @@ def register(app, login_required):
         if not quick.set_switch(f"cfg:{key}", on):
             set_config(key, "1" if on else "0")
         flash(on_msg if on else off_msg)
-        return redirect(url_for("relations_page", view="relations" if which == "rel" else "sheets"))
+        return redirect(url_for("relations_page", view="relations" if which in ("rel", "npc_free") else "sheets"))
 
     @app.post("/deadlines/<which>")
     @login_required
@@ -202,6 +226,16 @@ def register(app, login_required):
             return redirect(url_for("relations_page", view="relations"))
         set_config("rel_alert_hours", f"{hours:g}")
         flash("已保存：" + (f"超过 {hours:g} 小时没回复会提醒" if hours else "不再提醒"))
+        return redirect(url_for("relations_page", view="relations"))
+
+    @app.post("/relations/add")
+    @login_required
+    def relations_add():
+        """管理员在名额之外给两个人加一条线（老系统叫「设置强制关系线」）。"""
+        a, b = (request.form.get(k, "") for k in ("a", "b"))
+        a, b = (int(x) if x.isdigit() else 0 for x in (a, b))
+        ok, msg = relations_core.admin_add(a, b, request.form.get("text", ""))
+        flash(msg + ("。" + tell_both(a, b) if ok else ""), "message" if ok else "error")
         return redirect(url_for("relations_page", view="relations"))
 
     @app.post("/relations/<int:rel_id>/delete")

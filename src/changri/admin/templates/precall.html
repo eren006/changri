@@ -2,7 +2,7 @@
 {% block title %}前置电话{% endblock %}
 {% block body %}
 <h1>前置电话</h1>
-<p class="lede">玩家在小手机「发现 → 前置电话」填一份公开资料（照片 / 介绍 / 性别），然后像翻卡片一样看别人的资料：想选谁就向左滑或点 ♥，确认后才算选了，选了不能撤回。配对成功后在小手机里直接聊，不建 QQ 群。规则在「功能与设置」的「前置电话」里改。</p>
+<p class="lede">玩家在小手机「发现 → 前置电话」填一份公开资料（照片 / 介绍 / 性别），然后像翻卡片一样看别人的资料：想选谁就向左滑或点 ♥，确认后才算选了，选了不能撤回。配对成功后在小手机里直接聊，不建 QQ 群。规则在「功能」的「前置电话」里改。</p>
 <section>
   <div class="sec-head keep"><h2>现在的规则</h2>
     <span class="btns"><form method="post" action="{{ url_for('precall_round') }}" onsubmit="return confirm('新开一轮？大家的选人次数重新算，已经接通的电话保留。')">{{ csrf() }}<button class="btn" type="submit">新开一轮</button></form></span></div>
@@ -11,8 +11,8 @@
 <section>
   <div class="sec-head keep"><h2>资料<span class="n">{{ profiles|length }} 份</span></h2></div>
   {% for p in profiles %}
-  <div class="card" style="margin-bottom:10px;display:flex;gap:12px;align-items:flex-start">
-    {% if p.has_photo %}<img src="{{ url_for('precall_admin_photo', role_id=p.role_id) }}" alt="" width="72" style="border-radius:10px">{% endif %}
+  <div class="card" style="margin-bottom:8px;display:flex;gap:12px;align-items:flex-start">
+    {% if p.has_photo %}<img src="{{ url_for('precall_admin_photo', role_id=p.role_id) }}" alt="" width="72" style="border-radius:8px">{% endif %}
     <div style="flex:1;min-width:0"><b>{{ p.name }}</b> <span class="muted">匿名 #{{ p.no }} · {{ genders[p.gender] }} · 本轮选了 {{ p.used }} 个{% if p.hidden %} · <b>已隐藏</b>{% endif %}</span>
       <div style="white-space:pre-wrap;margin-top:4px">{{ p.bio }}</div></div>
     <form method="post" action="{{ url_for('precall_hide', role_id=p.role_id) }}">{{ csrf() }}<input type="hidden" name="hide" value="{{ 0 if p.hidden else 1 }}"><button class="linkbtn" type="submit">{{ '恢复' if p.hidden else '隐藏' }}</button></form>
@@ -27,9 +27,9 @@
 <section>
   <div class="sec-head keep"><h2>电话<span class="n">{{ sessions|length }} 个</span></h2></div>
   {% for s in sessions %}
-  <details class="card" style="margin-bottom:10px">
+  <details class="card" style="margin-bottom:8px">
     <summary><b>{{ s.a }}</b> ⇄ <b>{{ s.b }}</b> <span class="muted">第 {{ s.round }} 轮 · {{ s.created_ts|ts }} · {{ s.msgs|length }} 句{% if s.ended %} · 已挂断{% endif %}</span></summary>
-    {% for m in s.msgs %}<div style="margin-top:6px;white-space:pre-wrap"><span class="muted">{{ m.ts|ts }} {{ m.who }}：</span>{{ m.text }}</div>{% else %}<p class="muted">还没人说话。</p>{% endfor %}
+    {% for m in s.msgs %}<div style="margin-top:4px;white-space:pre-wrap"><span class="muted">{{ m.ts|ts }} {{ m.who }}：</span>{{ m.text }}</div>{% else %}<p class="muted">还没人说话。</p>{% endfor %}
     {% if not s.ended %}<form method="post" action="{{ url_for('precall_admin_end', session_id=s.id) }}" onsubmit="return confirm('替他们挂断这个电话？挂断后双方都不能再说。')" style="margin-top:8px">{{ csrf() }}<button class="btn sm ghost danger" type="submit">挂断</button></form>{% endif %}
   </details>
   {% else %}<p class="muted">还没有电话。</p>{% endfor %}

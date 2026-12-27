@@ -70,6 +70,7 @@ class OfficialE2E(unittest.TestCase):
             for t in TABLES:
                 c.execute(f"DELETE FROM {t}")
             c.execute("DELETE FROM sqlite_sequence")
+        set_config("arc_skip_rest", "0")      # 别让半夜跑测试时等待时间被睡觉时间扣掉
         SENT.clear()
         BLOCKED.clear()
         play._defer_waiting_told.clear()
@@ -108,7 +109,7 @@ class OfficialE2E(unittest.TestCase):
 
     def test_deferred_official_cannot_be_ended_by_player(self):
         """还没到那天的官约：参与者发「结束官约」要告诉他不行，房间还在；管理员「取消官约」照常。"""
-        self.say("发起官约 D3 2000-2100 后山 甲/乙")
+        self.say("发起官约 D3 甲/乙 后山 2000-2100")
         out = self.say("结束官约 R1", member="M0", group="P0")
         self.assertIn("还没到 D3", "".join(out))
         self.assertEqual(rooms.get(1)["status"], "open")
@@ -117,18 +118,18 @@ class OfficialE2E(unittest.TestCase):
 
     # ---------- ① 邀请的说法 ----------
     def test_official_invite_has_no_change_or_refuse_lines(self):
-        out = self.say("发起官约 1400-1500 后山 甲/乙")
+        out = self.say("发起官约 甲/乙 后山 1400-1500")
         inv = next(o for o in out if o.startswith("[P1]") and "官约" in o)
         self.assertNotIn("修改时间线", inv)
         self.assertNotIn("拒绝约会", inv)
         self.assertIn("时间由管理员安排，来不了请联系管理员", inv)
-        out = self.say("发起官电 1600-1700 甲/乙")
+        out = self.say("发起官电 甲/乙 1600-1700")
         inv = next(o for o in out if o.startswith("[P1]") and "官电" in o)
         self.assertNotIn("修改时间线", inv)
         self.assertIn("来不了请联系管理员", inv)
 
     def test_date_invite_keeps_decline_but_wish_does_not(self):
-        out = self.say("约会 1400-1500 咖啡厅 乙", member="M0", group="P0")
+        out = self.say("约会 乙 咖啡厅 1400-1500", member="M0", group="P0")
         inv = next(o for o in out if o.startswith("[P1]") and "向你发起了约会" in o)
         self.assertIn("不想参加 ➜ 拒绝约会 R1", inv)                       # 约会能拒（整场取消）
         room = rooms.get(1)
@@ -140,20 +141,20 @@ class OfficialE2E(unittest.TestCase):
     # ---------- ④ 回执按实际送达说 ----------
     def test_receipt_counts_only_delivered_and_names_missed(self):
         BLOCKED.add("P1")
-        reply = self.say("发起官约 1400-1500 后山 甲/乙/丙")[-1]
+        reply = self.say("发起官约 甲/乙/丙 后山 1400-1500")[-1]
         self.assertIn("已通知 2 人", reply)
         self.assertIn("没发到：乙（可能是 TA 的个人群没开主动发言）", reply)
         self.assertTrue(rooms.get(1))                                         # 官约照样开着
 
     def test_receipt_all_delivered_has_no_warning(self):
-        reply = self.say("发起官约 1400-1500 后山 甲/乙")[-1]
+        reply = self.say("发起官约 甲/乙 后山 1400-1500")[-1]
         self.assertIn("已通知 2 人", reply)
         self.assertNotIn("没发到", reply)
 
     def test_run_plan_summary_names_missed(self):
         BLOCKED.update({"P0", "P2"})
-        self.say("计划官约 1400-1500 后山 甲/乙")
-        self.say("计划官约 1600-1700 后山 乙/丙")
+        self.say("计划官约 甲/乙 后山 1400-1500")
+        self.say("计划官约 乙/丙 后山 1600-1700")
         out = "\n".join(self.say("执行官约"))
         self.assertIn("已发起 2 场", out)
         self.assertIn("没发到：甲（可能是 TA 的个人群没开主动发言）", out)
@@ -163,7 +164,7 @@ class OfficialE2E(unittest.TestCase):
     def test_future_official_only_takes_timeline(self):
         set_config("room_expire_enabled", "1")
         set_config("ext:overdue", "1")
-        out = self.say("发起官约 D3 2000-2100 后山 甲/乙")
+        out = self.say("发起官约 D3 甲/乙 后山 2000-2100")
         reply = out[-1]
         self.assertIn("官约已排好", reply)
         self.assertIn("D3 当天 08:00 左右再分群、发邀请", reply)
@@ -190,7 +191,7 @@ class OfficialE2E(unittest.TestCase):
 
     def test_future_official_opens_on_the_day(self):
         set_config("room_expire_enabled", "1")
-        self.say("发起官约 D3 2000-2100 后山 甲/乙")
+        self.say("发起官约 D3 甲/乙 后山 2000-2100")
         self.say("设置天数 D3")
         self.assertEqual(rooms.deferred_due(at(0, 1)), [])                    # 换天时不发，免得半夜叫人
         self.assertEqual(len(rooms.deferred_due(at(8))), 1)
@@ -210,7 +211,7 @@ class OfficialE2E(unittest.TestCase):
         self.assertGreater(r["created_ts"], int(time.time()) - 60)
 
     def test_early_official_opens_two_hours_before(self):
-        self.say("发起官约 D2 0600-0700 后山 甲/乙")
+        self.say("发起官约 D2 甲/乙 后山 0600-0700")
         r = rooms.get(1)
         self.assertEqual(rooms.defer_open_hm(r), "04:00")
         self.say("设置天数 D2")
@@ -220,7 +221,7 @@ class OfficialE2E(unittest.TestCase):
         self.assertEqual(len(rooms.deferred_due(at(0, 1))), 1)
 
     def test_future_official_waits_when_pool_empty_and_tells_backstage_once(self):
-        self.say("发起官约 D2 1400-1500 后山 甲/乙")
+        self.say("发起官约 D2 甲/乙 后山 1400-1500")
         with get_conn() as c:
             c.execute("UPDATE pool_groups SET state='occupied'")
         self.say("设置天数 D2")
@@ -238,7 +239,7 @@ class OfficialE2E(unittest.TestCase):
             rooms.DEFER_OPEN_HM = old
 
     def test_future_official_missed_invites_go_to_backstage(self):
-        self.say("发起官约 D2 1400-1500 后山 甲/乙")
+        self.say("发起官约 D2 甲/乙 后山 1400-1500")
         self.say("设置天数 D2")
         BLOCKED.add("P1")
         rooms.DEFER_OPEN_HM, old = "00:00", rooms.DEFER_OPEN_HM
@@ -249,14 +250,14 @@ class OfficialE2E(unittest.TestCase):
         self.assertTrue(any(o.startswith("[STAFF]") and "没发到：乙（可能是 TA 的个人群没开主动发言）" in o for o in out), out)
 
     def test_cancel_future_official(self):
-        self.say("发起官约 D3 2000-2100 后山 甲/乙")
+        self.say("发起官约 D3 甲/乙 后山 2000-2100")
         out = self.say("取消官约 R1")
         self.assertIn("已取消", out[-1])
         self.assertTrue(any(o.startswith("[P1]") and "已经取消" in o and "请退出" not in o for o in out))     # 没群就不叫人退群
         self.assertEqual(rooms.deferred_due(at(23)), [])
 
     def test_today_official_unchanged(self):
-        out = self.say("发起官约 D1 1400-1500 后山 甲/乙")
+        out = self.say("发起官约 D1 甲/乙 后山 1400-1500")
         self.assertIn("官约已发起", out[-1])
         self.assertIsNotNone(rooms.get(1)["pool_id"])
 

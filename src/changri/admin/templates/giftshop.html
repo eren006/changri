@@ -4,7 +4,7 @@
 {% import "_rpg_icons.html" as ic %}
 {% macro cancel() %}<button class="btn ghost" type="button" onclick="this.closest('details').open=false">取消</button>{% endmacro %}
 <h1>礼品店</h1>
-<p class="lede">上架的礼物每件有一个编号。玩家发「礼品店」看列表，送礼时可以直接写编号（送礼 乙 3）。{% if only %}现在<b>只能送礼品店里的东西</b>：玩家只能写编号，不能自定义。{% else %}想限制玩家只能送这里的礼物，到「功能与设置 → 礼品店」里打开「只能送礼品店里的东西」。{% endif %}</p>
+<p class="lede">上架的礼物每件有一个编号。玩家发「礼品店」看列表，送礼时可以直接写编号（送礼 乙 3）。{% if only %}现在<b>只能送礼品店里的东西</b>：玩家只能写编号，不能自定义。{% else %}想限制玩家只能送这里的礼物，到「功能 → 礼品店」里打开「只能送礼品店里的东西」。{% endif %}</p>
 <section>
   <div class="sec-head keep"><h2>已上架<span class="n">{{ items|length }} 件</span></h2>
     <span class="btns">
@@ -39,9 +39,9 @@
   <div class="sec-head keep"><h2>让 AI 帮忙编礼物</h2>
     <span class="btns"><button class="btn ghost" type="button" id="gsAiCopy">复制 AI 提示词</button></span></div>
   <div class="card">
-    <p style="margin:0 0 10px">复制下面这段，贴给 ChatGPT、豆包、DeepSeek 这类 AI，把「主题 / 风格」「数量」两行括号里换成你想要的。AI 写出来的整段粘进上面「批量导入」就上架了。格式和字数上限都写在里面了，已经上架的礼物也列进去了，AI 不会重名。</p>
+    <p style="margin:0 0 8px">复制下面这段，贴给 ChatGPT、豆包、DeepSeek 这类 AI，把「主题 / 风格」「数量」两行括号里换成你想要的。AI 写出来的整段粘进上面「批量导入」就上架了。格式和字数上限都写在里面了，已经上架的礼物也列进去了，AI 不会重名。</p>
     <details><summary>看提示词全文</summary>
-    <pre id="gsAi" style="margin:10px 0 0;padding:12px;border-radius:8px;background:var(--soft);white-space:pre-wrap;font-size:13px;line-height:1.6;max-height:360px;overflow:auto">{{ ai_prompt }}</pre>
+    <pre id="gsAi" style="margin:8px 0 0;padding:12px;border-radius:8px;background:var(--soft);white-space:pre-wrap;font-size:14px;line-height:24px;max-height:360px;overflow:auto">{{ ai_prompt }}</pre>
     </details>
   </div>
 </section>

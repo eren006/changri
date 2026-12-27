@@ -1,0 +1,11 @@
+{
+ "packaging/android_admin/app/src/main/java/work/changri/admin/MainActivity.java": 25,
+ "packaging/android_admin/app/src/main/java/work/changri/admin/ScanActivity.java": 1,
+ "packaging/android_admin/page.html.in": 26,
+ "packaging/android_app/app/src/main/java/work/changri/team/MainActivity.java": 6,
+ "packaging/site/guide.html.in": 7,
+ "packaging/site/install.html.in": 2,
+ "src/changri/phone/templates/_phone_base_css.html": 3,
+ "src/changri/phone/templates/games.html": 5,
+ "src/changri/phone/templates/sv/home.html": 3
+}

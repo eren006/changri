@@ -125,14 +125,15 @@ def _shown(kind: str) -> bool:
 
 def _room_item(r: dict) -> dict:
     rp = [x for x in r["lines"] if x.get("rp")]
-    counted = [] if r["kind"] == "微信" else rp                     # 微信不算字数、段数（作者 2026-11-27）
+    plain = r["kind"] == "微信" or bool(r.get("pre"))
+    counted = [] if plain else rp                                   # 微信不算字数、段数（作者 2026-11-27）；前置电话一样
     label = r.get("day_label") or (f"D{r['day']}" if r.get("day") is not None else time.strftime("%m-%d", time.localtime(r["created_ts"])))
     num = r.get("day_num", r["day"] if r.get("day") is not None else 10 ** 6)
     return {"type": "room", "id": r["id"], "kind": r["kind"], "kind_name": r["kind_name"], "tag": KIND_TAG.get(r["kind"], "private"), "place": r.get("place") or "",
             "who": r["members"], "time": "" if r["kind"] in NO_TIME else f"{hm_text(r['start_hm'], r['end_hm'])}", "story": "",
             "ts": r["created_ts"], "ended_ts": r.get("ended_ts") or (rp[-1]["ts"] if rp else r["created_ts"]),
             "day_num": num, "day_label": label, "rp_n": len(counted), "rp_chars": sum(_chars(x) for x in counted),
-            "said": len(rp) if r["kind"] == "微信" else None, "raw": r}       # said：微信不算字数，网页上只写说了几条
+            "said": len(rp) if plain else None, "code": seasonarchive.code_of(r), "raw": r}       # said：微信、前置电话不算字数，网页上只写说了几条
 
 
 def _chars(line: dict) -> int:
@@ -147,7 +148,7 @@ def load(season_id: int) -> list[dict]:
     arc = seasonarchive.get(season_id)
     if not arc:
         return []
-    out = [_room_item(r) for r in arc["rooms"] if r["status"] == "ended"]
+    out = [_room_item(r) for r in arc["rooms"] if r["status"] == "ended" and (not r.get("pre") or _shown("precall"))]
     out += [dict(e) for e in arc["summary"].get("events", []) if _shown(e["type"])]
     out.sort(key=lambda e: (e["day_num"], e["ts"]))
     return out
@@ -205,7 +206,7 @@ def all_text_zip(season_id: int) -> bytes:
             if r["status"] != "ended":
                 continue
             it = _room_item(r)
-            fname = f"{it['day_label']}_R{r['id']}_{r['kind_name']}" + (f"_{r['place']}" if r.get("place") else "") + ".txt"
+            fname = f"{it['day_label']}_{seasonarchive.code_of(r)}_{r['kind_name']}" + (f"_{r['place']}" if r.get("place") else "") + ".txt"
             z.writestr(re.sub(r'[\\/:*?"<>|]', "_", fname), seasonarchive.room_text(name, r))
     return buf.getvalue()
 

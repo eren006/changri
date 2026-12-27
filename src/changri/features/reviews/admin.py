@@ -97,6 +97,15 @@ def register(app, login_required):
         flash("已删除这条发言" if roomlog.delete_line(rid, line_id) else "找不到这条发言")
         return redirect(url_for("review_view", rid=rid) + "#lines")
 
+    @app.route("/reviews/precall/<int:sid>/export")
+    @login_required
+    def review_precall_export(sid):
+        from changri.core import precall
+        text = precall.review_export(sid)
+        if not text:
+            abort(404)
+        return Response(text, mimetype="text/plain; charset=utf-8", headers={"Content-Disposition": f"attachment; filename=precall-{sid}.txt"})
+
     @app.route("/reviews/<int:rid>/export")
     @login_required
     def review_export(rid):

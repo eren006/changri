@@ -8,8 +8,8 @@
       <a class="seg-item{{ ' on' if view == v }}" href="{{ url_for('timeline_page', view=v) if v != 'timeline' else url_for('timeline_page') }}"{% if view == v %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
     </nav>
     <style>
-      .seg{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;margin:10px 16px 4px;padding:3px;border-radius:12px;background:color-mix(in srgb,var(--text) 7%,transparent)}
-      .seg-item{display:flex;align-items:center;justify-content:center;min-height:34px;padding:0 2px;border-radius:9px;font-size:13px;color:var(--muted);text-decoration:none;white-space:nowrap;transition:background .15s,color .15s}
+      .seg{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;margin:8px 16px 4px;padding:4px;border-radius:12px;background:color-mix(in srgb,var(--text) 7%,transparent)}
+      .seg-item{display:flex;align-items:center;justify-content:center;min-height:44px;padding:0 2px;border-radius:8px;font-size:14px;color:var(--muted);text-decoration:none;white-space:nowrap;transition:background .15s,color .15s}
       .seg-item.on{background:var(--bg);color:var(--text);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.12),0 0 0 .5px rgba(0,0,0,.04)}
       @media (prefers-color-scheme:dark){.seg-item.on{background:color-mix(in srgb,var(--text) 16%,var(--bg));box-shadow:none}}
     </style>
@@ -61,6 +61,7 @@
         </span>
         {% if data.limit %}<span class="st-meter{{ ' late' if r.late }}"><u style="width:{{ [r.pct, 2]|max }}%"></u></span>{% endif %}
       </{{ tag }}>{% endfor %}
+      {% if data.rest %}<p class="tl-note">{{ data.rest }} 是睡觉时间，不算进去。</p>{% endif %}
     </section>
     {% elif view == 'stats' %}
     {% set c = data.closest %}

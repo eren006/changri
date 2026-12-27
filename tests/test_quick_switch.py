@@ -155,7 +155,7 @@ class Switches(unittest.TestCase):
 
 class MoreGroups(unittest.TestCase):
     def test_auto_send_switches(self):
-        """「群里会自动发什么」：开关改的就是「功能与设置」里那一项；要填字的只显示现值，链接直接打开那一项。"""
+        """「群里会自动发什么」：开关改的就是「功能」里那一项；要填字的只显示现值，链接直接打开那一项。"""
         setup_data()
         c, tok = client()
         html = c.get("/").get_data(as_text=True)

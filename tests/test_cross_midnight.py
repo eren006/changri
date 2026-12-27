@@ -144,7 +144,7 @@ class DbTest(unittest.TestCase):
             c.execute("INSERT INTO room_members(room_id, role_id) VALUES(?,?)", (nid, who))
 
     def test_clash_tells_free_times(self):
-        """对方那个时间有安排：告诉发起人这天两个人都空着的时间（不到一场约会最短时长的空当不算）。"""
+        """对方那个时间有安排：给几个两人都空着的时间，不把空档全列出来（不到一场约会最短时长的空当不算）。"""
         self._room(self.b, 3, "14:00", "15:00")
         self._room(self.b, 3, "20:00", "22:00")
         self._room(self.a, 3, "16:00", "16:30")
@@ -152,10 +152,15 @@ class DbTest(unittest.TestCase):
         self._room(self.b, 3, "17:00", "17:30")                # 16:30-17:00 只空半小时，约会至少 59 分钟，不算
         ok, msg, _ = rooms.create("约会", self.a, [self.b], "1430-1530", "花园")
         self.assertFalse(ok)
-        self.assertIn("这个时间已经有安排了", msg)
-        self.assertIn("D3 你们都空着的时间：01:00-14:00、15:00-16:00、17:30-20:00、22:00-24:00", msg)
+        self.assertIn("这个时间约不了", msg)
+        self.assertNotIn("空着", msg)
+        self.assertEqual(rooms.free_windows([self.a, self.b], 3, "约会"), [(60, 840), (900, 960), (1050, 1200), (1320, 1440)])
+        shown = msg.split("可以试试：")[1].split("、")
+        self.assertEqual(len(shown), 6)
+        for x in shown:
+            self.assertFalse(any(rooms.conflict(r, 3, *x.split("-")) for r in (self.a, self.b)), x)
         # 电话最短 29 分钟：半小时的空当也算
-        self.assertIn("16:30-17:00", rooms.free_hint([self.a, self.b], 3, "电话"))
+        self.assertIn((990, 1020), rooms.slot_pool([self.a, self.b], 3, "电话")[1])
 
     def test_free_times_skip_blocked_hours_and_locks(self):
         self._room(self.b, 3, "14:00", "15:00")
@@ -163,24 +168,25 @@ class DbTest(unittest.TestCase):
         godmode.add_lock(self.a, None, "2200-2300")             # 每天都锁
         ok, msg, _ = rooms.create("约会", self.a, [self.b], "1400-1500", "花园")
         self.assertFalse(ok)
-        self.assertIn("09:00-14:00、15:00-22:00、23:00-24:00", msg)
+        self.assertIn("可以试试", msg)
+        self.assertEqual(rooms.free_windows([self.a, self.b], 3, "约会"), [(540, 840), (900, 1320), (1380, 1440)])
         # 碰到禁约钟点时也给
         ok, msg, _ = rooms.create("约会", self.a, [self.b], "0800-1000", "花园")
         self.assertFalse(ok)
         self.assertIn("不开放", msg)
-        self.assertIn("09:00-14:00", msg)
+        self.assertIn("可以试试", msg)
 
     def test_no_free_time_left(self):
         self._room(self.b, 3, "00:00", "23:30")
         ok, msg, _ = rooms.create("约会", self.a, [self.b], "1400-1500", "花园")
         self.assertFalse(ok)
-        self.assertIn("已经找不到你们都空着", msg)
+        self.assertIn("今天凑不出时间了", msg)
 
     def test_official_gets_no_free_hint(self):
         self._room(self.b, 3, "14:00", "15:00")
         ok, msg, _ = rooms.create("官约", self.a, [self.b], "1400-1500", "花园", official=True)
         self.assertFalse(ok)
-        self.assertNotIn("空着", msg)
+        self.assertNotIn("可以试试", msg)
 
     def test_taken_wish_cross_midnight_still_conflicts(self):
         """跨午夜的心愿被摘后，房间存的是 01:00 而不是显示用的「次日01:00」，后面再约同一时段要撞上。"""

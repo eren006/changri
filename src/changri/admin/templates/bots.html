@@ -4,8 +4,8 @@
 {% block body %}
 <style>
 /* 每个机器人那一行：外面只放常用的「测试连接」「改密钥」，停用、彻底删除收进「更多」；「移除」和「停用」差不多（都留着数据），只留「停用」；密钥尾号挪进「改密钥」里，QQ 管理员人数不在这里写（作者 2026-12-04 定），免得点错；按钮一样大 */
-.ui .acts details.panel>summary.sm{min-height:34px;padding:5px 14px;font-size:12.5px}
-.ui .acts .mrow{display:flex;gap:14px;align-items:baseline;padding:10px 0;border-bottom:1px solid var(--line)}
+.ui .acts details.panel>summary.sm{min-height:36px;padding:4px 16px;font-size:12px;line-height:20px}
+.ui .acts .mrow{display:flex;gap:12px;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--line)}
 .ui .acts .mrow .note{margin:0}
 .ui .rowlist>.row:has(.acts details.panel[open]){flex-wrap:wrap}
 .ui .rowlist>.row .acts:has(details.panel[open]){flex:1 1 100%}
@@ -18,7 +18,7 @@
 .ui .acts details.erase[open]>summary{display:none}
 .btn.ghost.danger{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 45%,transparent)}
 .btn.danger:not(.ghost){background:var(--bad);border-color:var(--bad);color:#fff}
-@media (max-width:860px){.ui .acts .btn.sm,.ui .acts details.panel:not([open])>summary.sm{min-height:40px}.ui .acts .mrow{flex-direction:column;gap:6px}}
+@media (max-width:860px){.ui .acts .btn.sm,.ui .acts details.panel:not([open])>summary.sm{min-height:40px}.ui .acts .mrow{flex-direction:column;gap:8px}}
 </style>
 {% import "_rpg_icons.html" as ic %}
 <h1>机器人</h1>

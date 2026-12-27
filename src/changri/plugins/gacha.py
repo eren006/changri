@@ -4,8 +4,10 @@ import re
 from nonebot.adapters.qq import Bot, GroupMessageCreateEvent
 from nonebot.params import CommandArg
 
-from changri.core import gacha, messaging, npc, roles
-from changri.core.qqsend import make_send
+from changri.core.textutil import split_count
+from changri.core import extensions, gacha, messaging, npc, roles
+from changri.core.buttons import Btn, card
+from changri.core.qqsend import make_send, reply_buttons
 from changri.plugins.play import NEED_ROLE, _cmd, _is_admin, _me
 
 draw = _cmd("抽取")
@@ -22,12 +24,18 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
         await draw.finish(NEED_ROLE)
     if not gacha.can_draw(me):
         await draw.finish(gacha.NPC_OFF)
-    parts = args.extract_plain_text().split()
-    times = 1
-    if parts and re.fullmatch(r"\d+", parts[-1]) and (len(parts) > 1 or not gacha.find_pool(parts[0])[0]):    # 最后一个数字是次数（只写一个数字时，若它是池子编号就当池子）
-        times = int(parts.pop())
-    ok, tip = gacha.draw(me["id"], " ".join(parts), times)
-    await draw.finish(tip)
+    pool, times = split_count(args.extract_plain_text(), lambda x: bool(x) and gacha.find_pool(x)[0])     # 最后一个数字是次数；整串就是池子的编号或名字（「新年 2024」）就当池子
+    if re.fullmatch(r"\d+", pool) and not gacha.find_pool(pool)[0]:        # 只写了次数
+        pool, times = "", int(pool)
+    ok, tip, more = gacha.draw_more(me["id"], pool, times)
+    if not ok:
+        await draw.finish(tip)
+    btns = [Btn("再抽", f"抽取 {more['ref']}")] if more["again"] else []
+    btns.append(Btn("看奖品", f"查看池子 {more['ref']}", style="secondary"))
+    if extensions.is_enabled("rpg"):
+        btns.append(Btn("背包", "背包", style="secondary"))
+    await reply_buttons(draw, tip, btns, per_row=3, md=card(more["title"], more["prizes"], more["tail"]))
+    await draw.finish()
 
 
 @mine.handle()

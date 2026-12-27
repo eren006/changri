@@ -187,7 +187,11 @@ def count_since(old: dict, high: dict, role_id: int | None = None) -> dict[int, 
                 add(r["to_role_id"], "lovemail")
         if extensions.is_enabled("relations"):
             new_lines = set()
-            for r in c.execute("SELECT id, role_lo, role_hi, initiator_id FROM relations WHERE id>? AND id<=?", (old["rel_line"], high["rel_line"])):
+            for r in c.execute("SELECT id, role_lo, role_hi, initiator_id, extra FROM relations WHERE id>? AND id<=?", (old["rel_line"], high["rel_line"])):
+                if r["extra"]:                                            # 管理员加的：两个人都是收到的，开头也不是谁写的
+                    add(r["role_lo"], "rel_line")
+                    add(r["role_hi"], "rel_line")
+                    continue
                 new_lines.add(r["id"])
                 if r["initiator_id"] in (r["role_lo"], r["role_hi"]):
                     add(r["role_hi"] if r["initiator_id"] == r["role_lo"] else r["role_lo"], "rel_line")

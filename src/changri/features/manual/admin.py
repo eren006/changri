@@ -10,9 +10,9 @@ NAV = {
     "dashboard": ("", "总览"),
     "backup_pool_page": ("约会房间的群", "备用群池"), "qqlink_page": ("约会房间的群", "QQ 小号与群号组"),
     "noat_page": ("通用", "不用 @ 也能回"), "autoreply_page": ("通用", "自定义回复"), "dice_lines_page": ("通用", "个性化骰子"),
-    "extensions_page": ("通用", "功能与设置"), "admins_page": ("通用", "QQ 管理员"),
+    "extensions_page": ("", "功能"), "admins_page": ("通用", "QQ 管理员"),
     "god_page": ("恋综", "角色"), "season_page": ("恋综", "季度与出场"), "lovemail_page": ("恋综", "心动信"),
-    "relations_page": ("恋综", "公知、二表与关系线"), "terms_page": ("恋综", "叫法"), "sms_kinds_page": ("恋综", "短信种类"),
+    "relations_page": ("恋综", "公知、二表与关系线"), "terms_page": ("恋综", "叫法"), "sms_kinds_page": ("恋综", "短信种类"), "words_page": ("恋综", "违禁词"), "pairpick_page": ("额外", "双选"),
     "phone_page": ("额外", "小手机"), "giftshop_page": ("额外", "礼品店"), "rpg_places_page": ("额外", "地点"),
     "bots_page": ("全部机器人共用", "机器人接入"), "accounts_page": ("全部机器人共用", "账号"), "remote_page": ("全部机器人共用", "远程访问"),
     "setbackup_page": ("全部机器人共用", "备份设置"), "https_page": ("全部机器人共用", "HTTPS"), "app_page": ("全部机器人共用", "手机 App"), "update_page": ("全部机器人共用", "更新"),
@@ -44,19 +44,23 @@ TASKS = [
         ("把「约会」「电话」换成别的叫法", ("page", "terms_page", {}), "指令和玩家看到的文字一起变，后台不变；收尾时回到默认。"),
         ("把约会分成几种（秘密约会、公开约会……）", ("page", "terms_page", {}),
          "在「约会」「电话」下面加小类，名字自己起。每个小类都能单独播报、停用，点「＋ 限定条件」限定哪几天、几点到几点、几次、谁能用；时间线和次数上限跟约会、电话共用，收尾时清空。"),
+        ("有句话老是被拦、想加或停用违禁词", ("page", "words_page", {}), "群里和小手机用的是同一份，小手机关着也能改"),
         ("加一种新的短信（小纸条……），多给几条", ("page", "sms_kinds_page", {}),
          "名字和每天几条自己定，跟短信分开算。会不会混乱、会不会掉到群里、能不能被道具偷看，每一种各有开关；还能限定哪几天、几点到几点、每人整季几条、谁能用。收尾时清空。"),
         ("约会最短多长、每人每天能约几次", ("set", "min_minutes_约会"), "电话、微信、每天次数也在同一个设置框里。"),
         ("不让一个人同时开太多房间", ("set", "date_open_cap"), "电话单独算，是同一个设置框里的「每人最多同时有几个没结束的电话」。"),
         ("房间开太久自动结束", ("set", "room_expire_enabled"), "打开后再填结戏限时和提前提醒几小时。"),
-        ("轮到某人回、太久没回时提醒 TA", ("set", "overdue_phone_hours"), "电话和其他房间分开设，夜里可以设免打扰时段。"),
+        ("轮到某人回、太久没回时提醒 TA", ("set", "overdue_phone_hours"), "电话和其他房间分开设，睡觉时间不提醒。"),
+        ("半夜睡觉的时间不算弧长", ("set", "arc_skip_rest"), "几点到几点算睡觉，在它下面一行改，默认 0 点到 8 点。超时提醒也按这个时间不打扰人。"),
         ("送礼冷却、每天能送几次", ("set", "gift_cooldown_sec"), ""),
         ("只能送礼品店里的礼物", ("set", "gift_only_preset"), "上架礼物在左侧「礼品店」页。"),
+        ("NPC 能跟每个人都拉一条关系线", ("set", "rel_npc_free"), "平时就开着。玩家之间要另外多加一条，在「公知、二表与关系线」页点「加一条关系线」。"),
         ("限制关系线写多长", ("set", "max_detail_chars"), ""),
         ("论坛发新帖能带图", ("set", "forum_image_enabled"), "平时关着；一个帖子最多 3 张，回帖不能带图。发出来的图在「图片管理 → 论坛」里看、删。"),
         ("每人最多挂几条心愿", ("set", "wish_max_concurrent"), ""),
         ("哪些房间可以申请加入", ("set", "join_kinds"), ""),
         ("约会只能选建好的地点", ("set", "place_system_enabled"), "地点在左侧「地点」页建，可以设钥匙。"),
+        ("季末让大家互选（双选）", ("page", "pairpick_page", {}), "先在「功能」里打开「双选」。每人能选 1 个，或者按顺序选前 2、3 名。"),
         ("前置电话每人每轮选几个人", ("set", "precall_max_picks"), ""),
     ]),
     ("心动信", "", [
@@ -109,7 +113,7 @@ TASKS = [
 
 
 def _cards():
-    """所有带设置的功能卡片，按「功能与设置」里的顺序：[(卡片, 标签名, 开没开, [设置项…])]。"""
+    """所有带设置的功能卡片，按「功能」里的顺序：[(卡片, 标签名, 开没开, [设置项…])]。"""
     from changri.admin.common import HIDDEN_FIELDS, SECTIONS, card_groups, field_view
     from changri.core import extensions
     sections = dict(SECTIONS)
@@ -175,9 +179,9 @@ def _tasks(cards):
             row = {"q": q, "note": note, "cmds": [], "url": "", "path": [], "warn": ""}
             if target[0] == "set":
                 c, f = where[target[1]]
-                row.update(url=f["url"], path=["功能与设置", c["tab_name"], c["name"], "进入设置", f["label"]], card=c["id"])
+                row.update(url=f["url"], path=["功能", c["tab_name"], c["name"], "进入设置", f["label"]], card=c["id"])
                 if not c["on"]:
-                    row["warn"] = f"「{c['name']}」现在关着：先在「功能与设置 → {c['tab_name']}」打开它，再点「重启并生效」。"
+                    row["warn"] = f"「{c['name']}」现在关着：先在「功能 → {c['tab_name']}」打开它，再点「重启并生效」。"
             elif target[0] == "page":
                 _, ep, kw = target
                 grp, label = NAV[ep]
@@ -185,7 +189,7 @@ def _tasks(cards):
                 if kw.get("tab"):
                     row["path"].append(TAB_NAMES[kw["tab"]])
                 if ep in hidden:
-                    row["warn"] = f"这个页面所属的功能现在关着：先在「功能与设置 → 辅助功能」打开它。"
+                    row["warn"] = f"这个页面所属的功能现在关着：先在「功能 → 辅助功能」打开它。"
             else:
                 row.update(cmds=target[1], path=["QQ 群里"])
             rows.append(row)

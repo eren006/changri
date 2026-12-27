@@ -1,5 +1,5 @@
 """设置平台 · 前置电话（照老系统管理端的前置电话卡片）：新开一轮、隐藏某人的资料、看所有电话（真名 + 聊天记录）、替人挂断。
-规则（每轮选几个、单向/双向、翻谁的卡、匿名、句数上限）在「功能与设置」的「前置电话」组里。"""
+规则（每轮选几个、单向/双向、翻谁的卡、匿名、句数上限）在「功能」的「前置电话」组里。"""
 from flask import Response, abort, flash, redirect, render_template, request, url_for
 
 from changri.core import precall as precall_core

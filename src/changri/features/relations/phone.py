@@ -11,8 +11,8 @@ def register(app, ctx):
         """新写的一段发到对方群里，记下是哪条消息（撤回时一起撤）。发不出去不影响，关系线里已经记下了。"""
         from changri.core.qqsend import make_send
         try:
-            ok, gid, bid, mid = loopbridge.run(messaging.push_to_role_ex(
-                target["id"], f"📝 来自「{me['name']}」的新关系细节：\n{text}\n\n（小手机或群里「查看关系线 {me['name']}」都能看）", make_send()))
+            plain, md, btns = relations.notice(me["id"], target["id"], me["name"], text)
+            ok, gid, bid, mid = loopbridge.run(messaging.push_to_role_ex(target["id"], plain, make_send(), buttons=btns, md=md))
         except Exception:  # noqa: BLE001
             return
         if ok:
@@ -40,7 +40,7 @@ def register(app, ctx):
         for it in relations.list_for(role["id"]):
             cnt = relations.counts(it["rel_id"])
             un = unread.get(it["rel_id"], {})
-            lines.append({"other": it["other_name"], "mine": it["mine"], "confirmed": it["confirmed"], "pending": bool(it["pending"]), "system": False, "unread_chat": un.get("chat", 0), "unread_detail": un.get("detail", 0),
+            lines.append({"other": it["other_name"], "mine": it["mine"], "confirmed": it["confirmed"], "pending": bool(it["pending"]), "extra": it["extra"], "free": it["free"], "unread_chat": un.get("chat", 0), "unread_detail": un.get("detail", 0),
                           **cnt, "last_chat_mine": cnt["last_chat_from"] == role["id"]})
         have = {l["other"] for l in lines}
         with get_conn() as c:
@@ -51,9 +51,9 @@ def register(app, ctx):
             by = {g["name"]: g for g in sheets.all_of("gongzhi")}
             gongzhi = [{"role": n, "text": by[n]["text"] if n in by else "", "time": _fmt(by[n]["updated_ts"]) if n in by else ""} for n in [role["name"], *names]]
         rule = relations.rule()
-        used = sum(1 for l in lines if l["mine"])
+        used, total_used, free_n = relations.quota_used(lines)
         return page("relation.html", role=role, owner=role["name"], mode="list", tab=tab, can=can, why=why, lines=lines, contacts=[n for n in names if n not in have], rule=rule,
-                    used=used, total_used=len(lines), rel_on=relations.enabled(), new_paused=False, gongzhi=gongzhi, gz_closed=gz_closed, gongzhi_n=sum(1 for g in gongzhi if g["text"]),
+                    used=used, total_used=total_used, free_n=free_n, rel_on=relations.enabled(), new_paused=False, gongzhi=gongzhi, gz_closed=gz_closed, gongzhi_n=sum(1 for g in gongzhi if g["text"]),
                     gongzhi_names={g["role"]: g["role"] for g in gongzhi})
 
     def _rel_target(role, other: str):
@@ -82,8 +82,8 @@ def register(app, ctx):
         can, why = _rel_can(role)
         rule = relations.rule()
         return page("relation.html", role=role, owner=role["name"], mode="line", other=target["name"], tab=tab, can=can, why=why, rule=rule, details=details,
-                    chats=fix(relations.items(rel["id"], "chat")), times=fix(relations.items(rel["id"], "time")), n_det=len(details), total=sum(len(d["text"]) for d in details),
-                    line={"system": False, "confirmed": bool(rel["confirmed"]), "initiator": names.get(rel["initiator_id"], "")}, chat_max=relations.CHAT_MAX,
+                    chats=fix(relations.items(rel["id"], "chat")), times=fix(relations.items(rel["id"], "time")), n_det=len(details), my_det=len(my_texts := [d["text"] for d in details if d["from_role"] == role["name"]]), my_total=sum(map(len, my_texts)), total=sum(len(d["text"]) for d in details),
+                    line={"extra": bool(rel["extra"]), "opening": rel["opening"], "confirmed": bool(rel["confirmed"]), "initiator": names.get(rel["initiator_id"], "")}, chat_max=relations.CHAT_MAX,
                     label_max=relations.TIME_LABEL_MAX, time_max=relations.TIME_TEXT_MAX, draft=None)
 
     def _chat_note(frm: str, text: str) -> str:
@@ -175,8 +175,10 @@ def register(app, ctx):
             if not rel or not relations.confirm(r["id"], t["id"]):
                 return "没有这条关系线。"
             if not rel["confirmed"]:               # 第一次标完成才告诉对方
-                _push(t["id"], f"✅ 「{r['name']}」把你们的关系线标成完成了。\n（小手机或群里「查看关系线 {r['name']}」都能看）")
-            return "✅ 已确认这条关系线为完成状态。"
+                count = relations.tally(rel["id"], t["id"])
+                count = count + "\n" if count else ""
+                _push(t["id"], f"✅ 「{r['name']}」把你们的关系线标成完成了。\n{count}（小手机或群里「查看关系线 {r['name']}」都能看）")
+            return "✅ 已确认这条关系线为完成状态。" + relations.tally(rel["id"], r["id"]).replace("\n", "，")
         return _rel_post(other, "detail", go)
 
     def _rel_item_op(item_id: int, kind: str, tab: str, op: str):

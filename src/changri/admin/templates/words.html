@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}违禁词{% endblock %}
+{% block body %}
+<style>
+.ui .wd{max-width:760px}
+.ui .wd-chips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 0}
+.ui .wd-chips form{margin:0}
+.ui .wd-chip{display:inline-flex;align-items:center;min-height:40px;padding:0 16px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink);font:inherit;font-size:14px;overflow-wrap:anywhere;text-align:left}
+.ui button.wd-chip{cursor:pointer}
+.ui button.wd-chip:hover{border-color:currentColor}
+.ui .wd-chip.off{border-style:dashed;color:var(--muted);text-decoration:line-through}
+.ui .wd-chip.lock{color:var(--muted)}
+.ui .wd summary{min-height:44px;display:flex;align-items:center;cursor:pointer}
+@media (max-width:720px){.ui .wd-chip{min-height:44px}}
+</style>
+<h1>违禁词</h1>
+<p class="lede">玩家的话里有这些词就发不出去，会请 TA 改一改再发。群里发短信、礼物、论坛和小手机用的是同一份，小手机关着群里也照样拦。改了马上生效。</p>
+{% macro chips(ws, on, cls='') %}<div class="wd-chips">{% for x in ws %}{% if x in locked %}<span class="wd-chip lock">{{ x }}（不能停用）</span>{% else %}<form method="post" action="{{ url_for('words_set') }}">{{ csrf() }}<input type="hidden" name="word" value="{{ x }}"><input type="hidden" name="on" value="{{ on }}"><button class="wd-chip {{ cls }}" aria-label="{{ '恢复拦截' if on else '不再拦' }}：{{ x }}">{{ x }}</button></form>{% endif %}{% endfor %}</div>{% endmacro %}
+<section class="wd">
+  <div class="sec-head"><h2>自己加的<span class="n">{{ w.extra|length }} 个</span></h2></div>
+  <form class="form" method="post" action="{{ url_for('words_add') }}">{{ csrf() }}
+    <label for="wd-new">要加的词</label><textarea id="wd-new" name="words" rows="2" maxlength="4000" required placeholder="空格或换行隔开，可以一次加好几个"></textarea>
+    <div class="actions"><button class="btn" type="submit">加上</button></div>
+  </form>
+  {% if w.extra %}<p class="note">点一下词就删掉。</p>{{ chips(w.extra, 0) }}{% else %}<p class="empty">还没有自己加的词。</p>{% endif %}
+</section>
+<section class="wd">
+  <div class="sec-head"><h2>自带的<span class="n">{{ w.on|length }} 个</span></h2></div>
+  <p class="note">哪个词老是误拦，点一下就不再拦它。涉及未成年的词不能停用。</p>
+  <details><summary>展开看（里面有露骨和辱骂的词）</summary>{{ chips(w.on, 0) }}</details>
+</section>
+{% if w.off %}<section class="wd">
+  <div class="sec-head"><h2>已停用<span class="n">{{ w.off|length }} 个</span></h2></div>
+  <p class="note">点一下恢复拦截。</p>{{ chips(w.off, 1, 'off') }}
+</section>{% endif %}
+{% endblock %}

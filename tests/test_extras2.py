@@ -27,6 +27,7 @@ class Extras(unittest.TestCase):
             for t in ("wishes", "messages", "alarms", "group_alarms", "drift_msgs", "drift_bottles", "chaos_letters", "room_lines", "room_members", "rooms",
                       "rpg_recipe_items", "rpg_recipes", "rpg_inventory", "pool_groups", "blocks", "role_groups", "roles", "config"):
                 c.execute(f"DELETE FROM {t}")
+        set_config("arc_skip_rest", "0")      # 别让半夜跑测试时等待时间被睡觉时间扣掉
         for i, n in enumerate("甲乙丙丁"):
             roles.create_role(n, "B", f"G{i}", f"M{i}")
         self.r = {n: roles.get_role_by_name(n) for n in "甲乙丙丁"}
@@ -88,14 +89,14 @@ class Extras(unittest.TestCase):
         self.assertFalse(roles.has_group(rid))
         roles.consume_bind_code(code, "B", "GN", "MNPC")
         self.assertTrue(roles.has_group(rid))
-        step = formats.setup_step(roles.get_role(rid), "head")              # 没开 QQ 小号也一样：没绑 QQ 只提示第 2 步，不发回执
-        self.assertIn("第 2 步", step)
-        self.assertNotIn("初始档案", step)
+        step = formats.setup_step(roles.get_role(rid))[3]              # 没开 QQ 小号也一样：没绑 QQ 只请 TA 填 QQ 号
+        self.assertIn("还差一步", step)
+        self.assertNotIn("都好了", step)
         set_config("qqlink_on", "1")
-        self.assertIn("第 2 步", formats.setup_step(roles.get_role(rid), "head"))
+        self.assertIn("还差一步", formats.setup_step(roles.get_role(rid))[3])
         self.assertEqual(roles.bind_qq(rid, "123456"), "")
         self.assertEqual(roles.npc_only_qqs(), {"123456"})
-        self.assertIn("初始档案", formats.setup_step(roles.get_role(rid), "head"))
+        self.assertIn("都好了", formats.setup_step(roles.get_role(rid))[3])
         roles.bind_qq(self.r["甲"]["id"], "654321")
         self.assertNotIn("654321", roles.npc_only_qqs())
 

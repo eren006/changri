@@ -296,8 +296,8 @@ def create_phone_app(secret_key: str) -> Flask:
             flash(msg + "。")
             return redirect(request.referrer or url_for("inbox"))
         if request.method == "GET" and share_viewing() and request.path.startswith((
-                "/p/me/search", "/p/me/todo", "/p/me/appoint", "/p/me/a/", "/p/me/bottles", "/p/me/ball")):
-            flash("亲友只读：这里不能用。")                     # 照老系统不开放搜索、待回、邀约；化名、漂流瓶、舞会也不开放：亲友可能也是玩家，看了就掉马。心动信（已派送的）、前置电话（通话）、关系线能看（作者 2026-11-28）
+                "/p/me/search", "/p/me/todo", "/p/me/appoint", "/p/me/a/", "/p/me/bottles", "/p/me/ball", "/p/me/pairpick")):
+            flash("亲友只读：这里不能用。")                     # 照老系统不开放搜索、待回、邀约；化名、漂流瓶、舞会、双选也不开放：亲友可能也是玩家，看了就掉马。心动信（已派送的）、前置电话（通话）、关系线能看（作者 2026-11-28）
             return redirect(url_for("inbox"))
 
         if share_viewing() and not admin_viewing() and request.path.startswith(("/p/me", "/p/r/")) and not _fan_row(current()):
@@ -997,6 +997,11 @@ def create_phone_app(secret_key: str) -> Flask:
             return phonegate.PAUSE_MSG
         return "内容里有不能发送的词，请改一改再发" if phonegate.blocked_hit(role["name"], field, *texts) else ""
 
+    def _pair(role_id: int) -> dict | None:
+        """「发现」「桌面」上的双选：有一轮、TA 参加了才出现；亲友看不到。"""
+        from changri.core import pairpick
+        return pairpick.state(role_id) if extensions.is_enabled("pairpick") and not share_viewing() else None
+
     @app.route("/p/me/discover")
     def discover():
         role, bad = need_login()
@@ -1004,6 +1009,7 @@ def create_phone_app(secret_key: str) -> Flask:
             return bad
         return page("discover.html", role=role, mode="discover", collecting=len(collect.open_now()), rel_unread=relations.unread_total(role["id"]) if extensions.is_enabled("relations") else 0,
                     on={k: extensions.is_enabled(k) for k in ("lovemail", "wishes", "bottle", "relations", "moments", "masquerade", "games", "chatroom", "groupchat", "song", "precall", "dailyquote", "forum")},
+                    pair=_pair(role["id"]),
                     moments_latest=moments.latest() if extensions.is_enabled("moments") else None,
                     masq_on=extensions.is_enabled("masquerade") and masquerade.is_on(),
                     precall_badge=precall.badge(role["id"]) if extensions.is_enabled("precall") else 0)
@@ -1028,7 +1034,7 @@ def create_phone_app(secret_key: str) -> Flask:
         return page("desktop.html", role=role, mode="desktop", rel_on=rel_on,
                     rel_unread=relations.unread_total(role["id"]) if rel_on else 0,
                     appt_on=extensions.is_enabled("chatroom") or extensions.is_enabled("groupchat"),
-                    precall_on=extensions.is_enabled("precall"),
+                    pair=_pair(role["id"]), precall_on=extensions.is_enabled("precall"),
                     precall_badge=precall.badge(role["id"]) if extensions.is_enabled("precall") else 0)
 
     # ---------- 时间线、搜索与收藏 ----------
@@ -1085,6 +1091,7 @@ def create_phone_app(secret_key: str) -> Flask:
                     ("我的匿名", "我的匿名 匿名 化名 署名 匿名短信", "匿名找过你的、你在用的匿名", ("new_chat", {}), ""),
                     ("论坛", "论坛 发帖 回帖 帖子 楼层 点赞 点踩", "看帖、发帖、回帖", ("forum_page", {}), "forum"),
                     ("前置电话", "前置电话 滑卡 选人 配对 资料 交友 电话", "填资料、翻资料卡选人", ("precall_page", {}), "precall"),
+                    ("双选", "双选 互选 选人 配对 最后一晚", "悄悄选人，互相选了才算配成", ("pairpick_phone", {}), "pairpick"),
                     ("匿名舞会", "舞会 面具 蒙面 匿名 跳舞 邀请", "戴上面具聊天、邀请跳舞", ("masq_page", {}), "masquerade"),
                     ("戏录", "戏录 复盘 往期 场次 回看 查看复盘", "看往期场次正文", ("archive_page", {}), ""),
                     ("小游戏", "游戏 2048 贪吃蛇 打地鼠 合成大西瓜 跳一跳 排行榜 排行", "几个小游戏和排行榜", ("games_page", {}), "games"),

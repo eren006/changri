@@ -22,6 +22,7 @@ class StatsPages(unittest.TestCase):
         with get_conn() as c:
             for t in ("room_lines", "room_members", "rooms", "pool_groups", "phone_aliases", "phone_codes", "phone_seen", "messages", "roles", "config"):
                 c.execute(f"DELETE FROM {t}")
+        set_config("arc_skip_rest", "0")      # 别让半夜跑测试时等待时间被睡觉时间扣掉
         for p in (mock.patch.object(season, "phase", lambda: "playing"), mock.patch.object(season, "current_day", lambda: 1),
                   mock.patch.object(pool, "allocate", lambda rid: True)):
             p.start()

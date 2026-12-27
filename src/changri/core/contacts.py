@@ -3,7 +3,7 @@
 · 「好友列表」：名单照旧，下面一人一个按钮，点了直接发「好友列表 张三」。
 · 「好友列表 张三」：张三的小卡片（档案、你们的关系线、最近一次来往），下面是能对 TA 做的事：
   短信、送礼、心动信、拉线 → 把对象已经写好的格式填进输入框，补完再发；
-  约会、电话 → 今天能用的每一种（小类）一个按钮，多了先选哪一种；约会有预设地点就直接进选地点（datepick.place_card），没有就填进输入框；
+  约会、电话 → 今天能用的每一种（小类）一个按钮，多了先选哪一种；约会有预设地点就直接进选地点（datepick.place_card），没有就填进输入框；电话直接进选时间；
   看关系线、看公知、戳一下 → 直接发。功能关着、截止锁上、不是邻座的，不出那个按钮。
 · 按钮上的人名照 charprofile.btn_name（简称优先、最多 3 个字）；指令里用全名。
 """
@@ -52,7 +52,7 @@ def _date_buttons(me_id: int, name: str, kind: str = "约会") -> list[tuple[str
     from . import datekinds, datepick
     if kind == "约会" and datepick.places_for(me_id):
         return [(w, f"{w} {name}", True) for w in datekinds.open_names(kind, me_id)]               # 下一步选地点
-    return [(w, datepick.fill_for(kind, name, word=w), False) for w in datekinds.open_names(kind, me_id)]
+    return [(w, *datepick.start_cmd(kind, name, w)) for w in datekinds.open_names(kind, me_id)]
 
 
 def date_card(me, target, kind: str = "约会") -> tuple[str, list[tuple[str, str, bool]]]:

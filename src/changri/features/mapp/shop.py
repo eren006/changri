@@ -121,7 +121,7 @@ def p_places(arg: str) -> dict:
     ps = rpg.places()
     rows = [{"ic": "lock" if p["locked"] else "pin", "t": p["name"], "v": "要钥匙" if p["locked"] else "", "go": f"place/{p['id']}"} for p in ps]
     form = lambda title, act, ok, fields: {"title": title, "act": act, "ok": ok, "arg": {}, "fields": fields}  # noqa: E731
-    return {"title": "地点", "back": "all", "help": terms.tr("约会能选的地点。要钥匙的地点，只有拿到钥匙的人能进，点开它就能发钥匙。\n想让大家只能选这里的地点：「功能与设置 → 地点」里打开「只能用预设地点」。"),
+    return {"title": "地点", "back": "all", "help": terms.tr("约会能选的地点。要钥匙的地点，只有拿到钥匙的人能进，点开它就能发钥匙。\n想让大家只能选这里的地点：「功能 → 地点」里打开「只能用预设地点」。"),
             "find": "找地点" if len(rows) > 8 else "", "empty": "" if rows else "还没有地点。",
             "groups": ([{"t": "", "rows": rows}] if rows else []) + [{"t": "更多", "rows": [{"t": "一次加很多处", "form": form("一次加很多处", "places_bulk", "加进去", [{"n": "text", "t": "一行一处，比如：图书馆：安静的阅读空间。要钥匙的在后面加【钥匙】", "type": "lines"}])}]}],
             "dock": {"t": "＋ 新建地点", "form": form("新建地点", "place_new", "建好", [{"n": "name", "t": "名字"}, {"n": "description", "t": "描述（可以不写）"}, {"n": "locked", "t": "要钥匙才能进", "sw": False}])}}
@@ -186,7 +186,7 @@ def do_places_bulk(f):
 # ---------- 抽取池 ----------
 
 GACHA_HELP = ("概率池：抽不完，每样东西写概率。加起来不是正好 100% 也行，会按比例算。\n数量池：按份数放，抽走一份少一份，抽完就没了。\n保底：连着没抽到稀有的，抽满几次一定出一个。\n"
-              "玩家用「抽取次数」来抽，次数在这一页发。NPC 能不能抽，到「功能与设置 → 抽取池」里开。\n东西要先在「物品与商城」里建好。")
+              "玩家用「抽取次数」来抽，次数在这一页发。NPC 能不能抽，到「功能 → 抽取池」里开。\n东西要先在「物品与商城」里建好。")
 
 
 def _pools():

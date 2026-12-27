@@ -1,58 +1,58 @@
 {% extends "base.html" %}
 {% block title %}自定义回复{% endblock %}
 {% block head %}<style>
-.tester{border:1px solid var(--card-line);box-shadow:var(--shadow-sm);background:var(--surface);border-radius:var(--r-card);padding:22px 24px;max-width:760px}
-.tester input{font-size:15px}
+.tester{border:1px solid var(--card-line);box-shadow:var(--shadow-sm);background:var(--surface);border-radius:var(--r-card);padding:16px 24px;max-width:760px}
+.tester input{font-size:16px}
 .tres{margin-top:12px;display:grid;gap:8px}
 .tres .none{color:var(--mute);font-size:14px}
-.tres .hit{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;align-items:start}
-.tres .who{font-size:12.5px;color:var(--mute);grid-column:1/-1}
+.tres .hit{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;align-items:start}
+.tres .who{font-size:12px;line-height:20px;color:var(--mute);grid-column:1/-1}
 .tres .who b{color:var(--ink)}
 .tres .first .who b::after{content:"  · 会发这条";color:var(--dusk);font-weight:500}
-.bubble{display:inline-block;max-width:100%;padding:8px 12px;border-radius:4px 14px 14px 14px;background:var(--soft);white-space:pre-wrap;word-break:break-word;font-size:14.5px;line-height:1.55}
-.bubble.me{background:var(--dusk);color:var(--dusk-ink);border-radius:14px 4px 14px 14px}
+.bubble{display:inline-block;max-width:100%;padding:8px 12px;border-radius:4px 12px 12px 12px;background:var(--soft);white-space:pre-wrap;word-break:break-word;font-size:14px;line-height:24px}
+.bubble.me{background:var(--dusk);color:var(--dusk-ink);border-radius:12px 4px 12px 12px}
 
 .rules{list-style:none;margin:20px 0 0;padding:0;max-width:760px;display:grid;gap:12px}
 .rule{border:1px solid var(--card-line);box-shadow:var(--shadow-sm);background:var(--surface);border-radius:var(--r-card);overflow:hidden}
 .rule.off .sum{opacity:.55}
-.sum{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;padding:14px 16px}
-.when{font-size:14.5px;min-width:0}
+.sum{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;padding:12px 16px}
+.when{font-size:14px;min-width:0}
 .when .trig{font-weight:600}
-.when .arrow{color:var(--mute);margin:0 6px}
+.when .arrow{color:var(--mute);margin:0 8px}
 .when .rep{color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block;margin-top:2px}
-.meta{font-size:12.5px;color:var(--mute);margin-top:4px;display:flex;gap:6px 12px;flex-wrap:wrap}
-.chip-mini{background:var(--soft);border-radius:10px;padding:0 8px}
+.meta{font-size:12px;line-height:20px;color:var(--mute);margin-top:4px;display:flex;gap:4px 12px;flex-wrap:wrap}
+.chip-mini{background:var(--soft);border-radius:8px;padding:0 8px}
 .ops{display:flex;gap:4px;align-items:center}
-.ops button,.ops a{background:none;border:0;color:var(--mute);cursor:pointer;font:inherit;font-size:13px;padding:4px 6px;border-radius:6px;text-decoration:none}
+.ops button,.ops a{background:none;border:0;color:var(--mute);cursor:pointer;font:inherit;font-size:14px;padding:4px 8px;border-radius:8px;text-decoration:none}
 .ops button:hover,.ops a:hover{background:var(--soft);color:var(--ink)}
 details.edit>summary{list-style:none;cursor:pointer}
 details.edit>summary::-webkit-details-marker{display:none}
-.editor{border-top:1px solid var(--line);padding:18px 16px 16px;display:grid;gap:18px}
-.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:22px}
+.editor{border-top:1px solid var(--line);padding:12px 16px;display:grid;gap:16px}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:20px}
 @media (max-width:760px){.cols{grid-template-columns:1fr}.sum{grid-template-columns:auto 1fr}.ops{grid-column:1/-1;justify-content:flex-end}}
-.cap{font:600 13px var(--sans);color:var(--mute);margin:0 0 8px}
-.pills{display:flex;flex-wrap:wrap;gap:6px}
+.cap{font:600 14px/24px var(--sans);color:var(--mute);margin:0 0 8px}
+.pills{display:flex;flex-wrap:wrap;gap:8px}
 .pills label{margin:0;position:relative}
 .pills input{position:absolute;opacity:0}
-.pills span{display:block;padding:5px 12px;border:1px solid var(--line);border-radius:16px;font-size:13.5px;color:var(--ink);cursor:pointer;background:var(--paper)}
+.pills span{display:block;padding:4px 12px;border:1px solid var(--line);border-radius:16px;font-size:14px;color:var(--ink);cursor:pointer;background:var(--paper)}
 .pills input:checked+span{background:var(--dusk);border-color:var(--dusk);color:var(--dusk-ink)}
 .pills input:focus-visible+span{outline:2px solid var(--dusk);outline-offset:2px}
-.chips{display:flex;flex-wrap:wrap;gap:6px;padding:7px;border:1px solid var(--line);border-radius:8px;background:var(--paper);min-height:44px;cursor:text}
-.chips .c{display:inline-flex;align-items:center;gap:4px;background:var(--soft);border-radius:14px;padding:3px 6px 3px 11px;font-size:14px}
-.chips .c button{background:none;border:0;color:var(--mute);cursor:pointer;font-size:15px;line-height:1;padding:0 4px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--paper);min-height:44px;cursor:text}
+.chips .c{display:inline-flex;align-items:center;gap:4px;background:var(--soft);border-radius:12px;padding:4px 8px 4px 12px;font-size:14px}
+.chips .c button{background:none;border:0;color:var(--mute);cursor:pointer;font-size:16px;line-height:1;padding:0 4px}
 .chips input{flex:1;min-width:120px;border:0;background:transparent;padding:4px;outline:none;color:var(--ink);font:inherit}
-.hint{font-size:12.5px;color:var(--mute);margin:6px 0 0}
+.hint{font-size:14px;color:var(--mute);margin:4px 0 0}
 .reps{display:grid;gap:8px}
-.rp{display:grid;grid-template-columns:1fr auto;gap:6px;align-items:start}
-.rp textarea{min-height:64px;resize:vertical;font-size:14.5px}
+.rp{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:start}
+.rp textarea{min-height:64px;resize:vertical;font-size:14px}
 .rp button{background:none;border:0;color:var(--mute);cursor:pointer;padding:4px}
 .addrep{margin-top:8px}
-.live{margin-top:14px;padding:12px 14px;background:var(--paper);border-radius:10px;border:1px dashed var(--line)}
-.live .cap{margin-bottom:6px}
-.more>summary{cursor:pointer;color:var(--mute);font-size:13.5px}
+.live{margin-top:12px;padding:12px 16px;background:var(--paper);border-radius:8px;border:1px dashed var(--line)}
+.live .cap{margin-bottom:4px}
+.more>summary{cursor:pointer;color:var(--mute);font-size:14px}
 .more .fields{margin-top:12px}
-.save{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between}
-.empty{max-width:760px;border:1px dashed var(--line);border-radius:12px;padding:28px;text-align:center;color:var(--mute)}
+.save{display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+.empty{max-width:760px;border:1px dashed var(--line);border-radius:12px;padding:24px;text-align:center;color:var(--mute)}
 </style>{% endblock %}
 
 {% macro editor(r) %}
@@ -62,18 +62,18 @@ details.edit>summary::-webkit-details-marker{display:none}
   <input type="hidden" name="words" class="f-words"><input type="hidden" name="replies_json" class="f-replies">
   <div class="cols">
     <div>
-      <p class="cap">群里有人说…… {% if not R.id %}<button type="button" class="linkbtn sample" style="color:var(--dusk);font-weight:500;margin-left:6px">填入示例</button>{% endif %}</p>
+      <p class="cap">群里有人说…… {% if not R.id %}<button type="button" class="linkbtn sample" style="color:var(--dusk);font-weight:500;margin-left:8px">填入示例</button>{% endif %}</p>
       <div class="pills" role="radiogroup" aria-label="匹配方式">
         {% for k, v in modes.items() %}<label><input type="radio" name="mode" value="{{ k }}" {{ 'checked' if R.mode == k }}><span>{{ v }}</span></label>{% endfor %}
       </div>
-      <div class="chips" data-words='{{ R.word_list | tojson | forceescape }}' style="margin-top:10px" aria-label="触发词"><input type="text" class="c-in" placeholder="例如：小圆（输入后按回车添加）" enterkeyhint="done"></div>
+      <div class="chips" data-words='{{ R.word_list | tojson | forceescape }}' style="margin-top:8px" aria-label="触发词"><input type="text" class="c-in" placeholder="例如：小圆（输入后按回车添加）" enterkeyhint="done"></div>
       <p class="hint mode-hint"></p>
     </div>
     <div>
       <p class="cap">机器人就回……</p>
       <div class="reps" data-replies='{{ R.reply_list | tojson | forceescape }}'></div>
       <button type="button" class="btn ghost sm addrep">＋ 再写一条</button>
-      <div class="pills sendm" role="radiogroup" aria-label="发送方式" style="margin-top:10px">
+      <div class="pills sendm" role="radiogroup" aria-label="发送方式" style="margin-top:8px">
         {% for k, v in send.items() %}<label><input type="radio" name="send_mode" value="{{ k }}" {{ 'checked' if R.send_mode == k }}><span>{{ v }}</span></label>{% endfor %}
       </div>
       <p class="hint">有多条回复时：随机发其中一条，或按顺序全部发出。</p>
@@ -96,12 +96,12 @@ details.edit>summary::-webkit-details-marker{display:none}
 {% block body %}
 <h1>自定义回复</h1>
 <p class="lede">群里有人说了某个词，机器人自动回一句。游戏指令永远优先，不会被这里抢走；一句话命中多条规则时，只发排在最前面的那条。</p>
-{% if rules %}<div class="btns" style="margin:0 0 14px">
+{% if rules %}<div class="btns" style="margin:0 0 12px">
   <form method="post" action="{{ url_for('autoreply_all') }}" onsubmit="return confirm('把 {{ rules|length }} 条自定义回复全部关掉？规则不会删，之后可以再打开。')">{{ csrf() }}<input type="hidden" name="on" value="0"><button class="btn ghost" type="submit">一键全关</button></form>
   <form method="post" action="{{ url_for('autoreply_all') }}">{{ csrf() }}<input type="hidden" name="on" value="1"><button class="btn ghost" type="submit">全部打开</button></form>
 </div>{% endif %}
 
-<section class="tester" style="border-top:1px solid var(--line);padding:16px 18px">
+<section class="tester" style="border-top:1px solid var(--line);padding:12px 20px">
   <p class="cap" style="margin-top:0">试一试：假如群里有人说</p>
   <input type="text" id="t-in" placeholder="输入一句话，看会触发哪条" autocomplete="off">
   <div class="tres" id="t-out" aria-live="polite"></div>
@@ -199,7 +199,7 @@ details.edit>summary::-webkit-details-marker{display:none}
       var all = reps.filter(function (x) { return x.trim(); });
       var sendAll = form.querySelector('input[name=send_mode]:checked').value === 'all';
       var shown = sendAll ? all.slice(0, 5) : all.slice(0, 1);
-      live.innerHTML = shown.length ? shown.map(function (t) { return '<div style="margin:0 0 6px"><span class="bubble">' + esc(t.replace(/\{角色\}/g, '小明')) + '</span></div>'; }).join('') + (!sendAll && all.length > 1 ? '<span class="hint">（还有 ' + (all.length - 1) + ' 条，每次随机发一条）</span>' : '') : '<span class="hint">在左边写好触发词、右边写好回复，这里会预览。</span>';
+      live.innerHTML = shown.length ? shown.map(function (t) { return '<div style="margin:0 0 4px"><span class="bubble">' + esc(t.replace(/\{角色\}/g, '小明')) + '</span></div>'; }).join('') + (!sendAll && all.length > 1 ? '<span class="hint">（还有 ' + (all.length - 1) + ' 条，每次随机发一条）</span>' : '') : '<span class="hint">在左边写好触发词、右边写好回复，这里会预览。</span>';
     }
     form.querySelectorAll('input[name=mode],input[name=send_mode]').forEach(function (r) { r.onchange = drawLive; });
     form.addEventListener('submit', function (e) {

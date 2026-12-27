@@ -13,10 +13,10 @@ from nonebot.params import CommandArg
 from nonebot.typing import T_State
 
 from changri.core.qqsend import download_images, make_send, reply_buttons, reply_long, send_to_group  # noqa: E402
-from changri.core import admins, blocks, charprofile, datepick, formats, forms, gifts, messaging, msgimages, roles, season, sendmsg, smskinds, windows
-from changri.core.buttons import Btn
+from changri.core import admins, blocks, charprofile, datepick, formats, forms, gifts, messaging, minecard, msgimages, pool, qqmanager, roles, rooms, season, sendmsg, smskinds, undelivered, windows
+from changri.core.buttons import Btn, card
 from changri.core.qqsend import finish_too_fast, finish_usage, send_card
-from changri.core.terms import base_of
+from changri.core.terms import base_of, tr
 from changri.core.db import get_config, get_conn, get_int, per_bot
 from changri.core.namehint import finish_unknown
 
@@ -61,7 +61,23 @@ async def _(event: GroupMessageCreateEvent, args=CommandArg()):
     ok, msg = roles.create_role(parts[0], _bid(), event.group_openid, _sender(event), parts[1] if len(parts) == 2 else "")
     if not ok:
         await create_role.finish(msg)
-    await create_role.finish(formats.setup_step(roles.get_role_by_name(parts[0]), f"✅ 第 1 步完成：角色「{parts[0]}」创建好了，这个群就是你的个人群。"))
+    await _step_done(create_role, event, roles.get_role_by_name(parts[0]))
+
+
+async def send_step(matcher, step: tuple) -> None:
+    """发 formats.setup_step / welcome / no_role 给的那一条。"""
+    text, md, btns, plain = step
+    await reply_buttons(matcher, text, btns, md=md, plain=plain)
+
+
+async def _step_done(matcher, event: GroupMessageCreateEvent, role) -> None:
+    """建角色 / 认群之后：发下一步，再发一张群设置图。已经绑过 QQ 的这就算建完了，顺便试试这个群收不收得到机器人主动发的消息。"""
+    await send_step(matcher, formats.setup_step(role))
+    from changri.plugins import pushcheck
+    bot = current_bot.get()
+    if not (roles.qqs_of_role(role["id"]) and await pushcheck.check(matcher, bot, event, role)):      # 试了发不了的，教学里已经有图
+        await pushcheck.show_settings(bot, event)
+    await matcher.finish()
 
 
 def _make_profile_cmd(prefix: str):
@@ -79,6 +95,21 @@ def _make_profile_cmd(prefix: str):
 
 for _p in charprofile.PREFIXES:
     _make_profile_cmd(_p)
+
+
+edit_help = _cmd("改资料", {"修改资料", "我的资料"})
+
+
+@edit_help.handle()
+async def _(event: GroupMessageCreateEvent):
+    """现在的资料 + 能改什么，一样一个按钮，点了填进输入框。"""
+    role = _sender_role(event)
+    if not role:
+        await send_step(edit_help, formats.no_role())
+        await edit_help.finish()
+    text = f"「{role['name']}」的资料\n" + "\n".join(charprofile.summary_lines(role)) + "\n\n" + tr(charprofile.HELP)
+    await reply_buttons(edit_help, text, [Btn("改" + p[2:], p + " ", enter=False) for p in charprofile.PREFIXES], per_row=3)
+    await edit_help.finish()
 
 
 look_wall = _cmd("查看皮相墙", {"皮相墙"})
@@ -139,15 +170,23 @@ mine = _cmd("我的")
 
 @mine.handle()
 async def _(event: GroupMessageCreateEvent, args=CommandArg()):
-    """「我的」：角色卡、时间线、待回、数量……集中成一排按钮。「我的xxx」里没有单独注册的（打错的）不理，免得刷屏。"""
-    if args.extract_plain_text().strip():
+    """「我的」：等你办的事、下一场、今天的数量，能当场办的给按钮（core/minecard.py）；「我的更多」：别的自查。
+    「我的xxx」里没有单独注册的（打错的）不理，免得刷屏。"""
+    arg = args.extract_plain_text().strip()
+    if arg and arg != "更多":
+        from changri.plugins import cmdhint
+        await cmdhint.answer(mine, current_bot.get(), event)          # 「/我的短信」：在自己的个人群里带前缀发的，猜一下 TA 想发什么
         await mine.finish()
     role = _sender_role(event)
     if not role:
-        await mine.finish("你还没有角色。在你的个人群里发「创建新角色 名字」就能创建。")
-    items = formats.mine()
-    await reply_buttons(mine, f"「{role['name']}」自查速查（点按钮，或者直接发指令）：\n" + formats.mine_text(),
-                        [Btn(label, cmd) for label, cmd in items], per_row=4)
+        await send_step(mine, formats.no_role())
+        await mine.finish()
+    if arg:
+        items = formats.mine_more()
+        await reply_buttons(mine, "更多自查（点按钮，或者直接发指令）：\n" + formats.mine_text(items), [Btn(label, cmd) for label, cmd in items], per_row=4)
+        await mine.finish()
+    text, md, btns = minecard.build(role, roles.is_own_group(role["id"], _bid(), event.group_openid))
+    await reply_buttons(mine, text, btns, md=md)
     await mine.finish()
 
 
@@ -159,11 +198,28 @@ async def _(event: GroupMessageCreateEvent, args=CommandArg()):
     """「帮助」：最上层入口，格式、我的、时间线、看公知、看关系线……一排按钮。后面跟了别的字（打错的）不理，免得刷屏。
     按发指令的人换按钮：没交公知给「公知格式」，没有关系线给「开始关系线」（见 formats._hub_items）。"""
     if args.extract_plain_text().strip():
+        from changri.plugins import cmdhint
+        await cmdhint.answer(help_cmd, current_bot.get(), event)
         await help_cmd.finish()
     role = _sender_role(event)
+    if not role and not admins.is_admin(_bid(), _sender(event)):          # 管理员常常没有角色，照旧给全部
+        await send_step(help_cmd, formats.no_role())
+        await help_cmd.finish()
     rid = role["id"] if role else None
     await reply_buttons(help_cmd, formats.hub_text(rid), [Btn(label, cmd) for label, cmd in formats.hub(rid)], per_row=4)
     await help_cmd.finish()
+
+
+go_play = _cmd("去玩")
+
+
+@go_play.handle()
+async def _(args=CommandArg()):
+    """「去玩」：礼品店、商城、抽取……开着的玩法一排按钮（formats.PLAY）。后面跟了别的字的不理，免得把聊天当成指令。"""
+    if args.extract_plain_text().strip():
+        await go_play.finish()
+    await reply_buttons(go_play, formats.play_text(), [Btn(label, cmd, enter=enter) for label, cmd, enter, _d in formats.play()])
+    await go_play.finish()
 
 
 change_code = _cmd("换绑码")
@@ -192,7 +248,7 @@ async def _(event: GroupMessageCreateEvent, args=CommandArg()):
     first = rid is not None and not roles.has_group(rid)          # 第一次有个人群（后台建的 NPC）：接着引导绑 QQ、发回执
     ok, msg = roles.consume_bind_code(code, _bid(), event.group_openid, _sender(event))
     if ok and first:
-        await claim.finish(formats.setup_step(roles.get_role(rid), "✅ 第 1 步完成：" + msg))
+        await _step_done(claim, event, roles.get_role(rid))
     await claim.finish(msg)
 
 
@@ -317,8 +373,22 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, state: T_State):
     if not ok and "\n今天还能发：" in text:                       # 这一种发完了：教一句换别的种类怎么写
         other = next(x["name"] for x in smskinds.left(me["id"]) if x["id"] != p["sub_id"] and x["left"] != 0)
         text += f"发「{other} {target['name']} 内容」。"
-    await social_msg.finish(text + ("\n🖼 图片已一起发送。" if images and ok else "") + lost_note
-                            + ("\n（管理员没有开放自定义署名，这条用你的角色名发出。）" if ok and p.get("sign_dropped") else ""))
+    await _sent(target["name"], text + ("\n🖼 图片已一起发送。" if images and ok else "") + lost_note
+                + ("\n（管理员没有开放自定义署名，这条用你的角色名发出。）" if ok and p.get("sign_dropped") else ""))
+
+
+def _recall_btn(name: str, label: str = "撤回") -> Btn:
+    """「撤回 对方名」，只填进输入框：撤回不能反悔。名字全是数字的会被当成序号，就填「撤回」（撤最近一条）。"""
+    return Btn(label, "撤回" if name.isdigit() else f"撤回 {name}", enter=False, style="secondary")
+
+
+async def _sent(name: str, text: str) -> None:
+    """短信、礼物的回执。送到了的下面挂「撤回」（作者 2026-12-26 定）；还没送到、没发出去的没有东西可撤，照旧只回文字。"""
+    head, dot, rest = text.partition("。")
+    if not dot or "已送达「" not in head:
+        await social_msg.finish(text)
+    await reply_buttons(social_msg, text, [_recall_btn(name)], plain=text, md=card(head, [], [rest]))
+    await social_msg.finish()
 
 
 MANY_SEP = re.compile(r"[、，,/]")
@@ -342,7 +412,7 @@ async def _gift_many(event, me, p: dict, images: list, lost_note: str) -> None:
     if lim > 0 and used + len(targets) > lim:
         await social_msg.finish(f"送几个人就算几次礼物：这次要送 {len(targets)} 个人，今天只剩 {max(0, lim - used)} 次（已经送了 {used}/{lim}）。"
                                 "少写几个人再发，这次一份都没送出去。")
-    lines, sent = [], 0
+    lines, sent, back = [], 0, []
     for i, t in enumerate(targets):
         ok, text = await sendmsg.send(me, t, "gift", p["gift"], p["content"], p["sign"], _make_send(), images, skip_cooldown=i > 0)
         if not ok and i == 0 and text.startswith(messaging.TOO_FAST):
@@ -350,10 +420,13 @@ async def _gift_many(event, me, p: dict, images: list, lost_note: str) -> None:
         if not ok and i == 0 and not sent:
             await social_msg.finish(text + lost_note)              # 第一份就不行（冷却、礼品店、违禁词……）：多半后面也一样，直接说
         sent += ok
+        if ok and "已送达「" in text:
+            back.append(_recall_btn(t["name"], f"撤回 {t['name']}"))
         lines.append(f"· {t['name']}：" + (text.split("。")[0] + "。" if ok else text))
     left = f"今天还能送 {max(0, lim - messaging.day_count(me['id'], 'gift'))} 次。" if lim > 0 else ""
-    await social_msg.finish(f"🎁 一共送出 {sent} 份，送几个人算几次。{left}\n" + "\n".join(lines)
-                            + "\n发错了 2 分钟内发「撤回 对方名」撤回某一份。" + lost_note)
+    await reply_buttons(social_msg, f"🎁 一共送出 {sent} 份，送几个人算几次。{left}\n" + "\n".join(lines)
+                        + "\n发错了 2 分钟内发「撤回 对方名」撤回某一份。" + lost_note, back, per_row=2)
+    await social_msg.finish()
 
 
 async def _reply_alias(event, me, p: dict, images: list, lost_note: str) -> None:
@@ -374,7 +447,7 @@ async def _reply_alias(event, me, p: dict, images: list, lost_note: str) -> None
     ok, text = await aliases.send(me, a["id"], p["content"], _make_send(), sub_id=p["sub_id"])
     if not ok and text.startswith(messaging.TOO_FAST):
         await finish_too_fast(social_msg, event, text)
-    await social_msg.finish(text + ("\n（回匿名只能发文字，图片没有带上。）" if ok and images else lost_note if ok else ""))
+    await _sent(a["alias"], text + ("\n（回匿名只能发文字，图片没有带上。）" if ok and images else lost_note if ok else ""))
 
 
 my_anon = _cmd("我的匿名", {"匿名列表"})
@@ -400,9 +473,26 @@ async def _(event: GroupMessageCreateEvent):
 recall = _cmd("撤回")
 
 
+async def _quoted_recall(event, me) -> bool:
+    """在别的群里回复一条消息发「撤回」：要撤的多半是那条，不是短信。返回 True = 别再去撤短信。
+    官方机器人自己管的约会群：它撤不了玩家的话，说清楚怎么办。小号管的约会群由小号撤（core/qqrecall.py），官方机器人碰巧也在的话不出声；
+    这种群官方机器人认不出来，所以看发的人是不是管理员、是不是正在小号的群里写戏。"""
+    bid = _bid()
+    if rooms.room_of_group(bid, event.group_openid):
+        await recall.finish("❌ 这个群里我撤不了大家发的消息。\n怎么办：请发的人自己长按那条点「撤回」；太久撤不了的，请群主或群管理员长按撤回。\n"
+                            "复盘里的那句不会跟着消失：请管理员到后台「弧长与复盘」打开这一场，点那句旁边的「删除」。")
+    if not qqmanager.status(bid)["connected"]:
+        return False
+    mine = rooms.my_open(me["id"]) if me else []
+    return admins.is_admin(bid, _sender(event)) or any((g := rooms.group_info(r)) and g[1].startswith(pool.QQ_PREFIX) for r in mine)
+
+
 @recall.handle()
 async def _(event: GroupMessageCreateEvent, args=CommandArg()):
     me = _sender_role(event)
+    if getattr(event, "msg_elements", None) and not (me and roles.is_own_group(me["id"], _bid(), event.group_openid)):
+        if await _quoted_recall(event, me):
+            return
     if not me:
         await recall.finish("你还没有角色。在你的个人群里发「创建新角色 名字」就能创建。")
     arg = args.extract_plain_text().strip()
@@ -540,7 +630,8 @@ async def _retry():
         return
     try:
         n = await messaging.retry_pending(_make_send(), on_delivered=sendmsg.after_delivered)
+        n += await undelivered.retry(_make_send())
         if n:
-            logger.info(f"[短信] 重试送达 {n} 条")
+            logger.info(f"[补送] 送达 {n} 条")
     except Exception as e:  # noqa: BLE001
         logger.warning(f"[短信] 重试出错：{e}")

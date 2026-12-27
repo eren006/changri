@@ -3,7 +3,7 @@
 <h1>跑团角色库</h1>
 <p class="lede">跑团模式的群里，玩家用 /st 录的角色卡都在这里，按玩家分。官方机器人看不到真实 QQ 号，玩家用 /nn 设的名字最方便认；没设就显示「玩家编号」。恋综角色在「角色与群」，两边的数据互不相通。</p>
 
-<form class="inline" method="get" style="margin:0 0 14px"><label>搜索<input name="q" value="{{ q }}" placeholder="玩家名或卡名"></label><button>搜索</button>{% if q %}<a href="{{ url_for('trpg_page') }}">清除</a>{% endif %}</form>
+<form class="inline" method="get" style="margin:0 0 12px"><label>搜索<input name="q" value="{{ q }}" placeholder="玩家名或卡名"></label><button>搜索</button>{% if q %}<a href="{{ url_for('trpg_page') }}">清除</a>{% endif %}</form>
 
 {% for p in players %}
 <section>

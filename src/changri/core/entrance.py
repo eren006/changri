@@ -15,6 +15,7 @@ import time
 
 from . import season
 from .botconf import configured_bot_ids
+from .buttons import Btn
 from .db import get_config, get_conn, set_config
 from . import extra_accounts
 from .roles import list_groups
@@ -261,7 +262,7 @@ async def _advance(send, announce_current: bool, send_image) -> None:
         if not (c["text"] or c["n_img"]):
             if announce_current:
                 text = f"轮到你出场啦！直接在这个群里发「提交出场 {c['name']} 你的出场内容」，会马上发到戏群；你自己去戏群发「{c['name']} 你的出场内容」也行（那样机器人不会再重发）。可以带图片。"
-                ok, info = await notify_at(c["role_id"], c["name"], text, send)          # 提醒发到本人的个人群，并 @ 本人
+                ok, info = await notify_at(c["role_id"], c["name"], text, send, [Btn("提交出场", f"提交出场 {c['name']} ", enter=False)])          # 提醒发到本人的个人群，并 @ 本人
                 if not ok:
                     log.info("[出场] 没通知到 %s 的个人群：%s", c["name"], info)      # 原话只进日志
                     # 个人群发不出去，退回戏群提醒，免得卡住没人知道
@@ -283,8 +284,9 @@ async def _advance(send, announce_current: bool, send_image) -> None:
         announce_current = True        # 发完一位，下一位没交就要提醒
 
 
-async def notify_at(role_id: int, name: str, text: str, send) -> tuple[bool, str]:
-    """通知角色本人：发到个人群；开头 @ 本人（有 member_openid 才 @）。返回 (是否送达, 说明)。"""
+async def notify_at(role_id: int, name: str, text: str, send, buttons=None) -> tuple[bool, str]:
+    """通知角色本人：发到个人群；开头 @ 本人（有 member_openid 才 @）。返回 (是否送达, 说明)。
+    buttons：下面挂的按钮，只有支持按钮的 send 才带（同 messaging.push_to_role_ex）。"""
     errs = []
     for g in sorted(list_groups(role_id), key=lambda r: r["kind"] != "main"):
         if not g["group_openid"]:
@@ -292,7 +294,10 @@ async def notify_at(role_id: int, name: str, text: str, send) -> tuple[bool, str
         who = extra_accounts.at_openid(role_id, g["bot_id"], g["member_openid"])        # 默认 @ 主号，后台可改成 @ 额外账号
         body = ("{{AT:%s:%s}}" % (who, name.replace("}", "")) + text) if who else text
         try:
-            await send(g["bot_id"], g["group_openid"], body)
+            if buttons and getattr(send, "buttons_ok", False):
+                await send(g["bot_id"], g["group_openid"], body, buttons)
+            else:
+                await send(g["bot_id"], g["group_openid"], body)
             return True, "个人群"
         except Exception as e:  # noqa: BLE001
             errs.append(str(e)[:60])

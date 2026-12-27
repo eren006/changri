@@ -2,13 +2,13 @@
 {% block title %}恢复设置{% endblock %}
 {% block head %}<style>
 .sb{max-width:720px}
-.sb .bk{border:1px solid var(--card-line);border-radius:var(--r-card);background:var(--surface);box-shadow:var(--shadow-sm);padding:20px 22px;margin:0 0 20px}
-.sb .bk h2{margin:0 0 6px;font-size:18px}
-.sb .tick{display:flex;gap:12px;align-items:flex-start;margin:0;padding:13px 0;border-top:1px solid var(--line);color:var(--ink);font-size:15px;cursor:pointer}
-.sb .tick input{margin:5px 0 0;flex:none;width:auto}
+.sb .bk{border:1px solid var(--card-line);border-radius:var(--r-card);background:var(--surface);box-shadow:var(--shadow-sm);padding:16px 24px;margin:0 0 20px}
+.sb .bk h2{margin:0 0 4px;font-size:20px;line-height:28px}
+.sb .tick{display:flex;gap:12px;align-items:flex-start;margin:0;padding:12px 0;border-top:1px solid var(--line);color:var(--ink);font-size:16px;cursor:pointer}
+.sb .tick input{margin:4px 0 0;flex:none;width:auto}
 .sb .tick span{min-width:0;overflow-wrap:anywhere}
-.sb .tick small{display:block;color:var(--mute);font-size:13px;line-height:1.7}
-.sb .pick{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 20px}
+.sb .tick small{display:block;color:var(--mute);font-size:14px;line-height:24px}
+.sb .pick{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:0 0 20px}
 .sb .pick select{width:auto;max-width:100%;flex:0 1 auto}
 </style>{% endblock %}
 {% macro names(xs) %}{{ xs[:8]|join('、') }}{% if xs|length > 8 %} 等 {{ xs|length }} 样{% endif %}{% endmacro %}

@@ -1,8 +1,8 @@
-<nav class="tabs" style="display:flex;gap:8px;margin:0 0 14px">
+<nav class="tabs" style="display:flex;gap:8px;margin:0 0 12px">
   <a class="btn {{ '' if f.tab == 'room' else 'ghost' }}" href="{{ url_for(request.endpoint, **dict(request.view_args or {}, tab='room', role=f.role, q=f.q)) }}">约会 / 房间</a>
   <a class="btn {{ '' if f.tab == 'msg' else 'ghost' }}" href="{{ url_for(request.endpoint, **dict(request.view_args or {}, tab='msg', role=f.role, q=f.q)) }}">短信 / 礼物</a>
 </nav>
-<form method="get" class="inline" style="margin:0 0 14px">
+<form method="get" class="inline" style="margin:0 0 12px">
   <input type="hidden" name="tab" value="{{ f.tab }}">
   <label>这个人参与的 <input type="text" name="role" value="{{ f.role }}" list="rn" size="10" placeholder="全部人"></label>
   <datalist id="rn">{% for n in names %}<option value="{{ n }}">{% endfor %}</datalist>

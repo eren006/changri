@@ -1,25 +1,25 @@
 {# 季度月历。传入：cal（season.month_grid）、cal_base（翻月用的页面地址）、cal_pick（True=可以点两下日期填预订表单）、cal_line（一句话） #}
 <style>
-.scal .sc-head{display:flex;align-items:center;gap:10px;margin:0 0 8px}
+.scal .sc-head{display:flex;align-items:center;gap:12px;margin:0 0 8px}
 .scal .sc-head b{font-size:16px;flex:1}
-.scal .sc-head a{padding:4px 10px;border:1px solid var(--line);border-radius:8px;text-decoration:none;color:inherit;font-size:14px}
-.scal .sc-line{color:var(--mute);font-size:13px;margin:0 0 10px}
-.scal table{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed;font-size:12px}
+.scal .sc-head a{padding:4px 12px;border:1px solid var(--line);border-radius:8px;text-decoration:none;color:inherit;font-size:14px}
+.scal .sc-line{color:var(--mute);font-size:14px;margin:0 0 8px}
+.scal table{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed;font-size:12px;line-height:20px}
 .scal th{padding:4px 0;text-align:center;font-weight:500;color:var(--mute);border:0}
-.scal td{height:76px;padding:3px;vertical-align:top;border:1px solid var(--line);border-width:0 1px 1px 0;overflow:hidden}
+.scal td{height:76px;padding:4px;vertical-align:top;border:1px solid var(--line);border-width:0 1px 1px 0;overflow:hidden}
 .scal td:first-child{border-left-width:1px}.scal tr:nth-of-type(2) td{border-top-width:1px}
 .scal td.off{background:var(--soft)} .scal td.off .dn{color:var(--mute)}
-.scal td.today .dn{background:var(--dusk);color:var(--dusk-ink);border-radius:999px;padding:0 6px}
+.scal td.today .dn{background:var(--dusk);color:var(--dusk-ink);border-radius:999px;padding:0 8px}
 .scal td.picked{background:color-mix(in srgb,var(--dusk) 14%,transparent)}
 .scal.pick td.free{cursor:pointer}
-.scal .dn{display:inline-block;font-size:12px;margin-bottom:2px}
-.scal .bar{display:block;margin:0 -3px 2px;padding:1px 5px;min-height:17px;line-height:15px;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-decoration:none;background:var(--dusk);color:var(--surface)}
+.scal .dn{display:inline-block;font-size:12px;line-height:20px;margin-bottom:2px}
+.scal .bar{display:block;margin:0 -3px 2px;padding:1px 4px;min-height:17px;line-height:20px;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-decoration:none;background:var(--dusk);color:var(--surface)}
 .scal .bar.running{background:var(--ok)} .scal .bar.ended{background:var(--mute)}
 .scal .bar.supp{background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.28) 0 4px,transparent 4px 8px)}
 .scal .bar.cont{color:transparent}
-.scal .legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;font-size:12px;color:var(--mute)}
-.scal .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
-@media (max-width:560px){.scal td{height:60px}.scal .bar{font-size:10px;padding:1px 3px}}
+.scal .legend{display:flex;gap:12px;flex-wrap:wrap;margin-top:8px;font-size:12px;line-height:20px;color:var(--mute)}
+.scal .legend i{display:inline-block;width:10px;height:10px;border-radius:4px;margin-right:4px;vertical-align:-1px}
+@media (max-width:560px){.scal td{height:60px}.scal .bar{font-size:12px;line-height:20px;padding:1px 4px}}
 </style>
 {% set sep = '&' if '?' in cal_base else '?' %}
 <div class="scal{{ ' pick' if cal_pick }}" id="scal">

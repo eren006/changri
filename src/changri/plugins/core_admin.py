@@ -222,3 +222,23 @@ async def _(event: GroupMessageCreateEvent):
         await unset_water.finish(_admin_only("取消水群"))
     announce_core.set_water("", "")
     await unset_water.finish("✅ 已取消水群。")
+
+
+# ================= 设置状态 =================
+
+set_status = _cmd("设置状态", {"查看设置", "当前设置"})
+
+
+@set_status.handle()
+async def _(event: GroupMessageCreateEvent):
+    """后台群里谁发都行（里面都是管理组的人）；没设后台群时，管理员在哪个群发就回在哪；设了就请 TA 去后台群，免得玩家看到。"""
+    staff, here = announce_core.get_backstage(), (_bid(), event.group_openid)
+    if staff != here:
+        if not admins.is_admin(_bid(), _sender(event)):
+            await set_status.finish(_admin_only("设置状态"))
+        if staff:
+            await set_status.finish("设置的内容不方便给玩家看到，请到后台群里发「设置状态」。")
+    from changri.core import setstatus
+    from changri.core.buttons import Btn
+    from changri.core.qqsend import reply_buttons
+    await reply_buttons(set_status, setstatus.text(), [Btn("再看一次", "设置状态"), Btn("季度状态", "季度状态", style="secondary")])

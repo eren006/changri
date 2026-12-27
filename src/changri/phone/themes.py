@@ -4,15 +4,15 @@ import json
 import re
 
 PHONE_THEMES = {
-    'modern': {'name':'现代', 'accent':'#6854bc', 'light':['#ffffff','#f0eff2','#111114','#707079'], 'dark':['#101014','#25252b','#f2f2f5','#a0a0aa'], 'radius':'18px', 'font':'sans-serif'},
-    'classic': {'name':'中国古风', 'accent':'#934432', 'light':['#faf5e9','#eee4d2','#332b24','#796857'], 'dark':['#1d1915','#302820','#f0e5d0','#c0aa8e'], 'radius':'10px', 'font':'serif'},
+    'modern': {'name':'现代', 'accent':'#6854bc', 'light':['#ffffff','#f0eff2','#111114','#707079'], 'dark':['#101014','#25252b','#f2f2f5','#a0a0aa'], 'radius':'16px', 'font':'sans-serif'},
+    'classic': {'name':'中国古风', 'accent':'#934432', 'light':['#faf5e9','#eee4d2','#332b24','#796857'], 'dark':['#1d1915','#302820','#f0e5d0','#c0aa8e'], 'radius':'8px', 'font':'serif'},
     'scifi': {'name':'科幻', 'accent':'#196a88', 'light':['#edf6fa','#dcebf2','#163340','#516d7c'], 'dark':['#09161f','#142c3a','#dceff8','#90b4c6'], 'radius':'8px', 'font':'sans-serif'},
     'medieval': {'name':'欧洲中世纪', 'accent':'#793746', 'light':['#f7efdd','#eaddc2','#3c2d25','#7c6652'], 'dark':['#21191c','#38272c','#f1e2cb','#c2a58b'], 'radius':'12px', 'font':'serif'},
-    'cloudpost': {'name':'云絮邮局', 'accent':'#c4566e', 'light':['#f8eed7','#efdcc9','#2b1f1d','#86695f'], 'dark':['#231a1c','#382a2d','#f6e9d6','#c3a79c'], 'radius':'6px', 'font':'serif'},
+    'cloudpost': {'name':'云絮邮局', 'accent':'#c4566e', 'light':['#f8eed7','#efdcc9','#2b1f1d','#86695f'], 'dark':['#231a1c','#382a2d','#f6e9d6','#c3a79c'], 'radius':'4px', 'font':'serif'},
     'medici': {'name':'美第奇', 'accent':'#8c1d2b', 'light':['#efe2c9','#f8f0df','#373c4c','#6e604e'], 'dark':['#222731','#303746','#f4e8cf','#c5b89e'], 'radius':'8px', 'font':'serif'},
-    'blush': {'name':'粉紫雾面', 'accent':'#c0548a', 'light':['#f6eef4','#f3e8f1','#4b4a5e','#8c84a0'], 'dark':['#1d1621','#2f2336','#f3e8f3','#b8a8bf'], 'radius':'20px', 'font':'sans-serif'},
-    'xmas': {'name':'圣诞', 'accent':'#a3242f', 'light':['#fbf6e9','#f1e7cf','#231c0e','#6a5d44'], 'dark':['#15120b','#2a2315','#f3ecdc','#b3a78e'], 'radius':'18px', 'font':'sans-serif'},
-    'republic': {'name':'民国', 'accent':'#315d50', 'light':['#f5f1e7','#e4e6dc','#24382f','#657266'], 'dark':['#141e1a','#26372e','#e7eee4','#a4b6a6'], 'radius':'6px', 'font':'serif'},
+    'blush': {'name':'粉紫雾面', 'accent':'#c0548a', 'light':['#f6eef4','#f3e8f1','#4b4a5e','#8c84a0'], 'dark':['#1d1621','#2f2336','#f3e8f3','#b8a8bf'], 'radius':'16px', 'font':'sans-serif'},
+    'xmas': {'name':'圣诞', 'accent':'#a3242f', 'light':['#fbf6e9','#f1e7cf','#231c0e','#6a5d44'], 'dark':['#15120b','#2a2315','#f3ecdc','#b3a78e'], 'radius':'16px', 'font':'sans-serif'},
+    'republic': {'name':'民国', 'accent':'#315d50', 'light':['#f5f1e7','#e4e6dc','#24382f','#657266'], 'dark':['#141e1a','#26372e','#e7eee4','#a4b6a6'], 'radius':'4px', 'font':'serif'},
 }
 PHONE_COPY = {
     'modern': {'messages':'信息','public':'公开播报','moments':'朋友圈','new':'新信息','brand':'长日小手机系统','empty':'这里还很安静，新的消息会留在这里。'},
@@ -65,7 +65,7 @@ def team_theme(user_agent: str) -> dict | None:
     return {"name": "专属配色", "fill": [f1, f2], "on": on, "accent": hx(accent_l), "end": hx(end_l, shift=near), "glow": hx(.6), "glow2": hx(.7, shift=near),
             "light": ["#ffffff", hx(.94, .6), "#14181f", "#59636f"], "dark": ["#0e1116", hx(.16, .35), "#f1f4f8", "#a3adb9"],
             "wash": [hx(.91, .75), hx(.96, .6, near), hx(.94, .7, -near)], "wash_dark": [hx(.13, .55), hx(.08, .3), hx(.11, .45, near)],
-            "ink": hx(.2, .6), "ink_dark": hx(.86, .8), "radius": "20px", "font": "sans-serif"}
+            "ink": hx(.2, .6), "ink_dark": hx(.86, .8), "radius": "16px", "font": "sans-serif"}
 
 
 def phone_theme(config_json: str = "", picked: str = "", user_agent: str = "") -> dict:

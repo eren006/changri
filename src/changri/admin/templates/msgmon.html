@@ -2,7 +2,7 @@
 {% block body %}
 <h1>消息监听</h1>
 <p class="lede">机器人收到的群消息，实时往下滚。<b>官方</b> = 官方机器人所在的群（个人群、公告群、房间群……）；<b>小号</b> = 绑定的 QQ 小号在群号组（备用群、房间群）里听到的。只放在内存里，最近 {{ keep }} 条，重启就清空。</p>
-{% if not on %}<p class="note" style="color:var(--warn)">「消息监听」现在是关着的，不会记新消息。到「功能与设置 → 基础」打开。</p>{% endif %}
+{% if not on %}<p class="note" style="color:var(--warn)">「消息监听」现在是关着的，不会记新消息。到「功能 → 基础」打开。</p>{% endif %}
 
 <div class="monbar">
   <label class="check"><span class="sw"><input type="checkbox" id="live" checked><i></i></span>保持刷新</label>
@@ -61,19 +61,19 @@
 })();
 </script>
 <style>
-.ui .monbar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin:0 0 12px}
+.ui .monbar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin:0 0 12px}
 .ui .monbar select{width:auto}
 .ui .monbar input[type=search]{flex:1 1 200px;min-width:0;max-width:320px}
 .ui .monwrap{max-height:70vh;overflow:auto;border:1px solid var(--card-line);border-radius:var(--r-card);background:var(--surface)}
 .ui table.mon{margin:0}
 .ui table.mon th{position:sticky;top:0;background:var(--surface);z-index:1;padding-top:12px;padding-bottom:12px}
-.ui table.mon th:first-child,.ui table.mon td:first-child{padding-left:18px}
-.ui table.mon th:last-child,.ui table.mon td:last-child{padding-right:18px}
+.ui table.mon th:first-child,.ui table.mon td:first-child{padding-left:20px}
+.ui table.mon th:last-child,.ui table.mon td:last-child{padding-right:20px}
 .ui table.mon th:not(:last-child),.ui table.mon td:not(.txt){width:1%;white-space:nowrap}
 .ui table.mon td{vertical-align:top;font-size:14px}
 .ui table.mon td.txt{white-space:pre-wrap;word-break:break-all;min-width:200px}
 .ui table.mon tr[hidden]{display:none}
-.ui .monwrap .empty{margin:0;padding:28px 18px;text-align:center}
+.ui .monwrap .empty{margin:0;padding:24px 20px;text-align:center}
 .ui .monwrap .empty[hidden]{display:none}
 .ui #tobottom{margin-top:8px}
 .ui #tobottom[hidden]{display:none}

@@ -3,16 +3,16 @@
 {% block body %}
   <style>
     .oops { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
-            padding: 48px 28px calc(env(safe-area-inset-bottom) + 48px); gap: 14px; min-height: 70vh; min-height: 70dvh; }
+            padding: 48px 24px calc(env(safe-area-inset-bottom) + 48px); gap: 12px; min-height: 70vh; min-height: 70dvh; }
     .oops-mark { width: 76px; height: 76px; border-radius: 50%; background: var(--theirs); color: var(--muted);
-                 display: flex; align-items: center; justify-content: center; margin-bottom: 6px; }
+                 display: flex; align-items: center; justify-content: center; margin-bottom: 4px; }
     .oops-mark svg { width: 38px; height: 38px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-    .oops h1 { margin: 0; font-size: 22px; font-weight: 700; color: var(--text); }
-    .oops p { margin: 0; max-width: 300px; font-size: 16px; line-height: 1.75; color: var(--muted); }
-    .oops-back { display: flex; align-items: center; justify-content: center; width: min(280px, 100%); min-height: 52px; margin-top: 18px;
-                 border: 0; border-radius: 26px; background: var(--mine); color: var(--mine-text); font: inherit; font-size: 17px; font-weight: 600; cursor: pointer; }
-    .oops-home { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; font-size: 15px; color: var(--link); }
-    .oops-code { font-size: 12px; color: var(--muted); opacity: .6; letter-spacing: .08em; }
+    .oops h1 { margin: 0; font-size:20px;line-height:28px; font-weight: 700; color: var(--text); }
+    .oops p { margin: 0; max-width: 300px; font-size:16px; line-height:24px; color: var(--muted); }
+    .oops-back { display: flex; align-items: center; justify-content: center; width: min(280px, 100%); min-height: 52px; margin-top: 16px;
+                 border: 0; border-radius: 8px; background: var(--mine); color: var(--mine-text); font: inherit; font-size:16px; font-weight: 600; cursor: pointer; }
+    .oops-home { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; font-size:16px; color: var(--link); }
+    .oops-code { font-size:12px;line-height:20px; color: var(--muted); opacity: .6; letter-spacing: .08em; }
   </style>
   <main class="oops" role="main">
     <div class="oops-mark" aria-hidden="true">

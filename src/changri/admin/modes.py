@@ -31,7 +31,7 @@ _PREFIX = (
     ("god", "love"), ("season", "love"), ("lovemail", "love"), ("relations", "love"), ("collect", "love"), ("official", "love"),
     ("review", "love"), ("rpg", "love"), ("terms", "love"), ("sms_kinds", "love"), ("backup_pool", "love"), ("pool", "love"), ("qqlink", "love"),
     ("forum", "love"), ("phone", "love"), ("rewards", "love"), ("alarm", "love"), ("giftshop", "love"), ("gacha", "love"),
-    ("sighting", "love"), ("bottles", "love"), ("precall", "love"), ("wishes", "love"),
+    ("sighting", "love"), ("bottles", "love"), ("precall", "love"), ("pairpick", "love"), ("wishes", "love"),
 )
 
 

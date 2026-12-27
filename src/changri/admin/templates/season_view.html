@@ -3,8 +3,9 @@
 {% block body %}
 <style>
 .ui .pl{width:100%;border-collapse:collapse;font-size:14px}
-.ui .pl th,.ui .pl td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+.ui .pl th,.ui .pl td{padding:8px 12px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
 .ui .pl th:first-child,.ui .pl td:first-child{text-align:left}
+#pairpick-table th,#pairpick-table td{text-align:left}
 .ui .tblwrap{overflow-x:auto}
 main,.ui,.ui section{min-width:0}
 .ui p a{overflow-wrap:anywhere}
@@ -33,17 +34,17 @@ main,.ui,.ui section{min-width:0}
 <section>
   <div class="sec-head keep"><h2>复盘网页<span class="n">{{ '已打开' if sv_on else '没打开' }}</span></h2>
     <span class="btns"><a class="btn sm" href="{{ url_for('season_txt_zip', season_id=s.id) }}">整季戏录 TXT 打包下载</a></span></div>
-  <p class="note">整季的总结页，跟 RP 端的复盘页一样：按天看场次和戏文，每场能下载 TXT，还有短信、礼物、心动信（放哪些在「功能与设置 → 复盘网页」里改）。只读、不用登录，收尾以后照样能看。结束季度时会自动打开，并把链接发到后台群；要给大家看就自己转发。</p>
+  <p class="note">整季的总结页，跟 RP 端的复盘页一样：按天看场次和戏文，每场能下载 TXT，还有短信、礼物、心动信（放哪些在「功能 → 复盘网页」里改）。只读、不用登录，收尾以后照样能看。结束季度时会自动打开，并把链接发到后台群；要给大家看就自己转发。</p>
   {% if sv_url %}<p><a href="{{ sv_url }}" target="_blank" rel="noopener">{{ sv_url }}</a></p>{% elif sv_on and sv_why %}<div class="callout">{{ sv_why }}</div>{% endif %}
   <form method="post" action="{{ url_for('season_view_toggle', season_id=s.id) }}" class="actions">{{ csrf() }}
     {% if sv_on %}<button class="btn sm" name="act" value="send">发到后台群</button><button class="btn sm ghost" name="act" value="new" onclick="return confirm('换新链接？旧链接会打不开。')">换链接</button><button class="btn sm ghost" name="act" value="off">关闭</button>
     {% else %}<button class="btn sm" name="act" value="on">打开复盘网页</button>{% endif %}
   </form>
   {% if sv_on %}
-  <h3 style="margin-top:22px">皮肤</h3>
+  <h3 style="margin-top:20px">皮肤</h3>
   <p class="note">点一款就换好，大家打开链接先看到你选的这款。看的人想换，可以点网页右下角的 🎨，只改他们自己看到的。以后新的一季会先用你这次选的。</p>
   <form method="post" action="{{ url_for('season_view_toggle', season_id=s.id) }}" class="btns" style="justify-content:flex-start;margin-top:12px">{{ csrf() }}<input type="hidden" name="act" value="skin">
-    {% for k, v in [('', ('原来的深色', '#8b7cf6'))] + sv_skins.items()|list %}<button class="btn sm{% if k != sv_skin %} ghost{% endif %}" name="skin" value="{{ k }}"{% if k == sv_skin %} aria-pressed="true"{% endif %}><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:{{ v[1] }};margin-right:7px"></span>{{ v[0] }}{% if k == sv_skin %}（正在用）{% endif %}</button>{% endfor %}
+    {% for k, v in [('', ('原来的深色', '#8b7cf6'))] + sv_skins.items()|list %}<button class="btn sm{% if k != sv_skin %} ghost{% endif %}" name="skin" value="{{ k }}"{% if k == sv_skin %} aria-pressed="true"{% endif %}><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:{{ v[1] }};margin-right:8px"></span>{{ v[0] }}{% if k == sv_skin %}（正在用）{% endif %}</button>{% endfor %}
   </form>
   {% endif %}
 </section>
@@ -60,10 +61,22 @@ main,.ui,.ui section{min-width:0}
   </table></div>
 </section>
 
+{% if pp %}
+<section>
+  <div class="sec-head keep"><h2>双选<span class="n">配成 {{ pp.pairs|length }} 对</span></h2></div>
+  <p class="note">只有后台看得到，不会出现在复盘网页里。{% if not pp.closed %}这一季结束时还没截止，下面是当时选到的。{% elif not pp.told %}结果没有告诉过玩家。{% endif %}</p>
+  {% if pp.pairs %}<p>{% for p in pp.pairs %}<b>{{ p.a }} ♥ {{ p.b }}</b>{% if pp.picks > 1 %} <span class="muted">{{ p.a }}把{{ p.b }}排第 {{ p.ra }}，{{ p.b }}把{{ p.a }}排第 {{ p.rb }}</span>{% endif %}{% if not loop.last %}<br>{% endif %}{% endfor %}</p>{% else %}<p class="muted">没有人配成。</p>{% endif %}
+  <div class="tblwrap"><table class="pl" id="pairpick-table">
+    <tr><th>谁</th>{% for n in range(1, pp.picks + 1) %}<th>{{ '选了谁' if pp.picks == 1 else '第 %d 名'|format(n) }}</th>{% endfor %}</tr>
+    {% for x in pp.rows %}<tr><td>{{ x.name }}</td>{% if x.picks %}{% for n in range(pp.picks) %}<td>{% if n < x.picks|length %}{{ x.picks[n].name }}{% if x.picks[n].hit %} <span title="配成了" aria-label="配成了">♥</span>{% endif %}{% endif %}</td>{% endfor %}{% else %}<td colspan="{{ pp.picks }}" class="muted">{{ '谁都不选' if x.done else '一直没选' }}</td>{% endif %}</tr>{% endfor %}
+  </table></div>
+</section>
+{% endif %}
+
 <section>
   <div class="sec-head keep"><h2>房间复盘<span class="n">{{ rooms|length }} 场</span></h2></div>
   <div class="rowlist">
-    {% for r in rooms %}<div class="row"><div class="nm"><b><a href="{{ url_for('season_room', season_id=s.id, rid=r.id) }}">R{{ r.id }} {{ r.sub or r.kind }}</a></b>
+    {% for r in rooms %}<div class="row"><div class="nm"><b><a href="{{ url_for('season_room', season_id=s.id, rid=r.id) }}">{{ r.code or 'R%d' % r.id }} {{ r.sub or r.kind }}</a></b>
       <div class="muted">{% if r.day is not none %}D{{ r.day }} · {% endif %}{{ r.members|join('、') }}{% if r.place %} · {{ r.place }}{% endif %}</div></div>
       <div class="muted tabular">{% set rp = r.lines|selectattr('rp')|list|length %}{% set chat = r.lines|length - rp %}{% if rp %}戏文 {{ rp }} 条{% elif not chat %}没有发言{% endif %}{% if chat %}{{ '，' if rp }}闲聊 {{ chat }} 条{% endif %}</div></div>
     {% else %}<p class="empty">这一季没有房间记录。</p>{% endfor %}

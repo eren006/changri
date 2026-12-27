@@ -4,20 +4,20 @@
 <style>
 .rx{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:2px 2px 0;max-width:100%}
 .msg.mine .rx{justify-content:flex-end}
-.rx-chip{display:inline-flex;align-items:center;gap:3px;min-height:32px;padding:0 9px;border:1px solid var(--line);border-radius:16px;background:var(--bg);color:var(--text);font:inherit;font-size:15px;line-height:1;cursor:pointer;-webkit-tap-highlight-color:transparent}
-.rx-chip span{font-size:12px;font-variant-numeric:tabular-nums;color:var(--muted,var(--mute))}
+.rx-chip{display:inline-flex;align-items:center;gap:4px;min-height:32px;padding:0 8px;border:1px solid var(--line);border-radius:16px;background:var(--bg);color:var(--text);font:inherit;font-size:16px;line-height:1;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.rx-chip span{font-size:12px;line-height:20px;font-variant-numeric:tabular-nums;color:var(--muted,var(--mute))}
 .rx-chip.on{border-color:var(--mine,#d3344f);background:color-mix(in srgb,var(--mine,#d3344f) 14%,var(--bg))}
 .rx-chip:disabled{cursor:default}
 .rx-add{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;margin:-6px -4px;padding:0;border:0;background:none;color:var(--muted,var(--mute));opacity:.7;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .rx-add svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round}
-.rx-who{flex-basis:100%;color:var(--muted,var(--mute));font-size:12px}.msg.mine .rx-who{text-align:right}
-.rx-pick{position:fixed;z-index:70;display:flex;gap:2px;padding:4px 6px;border-radius:24px;background:var(--bg);border:1px solid var(--line);box-shadow:0 8px 24px rgba(0,0,0,.18)}
+.rx-who{flex-basis:100%;color:var(--muted,var(--mute));font-size:12px;line-height:20px}.msg.mine .rx-who{text-align:right}
+.rx-pick{position:fixed;z-index:70;display:flex;gap:2px;padding:4px 8px;border-radius:16px;background:var(--bg);border:1px solid var(--line);box-shadow:0 8px 24px rgba(0,0,0,.18)}
 .rx-pick button{width:44px;height:44px;border:0;border-radius:50%;background:none;font-size:24px;line-height:1;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .rx-pick button[aria-pressed=true]{background:color-mix(in srgb,var(--mine,#d3344f) 18%,var(--bg))}
 .rx-pick button:active{transform:scale(1.2)}
-.rx-pick .rx-copy{width:auto;height:44px;margin-left:4px;padding:0 10px 0 12px;border-radius:0;border-left:1px solid var(--line);font-size:14px;color:var(--text);background:none}
+.rx-pick .rx-copy{width:auto;height:44px;margin-left:4px;padding:0 12px 0 12px;border-radius:0;border-left:1px solid var(--line);font-size:14px;color:var(--text);background:none}
 .rx-hold{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
-#rxTip{position:fixed;left:50%;transform:translateX(-50%);bottom:84px;z-index:71;max-width:calc(100% - 32px);padding:9px 15px;border-radius:12px;background:rgba(20,18,16,.9);color:#fff;font-size:14px}
+#rxTip{position:fixed;left:50%;transform:translateX(-50%);bottom:84px;z-index:71;max-width:calc(100% - 32px);padding:12px 16px;border-radius:12px;background:rgba(20,18,16,.9);color:#fff;font-size:14px}
 @media (prefers-reduced-motion: reduce){.rx-pick button:active{transform:none}}
 </style>
 <div id="rxTip" role="status" hidden></div>

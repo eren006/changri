@@ -30,7 +30,7 @@
 .phone .phone-nav a.dock-plus { background: url({{ cp }}seal.webp) center / 118% no-repeat; color: #fff4e2; box-shadow: 0 0 0 7px var(--chat-bg, var(--bg)), 0 8px 18px color-mix(in srgb, var(--mine) 40%, transparent); }
 .phone .phone-nav a.dock-plus svg { filter: drop-shadow(0 1px 0 rgba(90,20,40,.45)); }
 /* 日期章：短的日期（D1、D12）盖成圆邮戳，长日期保持原样 */
-.phone .stamp b.pm { display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; margin-right: 4px; vertical-align: middle; background: url({{ cp }}stamp.webp) center / contain no-repeat; color: #4b2236; font-size: 11px; font-weight: 700; transform: rotate(-8deg); }
+.phone .stamp b.pm { display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; margin-right: 4px; vertical-align: middle; background: url({{ cp }}stamp.webp) center / contain no-repeat; color: #4b2236; font-size:12px;line-height:20px; font-weight: 700; transform: rotate(-8deg); }
 /* 点歌没有封面时用黑胶 */
 .phone .sc-nocover { background: url({{ cp }}vinyl.webp) center / cover; font-size: 0; border-radius: 50%; }
 /* 礼物入口：右下角垂下一根灯绳，拉一下进礼品店 */
@@ -39,13 +39,13 @@
 .phone .shop-fab:active { transform: scaleY(1.1); }
 .phone .shop-fab.pulled { transform: scaleY(1.15); }
 /* 点歌页顶部的黑胶，缓慢转动 */
-.cp-vinyl { width: 132px; height: 132px; margin: 14px auto 4px; border-radius: 50%; background: url({{ cp }}vinyl.webp) center / cover no-repeat; box-shadow: 0 6px 16px rgba(75,34,54,.28); animation: cp-spin 16s linear infinite; }
+.cp-vinyl { width: 132px; height: 132px; margin: 12px auto 4px; border-radius: 50%; background: url({{ cp }}vinyl.webp) center / cover no-repeat; box-shadow: 0 6px 16px rgba(75,34,54,.28); animation: cp-spin 16s linear infinite; }
 @keyframes cp-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .cp-vinyl { animation: none; } }
 /* 角色标签、公开播报顶图、角饰 */
 .cp-tag { position: relative; width: 116px; margin: 12px auto 2px; }
 .cp-tag img { display: block; width: 116px; height: auto; }
-.cp-tag span { position: absolute; left: 9%; right: 9%; top: 41.5%; height: 18.7%; line-height: 1; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 700; color: #3a1b2a; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cp-tag span { position: absolute; left: 9%; right: 9%; top: 41.5%; height: 18.7%; line-height: 1; display: flex; align-items: center; justify-content: center; font-size:16px; font-weight: 700; color: #3a1b2a; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .cp-banner { height: 92px; margin: 0; background: url({{ cp }}fireescape.webp) center 38% / cover no-repeat; -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent); border-bottom: 0; }
 .phone .shop-page, .phone .ch-page { background-image: url({{ cp }}corner_soft.webp); background-size: 96px auto; background-position: left top; background-repeat: no-repeat; background-attachment: local; }
 .phone .shelf { background: color-mix(in srgb, var(--bg) 70%, #fff); color: var(--text); border-color: color-mix(in srgb, var(--text) 45%, transparent); }
@@ -71,7 +71,7 @@
 .cp-chain { transform-origin: 50% 0; }
 .cp-chain.pulled { transform: scaleY(1.16); }
 .cp-chain:active { transform: scaleY(1.1); }
-.cp-lamp-hint { text-align: center; font-size: 12.5px; color: var(--muted); margin: 8px 0 2px; }
+.cp-lamp-hint { text-align: center; font-size:12px;line-height:20px; color: var(--muted); margin: 8px 0 2px; }
 {% endif %}
 {% if skin.visual == 'medici' %}
 {% set md = url_for('static', filename='themes/medici/') %}
@@ -88,10 +88,10 @@
 .phone[data-visual="medici"] :is(.broadcast,.library-card,.arc-card,.count-tile,.shelf) { border: 1px solid var(--line); border-radius: 8px; }
 
 .phone[data-visual="medici"] .stamp { opacity: 1; color: var(--muted); }
-.phone[data-visual="medici"] .stamp b.pm { display: inline-block; padding: 4px 10px; border: 1px solid var(--line); border-radius: 3px; color: var(--muted); background: var(--bg); font-family: Georgia,serif; letter-spacing: .06em; }
+.phone[data-visual="medici"] .stamp b.pm { display: inline-block; padding: 4px 12px; border: 1px solid var(--line); border-radius: 4px; color: var(--muted); background: var(--bg); font-family: Georgia,serif; letter-spacing: .06em; }
 /* The gift catalogue opens like a small gilt invitation. */
-.phone[data-visual="medici"] .song-cta.shelf-go { position: relative; isolation: isolate; display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 58px; box-sizing: border-box; padding: 12px 40px; border: 1px solid var(--medici-gold); border-radius: 8px; background: linear-gradient(115deg,color-mix(in srgb,var(--medici-wine) 82%,var(--medici-gold)),var(--medici-wine)); color: var(--medici-cream) !important; box-shadow: inset 0 0 0 3px var(--medici-wine),inset 0 0 0 4px color-mix(in srgb,var(--medici-gold) 48%,transparent),0 4px 10px color-mix(in srgb,var(--text) 12%,transparent); font-family: Georgia,"Songti SC","Noto Serif CJK SC",serif; font-weight: 600; letter-spacing: .08em; text-decoration: none; }
-.phone[data-visual="medici"] .shelf-go .phone-symbol { flex: none; width: 20px; height: 20px; padding: 6px; box-sizing: content-box; border: 1px solid var(--medici-gold); border-radius: 50%; color: var(--medici-gold-light); background: color-mix(in srgb,var(--medici-gold) 12%,var(--medici-wine)); }
+.phone[data-visual="medici"] .song-cta.shelf-go { position: relative; isolation: isolate; display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 58px; box-sizing: border-box; padding: 12px 32px; border: 1px solid var(--medici-gold); border-radius: 8px; background: linear-gradient(115deg,color-mix(in srgb,var(--medici-wine) 82%,var(--medici-gold)),var(--medici-wine)); color: var(--medici-cream) !important; box-shadow: inset 0 0 0 3px var(--medici-wine),inset 0 0 0 4px color-mix(in srgb,var(--medici-gold) 48%,transparent),0 4px 10px color-mix(in srgb,var(--text) 12%,transparent); font-family: Georgia,"Songti SC","Noto Serif CJK SC",serif; font-weight: 600; letter-spacing: .08em; text-decoration: none; }
+.phone[data-visual="medici"] .shelf-go .phone-symbol { flex: none; width: 20px; height: 20px; padding: 8px; box-sizing: content-box; border: 1px solid var(--medici-gold); border-radius: 50%; color: var(--medici-gold-light); background: color-mix(in srgb,var(--medici-gold) 12%,var(--medici-wine)); }
 .phone[data-visual="medici"] .shelf-go:hover { filter: brightness(1.08); }
 .phone[data-visual="medici"] .shelf-go:active { transform: translateY(1px); }
 .phone[data-visual="medici"] .shelf-go:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
@@ -114,7 +114,7 @@
 .phone[data-visual="medici"] a[href$="/song"] .app-icon svg { visibility: hidden; }
 .phone[data-visual="medici"][data-mode="song"] > .scroll::before { content: ""; display: block; width: 96px; height: 100px; margin: 16px auto 4px; background: url({{ md }}lute.webp) center / contain no-repeat; }
 /* Abstract palle, drawn with CSS so missing images never break the seal. */
-.phone[data-visual="medici"] .empty::before { content: ""; display: block; width: 34px; height: 42px; margin: 0 auto 16px; border: 1px solid var(--medici-gold); border-radius: 3px 3px 45% 45%; background: radial-gradient(circle at 50% 20%,var(--mine) 0 3px,transparent 3.5px),radial-gradient(circle at 25% 40%,var(--mine) 0 3px,transparent 3.5px),radial-gradient(circle at 75% 40%,var(--mine) 0 3px,transparent 3.5px),radial-gradient(circle at 28% 63%,var(--mine) 0 3px,transparent 3.5px),radial-gradient(circle at 72% 63%,var(--mine) 0 3px,transparent 3.5px),radial-gradient(circle at 50% 82%,var(--mine) 0 3px,transparent 3.5px),var(--theirs); }
+.phone[data-visual="medici"] .empty::before { content: ""; display: block; width: 34px; height: 42px; margin: 0 auto 16px; border: 1px solid var(--medici-gold); border-radius: 4px 4px 45% 45%; background: radial-gradient(circle at 50% 20%,var(--mine) 0 3px,transparent 3.5px),radial-gradient(circle at 25% 40%,var(--mine) 0 3px,transparent 3.5px),radial-gradient(circle at 75% 40%,var(--mine) 0 3px,transparent 3.5px),radial-gradient(circle at 28% 63%,var(--mine) 0 3px,transparent 3.5px),radial-gradient(circle at 72% 63%,var(--mine) 0 3px,transparent 3.5px),radial-gradient(circle at 50% 82%,var(--mine) 0 3px,transparent 3.5px),var(--theirs); }
 @media (prefers-color-scheme: dark) {
  .phone[data-visual="medici"]:is(:not([data-wall]),[data-wall="default"]) { background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22176%22%20height%3D%22176%22%20viewBox%3D%220%200%20176%20176%22%3E%3Cdefs%3E%3Cpath%20id%3D%22f%22%20d%3D%22M20%202C13%2011%2013%2019%2017%2027H13C12%2017%202%2017%203%2025c1%206%206%209%2012%209h2v3h-5v3h5l3%206%203-6h5v-3h-5v-3h2c6%200%2011-3%2012-9%201-8-9-8-10%202h-4c4-8%204-16-3-25Z%22%20fill%3D%22none%22%20stroke-linejoin%3D%22round%22%20stroke-width%3D%22.8%22%2F%3E%3C%2Fdefs%3E%3Cg%20transform%3D%22translate%2824%2024%29%20scale%28.68%29%22%3E%3Cuse%20href%3D%22%23f%22%20transform%3D%22translate%28-.8%20-1%29%22%20stroke%3D%22white%22%20opacity%3D%22.045%22%2F%3E%3Cuse%20href%3D%22%23f%22%20transform%3D%22translate%28.8%201%29%22%20stroke%3D%22black%22%20opacity%3D%22.20%22%2F%3E%3C%2Fg%3E%3Cg%20transform%3D%22translate%28112%20112%29%20scale%28.68%29%22%3E%3Cuse%20href%3D%22%23f%22%20transform%3D%22translate%28-.8%20-1%29%22%20stroke%3D%22white%22%20opacity%3D%22.045%22%2F%3E%3Cuse%20href%3D%22%23f%22%20transform%3D%22translate%28.8%201%29%22%20stroke%3D%22black%22%20opacity%3D%22.20%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E"),linear-gradient(color-mix(in srgb,var(--bg) 96%,transparent),color-mix(in srgb,var(--bg) 96%,transparent)),url({{ md }}paper.webp); }
 
@@ -229,7 +229,7 @@
 .phone[data-visual="xmas"][data-visual] .phone-nav a.dock-plus { background: url({{ xm }}orb-red.webp) center / cover no-repeat #a3242f; color: #fff8ea; }
 .phone[data-visual="xmas"][data-visual] .phone-nav a.dock-plus svg { filter: drop-shadow(0 1px 1px rgba(60,0,0,.5)); }
 /* 中间的「＋」是一颗挂球：金属扣和挂环 */
-.phone[data-visual="xmas"][data-visual] .phone-nav a.dock-plus::before { content: ""; position: absolute; left: 50%; top: -4px; width: 18px; height: 7px; margin-left: -9px; border-radius: 3px 3px 1px 1px; background: linear-gradient(90deg,#7a5a1c,#f3e2a8 38%,#c09a3c 62%,#6d4e0e); }
+.phone[data-visual="xmas"][data-visual] .phone-nav a.dock-plus::before { content: ""; position: absolute; left: 50%; top: -4px; width: 18px; height: 7px; margin-left: -9px; border-radius: 4px 4px 1px 1px; background: linear-gradient(90deg,#7a5a1c,#f3e2a8 38%,#c09a3c 62%,#6d4e0e); }
 .phone[data-visual="xmas"][data-visual] .phone-nav a.dock-plus::after { content: ""; position: absolute; left: 50%; top: -12px; width: 8px; height: 8px; margin-left: -5px; border: 1.5px solid #b8902f; border-bottom: 0; border-radius: 50% 50% 0 0; background: none; }
 .phone :is(.compose .send, button.send, .entry button[type=submit], .sh-buy button:not(:disabled)) { background: linear-gradient(125deg, #b3262f, #8f1c26); color: #fff8ea; }
 .phone[data-visual="xmas"] .empty::before { width: 96px; height: 66px; -webkit-mask: none; mask: none; background: url({{ xm }}holly.svg) center / contain no-repeat; opacity: .8; }

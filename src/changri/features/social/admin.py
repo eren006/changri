@@ -2,7 +2,7 @@
 每一行的样子和点选在 admin/templates/_kind_rows.html，跟「叫法」页共用。"""
 from flask import flash, redirect, render_template, request, url_for
 
-from changri.core import extensions, limits, roles, smskinds, specials
+from changri.core import extensions, limits, phonegate, roles, smskinds, specials
 from changri.core.db import get_config, get_int, set_config
 
 SAY = {"unit": "条", "hours": "几点到几点能发", "total": "每人整季几条", "roles": "谁能发", "again": "发新的"}
@@ -50,3 +50,28 @@ def register(app, login_required):
             set_config("sms_daily_limit", str(int(n)))
         flash("短信种类已保存，马上生效")
         return redirect(url_for("sms_kinds_page"))
+
+    # ---------- 违禁词：跟管理员手机里的是同一份。群里的短信、礼物、论坛也查，所以小手机关着时这里也要能改 ----------
+
+    @app.route("/words")
+    @login_required
+    def words_page():
+        return render_template("words.html", w=phonegate.word_lists(), locked=phonegate.LOCKED)
+
+    @app.post("/words/add")
+    @login_required
+    def words_add():
+        ok, bad = phonegate.add_words(request.form.get("words", "")[:4000])
+        if ok:
+            flash(f"加了 {len(ok)} 个：" + "、".join(ok[:12]))
+        if bad or not ok:
+            flash("没加：" + "、".join(bad[:8]) if bad else "先写上要加的词，再点「加上」。", "error")
+        return redirect(url_for("words_page"))
+
+    @app.post("/words/set")
+    @login_required
+    def words_set():
+        w, on = request.form.get("word", ""), request.form.get("on") == "1"
+        why = phonegate.toggle_word(w, on)
+        flash(why or (f"「{w}」恢复拦截了" if on else f"「{w}」不再拦了"), "error" if why else "message")
+        return redirect(url_for("words_page"))

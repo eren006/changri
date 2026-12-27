@@ -293,7 +293,7 @@ def _blocked(decks: dict[str, list[tuple[int, str]]], owner_id: int | None) -> s
             return f"牌堆名「{name}」里有不能发的词，改一改再保存。"
         for i, (_w, t) in enumerate(cards, 1):
             if phonegate.blocked_hit(who, "牌堆", t):
-                return f"牌堆「{name}」第 {i} 张牌里有不能发的词，改一改再保存（违禁词表在小手机设置里）。"
+                return f"牌堆「{name}」第 {i} 张牌里有不能发的词，改一改再保存（在后台「违禁词」页可以看、可以停用）。"
     return ""
 
 

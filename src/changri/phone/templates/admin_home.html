@@ -7,7 +7,7 @@
     <div class="disc-label">通讯</div>
     <form method="post" action="{{ url_for('admin_pause') }}" style="padding:12px 20px">
       <input type="hidden" name="_csrf" value="{{ csrf() }}">
-      <p style="margin:0 0 10px">现在：<b>{{ '小手机暂停着，群里照常' if paused else '短信、礼物和论坛暂停着，群里也是。到后台总览点「恢复」' if msg_paused else '正常' }}</b></p>
+      <p style="margin:0 0 8px">现在：<b>{{ '小手机暂停着，群里照常' if paused else '短信、礼物和论坛暂停着，群里也是。到后台总览点「恢复」' if msg_paused else '正常' }}</b></p>
       <button class="send" type="submit">{{ '恢复小手机' if paused else '只暂停小手机' }}</button>
     </form>
     <div class="disc-label">房间</div>
@@ -18,10 +18,10 @@
     <a class="row" href="{{ url_for('admin_shop') }}"><div class="body"><div class="top"><span class="name">上架、下架、改价格</span><span class="recipient-arrow" aria-hidden="true">›</span></div></div></a>
     <div class="disc-label">以角色身份进入手机</div>
     {% for r in roles %}
-    <form method="post" action="{{ url_for('admin_as', rid=r.id) }}" class="row" style="display:flex;align-items:center;justify-content:space-between;padding:10px 20px">
+    <form method="post" action="{{ url_for('admin_as', rid=r.id) }}" class="row" style="display:flex;align-items:center;justify-content:space-between;padding:12px 20px">
       <input type="hidden" name="_csrf" value="{{ csrf() }}"><span class="name">{{ r.name }}</span><button class="linkbtn" type="submit">进入</button>
     </form>
-    {% else %}<div class="empty" style="padding:16px 20px">还没有角色。</div>{% endfor %}
+    {% else %}<div class="empty" style="padding:12px 20px">还没有角色。</div>{% endfor %}
     <form method="post" action="{{ url_for('admin_logout') }}" style="padding:16px;text-align:center"><input type="hidden" name="_csrf" value="{{ csrf() }}"><button class="linkbtn" type="submit">退出管理员手机</button></form>
   </div>
 {% endblock %}

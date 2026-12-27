@@ -1,26 +1,26 @@
 {% extends "base.html" %}{% block title %}个性化模块{% endblock %}
 {% block head %}<style>
 .mh-toc{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 8px}
-.mh-toc a{padding:6px 14px;border:1px solid var(--card-line);border-radius:999px;text-decoration:none;color:var(--ink);font-size:14px;background:var(--surface)}
+.mh-toc a{padding:4px 16px;border:1px solid var(--card-line);border-radius:999px;text-decoration:none;color:var(--ink);font-size:14px;background:var(--surface)}
 .mh-toc a:hover{border-color:var(--dusk);color:var(--dusk)}
 .mh{scroll-margin-top:24px}
-.mh .st{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--mute);font-weight:400;margin-left:10px}
-.mh dl{display:grid;grid-template-columns:7.5em 1fr;gap:10px 18px;margin:14px 0 0}
+.mh .st{display:inline-flex;align-items:center;gap:8px;font-size:14px;color:var(--mute);font-weight:400;margin-left:12px}
+.mh dl{display:grid;grid-template-columns:7.5em 1fr;gap:8px 20px;margin:12px 0 0}
 .mh dt{color:var(--mute);font-size:14px}
 .mh dd{margin:0}
-.mh code{white-space:nowrap;font:500 .92em var(--sans);padding:1px 7px;margin:0 1px;border-radius:6px;background:var(--soft);color:var(--ink)}
-.mh .acts{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
-@media (max-width:600px){.mh dl{grid-template-columns:1fr;gap:2px}.mh dd{margin-bottom:10px}}
+.mh code{white-space:nowrap;font:500 .92em var(--sans);padding:1px 8px;margin:0 1px;border-radius:8px;background:var(--soft);color:var(--ink)}
+.mh .acts{display:flex;gap:12px;flex-wrap:wrap;margin-top:16px}
+@media (max-width:600px){.mh dl{grid-template-columns:1fr;gap:2px}.mh dd{margin-bottom:8px}}
 </style>{% endblock %}
 {% block body %}
 <h1>个性化模块</h1>
-<p class="lede">这几个是给特定玩法准备的附加功能，平时用不到，所以<b>默认都关着</b>，也不会被「全部恢复默认设置」打开。要用哪个，到「功能与设置 → 个性化模块」打开，点「重启并生效」。关掉以后数据都留着，再打开一切照旧。</p>
+<p class="lede">这几个是给特定玩法准备的附加功能，平时用不到，所以<b>默认都关着</b>，也不会被「全部恢复默认设置」打开。要用哪个，到「功能 → 个性化模块」打开，点「重启并生效」。关掉以后数据都留着，再打开一切照旧。</p>
 <nav class="mh-toc" aria-label="跳到">
   <a href="#m-longterm">长期群</a><a href="#m-paidan">排单</a><a href="#m-letters">写信综</a><a href="#m-storycal">故事历</a>
 </nav>
 
 {% macro status(m) %}<span class="st"><span class="dot {{ 'ok' if m.on else '' }}"></span>{{ '已打开' if m.on else '没打开' }}</span>{% endmacro %}
-{% macro acts(m, label) %}<div class="acts">{% if m.page %}<a class="btn" href="{{ m.page }}">{{ label }}</a>{% endif %}<a class="btn {{ 'ghost' if m.page }}" href="{{ url_for('extensions_page') }}">{{ '到「功能与设置」关掉' if m.on else '到「功能与设置」打开' }}</a></div>{% endmacro %}
+{% macro acts(m, label) %}<div class="acts">{% if m.page %}<a class="btn" href="{{ m.page }}">{{ label }}</a>{% endif %}<a class="btn {{ 'ghost' if m.page }}" href="{{ url_for('extensions_page', tab='custom') }}">{{ '到「功能」关掉' if m.on else '到「功能」打开' }}</a></div>{% endmacro %}
 
 <section class="mh" id="m-longterm">
   <h2>长期群{{ status(mods.longterm) }}</h2>
@@ -55,7 +55,7 @@
     <dt>适合</dt><dd>想让玩家多写长篇书信、制造信件戏剧性的恋综季。</dd>
     <dt>玩家做什么</dt><dd>在个人群发 <code>发送信件</code>，一行一栏写收件人、内容，日期、附件、署名可以不写，收件人在个人群收到（太长时画成信纸）。<code>信件状态</code> 看今天还能寄几封、写信币多少。</dd>
     <dt>道具</dt><dd>「望远镜」抄一份某人寄出的下一封信；「羽毛笔」把某人的下一封信截到自己手里，<code>羽毛笔修改</code> 改完照常寄出。写信币和两个道具第一次用到时自动建好。</dd>
-    <dt>设置</dt><dd>每天封数、冷却、写信币赏金在「功能与设置」的「写信综」组里。没有单独的后台页面。收尾时信件清空。</dd>
+    <dt>设置</dt><dd>每天封数、冷却、写信币赏金在「功能」的「写信综」组里。没有单独的后台页面。收尾时信件清空。</dd>
   </dl>
   {{ acts(mods.letters, "") }}
 </section>

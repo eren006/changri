@@ -39,18 +39,18 @@
 {% endif %}{% endfor %}{% endfor %}
 <form id="reset-marks" method="post" action="{{ url_for('dice_lines_reset') }}" hidden>{{ csrf() }}<input type="hidden" name="k" value="marks"></form>
 {% if any_custom %}
-<form method="post" action="{{ url_for('dice_lines_reset') }}" onsubmit="return confirm('把表情和所有台词恢复成默认？改过的都会丢掉。')" style="margin-top:18px">{{ csrf() }}<input type="hidden" name="k" value="*"><button class="linkbtn">全部恢复默认</button></form>
+<form method="post" action="{{ url_for('dice_lines_reset') }}" onsubmit="return confirm('把表情和所有台词恢复成默认？改过的都会丢掉。')" style="margin-top:16px">{{ csrf() }}<input type="hidden" name="k" value="*"><button class="linkbtn">全部恢复默认</button></form>
 {% endif %}
 
 <style>
-.ui .lines{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px 20px}
-.ui .lineslot{display:flex;flex-direction:column;gap:6px;min-width:0}
+.ui .lines{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px 20px}
+.ui .lineslot{display:flex;flex-direction:column;gap:8px;min-width:0}
 .ui .lineslot label{font-weight:600}
 .ui .lineslot label .muted{font-weight:400}
 .ui .lineslot textarea{width:100%;box-sizing:border-box;resize:vertical;line-height:1.6}
 .ui .lineslot .linkbtn{align-self:flex-start}
 .ui .marks{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:12px 16px;margin:0 0 8px}
-.ui .markslot{display:flex;flex-direction:column;gap:6px;font-weight:600;min-width:0}
-.ui .markslot input{width:100%;box-sizing:border-box;font-size:20px;text-align:center}
+.ui .markslot{display:flex;flex-direction:column;gap:8px;font-weight:600;min-width:0}
+.ui .markslot input{width:100%;box-sizing:border-box;font-size:20px;line-height:28px;text-align:center}
 </style>
 {% endblock %}

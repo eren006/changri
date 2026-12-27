@@ -4,20 +4,20 @@
 {% import "_rpg_icons.html" as ic %}
 {% macro cancel() %}<button class="btn ghost" type="button" onclick="this.closest('details').open=false">取消</button>{% endmacro %}
 <style>
-.pg{border:1px solid var(--card-line);box-shadow:var(--shadow-sm);border-radius:var(--r-card);background:var(--surface);padding:18px 22px;margin:0 0 14px}
-.pg .row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+.pg{border:1px solid var(--card-line);box-shadow:var(--shadow-sm);border-radius:var(--r-card);background:var(--surface);padding:16px 24px;margin:0 0 12px}
+.pg .row{display:flex;gap:12px;flex-wrap:wrap;align-items:end}
 .pg .row>div{flex:1 1 130px;min-width:110px}
-.pg input[type=text]{width:100%;padding:6px 9px;border:1px solid var(--field);border-radius:6px;background:var(--paper);color:var(--ink);font:inherit}
-.pg .meta{font-size:13px;color:var(--mute);margin:8px 0 0;display:flex;gap:14px;flex-wrap:wrap;align-items:center}
-.st{font-size:12px;border-radius:4px;padding:1px 8px;border:1px solid var(--line)}
+.pg input[type=text]{width:100%;padding:4px 8px;border:1px solid var(--field);border-radius:8px;background:var(--paper);color:var(--ink);font:inherit}
+.pg .meta{font-size:14px;color:var(--mute);margin:8px 0 0;display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.st{font-size:12px;line-height:20px;border-radius:4px;padding:1px 8px;border:1px solid var(--line)}
 .st.free{color:var(--ok);border-color:var(--ok)} .st.occupied{color:var(--warn);border-color:var(--warn)} .st.cleaning{color:var(--bad);border-color:var(--bad)}
-.setbar{display:flex;gap:10px;align-items:center;margin:20px 0 8px}.setbar h3{margin:0}
+.setbar{display:flex;gap:12px;align-items:center;margin:20px 0 8px}.setbar h3{margin:0}
 form.i{display:inline}
-@media(max-width:720px){.pg input[type=text],.pg textarea{font-size:16px;padding:10px 11px}.pg .row>div{flex:1 1 100%}.pg .meta{gap:6px 12px}}
+@media(max-width:720px){.pg input[type=text],.pg textarea{font-size:16px;padding:8px 12px}.pg .row>div{flex:1 1 100%}.pg .meta{gap:4px 12px}}
 </style>
 <h1>备用群池（纯官方 · 单骰）</h1>
 {% import "_guide_tabs.html" as gt %}
-<p class="callout" style="margin:0 0 14px"><b>注意：这个模式下无法改群名（腾讯限制）。</b>QQ 官方机器人没有改群名的权限，房间开始、结束时群名都不会变；也查不了群里有谁。需要自动改群名，请用<a href="{{ url_for('qqlink_page') }}">QQ 小号与群号组（双骰）</a>。</p>
+<p class="callout" style="margin:0 0 12px"><b>注意：这个模式下无法改群名（腾讯限制）。</b>QQ 官方机器人没有改群名的权限，房间开始、结束时群名都不会变；也查不了群里有谁。需要自动改群名，请用<a href="{{ url_for('qqlink_page') }}">QQ 小号与群号组（双骰）</a>。</p>
 {{ gt.tabs('backup_pool_page', view, '备用群池') }}
 {% macro grow(g) %}
 <div class="row">
@@ -68,7 +68,7 @@ form.i{display:inline}
     <li><b>让玩家能自己进群</b>：群设置的「开放设置」里，加群方式选「允许任何人加群」，群搜索方式选「通过群号搜索」。
       <img src="{{ url_for('static', filename='qq-group-open-settings.png') }}" alt="QQ 群开放设置：允许任何人加群，通过群号搜索" width="312" height="157" style="display:block;max-width:100%;height:auto;margin:8px 0 4px;border-radius:8px"></li>
     <li><b>群名改成「{{ free_name }}」</b>（空闲群名，可以改）。官方机器人改不了群名，这个群以后会一直叫这个名字，所以别带房间信息。
-      <details class="panel" style="margin:6px 0 2px"><summary class="btn sm ghost">改空闲群名</summary>
+      <details class="panel" style="margin:4px 0 2px"><summary class="btn sm ghost">改空闲群名</summary>
         <form class="form" method="post" action="{{ url_for('backup_pool_free_name') }}">{{ csrf() }}
           <div class="fields"><div><label for="fn">空闲群名</label><input id="fn" name="free_name" value="{{ free_name }}" maxlength="30"></div></div>
           <p class="note">和「QQ 小号与群号组（双骰）」页的空闲群名是同一个：小号的群房间结束后，小号会把群名改回这个。可以用 {set} 代表组名，比如「{set}·长日备用」。改了以后，已经在用的官方备用群要群主自己改群名。</p>
@@ -90,7 +90,7 @@ form.i{display:inline}
   <p>空闲 <b>{{ counts.free }}</b> · 占用 <b>{{ counts.occupied }}</b> · 等人退群 <b>{{ counts.cleaning }}</b>
   {% if not counts.free %}<span style="color:var(--bad)">　没有空闲的群了，新的约会、电话会开不成（不排队）。多拉几个空群进来，或者把等人退群的放回池。</span>{% endif %}</p>
   {% if cleaning %}
-  <div class="callout" style="margin-top:10px">
+  <div class="callout" style="margin-top:8px">
     <p style="margin:0 0 4px"><b>这些群要你处理：等人退群</b></p>
     <p class="note" style="margin:0">房间结束后，机器人会在群里请大家退群，也会在后台群提醒你。官方机器人查不了群成员，也踢不了人：到群里看一眼，人都退光了（或者你把人移出去了），就点「人已退光，放回池」。不想上后台的话，管理员在那个群里发 <code>放回备用群</code> 也一样（在别的群发 <code>放回备用群 群号</code>）。</p>
     <div class="rowlist">{% for g in cleaning %}{{ grow(g) }}{% endfor %}</div>
@@ -102,7 +102,7 @@ form.i{display:inline}
   <div class="sec-head keep"><h2>备用群<span class="n">{{ total }} 个</span></h2></div>
   <p class="note">「暂停使用」的群不会再分给新房间，已经在用的不受影响。点「成为可用备用群」就能再用；整组也可以一起操作。</p>
 {% for set_name, gs in sets.items() %}
-  <div class="sec-head keep" style="margin-top:20px"><h3 style="margin:0;font:600 17px var(--sans)">{{ set_name }} <span class="n">{{ gs|length }} 个群</span></h3>
+  <div class="sec-head keep" style="margin-top:20px"><h3 style="margin:0;font:600 16px/24px var(--sans)">{{ set_name }} <span class="n">{{ gs|length }} 个群</span></h3>
     {% if set_name != '（未分组）' %}<div class="acts">
     <form class="i" method="post" action="{{ url_for('backup_pool_set') }}">{{ csrf() }}<input type="hidden" name="set_name" value="{{ set_name }}"><input type="hidden" name="on" value="1"><button class="btn sm ghost">整组成为可用备用群</button></form>
     <form class="i" method="post" action="{{ url_for('backup_pool_set') }}">{{ csrf() }}<input type="hidden" name="set_name" value="{{ set_name }}"><input type="hidden" name="on" value="0"><button class="btn sm ghost">整组暂停使用</button></form>

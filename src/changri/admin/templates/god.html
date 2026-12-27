@@ -57,10 +57,10 @@
   {% else %}<p class="empty">没有禁约时段。</p>{% endfor %}</div>
   <details class="panel" style="margin-top:12px"><summary class="btn">给某一天设禁约时段</summary>{{ hourform(none, []) }}</details>
   <style>
-    .hourgrid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:6px;margin:12px 0}
+    .hourgrid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:8px;margin:12px 0}
     .hourgrid .hr{position:relative;display:block;cursor:pointer}
     .hourgrid .hr input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
-    .hourgrid .hr span{display:block;text-align:center;padding:8px 0;border:1px solid var(--line,#e5e7eb);border-radius:8px;font-size:13px}
+    .hourgrid .hr span{display:block;text-align:center;padding:8px 0;border:1px solid var(--line,#e5e7eb);border-radius:8px;font-size:14px}
     .hourgrid .hr input:checked+span{background:var(--bad,#dc2626);border-color:var(--bad,#dc2626);color:#fff}
     .hourgrid .hr input:focus-visible+span{outline:2px solid var(--accent,#2563eb);outline-offset:2px}
     @media (max-width:720px){.hourgrid{grid-template-columns:repeat(6,minmax(0,1fr))}}
@@ -111,7 +111,7 @@
 {% endif %}
 
 {% macro npc_profile(n) %}<details><summary class="linkbtn">改档案</summary>
-          <form method="post" action="{{ url_for('season_npc_profile', role_id=n.id) }}" class="form" style="margin-top:6px">{{ csrf() }}
+          <form method="post" action="{{ url_for('season_npc_profile', role_id=n.id) }}" class="form" style="margin-top:4px">{{ csrf() }}
             <textarea name="lines" rows="3" placeholder="和玩家在群里发的一样，一行一条：&#10;修改皮相 某某&#10;修改年龄 30&#10;修改简称 阿某"></textarea>
             <p class="muted" style="margin:4px 0">能改：修改名字 / 修改性别 / 修改年龄 / 修改皮相 / 修改签名 / 修改简称。后台代改不受冷却限制。</p>
             <div class="actions"><button class="btn sm" type="submit">保存</button></div>
@@ -127,7 +127,7 @@
         <form method="post" action="{{ url_for('season_npc_create') }}">{{ csrf() }}
           <div class="fields"><div><label for="nn">创建一个新 NPC（会给一个认群码，在给它用的群里发「认群 码」）</label><input id="nn" name="name" maxlength="20" placeholder="名字，不带空格"></div></div>
           <div class="actions"><button class="btn" type="submit">创建</button></div></form>
-        {% if npc_others %}<form method="post" action="{{ url_for('season_npc_flag') }}" style="margin-top:14px">{{ csrf() }}<input type="hidden" name="on" value="1">
+        {% if npc_others %}<form method="post" action="{{ url_for('season_npc_flag') }}" style="margin-top:12px">{{ csrf() }}<input type="hidden" name="on" value="1">
           <div class="fields"><div><label for="ns">或者把已有的角色设为 NPC</label><select id="ns" name="name">{% for o in npc_others %}<option>{{ o.name }}</option>{% endfor %}</select></div></div>
           <div class="actions"><button class="btn" type="submit">设为 NPC</button><button class="btn ghost" type="button" onclick="this.closest('details').open=false">取消</button></div></form>{% endif %}
       </div></details></span></div>
@@ -146,7 +146,7 @@
         <form method="post" action="{{ url_for('season_npc_create') }}">{{ csrf() }}<input type="hidden" name="universal" value="1">
           <div class="fields"><div><label for="un">创建一个新的万能 NPC（会给一个认群码，在给它用的群里发「认群 码」）</label><input id="un" name="name" maxlength="20" placeholder="名字，不带空格"></div></div>
           <div class="actions"><button class="btn" type="submit">创建</button></div></form>
-        {% if plain %}<form method="post" action="{{ url_for('season_npc_universal') }}" style="margin-top:14px">{{ csrf() }}<input type="hidden" name="on" value="1">
+        {% if plain %}<form method="post" action="{{ url_for('season_npc_universal') }}" style="margin-top:12px">{{ csrf() }}<input type="hidden" name="on" value="1">
           <div class="fields"><div><label for="us">或者把已有的普通 NPC 改成万能 NPC</label><select id="us" name="role_id">{% for n in plain %}<option value="{{ n.id }}">{{ n.name }}</option>{% endfor %}</select></div></div>
           <div class="actions"><button class="btn" type="submit">改成万能 NPC</button><button class="btn ghost" type="button" onclick="this.closest('details').open=false">取消</button></div></form>{% endif %}
       </div></details></span></div>
@@ -368,63 +368,63 @@
 {% endif %}
 
 <style>
-.ui .npc-split{display:flex;align-items:center;gap:14px;margin:56px 0 28px;color:var(--mute);font:600 12px var(--sans);letter-spacing:.2em}
+.ui .npc-split{display:flex;align-items:center;gap:12px;margin:48px 0 24px;color:var(--mute);font:600 12px/20px var(--sans);letter-spacing:.2em}
 .ui .npc-split::before,.ui .npc-split::after{content:"";flex:1;height:0;border-top:2px dashed var(--line)}
-.ui .npc-split span{padding:4px 14px;border:1px solid var(--line);border-radius:999px;background:var(--surface)}
+.ui .npc-split span{padding:4px 16px;border:1px solid var(--line);border-radius:999px;background:var(--surface)}
 .ui #uninpc{margin-top:48px}
 .ui .unote{max-width:760px;margin:0 0 20px}
-.ui .unote p{margin:6px 0}
-.ui .unote h3{margin:20px 0 6px;font-size:15px}
-.ui .unote ol{margin:6px 0;padding-left:1.4em}
+.ui .unote p{margin:4px 0}
+.ui .unote h3{margin:20px 0 4px;font-size:16px}
+.ui .unote ol{margin:4px 0;padding-left:1.4em}
 .ui .unote li{margin:4px 0}
 .ui .uways{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
-.ui .uways>div{display:flex;flex-direction:column;gap:8px;padding:14px;border:1px solid var(--line);border-radius:var(--r-ctl);background:var(--surface)}
-.ui .uways q{quotes:none;padding:8px 10px;border-radius:8px;background:var(--soft)}
-.ui .uways span{color:var(--mute);font-size:13px;line-height:1.6}
+.ui .uways>div{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--line);border-radius:var(--r-ctl);background:var(--surface)}
+.ui .uways q{quotes:none;padding:8px 12px;border-radius:8px;background:var(--soft)}
+.ui .uways span{color:var(--mute);font-size:14px;line-height:24px}
 @media (max-width:720px){.ui .uways{grid-template-columns:1fr}}
 .ui .rolehead{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
 .ui .rolehead h1{margin:0}
-.ui .rolehead+.lede{margin-top:12px;margin-bottom:28px}
+.ui .rolehead+.lede{margin-top:12px;margin-bottom:24px}
 .ui .rolebar{display:flex;align-items:center;gap:16px;margin:0 0 4px}
 .ui .rolebar #cnt{white-space:nowrap}
 .ui .rolebar input{max-width:320px}
-.ui .rolelist>.row.rp{align-items:center;padding:14px 4px;text-decoration:none;color:var(--ink);border-radius:var(--r-ctl)}
+.ui .rolelist>.row.rp{align-items:center;padding:12px 4px;text-decoration:none;color:var(--ink);border-radius:var(--r-ctl)}
 .ui .rolelist>.row.rp:hover{background:var(--soft)}
 .ui .rolelist>.row.rp:focus-visible{outline:2px solid var(--dusk);outline-offset:2px}
 .ui .rolelist>.row.rp[hidden]{display:none}
 .ui .rolelist .muted.extra{margin-top:1px;padding-left:2px;font-size:.92em}
-.ui .rp .flags{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.ui .rp .flags{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .ui .rp .go{flex:none;width:18px;height:18px;fill:none;stroke:var(--mute);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.ui .short{font:400 14px var(--sans);color:var(--mute)}
+.ui .short{font:400 14px/24px var(--sans);color:var(--mute)}
 .ui .godhead .short{font-size:16px}
 .ui .godhead .kind{vertical-align:6px}
 .ui .warnt{color:var(--warn)}
-.ui .facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 28px;margin:0 0 18px;max-width:720px}
+.ui .facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 24px;margin:0 0 16px;max-width:720px}
 .ui .facts .wide{grid-column:1/-1}
-.ui .facts dt{font-size:13px;color:var(--mute);margin:0 0 3px}
+.ui .facts dt{font-size:14px;color:var(--mute);margin:0 0 4px}
 .ui .facts dd{margin:0;font-size:16px;overflow-wrap:anywhere}
 .ui textarea{width:100%;box-sizing:border-box;font:inherit}
 .ui .rp .go{margin-left:4px}
-.ui .av{flex:none;width:34px;height:34px;border-radius:50%;background:var(--soft);display:grid;place-items:center;font:700 15px var(--serif,Georgia,serif);color:var(--dusk)}
-.ui .av.big{width:56px;height:56px;font-size:24px}
-.ui .back{margin:0 0 14px;font-size:14px}
-.ui .godhead{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin:0 0 22px}
-.ui .godhead h1{margin:0;font-size:32px}
+.ui .av{flex:none;width:34px;height:34px;border-radius:50%;background:var(--soft);display:grid;place-items:center;font:700 16px/24px var(--serif,Georgia,serif);color:var(--dusk)}
+.ui .av.big{width:56px;height:56px;font-size:24px;line-height:32px}
+.ui .back{margin:0 0 12px;font-size:14px}
+.ui .godhead{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin:0 0 20px}
+.ui .godhead h1{margin:0;font-size:32px;line-height:40px}
 .ui .godhead .muted{margin:2px 0 0}
 .ui .godhead .swap{margin-left:auto;min-width:150px}
 .ui .godtabs{gap:4px;border-bottom:1px solid var(--line)}
-.ui .godtabs a{padding:10px 18px;min-height:44px;box-sizing:border-box;text-decoration:none;color:var(--ink);border-bottom:2px solid transparent;margin-bottom:-1px}
+.ui .godtabs a{padding:12px 20px;min-height:44px;box-sizing:border-box;text-decoration:none;color:var(--ink);border-bottom:2px solid transparent;margin-bottom:-1px}
 .ui .godtabs a[aria-current="page"]{color:var(--dusk);border-bottom-color:var(--dusk);font-weight:600}
-.ui .godtabs a .n{margin-left:6px;font-size:12px;color:var(--mute)}
-.ui .swgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px 18px;max-width:640px}
+.ui .godtabs a .n{margin-left:8px;font-size:12px;line-height:20px;color:var(--mute)}
+.ui .swgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px 20px;max-width:640px}
 .ui .swgrid .check{min-height:48px}
-.ui .stat button{margin-top:6px}
-.ui .mini{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.ui .stat button{margin-top:4px}
+.ui .mini{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .ui .mini input[type=number]{width:84px;flex:none}
 .ui .mini select{flex:1 1 150px;min-width:0;max-width:260px}
 .ui .addrow{margin:12px 0 0}
 .ui form.stat{display:block}
-.ui section.erase{margin-top:40px;padding-top:16px;border-top:1px solid var(--line)}
+.ui section.erase{margin-top:32px;padding-top:16px;border-top:1px solid var(--line)}
 /* 列数固定、列宽可缩：auto-fill 的网格在算最小宽度时会按最多列数算，把手机上的整页撑宽 */
 @media (max-width:720px){
   .ui .swgrid,.ui .facts{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -434,7 +434,7 @@
   .ui .rp .flags{grid-column:2;grid-row:2;justify-content:flex-start}
   .ui .rp .go{grid-column:3;grid-row:1}
   .ui .godhead .swap{margin-left:0;flex:1 1 100%}
-  .ui .godtabs a{padding:10px 12px}
+  .ui .godtabs a{padding:8px 12px}
 }
 </style>
 {% endblock %}

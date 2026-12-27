@@ -132,7 +132,7 @@ class ExtensionCoreTests(_PatchedDir):
         self.assertFalse(E.delete_user("../x"))
 
     def test_nav_and_groups_follow_switches(self):
-        self.assertEqual(E.disabled_nav(), {"rewards_page", "alarm_page", "giftshop_page", "gacha_page", "sighting_page", "bottles_page", "precall_admin", "wishes_admin", "paidan_page", "longterm_page"})      # 结戏奖励、加百列闹钟默认关（小手机 0.22.4 起默认开）；排单、长期群是个性化模块，默认关
+        self.assertEqual(E.disabled_nav(), {"rewards_page", "alarm_page", "giftshop_page", "gacha_page", "sighting_page", "bottles_page", "precall_admin", "pairpick_page", "wishes_admin", "paidan_page", "longterm_page"})      # 结戏奖励、加百列闹钟默认关（小手机 0.22.4 起默认开）；排单、长期群是个性化模块，默认关
         E.set_enabled("rewards", True)
         E.set_enabled("alarm", True)
         E.set_enabled("phone", True)
@@ -143,6 +143,7 @@ class ExtensionCoreTests(_PatchedDir):
         E.set_enabled("sighting", True)
         E.set_enabled("precall", True)
         E.set_enabled("bottle", True)
+        E.set_enabled("pairpick", True)
         E.set_enabled("paidan", True)
         E.set_enabled("longterm", True)
         self.assertEqual(E.disabled_nav(), {"wishes_admin"})                   # 心愿默认关，管理页跟着藏

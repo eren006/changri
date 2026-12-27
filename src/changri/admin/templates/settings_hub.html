@@ -3,39 +3,39 @@
 {% block head %}
 <style>
 /* 齿轮「设置」页：一格一个入口，图标 + 名字 + 一句话；电脑两列、手机一列 */
-.hub{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;margin:0 0 44px;padding:0;list-style:none}
-.hub a{display:flex;align-items:flex-start;gap:14px;height:100%;padding:16px 18px;border:1px solid var(--card-line);border-radius:var(--r-card);background:var(--surface);
+.hub{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;margin:0 0 48px;padding:0;list-style:none}
+.hub a{display:flex;align-items:flex-start;gap:12px;height:100%;padding:12px 20px;border:1px solid var(--card-line);border-radius:var(--r-card);background:var(--surface);
   box-shadow:var(--shadow-sm);text-decoration:none;color:var(--ink);transition:border-color .15s ease,transform .15s ease}
 .hub a:hover{border-color:var(--dusk);transform:translateY(-1px)}
-.hub .hi{flex:none;display:grid;place-items:center;width:38px;height:38px;border-radius:10px;background:var(--soft);color:var(--dusk)}
+.hub .hi{flex:none;display:grid;place-items:center;width:38px;height:38px;border-radius:8px;background:var(--soft);color:var(--dusk)}
 .hub .hi svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.hub b{display:block;font-size:15.5px;line-height:1.4}
-.hub small{display:block;margin-top:3px;color:var(--mute);font-size:13px;line-height:1.55}
+.hub b{display:block;font-size:16px;line-height:24px}
+.hub small{display:block;margin-top:4px;color:var(--mute);font-size:14px;line-height:24px}
 .hub h2{grid-column:1/-1}
-.hs{margin:0 0 14px;font-size:20px}
-.hs span{margin-left:8px;color:var(--mute);font:400 13px var(--sans)}
-.pick{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}
+.hs{margin:0 0 12px;font-size:20px;line-height:28px}
+.hs span{margin-left:8px;color:var(--mute);font:400 14px/24px var(--sans)}
+.pick{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 8px}
 /* 色块 / 模式图标用绝对定位放在左边留好的空里，文字从留白后面开始：不靠 flex 的 gap 排。
    作者的浏览器里色块压住了名字（2026-12-13，侧栏外观选单 0.23.x 也出过一回），跟侧栏一样的办法 */
-.pick button{position:relative;display:inline-flex;align-items:center;min-height:40px;padding:6px 16px 6px 42px;border:1px solid var(--card-line);border-radius:999px;background:var(--surface);
-  color:var(--ink);font:500 14.5px var(--sans);cursor:pointer}
+.pick button{position:relative;display:inline-flex;align-items:center;min-height:40px;padding:4px 16px 4px 48px;border:1px solid var(--card-line);border-radius:999px;background:var(--surface);
+  color:var(--ink);font:500 14px/24px var(--sans);cursor:pointer}
 .pick button[aria-pressed="true"]{border-color:var(--dusk);box-shadow:0 0 0 1px var(--dusk);font-weight:700}
 .pick .dot{position:absolute;left:9px;top:50%;width:24px;height:24px;margin:-12px 0 0;border-radius:50%;background:var(--sw);box-shadow:inset 0 0 0 1.5px rgb(0 0 0 / .12)}
 .pick .mi{position:absolute;left:8px;top:50%;margin-top:-13px;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;color:#fff}
 .pick .mi svg{width:15px;height:15px}
-.bye{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
-.own{margin:16px 0 14px;padding:20px 22px 16px;border:1px solid var(--card-line);border-radius:var(--r-card);background:var(--surface);box-shadow:var(--shadow-sm)}
-.own-h{margin:0 0 14px}.own-h span{display:block;color:var(--mute);font-size:13.5px;line-height:1.6}
-.own-l{display:grid;grid-template-columns:repeat(auto-fill,minmax(68px,1fr));gap:6px}
-.own-l button,.own-l .any{position:relative;display:block;margin:0;padding:8px 2px 6px;border:0;border-radius:12px;background:none;color:var(--ink);font:400 13px/1.5 var(--sans);text-align:center;cursor:pointer}
+.bye{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.own{margin:16px 0 12px;padding:16px 24px;border:1px solid var(--card-line);border-radius:var(--r-card);background:var(--surface);box-shadow:var(--shadow-sm)}
+.own-h{margin:0 0 12px}.own-h span{display:block;color:var(--mute);font-size:14px;line-height:24px}
+.own-l{display:grid;grid-template-columns:repeat(auto-fill,minmax(68px,1fr));gap:8px}
+.own-l button,.own-l .any{position:relative;display:block;margin:0;padding:8px 2px 4px;border:0;border-radius:12px;background:none;color:var(--ink);font:400 14px/24px var(--sans);text-align:center;cursor:pointer}
 .own-l :is(button,.any):hover{background:var(--soft)}
-.own-l i{display:block;width:40px;height:40px;margin:0 auto 6px;border-radius:50%;box-shadow:inset 0 0 0 1px rgb(0 0 0 / .12)}
+.own-l i{display:block;width:40px;height:40px;margin:0 auto 4px;border-radius:50%;box-shadow:inset 0 0 0 1px rgb(0 0 0 / .12)}
 .own-l button[aria-pressed=true],.own-l .any.on{font-weight:700}
 .own-l button[aria-pressed=true] i,.own-l .any.on i{box-shadow:inset 0 0 0 1px rgb(0 0 0 / .12),0 0 0 3px var(--surface),0 0 0 5px var(--dusk)}
 .own-l .any i{background:conic-gradient(#f3a6b8,#f2cf7a,#8fd0a8,#7fb2e5,#b79ae0,#f3a6b8)}
 .own-l .any input{position:absolute;inset:0;width:100%!important;height:100%;min-height:0!important;padding:0!important;opacity:0;cursor:pointer}
 .own-l .any:focus-within{outline:2px solid var(--dusk);outline-offset:2px}
-@media (max-width:720px){.own{padding:16px 12px 12px}.own-h{padding:0 6px}.hub{grid-template-columns:1fr}}
+@media (max-width:720px){.own{padding:8px 12px}.own-h{padding:0 8px}.hub{grid-template-columns:1fr}}
 @media (prefers-reduced-motion: reduce){.hub a{transition:none}.hub a:hover{transform:none}}
 </style>
 {% endblock %}
@@ -69,7 +69,6 @@
 <h2 class="hs">这个机器人<span>{{ bot_label }}</span></h2>
 <ul class="hub">
   {% for ep, ico, name, line in [
-      ('extensions_page','sliders','功能与设置','哪些功能开着、冷却、每天几次、开放时段'),
       ('admins_page','shield','QQ 管理员','谁能在群里用管理指令'),
       ('noat_page','chat','不用 @ 也能回','群里不 @ 机器人也能回话'),
       ('record_counts_page','sliders','改记录次数','「第 N 次××记录」公告数错了，改回来'),
@@ -88,7 +87,7 @@
   <button type="submit" name="mode" value="{{ m }}" aria-pressed="{{ 'true' if m == mode_default else 'false' }}"><span class="mi m-{{ m }}">{{ md.icon(m) }}</span>{{ mode_names[m] }}</button>
   {% endfor %}
 </form>
-<p class="note" style="margin:0 0 44px">每次重新打开浏览器，先显示这个模式。每个机器人各设各的。</p>
+<p class="note" style="margin:0 0 48px">每次重新打开浏览器，先显示这个模式。每个机器人各设各的。</p>
 {% endif %}
 
 <h2 class="hs">全部机器人共用</h2>
@@ -111,7 +110,7 @@
 </ul>
 
 <h2 class="hs" id="look">外观</h2>
-{%- set opts = [("", "默认", "conic-gradient(#1d1f33 0 50%, #c43a63 0)"),
+{%- set opts = [("", "默认", "conic-gradient(#1d1f33 0 50%, #bd355e 0)"),
                 ("starry", "星夜", "conic-gradient(#18224a 0 40%, #2f4ea0 0 72%, #e8bd4f 0)"),
                 ("lily", "睡莲", "conic-gradient(#cfe0e0 0 40%, #4f6fa0 0 70%, #d58aa6 0)"),
                 ("ballet", "芭蕾", "conic-gradient(#2b2630 0 33%, #f4ba84 0 66%, #e8a4b4 0)"),
@@ -155,7 +154,7 @@
 })();
 </script>
 {% endif %}
-<p class="note" style="margin:0 0 44px">只换这台设备（这个浏览器）上看到的样子。{% if admin_theme != 'own' %}想用自己喜欢的颜色，点「自选颜色」。手机上的后台只有「自选颜色」会跟着变。{% endif %}</p>
+<p class="note" style="margin:0 0 48px">只换这台设备（这个浏览器）上看到的样子。{% if admin_theme != 'own' %}想用自己喜欢的颜色，点「自选颜色」。手机上的后台只有「自选颜色」会跟着变。{% endif %}</p>
 
 <h2 class="hs">登录</h2>
 <form class="bye" method="post" action="{{ url_for('logout') }}">{{ csrf() }}<span>现在登录的是 <b>{{ me }}</b></span><button class="btn ghost" type="submit">退出登录</button></form>

@@ -4,42 +4,42 @@
 {% import "_rpg_icons.html" as ic %}
 <style>
 .ui details.fold{border:1px solid var(--card-line);box-shadow:var(--shadow-sm);background:var(--surface);border-radius:var(--r-card);margin:0 0 16px}
-.ui details.fold>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px 18px;min-height:52px}
+.ui details.fold>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 20px;min-height:52px}
 .ui details.fold>summary::-webkit-details-marker{display:none}
 .ui details.fold>summary::after{content:"";margin-left:auto;width:9px;height:9px;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:rotate(45deg) translateY(-2px);transition:transform .15s}
 .ui details.fold[open]>summary::after{transform:rotate(-135deg)}
-.ui details.fold>summary h2{margin:0;font-size:18px}
-.ui details.fold>.body{padding:2px 18px 16px;border-top:1px solid var(--line)}
+.ui details.fold>summary h2{margin:0;font-size:20px;line-height:28px}
+.ui details.fold>.body{padding:2px 20px 16px;border-top:1px solid var(--line)}
 .ui .rl{border-bottom:1px solid var(--line)} .ui .rl:last-child{border-bottom:0}
-.ui .rl>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;padding:11px 0;min-height:46px}
+.ui .rl>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:12px;padding:12px 0;min-height:46px}
 .ui .rl>summary::-webkit-details-marker{display:none}
 .ui .rl>summary::before{content:"";width:7px;height:7px;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:rotate(-45deg);transition:transform .15s;flex:none}
 .ui .rl[open]>summary::before{transform:rotate(45deg)}
-.ui .rl .sub{margin:0 0 10px 17px}
-.ui .rl .ln{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center;padding:9px 0;border-top:1px dashed var(--line)}
-.ui .rl .ln .w{grid-column:1;font-size:13px}
-.ui .rl .ln .a{grid-column:2;grid-row:2;display:flex;align-items:center;gap:6px;justify-self:end}
+.ui .rl .sub{margin:0 0 8px 16px}
+.ui .rl .ln{display:grid;grid-template-columns:1fr auto;gap:2px 12px;align-items:center;padding:8px 0;border-top:1px dashed var(--line)}
+.ui .rl .ln .w{grid-column:1;font-size:14px}
+.ui .rl .ln .a{grid-column:2;grid-row:2;display:flex;align-items:center;gap:8px;justify-self:end}
 .ui .rl .ln .a form{margin:0}
-.ui .rl .ln .a .linkbtn{padding:6px 8px;min-height:36px}
-.ui .pill{display:inline-flex;align-items:center;gap:5px;min-height:36px;padding:4px 13px;border:1px solid var(--line);border-radius:999px;background:var(--paper);color:var(--ink);font:inherit;font-size:14px;cursor:pointer}
+.ui .rl .ln .a .linkbtn{padding:4px 8px;min-height:36px}
+.ui .pill{display:inline-flex;align-items:center;gap:4px;min-height:36px;padding:4px 12px;border:1px solid var(--line);border-radius:999px;background:var(--paper);color:var(--ink);font:inherit;font-size:14px;cursor:pointer}
 .ui .pill:hover{border-color:var(--dusk);color:var(--dusk)}
 .ui table td{vertical-align:middle}
-.ui .shl{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));column-gap:28px;margin-top:6px}
+.ui .shl{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));column-gap:24px;margin-top:4px}
 .ui .shl .sr{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);min-height:52px}
 .ui .shl .sr b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ui .shl .pill{min-height:34px;padding:3px 12px;font-size:13.5px;flex:none}
+.ui .shl .pill{min-height:36px;padding:4px 12px;font-size:14px;flex:none}
 .ui .shl .pill.off{cursor:default;color:var(--mute);background:transparent;border-style:dashed}
 .ui .shl .pill.off:hover{border-color:var(--line);color:var(--mute)}
 .ui .ck{color:var(--ok);font-weight:700} .ui .no{color:var(--mute)}
-.ui dialog.dlg{border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink);padding:20px 22px;width:min(640px,calc(100vw - 24px));max-height:86vh;overflow:auto}
+.ui dialog.dlg{border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink);padding:16px 24px;width:min(640px,calc(100vw - 24px));max-height:86vh;overflow:auto}
 .ui dialog.dlg::backdrop{background:rgba(20,20,40,.5)}
-.ui dialog .dh{display:flex;align-items:baseline;gap:10px;margin:0 0 10px}.ui dialog .dh h3{margin:0;font:700 18px var(--serif);flex:1}
+.ui dialog .dh{display:flex;align-items:baseline;gap:12px;margin:0 0 8px}.ui dialog .dh h3{margin:0;font:700 20px/28px var(--serif);flex:1}
 .ui dialog .txt{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.75}
-.ui dialog img{max-width:100%;border-radius:6px;margin:10px 0 0;display:block}
+.ui dialog img{max-width:100%;border-radius:8px;margin:8px 0 0;display:block}
 .ui dialog .msg{border-top:1px dashed var(--line);padding:8px 0}.ui dialog .msg:first-of-type{border-top:0}
-.ui dialog .grp{margin:14px 0 0}.ui dialog .grp h4{margin:0 0 4px;font-size:15px}.ui dialog .grp .cnt{color:var(--mute);font-weight:400}
-.ui dialog .mh{display:flex;align-items:center;gap:10px}.ui dialog .mh .muted{flex:1;min-width:0}
-.ui dialog .mh .linkbtn{color:var(--bad);min-height:32px;padding:0 4px}
+.ui dialog .grp{margin:12px 0 0}.ui dialog .grp h4{margin:0 0 4px;font-size:16px}.ui dialog .grp .cnt{color:var(--mute);font-weight:400}
+.ui dialog .mh{display:flex;align-items:center;gap:12px}.ui dialog .mh .muted{flex:1;min-width:0}
+.ui dialog .mh .linkbtn{color:var(--bad);min-height:36px;padding:0 4px}
 .ui h1+details.fold{margin-top:32px}
 </style>
 <h1>公知、二表与关系线</h1>
@@ -48,9 +48,9 @@
   <a class="tab{{ ' on' if view == 'relations' }}" href="{{ url_for('relations_page', view='relations') }}">关系线{% if late %} <span class="kind bad">{{ late|length }}</span>{% endif %}</a>
 </nav>
 <style>
-.ui .tab{display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:0 18px;border:1px solid var(--card-line);border-radius:999px;background:var(--surface);color:var(--ink);text-decoration:none;font-size:14.5px}
+.ui .tab{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 20px;border:1px solid var(--card-line);border-radius:999px;background:var(--surface);color:var(--ink);text-decoration:none;font-size:14px}
 .ui .tab.on{background:var(--ink);border-color:var(--ink);color:var(--paper)}
-.ui .tabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 18px}
+.ui .tabs{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 16px}
 </style>
 
 {% macro deadline_panel(which, name, effect) %}{% set d = dl[which] %}
@@ -69,7 +69,7 @@
 {% endif %}
 {% endmacro %}
 {% macro sw_btn(which, name) %}{% set on = sw[which] %}
-<form method="post" action="{{ url_for('sheets_switch', which=which) }}"{% if on %} onsubmit="return confirm('关掉{{ name }}？{{ '玩家就不能拉新线、也不能接着写了' if which == 'rel' else '玩家就不能再交、改了' }}，已有的照样能看。随时能再打开。')"{% endif %}>{{ csrf() }}<input type="hidden" name="on" value="{{ 0 if on else 1 }}">
+<form method="post" action="{{ url_for('sheets_switch', which=which) }}"{% if on %} onsubmit="return confirm('关掉{{ name }}？{{ '玩家就不能拉新线、也不能接着写了' if which == 'rel' else ('以后和 NPC 新拉的线也算进名额' if which == 'npc_free' else '玩家就不能再交、改了') }}{{ '' if which == 'npc_free' else '，已有的照样能看' }}。随时能再打开。')"{% endif %}>{{ csrf() }}<input type="hidden" name="on" value="{{ 0 if on else 1 }}">
   <button class="btn sm ghost" type="submit"><span class="dot {{ 'ok' if on else 'bad' }}"></span>{{ name }}：{{ '开' if on else '关' }}</button></form>
 {% endmacro %}
 
@@ -87,11 +87,11 @@
       <form method="post" action="{{ url_for('sheets_nag', which=k) }}" onsubmit="return confirm('在个人群 @ 还没交{{ name }}的 {{ nag[k].n }} 位玩家？只发给本人，不发公告群。')">{{ csrf() }}
         <button class="btn sm ghost" type="submit"{% if nag[k].wait %} disabled{% endif %}>催交{{ name }}（{{ nag[k].n }} 人{% if nag[k].wait %}，{{ nag[k].wait }} 分钟后可再催{% endif %}）</button></form>
       {% endfor %}</div>
-    {% if not sw.gongzhi or not sw.erbiao %}<div class="callout bad" style="margin:0 0 10px"><b>{{ '公知和二表' if not sw.gongzhi and not sw.erbiao else ('公知' if not sw.gongzhi else '二表') }}现在关着。</b>玩家发「提交…」会收到「现在关着，暂时不能提交或修改」，也不会催交。已经交的照样能看。要打开，点上面的「收…：关」。</div>{% endif %}
-    {% if dl.gongzhi.passed and not sheets_public %}<p class="note" style="margin:0 0 6px">公知已过截止时间，现在已经自动对所有人展示。要收回，先取消截止时间。二表只有本人和管理员能看。</p>
-    {% elif sheets_public %}<p class="note" style="margin:0 0 6px">公知正在展示：玩家发「查看公知」看到所有人的，「查看公知 角色名」只看这一个人。要收回，点上面的「展示公知：开」关掉。二表只有本人和管理员能看。</p>
+    {% if not sw.gongzhi or not sw.erbiao %}<div class="callout bad" style="margin:0 0 8px"><b>{{ '公知和二表' if not sw.gongzhi and not sw.erbiao else ('公知' if not sw.gongzhi else '二表') }}现在关着。</b>玩家发「提交…」会收到「现在关着，暂时不能提交或修改」，也不会催交。已经交的照样能看。要打开，点上面的「收…：关」。</div>{% endif %}
+    {% if dl.gongzhi.passed and not sheets_public %}<p class="note" style="margin:0 0 4px">公知已过截止时间，现在已经自动对所有人展示。要收回，先取消截止时间。二表只有本人和管理员能看。</p>
+    {% elif sheets_public %}<p class="note" style="margin:0 0 4px">公知正在展示：玩家发「查看公知」看到所有人的，「查看公知 角色名」只看这一个人。要收回，点上面的「展示公知：开」关掉。二表只有本人和管理员能看。</p>
     {% else %}<div class="callout gz-closed">
-      <p style="margin:0 0 10px"><b>公知现在没有对玩家展示。</b>玩家发「查看公知」只能看到自己的，看别人的会收到「公知暂未开放展示」。</p>
+      <p style="margin:0 0 8px"><b>公知现在没有对玩家展示。</b>玩家发「查看公知」只能看到自己的，看别人的会收到「公知暂未开放展示」。</p>
       <p style="margin:0 0 12px">想让大家互相看：点下面的按钮（或上面的「展示公知：关」）打开；也可以点「公知截止」设一个时间，到点自动展示。二表一直只有本人和管理员能看。</p>
       <form method="post" action="{{ url_for('sheets_public') }}">{{ csrf() }}<input type="hidden" name="on" value="1">
         <button class="btn sm" type="submit">现在展示公知</button></form>
@@ -112,25 +112,34 @@
   <div class="body">
     <div class="sec-head keep" style="margin-top:12px"><span class="muted">每个角色发起了几条、收到几条；点名字展开看是和谁的线。</span>
       {{ sw_btn('rel', '关系线') }}
+      {{ sw_btn('npc_free', '和 NPC 的线不占名额') }}
       <details class="panel"><summary class="btn sm ghost">{{ ic.sliders() }}{{ ('超过 ' ~ ('%g' % limit) ~ ' 小时提醒') if limit else '提醒已关闭' }}</summary>
         <form class="form" method="post" action="{{ url_for('relations_alert') }}">{{ csrf() }}
           <div class="fields"><div><label for="rh">超过多少小时没人回就提醒（0 = 不提醒）</label><input id="rh" name="hours" value="{{ '%g' % limit }}" inputmode="decimal"></div></div>
           <p class="note">从对方最后一段细节发出的时间算起；已确认完成的不算。提醒会出现在这里和「总览」的待办里。</p>
           <div class="actions"><button class="btn" type="submit">保存</button><button class="btn ghost" type="button" onclick="this.closest('details').open=false">取消</button></div>
         </form></details>
-      {{ deadline_panel('rel', '关系线', '到点后：全部锁定，只能看——不能拉新线，也不能接着写、改、撤回或确认（群里和小手机都一样）。') }}</div>
-    {% if not sw.rel %}<div class="callout bad" style="margin-top:10px"><b>关系线现在关着。</b>玩家不能拉新线，也不能接着写、改、撤回或确认，群里和小手机都一样；已有的照样能看。要打开，点上面的「关系线：关」。</div>{% endif %}
-    {% if late %}<div class="callout bad" style="margin-top:10px"><b>{{ late|length }} 条超时没回复</b>
+      {{ deadline_panel('rel', '关系线', '到点后：全部锁定，只能看——不能拉新线，也不能接着写、改、撤回或确认（群里和小手机都一样）。') }}
+      {% if roles|length > 1 %}<details class="panel"><summary class="btn sm">加一条关系线</summary>
+        <form class="form" method="post" action="{{ url_for('relations_add') }}">{{ csrf() }}
+          <div class="fields">{% for k, t in (('a', '谁'), ('b', '和谁')) %}<div><label for="ra-{{ k }}">{{ t }}</label><select id="ra-{{ k }}" name="{{ k }}" required><option value="">选一个人</option>
+            {% for r in roles %}<option value="{{ r.id }}">{{ r.name }}{{ '（NPC）' if r.is_npc }}</option>{% endfor %}</select></div>{% endfor %}</div>
+          <label for="ra-t" style="display:block;margin-top:12px">开头写一段（可以不写，让他们自己写）</label><textarea id="ra-t" name="text" rows="3" maxlength="{{ max_chars }}"></textarea>
+          <p class="note">这条不占两个人的名额，名额满了也能加。加好以后两个人的群里都会收到消息，可以接着往下写。</p>
+          <div class="actions"><button class="btn" type="submit">加上</button><button class="btn ghost" type="button" onclick="this.closest('details').open=false">取消</button></div>
+        </form></details>{% endif %}</div>
+    {% if not sw.rel %}<div class="callout bad" style="margin-top:8px"><b>关系线现在关着。</b>玩家不能拉新线，也不能接着写、改、撤回或确认，群里和小手机都一样；已有的照样能看。要打开，点上面的「关系线：关」。</div>{% endif %}
+    {% if late %}<div class="callout bad" style="margin-top:8px"><b>{{ late|length }} 条超时没回复</b>
       {% for w in late %}<div class="muted">{{ w.a_name }} ⇄ {{ w.b_name }} · 在等 {{ w.waiting_on }} · 已等 {{ '%.0f' % w.hours }} 小时</div>{% endfor %}</div>{% endif %}
     {% for p in people %}
     <details class="rl">
-      <summary><b>{{ p.name }}</b><span class="muted">发起 {{ p.sent }} 条 · 收到 {{ p.got }} 条</span></summary>
+      <summary><b style="white-space:nowrap">{{ p.name }}</b><span class="muted">发起 {{ p.sent }} 条{{ '（满了）' if p.sent >= max_rel }} · 收到 {{ p.got }} 条{% if p.free %} · 不占名额 {{ p.free }} 条{% endif %}</span></summary>
       <div class="sub">
         {% for l in p.lines %}
         <div class="ln">
-          <div class="t"><span class="muted">{{ '发给' if l.sent else '收自' }}</span> <b>{{ l.other }}</b></div>
+          <div class="t">{% if not l.extra %}<span class="muted">{{ '发给' if l.sent else '收自' }}</span> {% endif %}<b>{{ l.other }}</b>{% if l.free %} <span class="kind">{{ '管理员加的' if l.extra else 'NPC' }} · 不占名额</span>{% endif %}</div>
           <span class="kind {{ 'ok' if l.confirmed }}">{{ '已确认' if l.confirmed else '进行中' }}</span>
-          <div class="w muted tabular">{{ l.n }} 段 / {{ l.chars }} 字{% if l.wait %} · 等 {{ l.wait.waiting_on }} · {{ '%.0f' % l.wait.hours }} 小时{% endif %}</div>
+          <div class="w muted tabular">{% if l.n %}{{ l.n }} 段 / {{ l.chars }} 字{% else %}还没人写{% endif %}{% if l.wait %} · 等 {{ l.wait.waiting_on }} · {{ '%.0f' % l.wait.hours }} 小时{% endif %}</div>
           <div class="a"><button class="pill" type="button" data-rel="{{ l.id }}">查看</button>
             <form method="post" action="{{ url_for('relations_delete', rel_id=l.id) }}" onsubmit="return confirm('删除这条关系线及全部细节？')">{{ csrf() }}<button class="linkbtn">删除</button></form></div></div>
         {% endfor %}
@@ -142,7 +151,7 @@
 {% endif %}
 
 <dialog class="dlg" id="dlg"><div class="dh"><h3 id="dt"></h3><span class="muted" id="ds"></span><button class="btn sm ghost" type="button" onclick="document.getElementById('dlg').close()">关闭</button></div><div id="db"></div>
-  <form method="post" id="gzEdit" class="form" hidden style="margin-top:10px">{{ csrf() }}
+  <form method="post" id="gzEdit" class="form" hidden style="margin-top:8px">{{ csrf() }}
     <label>改公知文字（图片不动；玩家之后重新提交会覆盖）<textarea name="text" rows="6"></textarea></label>
     <div class="actions"><button class="btn sm" type="submit">保存</button></div>
   </form></dialog>
@@ -182,6 +191,7 @@ document.querySelectorAll('[data-rel]').forEach(function(b){b.addEventListener('
   document.getElementById('gzEdit').hidden=true;
   open(base+'/relations/'+b.dataset.rel+'/view',function(d){ds.textContent=d.confirmed?'已确认完成':'进行中';
     db.appendChild(el('p','note','哪一段不合适，点它旁边的「删除」。删了双方都看不到，不会通知玩家。'));
+    if(d.opening){var o=el('div','grp');o.appendChild(el('h4','','管理员写的开头'));o.appendChild(el('div','txt',d.opening));db.appendChild(o)}
     group('关系线内容','detail',d.details,'还没有内容。');
     group('闲谈','chat',d.chats||[],'还没有闲谈。');
     group('时间点','time',d.times||[],'还没有时间点。');})})});

@@ -74,14 +74,19 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     if not ok:
         await add_rel.finish(hint)
     new_line, _, stat = hint.partition("\n") if hint.startswith("✨") else ("", "", hint)
-    delivered, gid, bid, mid = await messaging.push_to_role_ex(target["id"], f"📝 「{me['name']}」在你们的关系线上写了一段：\n{parts[1].strip()}\n\n（发「查看关系线 {me['name']}」看全部）", _send_fn(),
-                              buttons=[Btn("回一段", f"拉线 {me['name']} ", enter=False),          # 填进输入框，接着写
-                                       Btn("看全部", f"查看关系线 {me['name']}", style="secondary")])
+    plain, md, btns = relations.notice(me["id"], target["id"], me["name"], parts[1].strip())
+    delivered, gid, bid, mid = await messaging.push_to_role_ex(target["id"], plain, _send_fn(), buttons=btns, md=md)
     head = (new_line + "\n") if new_line else ""
     if delivered:
         relations.mark_told(me["id"], target["id"], parts[1].strip(), bid, gid, mid)
         await add_rel.finish(f"{head}✅ 已经发给「{target['name']}」了。\n{stat}")
     await add_rel.finish(f"{head}✅ 记下了。不过「{target['name']}」还没有能收消息的个人群，TA 暂时收不到提醒。\n{stat}")
+
+
+def _tally(rel, role) -> str:
+    """确认时附上的盘点（一共几段几字、收消息的这个人写了几段几字），带结尾换行；没写过内容是空串。"""
+    got = relations.tally(rel["id"], role["id"])
+    return got + "\n" if got else ""
 
 
 confirm_rel = _cmd("确认关系线")
@@ -98,10 +103,16 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     if not rel or not relations.confirm(me["id"], target["id"]):
         await confirm_rel.finish(f"你和「{parts[0]}」之间还没有关系线。" if parts else "用法：确认关系线 对方名")
     if not rel["confirmed"]:                       # 第一次标完成才告诉对方，重复确认不再打扰
-        await _notify(bot, target["id"], f"✅ 「{me['name']}」把你们的关系线标成完成了。\n（发「查看关系线 {me['name']}」看全部）",
+        await _notify(bot, target["id"], f"✅ 「{me['name']}」把你们的关系线标成完成了。\n{_tally(rel, target)}（发「查看关系线 {me['name']}」看全部）",
                       buttons=[Btn("看全部", f"查看关系线 {me['name']}", style="secondary")])
-    await confirm_rel.finish(f"✅ 你和「{target['name']}」的关系线标成完成了，已经告诉「{target['name']}」。" if not rel["confirmed"]
-                             else f"✅ 你和「{target['name']}」的关系线已经是完成的了。")
+    from changri.core import kickoff
+    if more := kickoff.next_batch(me["id"]):       # 开始前的提醒：这一批都确认了，出下一批
+        await confirm_rel.send(f"✅ 你和「{target['name']}」的关系线标成完成了，已经告诉「{target['name']}」。\n{_tally(rel, me)}".rstrip())
+        plain, md, btns = more
+        await reply_buttons(confirm_rel, plain, btns, per_row=2, plain=plain, md=md)
+        await confirm_rel.finish()
+    await confirm_rel.finish(((f"✅ 你和「{target['name']}」的关系线标成完成了，已经告诉「{target['name']}」。" if not rel["confirmed"]
+                               else f"✅ 你和「{target['name']}」的关系线已经是完成的了。") + f"\n{_tally(rel, me)}").rstrip())
 
 
 withdraw_rel = _cmd("撤回关系")
@@ -150,14 +161,17 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
         if not rel:
             await view_rel.finish(f"你和「{parts[0]}」之间还没有关系线。")
         ds = relations.details(rel["id"])
-        if not ds:
+        if not ds and not rel["opening"]:
             await view_rel.finish(f"你和「{target['name']}」的关系线还没写内容。")
+        count = relations.tally(rel["id"], me["id"])
         mine_no, k = {}, 0                       # 自己写的段标上编号（只数自己的），撤回时用「撤回关系 名字 编号」
         for d in ds:
             if d["from_role_id"] == me["id"]:
                 k += 1
                 mine_no[d["id"]] = k
-        text = (f"📖 你和「{target['name']}」的关系线（{len(ds)} 段）\n"
+        opening = [("管理员写的开头", rel["opening"])] if rel["opening"] else []
+        text = (f"📖 你和「{target['name']}」的关系线\n" + (count + "\n" if count else "")
+                + "".join(f"\n【{who}】\n{t}\n" for who, t in opening)
                 + "\n".join(f"\n【{d['from_name']}】" + (f" #{mine_no[d['id']]}" if d["id"] in mine_no else "") + f"\n{d['text']}" for d in ds))
         if mine_no:
             text += f"\n\n想撤回自己写的一段：撤回关系 {target['name']} 编号（# 后面的数字）"
@@ -168,7 +182,8 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
             await reply_long(view_rel, IMG + text)
             await view_rel.finish()
         from changri.core.dicecard import md_escape
-        segs = [("", f"## 我和{md_escape(target['name'])}\n关系线　{len(ds)} 段")]
+        segs = [("", f"## 我和{md_escape(target['name'])}\n关系线  \n" + count.replace("\n", "  \n"))]
+        segs += [(who, recapmd.body_md(t)) for who, t in opening]
         segs += [(d["from_name"] + (f" #{mine_no[d['id']]}" if d["id"] in mine_no else ""), recapmd.body_md(d["text"])) for d in ds]
         tail = f"长图：查看关系线 {target['name']} 图片"
         segs.append(("", "***\n" + md_escape(tail + (f"\n撤回自己写的一段：撤回关系 {target['name']} 编号（# 后面的数字）" if mine_no else "")).replace("\n", "  \n")))
@@ -193,15 +208,18 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     split = get_int("forward_split_threshold", 4000)
     pending = 0
     for it in items:
-        tag = "【发起】" if it["mine"] else "【收到】"
+        tag = "【管理员加的】" if it["extra"] else "【发起】" if it["mine"] else "【收到】"
         chars = f"⚠️{it['chars']}字·将拆分" if it["chars"] > split else f"{it['chars']}字"
         pending += bool(it["pending"])
         reply += f"{'✅' if it['confirmed'] else '⏳'} {tag} 与「{it['other_name']}」({it['count']}条 | {chars}){' 🔴待回' if it['pending'] else ''}\n"
     if pending:
         reply += f"\n🔴 待回复：{pending} 条（对方发了新细节，轮到你回复）"
-    reply += f"\n📊 额度占用：发起 {sum(1 for i in items if i['mine'])}/{max_rel}"
+    started, total, free = relations.quota_used(items)
+    reply += f"\n📊 额度占用：发起 {started}/{max_rel}"
     if max_total > 0:
-        reply += f"　总数 {len(items)}/{max_total}（发起+收到）"
+        reply += f"　总数 {total}/{max_total}（发起+收到）"
+    if free:
+        reply += f"　另有 {free} 条不占名额"
     reply += "\n💡 输入「查看关系线 名字」查看细节"
     await reply_buttons(view_rel, reply, [Btn(charprofile.btn_name_of(it["other_name"]), f"查看关系线 {it['other_name']}") for it in items], per_row=3)
     await view_rel.finish()

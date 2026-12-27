@@ -12,8 +12,7 @@ from .roles import list_groups
 
 Send = Callable[[str, str, str], Awaitable[object]]   # send(bot_id, group_openid, text)，可以返回发出去的那条消息的 id（撤回要用）
 
-MAX_ATTEMPTS = 3
-RETRY_WINDOW = 24 * 3600
+RETRY_WINDOW = 24 * 3600        # 送不到的留 24 小时，等对方的群能收了再补（core/undelivered.py）
 # 对方明确拒收（非静默拉黑）：发件人当场被告知没发出去，所以不算今天的次数、不进冷却。静默拉黑照算，不然发件人能看出来。
 REFUSED = "被拉黑（已告知发件人）"
 # QQ 说内容违规，没让发：再试也一样，不重试；当场告诉发件人换个说法，不算次数、不进冷却。
@@ -105,13 +104,15 @@ _SENT_SQL = ("SELECT m.*, CASE WHEN a.id IS NOT NULL AND a.owner_id!=m.from_role
 
 
 def recallable(role_id: int, msg_id: int = 0) -> list:
-    """我发的、已送到对方群里、还在 2 分钟内、没撤回过的短信/礼物，新的在前。msg_id 给了就只找那一条（不是我的或过了时限就是空列表）。"""
+    """我发的、已送到对方群里、还在 2 分钟内、没撤回过的短信/礼物，新的在前。msg_id 给了就只找那一条（不是我的或过了时限就是空列表）。
+    静默拉黑、路上丢了的也算（同 too_late）：发件人看到的是「已送达」，要是说没有可以撤回的，TA 就知道被拉黑了。"""
     with get_conn() as conn:
         return conn.execute(
             _SENT_SQL +
-            "WHERE m.from_role_id=? AND m.status='sent' AND m.delivered_msg_id!='' AND m.error!='已撤回' AND m.delivered_ts>=? "
+            "WHERE m.from_role_id=? AND ((m.status='sent' AND m.delivered_msg_id!='') OR (m.status='failed' AND m.error NOT IN (?, ?) AND NOT " + not_received_sql("m.") + ")) "
+            "AND m.error!='已撤回' AND COALESCE(NULLIF(m.delivered_ts, 0), m.created_ts)>=? "
             + ("AND m.id=? " if msg_id else "") + "ORDER BY m.id DESC",
-            (role_id, int(time.time()) - RECALL_WINDOW, *((msg_id,) if msg_id else ()))).fetchall()
+            (role_id, REFUSED, NOT_ALLOWED, int(time.time()) - RECALL_WINDOW, *((msg_id,) if msg_id else ()))).fetchall()
 
 
 def too_late(role_id: int, msg_id: int = 0, to_name: str = ""):
@@ -202,9 +203,10 @@ def reply_buttons(m) -> list:
     return [Btn("回礼", f"送礼 {name} ", enter=False), Btn("回短信", f"短信 {name} ", enter=False, style="secondary")]
 
 
-async def push_to_role_ex(role_id: int, text: str, send: Send, at: bool = True, buttons=None) -> tuple[bool, str, str, str]:
+async def push_to_role_ex(role_id: int, text: str, send: Send, at: bool = True, buttons=None, md: str = "") -> tuple[bool, str, str, str]:
     """把一段文字发到某角色：发到个人群。返回 (是否送达, 群 openid 或错误, 机器人 ID, 消息 id)。
-    buttons：消息下面挂的按钮（core/buttons.Btn），只有支持按钮的 send（qqsend.make_send）才会带上，发不了自动退回纯文字。"""
+    buttons：消息下面挂的按钮（core/buttons.Btn），只有支持按钮的 send（qqsend.make_send）才会带上，发不了自动退回纯文字。
+    md：排好版的 Markdown（buttons.card），能发时代替 text。"""
     errors = []
     with get_conn() as conn:
         r = conn.execute("SELECT name FROM roles WHERE id=?", (role_id,)).fetchone()
@@ -216,7 +218,9 @@ async def push_to_role_ex(role_id: int, text: str, send: Send, at: bool = True, 
         who = extra_accounts.at_openid(role_id, g["bot_id"], g["member_openid"]) if at else ""     # 默认 @ 主号，后台可改成 @ 额外账号
         body = "{{AT:%s:%s}}%s" % (who, name, text) if at and who and name and not text.startswith("{{AT:") else text
         try:
-            if buttons and getattr(send, "buttons_ok", False):
+            if md and getattr(send, "buttons_ok", False):
+                mid = await send(g["bot_id"], g["group_openid"], body, buttons=buttons, md=md)
+            elif buttons and getattr(send, "buttons_ok", False):
                 mid = await send(g["bot_id"], g["group_openid"], body, buttons=buttons)
             else:
                 mid = await send(g["bot_id"], g["group_openid"], body)
@@ -227,8 +231,8 @@ async def push_to_role_ex(role_id: int, text: str, send: Send, at: bool = True, 
     return False, "; ".join(errors) or "收件人没有可用的群", "", ""
 
 
-async def push_to_role(role_id: int, text: str, send: Send, at: bool = True, buttons=None) -> tuple[bool, str]:
-    ok, info, _bot, _mid = await push_to_role_ex(role_id, text, send, at, buttons)
+async def push_to_role(role_id: int, text: str, send: Send, at: bool = True, buttons=None, md: str = "") -> tuple[bool, str]:
+    ok, info, _bot, _mid = await push_to_role_ex(role_id, text, send, at, buttons, md)
     return ok, info
 
 
@@ -301,7 +305,8 @@ async def deliver(msg_id: int, send: Send, shown_to: int = 0) -> bool:
         for data in imgs:                                  # 图片紧跟文字发到同一个群；发不出去不影响短信算送达
             try:
                 from changri.core.qqsend import make_send_image
-                img_ids.append(await make_send_image()(bot_id, info, data) or "")
+                img_send = getattr(send, "send_image", None) or make_send_image()
+                img_ids.append(await img_send(bot_id, info, data) or "")
             except Exception as e:  # noqa: BLE001
                 import logging
                 logging.getLogger(__name__).warning("[短信图片] 发到对方群失败：%s", e)
@@ -315,8 +320,7 @@ async def deliver(msg_id: int, send: Send, shown_to: int = 0) -> bool:
             await _maybe_broadcast(m, send, shown_to)
         return True
     attempts = m["attempts"] + 1
-    status = "failed" if attempts >= MAX_ATTEMPTS else "pending"
-    err = info
+    status, err = "pending", info
     from .errlog import is_content_error
     if is_content_error(info):
         from .extensions import phone_open
@@ -326,24 +330,76 @@ async def deliver(msg_id: int, send: Send, shown_to: int = 0) -> bool:
     return False
 
 
-async def retry_pending(send: Send, on_delivered=None) -> int:
-    """on_delivered(msg_id, send)：补送成功后要补做的事（截信器 / 回音壁、混乱短信的后续），由 sendmsg.after_delivered 传进来。"""
-    cutoff = int(time.time()) - RETRY_WINDOW
+LATE_WORD = {"sms": "短信", "gift": "礼物"}
+_late: set[tuple] = set()          # 正在补送的：定时任务和「TA 说话了」可能同时来，同一条不发两遍
+
+
+async def _tell_sender(msg_id: int, text: str, send: Send) -> None:
+    """补送有了结果，告诉发件人一声。{what} 换成「发给「X」的短信」：X 是发件人原本写的人或化名，不能写真正收到的人。"""
     with get_conn() as conn:
-        ids = [r["id"] for r in conn.execute(
-            "SELECT id FROM messages WHERE status='pending' AND attempts>0 AND created_ts>=? ORDER BY id LIMIT 20", (cutoff,)
-        )]
+        m = conn.execute(_SENT_SQL + "WHERE m.id=?", (msg_id,)).fetchone()
+    if m:
+        what = f"{'发' if m['kind'] == 'sms' else '送'}给「{m['to_name']}」的{m['sub'] or LATE_WORD.get(m['kind'], '消息')}"
+        await push_to_role(m["from_role_id"], text.format(what=what), send)
+
+
+async def deliver_late(msg_id: int, send: Send, on_delivered=None) -> bool:
+    """补送一条，送到了（或者 QQ 不让发）告诉发件人。on_delivered(msg_id, send)：送到后要补做的事（截信器 / 回音壁、混乱短信的后续），是 sendmsg.after_delivered。
+    send 可能只能回复收件人的群（qqsend.make_reply_send），发给别人的一律用 send.others。"""
+    import logging
+
+    from . import undelivered
+    from .db import current_bot
+    k = (current_bot(), msg_id)
+    if k in _late:
+        return False
+    _late.add(k)
+    others = getattr(send, "others", None) or send
+    try:
+        ok = await deliver(msg_id, send)
+        undelivered.note_try("msg", msg_id)
+        with get_conn() as conn:
+            r = conn.execute("SELECT error FROM messages WHERE id=?", (msg_id,)).fetchone()
+        why = r["error"] if r else ""
+        if ok or why in (NOT_ALLOWED, NOT_IN_QQ):
+            undelivered.forget("msg", msg_id)
+        try:
+            if ok and on_delivered:
+                await on_delivered(msg_id, others)
+        except Exception as e:  # noqa: BLE001
+            logging.getLogger(__name__).warning("[短信] 补送后的后续处理失败：%s", e)
+        if ok:
+            await _tell_sender(msg_id, "📬 你{what}送到了。", others)
+        elif why == NOT_ALLOWED:
+            await _tell_sender(msg_id, "你{what}没发出去：里面有 QQ 不让发的字。换个说法再发一次就行，这次不算次数。", others)
+        elif why == NOT_IN_QQ:
+            await _tell_sender(msg_id, "你{what}里有 QQ 不让发的字，没能发到 TA 的群里。TA 打开小手机能看到这条。", others)
+        return ok
+    finally:
+        _late.discard(k)
+
+
+async def retry_pending(send: Send, on_delivered=None, now: float | None = None) -> int:
+    """定时补送。前几次每轮都试，之后半小时一次；满 24 小时还没送到就放弃，告诉发件人。"""
+    from . import undelivered
+    t = int(time.time() if now is None else now)
+    with get_conn() as conn:
+        rows = conn.execute("SELECT id, created_ts FROM messages WHERE status='pending' AND attempts>0 ORDER BY id").fetchall()
+    for r in [r for r in rows if r["created_ts"] < t - RETRY_WINDOW]:
+        with get_conn() as conn:
+            conn.execute("UPDATE messages SET status='failed' WHERE id=?", (r["id"],))
+        undelivered.forget("msg", r["id"])
+        if r["created_ts"] >= t - 2 * RETRY_WINDOW:          # 机器人关了好几天才开：很久以前的不翻出来说
+            await _tell_sender(r["id"], "😢 你{what}等了一天还是没送到，TA 的群一直收不到机器人的消息。请私下告诉 TA 一声。", send)
     ok = 0
-    for i in ids:
-        if await deliver(i, send):
-            ok += 1
-            if on_delivered:
-                try:
-                    await on_delivered(i, send)
-                except Exception as e:  # noqa: BLE001
-                    import logging
-                    logging.getLogger(__name__).warning("[短信] 补送后的后续处理失败：%s", e)
+    for r in [r for r in rows if r["created_ts"] >= t - RETRY_WINDOW and undelivered.due("msg", r["id"], now)][:20]:
+        ok += await deliver_late(r["id"], send, on_delivered)
     return ok
+
+
+def waiting_text(name: str) -> str:
+    """短信、礼物当场没送到时，告诉发件人的话。"""
+    return f"「{name}」的群现在收不到机器人的消息，先替你留着，能收了马上补送，送到了会告诉你。着急的话先私下跟 TA 说一声。"
 
 
 def admin_delete(msg_id: int) -> bool:

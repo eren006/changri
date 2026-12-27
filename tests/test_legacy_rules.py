@@ -18,6 +18,7 @@ class Base(unittest.TestCase):
                       "rpg_items", "time_locks", "pool_groups", "blocks", "role_profiles", "role_groups", "roles", "seasons", "config"):
                 c.execute(f"DELETE FROM {t}")
             c.execute("INSERT INTO seasons(name,start_date,end_date,status) VALUES('S','2000-01-01','2099-01-01','running')")
+        set_config("arc_skip_rest", "0")      # 别让半夜跑测试时等待时间被睡觉时间扣掉
         for i, n in enumerate("甲乙丙丁"):
             roles.create_role(n, "B", f"G{i}", f"M{i}")
         self.r = {n: roles.get_role_by_name(n) for n in "甲乙丙丁"}
@@ -321,7 +322,7 @@ class Pages(Base):
         c.post(f"/rpg/universal/{uid}/delete", data={"_csrf": tok("/rpg")})
         self.assertEqual(unilib.items(), [])
         # 设置页：新加的几项都在
-        html = c.get("/extensions").get_data(as_text=True)            # 设置都在「功能与设置」的卡片里（/settings 现在是齿轮页）
+        html = c.get("/extensions").get_data(as_text=True)            # 设置都在「功能」的卡片里（/settings 现在是齿轮页）
         for key in ("announce_frequency", "min_minutes_约会"):
             self.assertIn(key, html)
 

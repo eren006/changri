@@ -6,8 +6,8 @@
 .ui .rc-table td{vertical-align:middle}
 .ui .rc-table td.num{font-variant-numeric:tabular-nums}
 .ui .rc-diff{color:var(--warn);font-weight:600}
-.ui .rc-box{border:1px solid var(--card-line);border-radius:var(--r-card);background:var(--surface);padding:14px 16px;margin:0 0 22px;max-width:62ch}
-.ui .rc-box p{margin:0 0 10px}
+.ui .rc-box{border:1px solid var(--card-line);border-radius:var(--r-card);background:var(--surface);padding:12px 16px;margin:0 0 20px;max-width:62ch}
+.ui .rc-box p{margin:0 0 8px}
 /* 手机上：左边类别和说明，右边直接填数字 */
 @media (max-width:720px){
   .ui table.rc-table.rt:not(.mini) tr{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;align-items:center}
@@ -16,14 +16,14 @@
   .ui table.rc-table.rt:not(.mini) td:last-child{grid-column:2;grid-row:1 / span 4}
   .ui table.rc-table.rt:not(.mini) td:last-child::before{content:none}
   .ui table.rc-table.rt:not(.mini) td.same{display:none}
-  .ui table.rc-table.rt:not(.mini) td.num::before{min-width:0;margin-right:6px}
+  .ui table.rc-table.rt:not(.mini) td.num::before{min-width:0;margin-right:8px}
   .ui .rc-table input[type=number]{width:5em}
 }
 </style>
 <h1>改记录次数</h1>
 <p class="lede">群里「【第 N 次××记录】」公告里的数字，是按下面这张表数的。每天换天会自动从 0 重新数。<b>数字不对的时候</b>（比如换天以后接着前一天在数），可以在这里改回来。</p>
-<p class="note" style="max-width:62ch;margin:-6px 0 18px">这里只改公告里的数字：不影响每个人每天能发几次，不删任何记录，改完也不会马上往群里发公告，下一次满了才按新的数字发。</p>
-{% if digest %}<p class="note" style="max-width:62ch;margin:-6px 0 18px"><b style="color:var(--warn)">现在数量公告设的是「定时汇总」</b>：群里发的是今天的总数汇总，不看这张表。改了也没关系，切回「每满 N 次」时就接着这里的数字数。</p>{% endif %}
+<p class="note" style="max-width:62ch;margin:-6px 0 16px">这里只改公告里的数字：不影响每个人每天能发几次，不删任何记录，改完也不会马上往群里发公告，下一次满了才按新的数字发。</p>
+{% if digest %}<p class="note" style="max-width:62ch;margin:-6px 0 16px"><b style="color:var(--warn)">现在数量公告设的是「定时汇总」</b>：群里发的是今天的总数汇总，不看这张表。改了也没关系，切回「每满 N 次」时就接着这里的数字数。</p>{% endif %}
 
 <div class="rc-box">
   <p><b>一键改回今天的真实次数</b></p>
@@ -47,7 +47,7 @@
         data-old="{{ r.count }}" data-real="{{ r.real }}" data-name="{{ r.label }}" aria-label="{{ r.label }}改成第几次"></td></tr>
   {% endfor %}
 </table></div>
-<div class="actions" style="margin:14px 0 28px"><button class="btn" type="submit">保存改动</button>
+<div class="actions" style="margin:12px 0 24px"><button class="btn" type="submit">保存改动</button>
   <a class="btn ghost" href="{{ url_for('extensions_page') }}#x-base">回到设置</a></div>
 </form>
 

@@ -2,30 +2,30 @@
 {% block title %}备份设置{% endblock %}
 {% block head %}<style>
 .sb{max-width:720px}
-.sb section{margin:0 0 44px}
-.sb .box{padding:20px 22px;border:1px solid var(--card-line);border-radius:var(--r-card);background:var(--surface);box-shadow:var(--shadow-sm);margin:0 0 18px}
+.sb section{margin:0 0 48px}
+.sb .box{padding:16px 24px;border:1px solid var(--card-line);border-radius:var(--r-card);background:var(--surface);box-shadow:var(--shadow-sm);margin:0 0 16px}
 .sb .box p:last-child{margin-bottom:0}
-.sb .code{font:600 clamp(18px,5.4vw,25px)/1.4 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.05em;margin:4px 0 10px;overflow-wrap:anywhere}
-.sb .kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 18px;margin:0 0 18px;font-size:15px}
+.sb .code{font:600 clamp(20px/28px,5.4vw,25px)/1.4 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.05em;margin:4px 0 8px;overflow-wrap:anywhere}
+.sb .kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 20px;margin:0 0 16px;font-size:16px}
 .sb .kv dt{color:var(--mute)}.sb .kv dd{margin:0}
 .sb .actions{margin-top:16px}.sb .actions form{margin:0}
-.sb .cin{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}.sb .cin input{flex:1 1 240px;min-width:0;width:auto}
-.sb .tick{display:flex;gap:10px;align-items:flex-start;margin:14px 0;color:var(--ink);font-size:15px;cursor:pointer}
-.sb .tick input{margin:5px 0 0;flex:none;width:auto}
-.sb .tick small{display:block;color:var(--mute);font-size:13px;line-height:1.65}
+.sb .cin{display:flex;flex-wrap:wrap;gap:12px;margin:12px 0}.sb .cin input{flex:1 1 240px;min-width:0;width:auto}
+.sb .tick{display:flex;gap:12px;align-items:flex-start;margin:12px 0;color:var(--ink);font-size:16px;cursor:pointer}
+.sb .tick input{margin:4px 0 0;flex:none;width:auto}
+.sb .tick small{display:block;color:var(--mute);font-size:14px;line-height:24px}
 .sb .how{list-style:none;margin:16px 0 0;padding:0;counter-reset:h}
-.sb .how>li{counter-increment:h;position:relative;padding:0 0 22px 44px}
+.sb .how>li{counter-increment:h;position:relative;padding:0 0 20px 48px}
 .sb .how>li::before{content:counter(h);position:absolute;left:0;top:0;width:28px;height:28px;border-radius:50%;border:2px solid var(--dusk);color:var(--dusk);display:grid;place-items:center;font-weight:700;font-size:14px}
-.sb .how b{display:block;font-size:16px;line-height:28px}
-.sb .how p{margin:4px 0 0;font-size:14.5px;line-height:1.75}
+.sb .how b{display:block;font-size:16px;line-height:24px}
+.sb .how p{margin:4px 0 0;font-size:14px;line-height:24px}
 .sb .how details{margin-top:8px}.sb summary{cursor:pointer}
-.sb code{background:var(--soft);padding:1px 6px;border-radius:4px;overflow-wrap:anywhere}
+.sb code{background:var(--soft);padding:1px 8px;border-radius:4px;overflow-wrap:anywhere}
 .sb .todo{margin:8px 0 0;padding-left:20px}
 </style>{% endblock %}
 {% block body %}
 <div class="sb">
 <h1>备份设置</h1>
-<p class="lede">骰子台词、叫法、功能与设置、自定义回复、道具、地点、抽取池、牌堆，都能存一份。换季、重装、改乱了，再拿回来。</p>
+<p class="lede">骰子台词、叫法、功能设置、自定义回复、道具、地点、抽取池、牌堆，都能存一份。换季、重装、改乱了，再拿回来。</p>
 
 {% if left and left.notes %}
 <div class="callout"><p style="margin:0"><b>有几样要你自己看一下：</b></p><ul class="todo">{% for n in left.notes %}<li>{{ n }}</li>{% endfor %}</ul></div>
@@ -86,7 +86,7 @@
   <form class="cin" method="post" action="{{ url_for('setbackup_find') }}">{{ csrf() }}<input type="text" name="code" placeholder="XXXX-XXXX-XXXX-XXXX" aria-label="恢复码" autocomplete="off" autocapitalize="characters" spellcheck="false" required><button class="btn" type="submit">找回</button></form>
   <p class="note">码丢了？长日bot 还在用的话，在上面「看恢复码」里就能看到。已经重装了，就到<a href="https://system.changri.work/#/faq#f-group" target="_blank" rel="noopener">交流群</a>找作者，核对是你本人以后补一个新的；机器人密钥和 QQ 小号要重新填，别的设置照样找得回来。</p>
   {% if undo %}
-  <div class="box" style="margin-top:18px"><p>{{ undo.made|datetimefmt }} 恢复过一次。觉得不对，可以退回到恢复之前的样子；那次新加进来的东西会留着。</p>
+  <div class="box" style="margin-top:16px"><p>{{ undo.made|datetimefmt }} 恢复过一次。觉得不对，可以退回到恢复之前的样子；那次新加进来的东西会留着。</p>
     <form method="post" action="{{ url_for('setbackup_undo') }}" onsubmit="return confirm('退回到恢复之前的样子？恢复以后又改过的，也会一起变回去。')">{{ csrf() }}<button class="btn ghost" type="submit">退回恢复之前</button></form></div>
   {% endif %}
 </section>

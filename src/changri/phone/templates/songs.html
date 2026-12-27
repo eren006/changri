@@ -19,19 +19,19 @@
       <select id="sgTo" name="to"><option value="0">大家</option>{% for o in others %}<option value="{{ o.id }}">{{ o.name }}</option>{% endfor %}</select>
       <label for="sgMsg">寄语（可不写）</label>
       <input id="sgMsg" name="message" maxlength="60" autocomplete="off">
-      <p style="color:var(--mute);font-size:13px">歌会以卡片的形式发到{{ where or '戏群' }}。今天已点 {{ used }}/{{ cap if cap > 0 else '不限' }}。{% if not has_ann %}（管理员还没设置戏群，点歌只发戏群）{% endif %}</p>
+      <p style="color:var(--mute);font-size:14px">歌会以卡片的形式发到{{ where or '戏群' }}。今天已点 {{ used }}/{{ cap if cap > 0 else '不限' }}。{% if not has_ann %}（管理员还没设置戏群，点歌只发戏群）{% endif %}</p>
       <button class="send" type="submit">点歌</button>
     </form>
     <style>
-      .sg-find{flex:none;min-height:40px;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:inherit;font:inherit;cursor:pointer}
-      .sg-list{display:flex;flex-direction:column;gap:6px;margin:10px 0 0}
-      .sg-item{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:12px;cursor:pointer;min-height:52px}
+      .sg-find{flex:none;min-height:40px;padding:0 16px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:inherit;font:inherit;cursor:pointer}
+      .sg-list{display:flex;flex-direction:column;gap:8px;margin:8px 0 0}
+      .sg-item{display:flex;align-items:center;gap:12px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;cursor:pointer;min-height:52px}
       .sg-item input{margin:0}
       .sg-item img{width:40px;height:40px;border-radius:8px;object-fit:cover;flex:none;background:var(--line)}
       .sg-item b{display:block;font-weight:600}
       .sg-item small{color:var(--mute)}
       .sg-item:has(input:checked){border-color:currentColor}
-      .sg-hint{color:var(--mute);font-size:13px;margin:8px 0 0}
+      .sg-hint{color:var(--mute);font-size:14px;margin:8px 0 0}
     </style>
     <script>
     (function () {
@@ -67,9 +67,9 @@
     </script>
     <div class="disc-label">最近大家点的歌</div>
     {% for r in recent %}
-    <div style="padding:10px 20px;border-bottom:1px solid var(--line)">
+    <div style="padding:12px 20px;border-bottom:1px solid var(--line)">
       <div><b>{{ r.title }}</b>{% if r.artist %} · {{ r.artist }}{% endif %}</div>
-      <div style="color:var(--mute);font-size:13px">{{ r.from_name or '—' }} → {{ r.to_name or '大家' }}{% if r.message %} · {{ r.message }}{% endif %}{% if r.url %} · <a href="{{ r.url }}" target="_blank" rel="noopener">听</a>{% endif %}</div>
+      <div style="color:var(--mute);font-size:14px">{{ r.from_name or '—' }} → {{ r.to_name or '大家' }}{% if r.message %} · {{ r.message }}{% endif %}{% if r.url %} · <a href="{{ r.url }}" target="_blank" rel="noopener">听</a>{% endif %}</div>
     </div>
     {% else %}<div class="empty">还没有人点歌。</div>{% endfor %}
   </div>

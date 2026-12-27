@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}功能与设置{% endblock %}
+{% block title %}功能{% endblock %}
 {% block body %}
 {% import "_rpg_icons.html" as ic %}
 {#- 设置框里开关、数字、选项后面的小星星：点一下加到总览最上面的「快速开关」，再点一下拿掉（作者 2026-12-13 要的） -#}
@@ -15,8 +15,8 @@
 /* 一句话组合设置：句子在标题下面，里面的下拉框、数字框跟字排在一行；总开关关着时句子变淡（照样能改） */
 .srow.sent{align-items:start}
 .srow.sent .sw{margin-top:2px}
-.sline{margin-top:6px;font-size:14px;line-height:2.3;color:var(--ink);font-weight:400}
-.sline .inl{display:inline-block;width:auto;min-width:0;margin:0 3px;padding:2px 6px;height:30px;font:inherit;font-size:14px;border:1px solid var(--field);border-radius:6px;background:var(--paper);color:var(--ink);vertical-align:baseline}
+.sline{margin-top:4px;font-size:14px;line-height:24px;color:var(--ink);font-weight:400}
+.sline .inl{display:inline-block;width:auto;min-width:0;margin:0 4px;padding:2px 8px;height:30px;font:inherit;font-size:14px;border:1px solid var(--field);border-radius:8px;background:var(--paper);color:var(--ink);vertical-align:baseline}
 .sline input.inl[type=number]{width:62px;text-align:right}
 .sline .inl-n{white-space:nowrap}
 .srow.sent:has(.sw input[type=checkbox]:not(:checked)) .sline{opacity:.5}
@@ -26,22 +26,23 @@
 .sw.on button{background:var(--ok)} .sw.on button::after{transform:translateX(20px)}
 .sw button:disabled{opacity:.5;cursor:not-allowed}
 .sw button:focus-visible{outline:2px solid var(--dusk);outline-offset:2px}
-.ext{scroll-margin-top:24px;border:1px solid var(--card-line);box-shadow:var(--shadow-sm);border-radius:var(--r-card);background:var(--surface);padding:20px 24px;margin:0 0 16px}
+.ext{scroll-margin-top:24px;border:1px solid var(--card-line);box-shadow:var(--shadow-sm);border-radius:var(--r-card);background:var(--surface);padding:16px 24px;margin:0 0 16px}
+.ext:target{border-color:var(--dusk);box-shadow:0 0 0 2px var(--dusk)}   /* 从左边菜单「更多（未开启）」点过来的那一张 */
 .ext .head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .ext .head h3{margin:0;font-size:16px}
-.ext .ver{color:var(--mute);font-size:13.5px}
-.tag{font-size:12px;border:1px solid var(--line);border-radius:4px;padding:1px 7px;color:var(--mute)}
+.ext .ver{color:var(--mute);font-size:14px}
+.tag{font-size:12px;line-height:20px;border:1px solid var(--line);border-radius:4px;padding:1px 8px;color:var(--mute)}
 .tag.dk-season{color:var(--warn);border-color:currentColor}.tag.dk-player{color:var(--ok, var(--ink));border-color:currentColor}
-.ext dl{display:grid;grid-template-columns:auto 1fr;gap:6px 18px;margin:12px 0 0;font-size:14px}
+.ext dl{display:grid;grid-template-columns:auto 1fr;gap:4px 20px;margin:12px 0 0;font-size:14px}
 .ext dt{color:var(--mute)} .ext dd{margin:0}
 .acts{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 0}
-.setdlg{border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink);padding:22px 24px;width:min(680px,calc(100vw - 32px));max-height:86vh;overflow:auto}
+.setdlg{border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink);padding:16px 24px;width:min(680px,calc(100vw - 32px));max-height:86vh;overflow:auto}
 .setlist{display:block}
-.srow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 18px;align-items:center;padding:13px 0;border-top:1px solid var(--line)}
+.srow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 20px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
 .srow:first-child{border-top:0}
 .srow .sl{display:block;margin:0;color:var(--ink);cursor:pointer}
-.srow .sl b{display:block;font-weight:600;font-size:14.5px;line-height:1.45}
-.srow .sl .d{display:block;margin-top:3px;font-size:12.5px;color:var(--mute);font-weight:400;line-height:1.5}
+.srow .sl b{display:block;font-weight:600;font-size:14px;line-height:24px}
+.srow .sl .d{display:block;margin-top:4px;font-size:14px;color:var(--mute);font-weight:400;line-height:24px}
 .srow .sc{display:flex;align-items:center;gap:8px}
 .srow .sc input[type=number]{width:110px;text-align:right}
 .srow .sc select{min-width:140px}
@@ -51,14 +52,14 @@
 .srow.stack .sc input{width:100%}
 .srow .sw{justify-self:end}
 /* 数量公告「哪些要播报」：每一类一个小开关，排成格子 */
-.kgrid .kstate{margin:2px 0 4px;padding:5px 12px;border-radius:999px;background:var(--soft);font-size:13px;line-height:1.5;justify-self:start}
+.kgrid .kstate{margin:2px 0 4px;padding:4px 12px;border-radius:999px;background:var(--soft);font-size:14px;line-height:24px;justify-self:start}
 .kgrid .kg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 @media (max-width:600px){.kgrid .kg{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.kgrid .k{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);font-size:14.5px;cursor:pointer}
+.kgrid .k{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);font-size:14px;cursor:pointer}
 .kgrid .k:has(input:not(:checked)) span:first-child{color:var(--mute)}
 .kgrid .kbulk{display:flex;gap:8px;margin-top:2px}
 /* 快速开关的小星星：空心 = 没加，实心黄 = 加到了总览的「快速开关」 */
-.srow.pk{grid-template-columns:minmax(0,1fr) auto 32px;gap:6px 10px}
+.srow.pk{grid-template-columns:minmax(0,1fr) auto 32px;gap:4px 12px}
 .fav{all:unset;box-sizing:border-box;width:32px;height:32px;display:inline-grid;place-items:center;border-radius:8px;cursor:pointer;color:var(--mute);justify-self:end}
 .fav svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;transition:transform .15s}
 .fav:hover{background:var(--soft);color:var(--ink)}
@@ -66,20 +67,20 @@
 .fav.on{color:#e0a100}.fav.on svg{fill:currentColor}
 .fav.pop svg{transform:scale(1.25)}
 @media (prefers-reduced-motion: reduce){.fav svg{transition:none}.fav.pop svg{transform:none}}
-.setdlg .actions.stick{position:sticky;bottom:-22px;margin:8px -24px -22px;padding:12px 24px;background:var(--paper);border-top:1px solid var(--line)}
-@media(max-width:720px){.setdlg{width:calc(100vw - 16px);max-height:90vh;padding:16px 16px}.setdlg .actions.stick{bottom:-16px;margin:8px -16px -16px;padding:12px 16px}.srow .sc input[type=number]{width:96px}}
+.setdlg .actions.stick{position:sticky;bottom:-16px;margin:8px -24px -16px;padding:16px 24px;background:var(--paper);border-top:1px solid var(--line)}
+@media(max-width:720px){.setdlg{width:calc(100vw - 16px);max-height:90vh;padding:12px 16px}.setdlg .actions.stick{bottom:-12px;margin:8px -16px -12px;padding:12px 16px}.srow .sc input[type=number]{width:96px}}
 .setdlg::backdrop{background:rgba(20,20,40,.45)}
 .tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:0 0 16px}
-.tabs a{padding:8px 18px;text-decoration:none;color:var(--ink);border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs a{padding:12px 20px;text-decoration:none;color:var(--ink);border-bottom:2px solid transparent;margin-bottom:-1px}
 .tabs a[aria-current="page"]{color:var(--dusk);border-bottom-color:var(--dusk)}
 .bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:0 0 16px}
-.bar input[type=search]{padding:6px 10px;border:1px solid var(--field);border-radius:6px;background:var(--surface);color:var(--ink);min-width:180px}
-.warnbox{border:1px solid var(--warn);border-radius:8px;padding:10px 14px;margin:0 0 16px;background:color-mix(in srgb,var(--warn) 10%,transparent)}
-.field{margin:12px 0}.field label{display:block;font-weight:600;margin-bottom:3px}.field .d{color:var(--mute);font-size:13px;margin:0 0 4px}
-.field input[type=text],.field input[type=number],.field textarea,.field select{width:100%;max-width:560px;padding:6px 10px;border:1px solid var(--field);border-radius:6px;background:var(--paper);color:var(--ink);font:inherit}
+.bar input[type=search]{padding:4px 12px;border:1px solid var(--field);border-radius:8px;background:var(--surface);color:var(--ink);min-width:180px}
+.warnbox{border:1px solid var(--warn);border-radius:8px;padding:12px 16px;margin:0 0 16px;background:color-mix(in srgb,var(--warn) 10%,transparent)}
+.field{margin:12px 0}.field label{display:block;font-weight:600;margin-bottom:4px}.field .d{color:var(--mute);font-size:14px;margin:0 0 4px}
+.field input[type=text],.field input[type=number],.field textarea,.field select{width:100%;max-width:560px;padding:4px 12px;border:1px solid var(--field);border-radius:8px;background:var(--paper);color:var(--ink);font:inherit}
 </style>
 
-<h1>功能与设置</h1>
+<h1>功能</h1>
 <p class="lede">每个功能一张卡片：核心功能一直开着，官方扩展和你自己的扩展有开关。点「进入设置」改这个功能的设置，点「打开管理页」看这个功能的数据。你自己的扩展放进 <code>extensions/</code> 文件夹，或在这里上传。</p>
 
 <div class="ui"><div class="btns" style="margin:0 0 16px">
@@ -113,8 +114,8 @@
 {% endif %}
 
 <nav class="tabs" aria-label="扩展分页">
-  <a href="{{ url_for('extensions_page') }}" {% if cur == 'core' and tab not in ('ai', 'api') %}aria-current="page"{% endif %}>核心功能</a>
   <a href="{{ url_for('extensions_page', tab='aux') }}" {% if tab == 'aux' %}aria-current="page"{% endif %}>辅助功能</a>
+  <a href="{{ url_for('extensions_page') }}" {% if cur == 'core' and tab not in ('ai', 'api') %}aria-current="page"{% endif %}>核心功能</a>
   <a href="{{ url_for('extensions_page', tab='custom') }}" {% if tab == 'custom' %}aria-current="page"{% endif %}>个性化模块</a>
   <a href="{{ url_for('extensions_page', tab='api') }}" {% if tab == 'api' %}aria-current="page"{% endif %}>插件接口</a>
   <a href="{{ url_for('extensions_page', tab='ai') }}" {% if tab == 'ai' %}aria-current="page"{% endif %}>给 AI 的模板</a>
@@ -122,22 +123,22 @@
 
 {% if tab == 'api' %}
 <style>
-.ready{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;margin:0 0 28px}
-.ready .card{border:1px solid var(--card-line);box-shadow:var(--shadow-sm);border-radius:var(--r-card);background:var(--surface);padding:16px 18px;display:flex;flex-direction:column;gap:8px}
-.ready h3{margin:0;font-size:15.5px}
-.ready p{margin:0;font-size:13.5px;color:var(--mute);line-height:1.55;flex:1}
+.ready{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;margin:0 0 24px}
+.ready .card{border:1px solid var(--card-line);box-shadow:var(--shadow-sm);border-radius:var(--r-card);background:var(--surface);padding:12px 20px;display:flex;flex-direction:column;gap:8px}
+.ready h3{margin:0;font-size:16px}
+.ready p{margin:0;font-size:14px;color:var(--mute);line-height:24px;flex:1}
 .ready .acts{margin:4px 0 0;align-items:center}
-.apihead{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:0 0 10px}
-.apihead h2{margin:0;font-size:17px}
-.apinav{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px}
-.apinav a{font-size:13px;border:1px solid var(--line);border-radius:999px;padding:3px 11px;text-decoration:none;color:var(--ink);background:var(--surface)}
-.ui .apisec{margin:0 0 22px;padding:0;border:0}
-.apisec h3{font-size:14.5px;margin:0 0 8px;color:var(--mute);font-weight:600;scroll-margin-top:16px}
-.api{border:1px solid var(--card-line);border-radius:10px;background:var(--surface);padding:12px 16px;margin:0 0 8px}
-.api code.sig{display:block;font:13px/1.5 ui-monospace,Menlo,monospace;color:var(--dusk);overflow-wrap:anywhere;background:none;padding:0}
-.api .d{margin:6px 0 0;font-size:13.5px;line-height:1.6}
-.api pre{position:relative;margin:8px 0 0;padding:8px 56px 8px 12px;border-radius:8px;background:var(--paper);border:1px solid var(--line);font:12.5px/1.55 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
-.api pre button{position:absolute;top:5px;right:5px;font-size:12px;padding:1px 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--mute);cursor:pointer}
+.apihead{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:0 0 8px}
+.apihead h2{margin:0;font-size:16px}
+.apinav{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.apinav a{font-size:14px;border:1px solid var(--line);border-radius:999px;padding:4px 12px;text-decoration:none;color:var(--ink);background:var(--surface)}
+.ui .apisec{margin:0 0 20px;padding:0;border:0}
+.apisec h3{font-size:14px;margin:0 0 8px;color:var(--mute);font-weight:600;scroll-margin-top:16px}
+.api{border:1px solid var(--card-line);border-radius:8px;background:var(--surface);padding:12px 16px;margin:0 0 8px}
+.api code.sig{display:block;font:14px/24px ui-monospace,Menlo,monospace;color:var(--dusk);overflow-wrap:anywhere;background:none;padding:0}
+.api .d{margin:4px 0 0;font-size:14px;line-height:24px}
+.api pre{position:relative;margin:8px 0 0;padding:8px 48px 8px 12px;border-radius:8px;background:var(--paper);border:1px solid var(--line);font:12px/20px ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.api pre button{position:absolute;top:5px;right:5px;font-size:12px;line-height:20px;padding:1px 8px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--mute);cursor:pointer}
 #apiempty{display:none}
 </style>
 
@@ -149,7 +150,7 @@
   <div class="card">
     <h3>{{ r.name }}</h3>
     <p>{{ r.description }}</p>
-    {% if r.data_kinds %}<p style="margin:4px 0 0;display:flex;gap:6px;flex-wrap:wrap">{% for dk in r.data_kinds %}<span class="tag dk-{{ dk.key }}">{{ dk.text }}</span>{% endfor %}</p>{% endif %}
+    {% if r.data_kinds %}<p style="margin:4px 0 0;display:flex;gap:8px;flex-wrap:wrap">{% for dk in r.data_kinds %}<span class="tag dk-{{ dk.key }}">{{ dk.text }}</span>{% endfor %}</p>{% endif %}
     <div class="acts">
       {% if owner %}
       <form method="post" action="{{ url_for('extensions_ready_install', ext_id=r.id) }}" style="margin:0"{% if r.installed %} onsubmit="return confirm('已经装过「{{ r.name }}」。用现成的版本覆盖？你改过的代码会被换掉，设置和存的数据会保留。')"{% endif %}>{{ csrf() }}
@@ -191,7 +192,7 @@ function copyEx(b){var s=b.previousElementSibling;copyText(s.textContent,b,s);}
 <div class="bar"><button class="btn" type="button" onclick="var t=document.getElementById('aip');copyText(t.value,this,t)">复制全部</button>
   <a class="btn ghost" href="{{ url_for('extensions_ai_prompt') }}">下载成文件</a>
   <a class="btn ghost" href="{{ url_for('extensions_skeleton') }}">下载骨架 zip</a></div>
-<textarea id="aip" readonly style="width:100%;height:420px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:13px/1.55 ui-monospace,Menlo,monospace">{{ ai_prompt }}</textarea>
+<textarea id="aip" readonly style="width:100%;height:420px;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:14px/24px ui-monospace,Menlo,monospace">{{ ai_prompt }}</textarea>
 {% else %}
 {% if tab == 'aux' %}<p class="note" style="margin:0 0 12px">辅助功能可以开关：官方扩展和你自己装的扩展。关着的功能，对应的指令和后台页面都不会出现。<a href="{{ url_for('features_help') }}#g-aux">看每个功能是干嘛的</a></p>
 {% elif tab == 'custom' %}<p class="note" style="margin:0 0 12px">个性化模块是别人点名要的、非常小的定制功能，平时用不上。<b>每个都默认关着</b>，点「全部恢复默认设置」时也会全部关回去；要用哪个自己打开开关，马上生效。<a href="{{ url_for('modules_help') }}">看每个模块是干嘛的</a></p>
@@ -200,7 +201,7 @@ function copyEx(b){var s=b.previousElementSibling;copyText(s.textContent,b,s);}
   {% if owner and cur == 'aux' %}
   <form method="post" action="{{ url_for('extensions_upload') }}" enctype="multipart/form-data" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">{{ csrf() }}
     <input type="file" name="file" accept=".zip" aria-label="选择扩展压缩包" required>
-    <label style="font-size:13.5px"><input type="checkbox" name="replace" value="1"> 覆盖已有的同名扩展</label>
+    <label style="font-size:14px"><input type="checkbox" name="replace" value="1"> 覆盖已有的同名扩展</label>
     <button class="btn" type="submit">上传扩展</button>
   </form>
   {% endif %}
@@ -220,29 +221,30 @@ function copyEx(b){var s=b.previousElementSibling;copyText(s.textContent,b,s);}
     <h3>{{ it.name }}</h3><span class="ver">{{ it.version }}</span>
     <span class="tag">{{ {'core': '核心', 'official': '官方'}.get(it.kind, '自己的') }}</span>{% for dk in it.data_kinds or [] %}<span class="tag dk-{{ dk.key }}" title="看代码里用了哪种存数据的接口自动标的">{{ dk.text }}</span>{% endfor %}
     {% if it.load_error %}<span class="dot bad"></span><span style="color:var(--bad)">{{ it.load_error }}</span>{% endif %}
-    {% if it.warnings %}<details style="flex-basis:100%"><summary style="color:var(--warn);cursor:pointer">代码里有 {{ it.warnings|length }} 处要留意</summary><ul style="margin:6px 0 0;padding-left:20px;font-size:13px">{% for w in it.warnings %}<li>{{ w }}</li>{% endfor %}</ul></details>{% endif %}
+    {% if it.warnings %}<details style="flex-basis:100%"><summary style="color:var(--warn);cursor:pointer">代码里有 {{ it.warnings|length }} 处要留意</summary><ul style="margin:4px 0 0;padding-left:20px;font-size:14px">{% for w in it.warnings %}<li>{{ w }}</li>{% endfor %}</ul></details>{% endif %}
     {% if it.kind == 'user' and not owner %}<span class="note">自己上传的扩展，只有主账号能开关和改设置。请主账号来操作。</span>{% endif %}
     {% if it.kind == 'user' and owner %}
     <form method="post" action="{{ url_for('extensions_delete', ext_id=it.id) }}" style="margin-left:auto" onsubmit="return confirm('删除扩展「{{ it.name }}」的文件？它的设置数据会保留。')">{{ csrf() }}<button class="linkbtn">删除</button></form>
     {% endif %}
   </div>
+  {% if it.left %}<p class="note" style="margin:8px 0 8px;color:var(--warn)">{{ it.left }}</p>{% endif %}
   <div class="acts">
     {% if it.fields or (it.settings and owner) %}<button class="btn sm" type="button" onclick="document.getElementById('set-{{ it.id }}').showModal()">进入设置</button>{% endif %}
-    {% for ep, label in it.links %}{% if ep not in disabled_nav or it.enabled %}<a class="btn sm ghost" href="{{ url_for(ep) }}">{{ label }}</a>{% endif %}{% endfor %}
+    {% for ep, label in it.links %}{% if it.enabled or (it.nav and ep not in disabled_nav) %}<a class="btn sm ghost" href="{{ url_for(ep) }}">{{ label }}</a>{% endif %}{% endfor %}
     {% if it.id in help_ids %}<a class="btn sm ghost" href="{{ url_for('modules_help') if it.group == 'custom' else url_for('features_help') }}#{{ 'm' if it.group == 'custom' else 'f' }}-{{ it.id }}">这是干嘛的？</a>{% endif %}
   </div>
   {% if it.fields or (it.settings and owner) %}
   <dialog id="set-{{ it.id }}" class="setdlg">
     <form method="post" action="{{ url_for('settings_save', group=it.settings_group) if it.fields else url_for('extensions_settings', ext_id=it.id) }}">{{ csrf() }}
-      <h3 style="margin:0 0 2px;font:700 19px var(--serif)">{{ it.name }}的设置</h3>
+      <h3 style="margin:0 0 2px;font:700 20px/28px var(--serif)">{{ it.name }}的设置</h3>
       <p class="note" style="margin:0 0 8px">保存后机器人马上按新设置运行。{% if it.fields %}<a href="{{ url_for('manual_page') }}#c-{{ it.id }}">每一项是干嘛的？看手册</a>{% endif %}</p>
       {% if it.fields %}
       {% set was = {} %}{% for f in it.fields %}{% if f.kind == 'grid' %}{% for g in f.boxes %}{% if was.update({g.key: '1' if g.checked else '0'}) %}{% endif %}{% endfor %}{% elif was.update({f.key: ('1' if f.checked else '0') if f.kind in ('bool', 'sentence') else f.value|string}) %}{% endif %}{% for p in f.parts or [] if p is not string %}{% if was.update({p.key: p.value|string}) %}{% endif %}{% endfor %}{% endfor %}
       <input type="hidden" name="_was" value="{{ was|tojson|forceescape }}">
       <div class="setlist">
         {% for f in it.fields %}
-        {% if f.sub %}<h4 style="margin:14px 0 2px;font-size:14px;color:var(--mute)">{{ f.sub }}</h4>{% endif %}
-        {% if f.advanced and not (loop.previtem and loop.previtem.advanced) %}<details class="adv" style="margin:-4px 0 6px;padding:2px 0 2px 12px;border-left:2px solid var(--line)"><summary style="cursor:pointer;color:var(--mute);font-size:13px;padding:4px 0">{{ f.advanced }}</summary>{% endif %}
+        {% if f.sub %}<h4 style="margin:12px 0 2px;font-size:14px;color:var(--mute)">{{ f.sub }}</h4>{% endif %}
+        {% if f.advanced and not (loop.previtem and loop.previtem.advanced) %}<details class="adv" style="margin:-4px 0 4px;padding:2px 0 2px 12px;border-left:2px solid var(--line)"><summary style="cursor:pointer;color:var(--mute);font-size:14px;padding:4px 0">{{ f.advanced }}</summary>{% endif %}
         {% if f.kind == 'sentence' %}
         <div class="srow pk sent"><div class="sl"><b>{{ f.label }}</b><div class="sline">{{ sentence(f) }}</div></div>
           <label class="sw"><input type="checkbox" id="{{ f.key }}" name="{{ f.key }}" value="1" {{ 'checked' if f.checked }} aria-label="{{ f.label }}"><input type="hidden" name="{{ f.key }}" value="0"><i></i></label>{{ star(f) }}</div>
@@ -265,7 +267,7 @@ function copyEx(b){var s=b.previousElementSibling;copyText(s.textContent,b,s);}
           {% else %}<div class="sc"><input id="{{ f.key }}" type="text" name="{{ f.key }}" value="{{ f.value }}"></div>{% endif %}</div>
         {% endif %}
         {% if f.advanced and not (loop.nextitem and loop.nextitem.advanced) %}</details>
-        {% if f.key.startswith('announce_frequency_') %}<p class="note" style="margin:0 0 8px;font-size:13px">公告里的数字数错了？<a href="{{ url_for('record_counts_page') }}">看看、改改现在数到第几次</a></p>{% endif %}{% endif %}
+        {% if f.key.startswith('announce_frequency_') %}<p class="note" style="margin:0 0 8px;font-size:14px">公告里的数字数错了？<a href="{{ url_for('record_counts_page') }}">看看、改改现在数到第几次</a></p>{% endif %}{% endif %}
         {% endfor %}
       </div>
       {% else %}

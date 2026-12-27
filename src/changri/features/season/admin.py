@@ -55,12 +55,12 @@ def register(app, login_required):
     @app.route("/season")
     @login_required
     def season_page():
-        from changri.core import entrance as entrance_core
+        from changri.core import entrance as entrance_core, extensions
         _ending_note()
         return render_template("season.html", running=season_core.running(), phase=season_core.phase(), day=season_core.day_label(),
                                auto=get_config("auto_day") == "1", booked=season_core.booked(), past=[x for x in season_core.all_seasons() if x["status"] == "ended"], archived=seasonarchive.archived_ids(), cal=season_core.month_grid(request.args.get("cal", "")), cal_line=season_core.upcoming_line(), report=_report_ctx(),
                                preview=season_core.wipe_preview(), stage=entrance_core.get_stage(), queue=entrance_core.queue(),
-                               ent_state=entrance_core.state(), ent_cur=entrance_core.current(), npcs=npc_core.listing())
+                               ent_on=extensions.is_enabled("entrance"), ent_state=entrance_core.state(), ent_cur=entrance_core.current(), npcs=npc_core.listing())
 
     @app.post("/season/entrance/<act>")
     @login_required
@@ -183,7 +183,7 @@ def register(app, login_required):
         from changri.core import seasonview
         return render_template("season_view.html", s=s, arc=arc, players=players, poster_idx=poster_idx, counts=arc["summary"].get("counts", {}) if arc else {},
                                has_letters=any(p.get("letter_sent") or p.get("letter_recv") for p in players),
-                               rooms=arc["rooms"] if arc else [], sv_on=seasonview.is_published(season_id), sv_url=seasonview.url(season_id),
+                               rooms=arc["rooms"] if arc else [], pp=arc["summary"].get("pairpick") if arc else None, sv_on=seasonview.is_published(season_id), sv_url=seasonview.url(season_id),
                                sv_why=seasonview.why_no_url(), sv_skin=seasonview.skin(season_id), sv_skins=seasonview.SKINS)
 
     @app.post("/season/<int:season_id>/view")

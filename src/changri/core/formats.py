@@ -69,7 +69,7 @@ ENTRIES: list[tuple[str, Callable[[], bool], str]] = [
     ("关系线", _relations, "拉线 对方名 内容\n例：拉线 张三 那天在花园里，你递给我一把伞……\n\n查看：查看关系线（列表）／查看关系线 名字（细节）\n撤回：撤回关系 对方名 内容里的一句"),
     ("公知", _sheet("gongzhi"), "提交公知 你的内容（可以同时发图片）\n重复提交会覆盖上一次。\n\n查看：查看公知／查看公知 名字／查看公知 全部（后面加「图片」发长图）"),
     ("二表", _sheet("erbiao"), "提交二表 你的内容（可以同时发图片）\n重复提交会覆盖上一次。二表只有本人和管理员能看。\n\n查看：查看二表"),
-    ("心愿", _ext("wishes"), "挂心愿 地点 时间 内容 | 昵称（昵称可以不写，不写就不用打竖线）\n例：挂心愿 花园 1400-1500 一起散步 | 神秘人A\n"
+    ("心愿", _ext("wishes"), "挂心愿 地点 内容 时间 | 昵称（昵称可以不写，不写就不用打竖线）\n例：挂心愿 花园 一起散步 1400-1500 | 神秘人A\n"
      "（昵称最多 10 个字；对外只显示性别和昵称，不显示真名；24 小时没人摘自动消失）\n\n看心愿／摘心愿 编号／撤心愿 编号（编号可以不写）"),
     ("发帖", _ext("forum"), "发帖 内容（用角色名署名）\n想换个署名：发帖 署名：路人甲 内容\n例：发帖 署名：路人甲 今天天气真好！\n（管理员打开「主帖可以带图」后，发帖时能一起带图，最多 3 张；回帖不能带图）\n\n"
      "回帖 贴号 内容（「回复帖子」也行）\n想引用某一楼、换个署名，写在内容前面\n例：回帖 001 你说得对！\n　　回帖 001 引用2 署名：路人乙 同意\n"
@@ -163,13 +163,15 @@ def menu_text(names: list[str]) -> str:
             "想看带例子的完整写法：发「格式短信」「格式心动信」这样\n现在可用：" + "、".join(names))
 
 
-# 「我的」：自己的东西集中在一处，一排按钮随时点。(按钮上的字, 点了发的指令, 开没开)。只列开着的功能。
+# 「我的」里能查的东西。常用的几个直接挂在「我的」下面（core/minecard.py），其余的在「更多」里。(按钮上的字, 点了发的指令, 开没开)。只列开着的功能。
 MINE: list[tuple[str, str, Callable[[], bool]]] = [
+    ("改资料", "改资料", _always),
     ("角色卡", "名片", _always),             # 用「名片」：「角色卡」在跑团模块里也是指令；常规功能，商城关着也能看
     ("时间线", "时间线", _always),
     ("待回", "我的待回", _always),
     ("数量", "我的数量", _always),
     ("统计", "本场统计", _always),
+    ("复盘", "复盘", _always),
     ("关系线", "查看关系线", _relations),
     ("心动信", "我的心动信", _lovemail),
     ("匿名", "我的匿名", _always),
@@ -182,18 +184,20 @@ MINE: list[tuple[str, str, Callable[[], bool]]] = [
 
 # 「我的」速查里每条的一句话说明（照老系统「我的」：说明 + 用法）
 MINE_DESC = {
+    "改资料": "改名字、性别、年龄、皮相、签名、简称",
     "名片": "角色卡：档案、属性",
     "时间线": "今天的约会安排；看某天「时间线 D2」，看全部「完整时间线」",
     "我的待回": "开场了还没进的群、进行中的房间、要你同意的改时间和加入申请、轮到你回的关系线、今天的心动信",
     "我的数量": "今天发起的约会/电话/短信/礼物/心愿次数，以及全服今天的总数",
     "本场统计": "这一场 RP 你的互动数据",
+    "复盘": "回看已经结束的场次，点哪一场看哪一场",
     "查看关系线": "你和别人之间的关系线",
     "我的心动信": "收到和寄出的心动信",
     "我的匿名": "匿名找过你的人、你在用的匿名（只能在个人群看）",
     "背包": "你有的物品和货币",
     "我的图鉴": "逛礼品店收集到的礼物（可以无限送）",
     "手机码": "打开小手机的登录码",
-    "我的群": "你绑了哪些群",
+    "我的群": "你绑了哪些群；想换个人群发「换绑码」",
 }
 
 
@@ -216,25 +220,71 @@ def anon_card(ov: dict) -> tuple[str, list]:
     return "\n".join(lines), btns[:10]
 
 
-def mine_text() -> str:
-    return "\n".join(f"· {cmd}：{tr(MINE_DESC.get(cmd, label))}" for label, cmd in mine())
+def mine_text(items: list[tuple[str, str]] | None = None) -> str:
+    return "\n".join(f"· {cmd}：{tr(MINE_DESC.get(cmd, label))}" for label, cmd in (mine() if items is None else items))
+
+
+def mine_more() -> list[tuple[str, str]]:
+    """「我的」里点「更多」：「我的」下面没有直接放按钮的那些（core/minecard.nav）。"""
+    from . import minecard
+    shown = {b.cmd for b in minecard.nav()}
+    return [x for x in mine() if x[1] not in shown]
 
 
 def mine() -> list[tuple[str, str]]:
     return [(label, cmd) for label, cmd, on in MINE if on()]
 
 
+def _signin() -> bool:
+    """「每日签到」是现成插件（extdocs/现成插件/daily_signin），装了、打开了才有。"""
+    from . import extensions
+    return extensions.user_is_enabled("daily_signin")
+
+
+# 「去玩」：玩的东西集中在一处，以前只能自己打字，很多人不知道有（作者 2026-12-26 要）。
+# (按钮上的字, 指令, 点了是不是直接发出, 一句话说明, 开没开)。要接着写内容的、会用掉次数的只填进输入框。
+PLAY: list[tuple[str, str, bool, str, Callable[[], bool]]] = [
+    ("签到", "签到", True, "每天一次", _signin),
+    ("礼品店", "礼品店", True, "逛一逛，随机收进一件礼物", _ext("giftshop")),
+    ("商城", "商城", True, "用货币买东西", _ext("rpg")),
+    ("抽取", "抽取 ", False, "抽奖品，会用掉一次抽取次数；后面可以写池子的名字", _ext("gacha")),
+    ("抽卡", "抽卡", True, "看看有哪些牌堆可以抽", _ext("decks")),
+    ("漂流瓶", "漂流瓶 ", False, "扔一个瓶子，后面写想说的话", _ext("bottle")),
+    ("点歌", "点歌 ", False, "后面写歌名，会发到戏群", _ext("song")),
+    ("地点", "地点", True, "看可以去的地方", _ext("places")),
+]
+
+
+def play() -> list[tuple[str, str, bool, str]]:
+    return [(tr(label), cmd, enter, tr(desc)) for label, cmd, enter, desc, on in PLAY if on()]
+
+
+def play_text() -> str:
+    items = play()
+    if not items:
+        return "现在没有开着的玩法，等管理员打开再来看看。"
+    return "🎲 去玩（点按钮，或者直接发指令）\n" + "\n".join(f"· {label}：{desc}" for label, _c, _e, desc in items)
+
+
 # 「帮助」：最上层的入口，记住这一个词就行，别的都从这里点进去（作者定，2026-11-22）。
 # (按钮上的字, 点了发的指令, 一句话说明, 开没开)。只列开着的功能；顺序 = 按钮顺序。
+def _backstage() -> bool:
+    from .announce import get_backstage
+    return get_backstage() is not None
+
+
 HUB: list[tuple[str, str, str, Callable[[], bool]]] = [
     ("格式", "格式", "短信、约会、拉线、交公知……各种指令怎么写", _always),
-    ("我的", "我的", "角色卡、待回、数量这些自查", _always),
+    ("我的", "我的", "等你办的事、下一场、今天的数量", _always),
+    ("看数量", "我的数量", "今天约会、电话、短信、礼物各用了几次，还能用几次", _always),
     ("时间线", "时间线", "今天的约会安排（时间线 D2 看某天，完整时间线看全部）", _always),
     ("看公知", "查看公知", "公知（开放展示以后能看所有人的）", _ext("relations")),
     ("看关系线", "查看关系线", "你和别人之间的关系线", _relations),
     ("好友列表", "好友列表", "所有嘉宾；点名字发短信、送礼、约会……", _always),
     ("看心愿", "看心愿", "现在挂着的心愿", _ext("wishes")),
     ("看帖子", "查看帖子", "最近的帖子", _ext("forum")),
+    ("去玩", "去玩", "礼品店、商城、抽取、漂流瓶、点歌这些，开着的都在里面", lambda: bool(play())),
+    ("找管理员", "找管理员", "把你想说的话转给管理员", _backstage),
 ]
 
 
@@ -305,36 +355,49 @@ def qq_needed() -> bool:
     return get_config("qqlink_on", "0") == "1"
 
 
-def setup_step(role, head: str) -> str:
-    """建角色 / 认群之后的下一步。三步走完才发完整回执：① 建角色或认群 ② 绑定QQ ③ 回执。
-    还没绑 QQ → 只提示第 2 步（不管用没用 QQ 小号都一样；绑好才发回执，免得回执发两遍，或者玩家看完回执就漏了绑 QQ）；已经绑过的直接发完整回执。"""
+def setup_step(role) -> tuple[str, str, list, str]:
+    """建角色 / 认群之后发什么：一次只说一件事（作者 2026-12-26 定，以前最后是一张很长的回执）。
+    还没绑 QQ：只请 TA 填 QQ 号；绑过了：发最后那张短卡片（welcome）。返回 (正文, 排好版的正文, 按钮, 发不了按钮时的文字)。"""
     from . import roles
-    if not roles.qqs_of_role(role["id"]):
-        why = "房间群里说话要靠它认出你，不绑不算到场" if qq_needed() else "之后认人、记戏都靠它"
-        return (f"{head}\n\n第 2 步：在这个群里发「绑定QQ 你的QQ号」（填你自己正在用的 QQ 号，{why}）。\n"
-                "绑好以后发给你完整的角色回执。")
-    return welcome(role, head)
+    from .buttons import Btn, card
+    if roles.qqs_of_role(role["id"]):
+        return welcome(role)
+    head = f"✅ {role['name']} 来了，这个群以后就是你的个人群。"
+    body = "还差一步：填你正在用的 QQ 号。" + ("不填的话，在房间群里说话认不出是你。" if qq_needed() else "")
+    return f"{head}\n{body}", card(head, [], [body]), [Btn("填 QQ 号", "绑定QQ ", enter=False)], f"{head}\n{body}\n发「绑定QQ 你的QQ号」。"
 
 
-def welcome(role, head: str = "") -> str:
-    """建角色的最后一步：完整回执（个人群、QQ、初始档案 + 接下来能填什么）。只列开着的功能。
-    名字写错了可以自己发「修改名字 新名字」改（HELP 里有）。"""
-    from . import charprofile, extensions, roles
-    from .db import get_config
-    qqs = roles.qqs_of_role(role["id"])
-    lines = [head or f"✅ 角色「{role['name']}」创建好了，这个群就是你的个人群。"] + ([f"🔗 绑定的 QQ：{'、'.join(qqs)}"] if qqs else []) + ["", "你的初始档案：", *charprofile.summary_lines(role),
-             "", tr(charprofile.HELP), "", "📎 其他可以填的："]
-    from . import sheets
-    if extensions.is_enabled("relations") and sheets.enabled("gongzhi"):
-        lines.append("  提交公知 内容（可以带图，重复提交会覆盖）")
-    if extensions.is_enabled("relations") and sheets.enabled("erbiao"):
-        lines.append("  提交二表 内容（可以带图，重复提交会覆盖）")
-    if get_config("dice_enabled", "1") == "1":
-        lines.append("  录属性 力量60 敏捷70（跑团检定用，可以一次写多项）")
-    if extensions.is_enabled("phone"):
-        lines.append("  手机码：打开小手机，在「我的」里改微信名、换头像")
-    lines.append("  换绑码：以后要换个人群时用")
-    lines += ["", "📋 发「我的」随时查看时间线、待回、数量这些自查。",
-              "👥 发「好友列表」看所有角色、点名字跟 TA 互动，「查看皮相墙」看大家的皮相。",
-              f"📝 发「格式」看短信、{tr('约会')}等指令怎么写。"]
-    return "\n".join(lines)
+def welcome(role) -> tuple[str, str, list, str]:
+    """都建好了：默认资料一行，下面最多三个按钮（看看有谁 / 交公知 / 开小手机），只出开着的。
+    改资料、换个人群在「我的」里，怎么写短信和约会在「格式」里。返回同 setup_step。"""
+    from . import charprofile, extensions, season, sheets
+    from .buttons import Btn, card
+    p = charprofile.get(role["id"])
+    head = f"✅ 都好了，{role['name']}。"
+    info = f"{p['gender']}　{p['age']} 岁　皮相 {p['look']}"
+    s = season.running()
+    when = ""
+    if s and season.phase() == "prep":
+        _y, m, d = s["start_date"].split("-")
+        when = f"{int(m)} 月 {int(d)} 日正式开始，开始前"
+    body = ["资料先按默认填好了，想改发「改资料」。", f"{when}可以先做这几件："]
+    btns, hand = [Btn("看看有谁", "好友列表")], ["发「好友列表」看看有谁"]
+    if extensions.is_enabled("relations") and sheets.enabled("gongzhi") and not sheets.closed("gongzhi") and not sheets.get(role["id"], "gongzhi"):
+        btns.append(Btn("交公知", "提交公知 ", enter=False, style="secondary"))
+        hand.append("发「提交公知 内容」交公知")
+    if extensions.phone_open():
+        btns.append(Btn("开小手机", "手机码", style="secondary"))
+        hand.append("发「手机码」开小手机")
+    return "\n".join([head, info, *body]), card(head, [info], body), btns, "\n".join([head, info, *body, *(f"· {x}" for x in hand)])
+
+
+def no_role() -> tuple[str, str, list, str]:
+    """还没有角色的人发「帮助」「我的」：只教建角色。返回同 setup_step。"""
+    from . import season
+    from .buttons import Btn, card
+    head = "你还没有角色。"
+    if not season.running():
+        text = f"{head}\n现在还没开季，等管理员开了季度，再来建角色。"
+        return text, "", [], text
+    body = "给 TA 起个名字就能开始。在只有你和机器人的那个群里发，那个群就是你的个人群。"
+    return f"{head}\n{body}", card(head, [], [body]), [Btn("创建角色", "创建新角色 ", enter=False)], f"{head}\n{body}\n发「创建新角色 名字」。"

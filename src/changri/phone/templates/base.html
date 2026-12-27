@@ -23,8 +23,8 @@
 /* iPhone 上输入框字小于 16px，一点就会把整页放大；放在最后兜底，所有外观都一样 */
 @media (max-width: 820px), (pointer: coarse) {
   .phone input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=hidden]):not([type=submit]):not([type=button]):not([type=color]),
-  .phone select, .phone textarea { font-size: 16px !important; font-size: max(16px, 1em) !important; }
-  .phone .entry input { font-size: 20px !important; }
+  .phone select, .phone textarea { font-size:16px !important; font-size: max(16px, 1em) !important; }
+  .phone .entry input { font-size:20px !important;line-height:28px !important; }
 }
 </style>
 </head>
@@ -33,7 +33,7 @@
 <div class="phone" data-mode="{{ mode }}" data-visual="{{ skin.visual }}">
 {% if admin_viewing %}<div class="pause-banner" role="status">👀 管理员只读查看「{{ role.name }}」的手机：只能看，不能替 TA 操作；看过的消息也不算 TA 已读。<a href="{{ url_for('admin_home') }}">回管理员手机</a></div>{% endif %}
 {% if share_viewing and role %}<div class="pause-banner" role="status">👀 亲友只读：你在看「{{ role.name }}」的小手机，只能看；对话和戏录里可以点爱心、送玫瑰、写评论，{% if fans_shared %}TA 和 TA 的其他亲友看得到，对话的另一方看不到{% else %}只有 TA 本人看得到{% endif %}。{% if fan_name %}<details class="fan-set"><summary>{{ fan_name }} · 专属码 {{ fan_code[:4] }}-{{ fan_code[4:8] }}-{{ fan_code[8:] }}</summary><form class="fan-name" method="post" action="{{ url_for('fan_name') }}"><input type="hidden" name="_csrf" value="{{ csrf() }}"><input name="name" maxlength="8" value="{{ fan_name }}" placeholder="你的称呼" aria-label="你的称呼"><button type="submit">改称呼</button></form></details>{% endif %}</div>
-<style>.fan-set summary{display:inline-block;cursor:pointer;padding:4px 8px;text-decoration:underline;list-style:none}.fan-set summary::-webkit-details-marker{display:none}.fan-name{display:flex;gap:6px;justify-content:center;margin-top:6px}.fan-name input{width:150px;min-height:36px;padding:0 10px;border:1px solid currentColor;border-radius:10px;background:transparent;color:inherit;font:inherit}.fan-name input::placeholder{color:inherit;opacity:.75}.fan-name button{min-height:36px;padding:0 14px;border:0;border-radius:10px;background:currentColor;font:inherit}.fan-name button{background:#5b4410;color:#fff}@media (prefers-color-scheme:dark){ .fan-name button{background:#e2d3b3;color:#3a3222} }</style>{% endif %}
+<style>.fan-set summary{display:inline-block;cursor:pointer;padding:4px 8px;text-decoration:underline;list-style:none}.fan-set summary::-webkit-details-marker{display:none}.fan-name{display:flex;gap:8px;justify-content:center;margin-top:4px}.fan-name input{width:150px;min-height:44px;padding:0 12px;border:1px solid currentColor;border-radius:8px;background:transparent;color:inherit;font:inherit}.fan-name input::placeholder{color:inherit;opacity:.75}.fan-name button{min-height:44px;padding:0 16px;border:0;border-radius:8px;background:currentColor;font:inherit}.fan-name button{background:#5b4410;color:#fff}@media (prefers-color-scheme:dark){ .fan-name button{background:#e2d3b3;color:#3a3222} }</style>{% endif %}
 {% if comm_paused %}<div class="pause-banner" role="status">通讯暂时关闭了，稍后开放。已有的内容还能看。</div>{% elif msg_paused %}<div class="pause-banner" role="status">短信、礼物和论坛暂时关闭了，稍后开放。别的照常。</div>{% endif %}
 {% if app_update and mode in ('inbox', 'discover', 'desktop', 'profile') %}<a class="pause-banner" style="display:block;text-decoration:none" href="{{ app_update.url }}">有新版 App {{ app_update.ver }}，<b>点这里更新</b>（跳到浏览器下载，覆盖安装，登录还在）</a>{% endif %}
 {% if outage_rooms %}<div class="pause-banner" role="status">拉群用的 QQ 号掉线了，进行中的戏先在这里接着写：{% for r in outage_rooms %}<a href="{{ url_for('room_page', rid=r.id) }}">R{{ r.id }} {{ r.sub or tr(r.kind) }}</a>{% if not loop.last %}、{% endif %}{% endfor %}</div>{% endif %}
@@ -85,7 +85,7 @@
 <script>
   // 头像底色按名字固定，同一个人每次颜色一样
   (function () {
-    var palette = ['#8b7cf6','#e0719b','#e89a4a','#4fb38a','#4a9fe0','#b07cd8','#d4636b','#5aa9a3'];
+    var palette = ['#705eed','#cd3f75','#b5541c','#3c8165','#277ab9','#9859c8','#c74c55','#457e7a'];
     document.querySelectorAll('.avatar[data-name]').forEach(function (el) {
       var s = el.dataset.name, h = 0;
       for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
@@ -151,7 +151,7 @@
 </script>
 {% endif %}
 {% if role is defined and role %}
-<div id="newMsgToast" role="status" aria-live="polite" hidden style="position:fixed;left:50%;transform:translateX(-50%);top:12px;z-index:50;max-width:440px;width:calc(100% - 32px);padding:10px 14px;border-radius:14px;background:var(--bg);border:1px solid var(--line);box-shadow:0 8px 24px rgba(0,0,0,.16)"><a id="newMsgLink" href="#" style="display:block;color:var(--text)"></a></div>
+<div id="newMsgToast" role="status" aria-live="polite" hidden style="position:fixed;left:50%;transform:translateX(-50%);top:12px;z-index:50;max-width:440px;width:calc(100% - 32px);padding:12px 16px;border-radius:12px;background:var(--bg);border:1px solid var(--line);box-shadow:0 8px 24px rgba(0,0,0,.16)"><a id="newMsgLink" href="#" style="display:block;color:var(--text)"></a></div>
 <script>
   // 新消息：页面开着时每 30 秒问一次（照老系统）。未读变多了就在顶上弹一条，底栏「消息」亮红点，标题前面带未读数。
   (function () {

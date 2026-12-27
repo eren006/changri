@@ -1,17 +1,35 @@
 {% extends 'base.html' %}
 {% block title %}收集 · {{ brand }}{% endblock %}
 {% block body %}
+{% macro one(i) %}<div class="cl-one"><b>{{ i.role_name }}</b><p>{{ i.content }}</p></div>{% endmacro %}
+<style>
+.cl-tip{display:inline-block;margin:0 0 8px;padding:4px 12px;border:1px solid var(--line);border-radius:999px;font-size:12px;line-height:20px;color:var(--mute)}
+.cl-all{padding:12px 20px 4px;border-bottom:1px solid var(--line)}
+.cl-h{display:flex;justify-content:space-between;align-items:baseline;font-size:14px;font-weight:600;padding-bottom:8px}
+.cl-h span{font-weight:400;font-size:12px;line-height:20px;color:var(--mute)}
+summary.cl-h{cursor:pointer;list-style:none;min-height:30px}summary.cl-h::-webkit-details-marker{display:none}
+.cl-one{padding:8px 0;border-top:1px solid var(--line)}.cl-one b{font-size:14px;font-weight:600}
+.cl-one p{margin:4px 0 0;font-size:16px;line-height:24px;white-space:pre-wrap;overflow-wrap:anywhere}
+.cl-none{padding:8px 0;font-size:14px;color:var(--mute)}
+</style>
   <header class="bar"><a class="back" href="{{ url_for('discover') }}">发现</a><div class="title">收集</div></header>
   <div class="scroll list">
     {% include '_flash.html' %}
     {% for r in rows %}
-    <form method="post" action="{{ url_for('collect_submit') }}" style="padding:14px 20px;border-bottom:1px solid var(--line)">
+    <form method="post" action="{{ url_for('collect_submit') }}" style="padding:12px 20px;border-bottom:1px solid var(--line)">
       <input type="hidden" name="_csrf" value="{{ csrf() }}"><input type="hidden" name="cid" value="{{ r.id }}">
       <b>{{ r.title }}</b>{% if r.day %} <small>第 {{ r.day }} 天</small>{% endif %}
-      <div style="color:var(--mute);font-size:13px;margin:4px 0 8px">{{ r.prompt }}{% if r.prompt %}　{% endif %}截止前可以再改</div>
+      <div style="color:var(--mute);font-size:14px;margin:4px 0 8px">{{ r.prompt }}{% if r.prompt %}　{% endif %}截止前可以再改</div>
+      {% if r.shared %}<div class="cl-tip">交的内容大家都能看到</div>{% endif %}
       <textarea name="text" rows="4" maxlength="1000" required class="form-text" aria-label="{{ r.title }}" placeholder="写在这里">{{ r.mine }}</textarea>
       <button class="form-btn" type="submit" style="margin-top:8px">{{ '更新' if r.mine else '提交' }}</button>
     </form>
+    {% if r.shared %}<div class="cl-all"><div class="cl-h">大家交的<span>{{ r.others|length }}</span></div>
+      {% for i in r.others %}{{ one(i) }}{% else %}<div class="cl-none">还没有别人交。</div>{% endfor %}</div>{% endif %}
     {% else %}<div class="empty">现在没有正在进行的收集。</div>{% endfor %}
+    {% for e in ended %}
+    <details class="cl-all"><summary class="cl-h">{{ e.title }}<span>已结束 · {{ e["items"]|length }}</span></summary>
+      {% for i in e["items"] %}{{ one(i) }}{% endfor %}</details>
+    {% endfor %}
   </div>
 {% endblock %}

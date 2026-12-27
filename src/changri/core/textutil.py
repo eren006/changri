@@ -102,6 +102,24 @@ def spread_time(text: str) -> str:
     return _RANGE_ANY.sub(lambda m: f" {norm_time(m[1])}-{norm_time(m[2])} ", text or "").strip()
 
 
+def cut_last_time(text: str) -> tuple[str, str]:
+    """把写在最末尾的时间段切下来：「一起散步 1400 - 1500」→ ("一起散步", "1400-1500")；末尾不是时间段返回 (原文, "")。
+    前面是玩家自己写的内容，里面的钟点、换行原样不动；跟内容连着写的「散步1400-1500」也认。"""
+    text = (text or "").strip()
+    m = next((m for m in _RANGE_ANY.finditer(text) if m.end() == len(text)), None)
+    return (text[:m.start()].strip(), f"{norm_time(m[1])}-{norm_time(m[2])}") if m else (text, "")
+
+
+def split_count(text: str, exists) -> tuple[str, int]:
+    """「苹果 3」→ ("苹果", 3)；没写数量是 1。数量前的 x、× 也认。
+    名字最后就是数字的（叫「新年 2024」的池子、「药水 2」）：exists(整串) 说有这个东西，就整串当名字，不把末尾拆成数量。"""
+    text = " ".join((text or "").split())
+    if exists(text):
+        return text, 1
+    m = re.fullmatch(r"(.+) [xX×]?([0-9０-９]{1,9})", text)
+    return (m[1], int(m[2])) if m else (text, 1)
+
+
 def is_time_range(text: str) -> bool:
     """是不是「1400-1500」这样的一段（钟点对不对不管）。"""
     return bool(_RANGE_ANY.fullmatch((text or "").strip()))

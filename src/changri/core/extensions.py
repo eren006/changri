@@ -24,7 +24,7 @@ USER_DIR = Path(os.environ.get("CHANGRI_EXT_DIR") or DATA_DIR / "extensions")   
 API_VERSION = 4
 
 # 核心：别的功能的地基，不能关
-CORE_MODULES = ["changri.plugins.extgate", "changri.plugins.ping", "changri.plugins.botsync", "changri.plugins.adminpush", "changri.plugins.social", "changri.plugins.charcard", "changri.plugins.core_admin", "changri.plugins.season", "changri.plugins.play", "changri.plugins.autoreply", "changri.plugins.trpg", "changri.plugins.trpglog", "changri.plugins.prefix", "changri.plugins.qqwatch", "changri.plugins.msgmon", "changri.plugins.grpperm", "changri.plugins.decks", "changri.plugins.bindnag", "changri.plugins.joinapprove", "changri.plugins.crashreply", "changri.plugins.collect", "changri.plugins.gonegroups", "changri.plugins.choose"]  # 季度与游戏天数是地基：短信礼物、心动信的每日次数都按它算「今天」；收集以前漏了没加载，群里发「收集」没反应（2026-12-02 补上）
+CORE_MODULES = ["changri.plugins.extgate", "changri.plugins.ping", "changri.plugins.botsync", "changri.plugins.adminpush", "changri.plugins.social", "changri.plugins.charcard", "changri.plugins.core_admin", "changri.plugins.season", "changri.plugins.play", "changri.plugins.autoreply", "changri.plugins.trpg", "changri.plugins.trpglog", "changri.plugins.prefix", "changri.plugins.qqwatch", "changri.plugins.msgmon", "changri.plugins.grpperm", "changri.plugins.decks", "changri.plugins.bindnag", "changri.plugins.joinapprove", "changri.plugins.crashreply", "changri.plugins.collect", "changri.plugins.gonegroups", "changri.plugins.choose", "changri.plugins.pushcheck", "changri.plugins.cmdhint"]  # 季度与游戏天数是地基：短信礼物、心动信的每日次数都按它算「今天」；收集以前漏了没加载，群里发「收集」没反应（2026-12-02 补上）
 
 # 官方扩展：随包带的可选功能。settings_group = 设置页里属于它的那一组；nav = 左侧菜单里属于它的页面
 OFFICIAL = registry.official()        # 每个功能在 features/<功能>/__init__.py 里写 FEATURE 声明自己
@@ -160,6 +160,15 @@ def disabled_nav() -> set[str]:
         for n in e["nav"]:
             owners.setdefault(n, []).append(is_enabled(e["id"]))
     return {n for n, flags in owners.items() if not any(flags)}
+
+
+def nav_ext() -> dict[str, str]:
+    """页面 → 它的开关在哪张功能卡片上（左侧菜单「更多（未开启）」点了直接到那张卡片）。"""
+    out: dict[str, str] = {}
+    for e in OFFICIAL:
+        for n in e["nav"]:
+            out.setdefault(n, e["id"])
+    return out
 
 
 def disabled_groups() -> set[str]:

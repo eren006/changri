@@ -15,6 +15,8 @@ os.environ.setdefault("DRIVER", "~fastapi+~httpx+~websockets")
 import nonebot  # noqa: E402
 from nonebot.adapters.qq import Adapter, Bot as QBot, GroupMessageCreateEvent  # noqa: E402
 from nonebot.adapters.qq.config import BotInfo  # noqa: E402
+from nonebot.adapters.qq.exception import ActionFailed  # noqa: E402
+from nonebot.drivers import Response  # noqa: E402
 
 from changri.core import admins, entrance, roles, season  # noqa: E402
 from changri.core.db import get_conn, init_db  # noqa: E402
@@ -47,7 +49,7 @@ class FakeBot(QBot):
     async def send_to_group(self, group_openid, message, **kw):
         if str(message).startswith("<markdown:"):
             if not self.allow_md:
-                raise RuntimeError("no markdown permission")
+                raise ActionFailed(Response(400, content=b"{}"))          # 没有 Markdown 权限：QQ 明确拒绝
             SENT.append(f"[{group_openid}] MD:{message}")
             return
         SENT.append(f"[{group_openid}] {message}")

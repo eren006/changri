@@ -1,7 +1,7 @@
 """备份设置（内容这一半）：把一个机器人的个性化设置收成一份普通的数据，也能对比、恢复。存到哪、怎么加密在 core/cloudbackup.py。
 
 规矩（作者 2026-12-24 定）：只存设置，不存玩家的角色、聊天内容、背包和抽取次数。
-- 两种恢复办法：swap = 整块换成备份里的（骰子台词、叫法、短信种类、功能与设置）；
+- 两种恢复办法：swap = 整块换成备份里的（骰子台词、叫法、短信种类、功能设置）；
   merge = 按名字对：同名的换成备份里的，没有的加上，多出来的留着不删（道具、地点、奖励……玩家手里可能正拿着）。
 - 道具、池子在这里都用名字认，不用编号：两台机器人的编号对不上。
 - 「谁能用」里记的是角色编号，换了机器、换了季就不是那个人了：不敢照搬，先把那一种停用，让管理员重新选人。
@@ -26,7 +26,7 @@ MAX_BOTS = 30
 
 # (代号, 给管理员看的名字, 恢复办法)。顺序就是恢复的顺序：后面的会用到前面的（池子里放的是道具）
 SECTIONS = [
-    ("settings", "功能与设置", "swap"),
+    ("settings", "功能设置", "swap"),
     ("dice", "个性化骰子的台词和表情", "swap"),
     ("words", "叫法、约会和电话的小类", "swap"),
     ("sms", "短信种类", "swap"),
@@ -45,7 +45,7 @@ MODE = {k: m for k, _, m in SECTIONS}
 # 不进备份的设置：跟人、跟这台机器有关的，跟着季度自己变的，还有会把消息发到别处去的
 SKIP = {"contact_qq", "error_report_url", "usage_report", "season_share_qq", "runlog_share", "lovemail_enabled"}
 SKIP_PREFIX = ("announce_on_",)
-# 不在「功能与设置」那张表里、但也是管理员自己调的：键 → (名字, 默认值, 认不认得)
+# 不在「功能」那张表里、但也是管理员自己调的：键 → (名字, 默认值, 认不认得)
 _01 = re.compile(r"[01]")
 EXTRA = {
     "trpg_log_skip_brackets": ("跑团日志：括号里的话不记", "1", _01), "trpg_log_skip_cmds": ("跑团日志：指令不记", "0", _01),
@@ -83,7 +83,7 @@ def machine() -> str:
     return hashlib.sha256(("setbackup:" + install_id()).encode()).hexdigest()[:12]
 
 
-# ---------- 功能与设置 ----------
+# ---------- 功能 ----------
 
 def _switches() -> dict[str, str]:
     from . import extensions as ext

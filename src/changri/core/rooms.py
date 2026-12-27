@@ -1,10 +1,11 @@
 """房间：约会、电话、官约、微信、心愿约会、踩点（一个人的群，默认关）。房间 = 一个时间线条目 + 一个群池里的群。
 时间说的是游戏里的「几点到几点」（1400-1500），不是真实时钟；房间真实存活时间由 room_expire_hours 管。"""
 import json
+import random
 import re
 import time
 
-from . import blocks, pool, rpg, season, windows
+from . import blocks, limits, pool, rpg, season, windows
 from .db import current_bot, get_conn, get_config, get_int
 from .textutil import hm_text, norm_time
 from changri.core.terms import room_kind, tr
@@ -191,6 +192,12 @@ def _near_days(day: int | None) -> tuple:
     return (day,) if day is None else (day - 1, day, day + 1)
 
 
+def wishes_count() -> bool:
+    """挂着的心愿占不占时间、算不算名额：心愿功能关着时不算。那时玩家撤不了、后台也没有心愿页，算进去就只能干等它过期。"""
+    from . import extensions
+    return extensions.is_enabled("wishes")
+
+
 def conflict(role_id: int, day: int, a: str, b: str, ignore_room: int = 0, locks: bool = True, ignore_wish: int = 0,
              wishes: bool = True):
     """一个时间段只能有一件事：进行中和已结束的房间都占时间线（只有取消的不占），自己挂着还没被摘、没过期的心愿也占。
@@ -202,6 +209,7 @@ def conflict(role_id: int, day: int, a: str, b: str, ignore_room: int = 0, locks
             if r["id"] != ignore_room and spans_overlap(day, a, b, r["day"], r["start_hm"], r["end_hm"]):
                 return r
     days = _near_days(day)
+    wishes = wishes and wishes_count()
     with get_conn() as c:
         if not wishes:
             ws = []
@@ -223,6 +231,7 @@ def conflict(role_id: int, day: int, a: str, b: str, ignore_room: int = 0, locks
 def _busy_spans(role_id: int, day: int, locks: bool = True, wishes: bool = True) -> list[tuple[int, int]]:
     """这个人前一天到后一天占着的时间（连续分钟数，跟 span 一样以第 0 天 0 点为起点）。跟 conflict 查的是同一批：房间、没过期的心愿（wishes=False 不算）、管理员锁定。"""
     out: list[tuple[int, int]] = []
+    wishes = wishes and wishes_count()
     for d in _near_days(day):
         for r in timeline(role_id, d):
             out.append(span(r["day"], r["start_hm"], r["end_hm"]))
@@ -244,7 +253,7 @@ def _busy_spans(role_id: int, day: int, locks: bool = True, wishes: bool = True)
 def free_windows(role_ids: list[int], day: int, kind: str) -> list[tuple[int, int]]:
     """D几 这一天里，这几个人都空着、也没碰到禁约钟点的时间段（当天 0 点起的分钟数，结束最多到 1440）。
     role_ids 第一个是来约的人，只有 TA 自己挂的心愿算占着；别人的不算（空档会露出心愿是谁挂的，见 conflict）。
-    太短、约不下一场的（不到这种房间的最短时长）不算。约不上时告诉玩家还能约几点到几点用。"""
+    太短、约不下一场的（不到这种房间的最短时长）不算。只给 slot_pool 挑时间用，别整个拿给玩家看。"""
     base = day * 1440
     busy: list[tuple[int, int]] = []
     for i, rid in enumerate(role_ids):
@@ -262,19 +271,79 @@ def free_windows(role_ids: list[int], day: int, kind: str) -> list[tuple[int, in
     return free
 
 
-def free_hint(role_ids: list[int], day: int | None, kind: str, limit: int = 6) -> str:
-    """约不上（对方有安排 / 碰到禁约钟点）时附在后面的一句：这天大家都空着的时间。故事历按日期约、没有游戏天数时不给。"""
+SLOT_MINUTES = {"电话": 30}                 # 时间按钮每段给多长（分钟），没写的 60；管理员设的最短时长更长就跟着变长
+SLOTS = 6                                   # 一次给几个
+SLOT_MARK = "\n💡 可以试试："
+NO_SLOT = "今天凑不出时间了，换个人约，或者明天再来。"
+NO_SLOT_SOLO = "今天凑不出时间了，明天再来。"
+
+
+def slot_pool(role_ids: list[int], day: int, kind: str, sub: int = 0) -> tuple[list[tuple[int, int]], list[tuple[int, int]]]:
+    """能直接点的时间段：整点开始的、整点和半点开始的（后者包含前者）。守着这种房间和这个小类自己的最短时长、几点到几点。
+    按平常的长度凑不出来，才退到刚够最短时长的；空档里没有整点半点能用的，从空档开头算。"""
+    from . import datekinds
+    lim = datekinds.limits_of(sub, kind) if kind in datekinds.KEYS else {}
+    kind = "约会" if kind == "心愿" else kind
+    need = max(get_int(f"min_minutes_{kind}", MIN_MINUTES[kind]) if kind in MIN_MINUTES else 0, lim.get("minutes", 0))
+    usual = SLOT_MINUTES.get(kind, 60)
+    windows_ = free_windows(role_ids, day, kind)
+    ok = lambda x: not lim.get("hours") or limits.in_hours(lim["hours"], *_slot_hm(x))
+    for size in (max(usual, -(-need // 30) * 30), max(need, 30)):
+        half = []
+        for a, b in windows_:
+            got = [x for t in range(-(-a // 30) * 30, b - size + 1, 30) if ok(x := (t, t + size))]
+            if not got and b - a >= size and ok((a, a + size)):
+                got = [(a, a + size)]
+            half += got
+        if half:
+            return [x for x in half if x[0] % 60 == 0], half
+    return [], []
+
+
+def _slot_hm(x: tuple[int, int]) -> tuple[str, str]:
+    """分钟数 → (「23:00」, 「00:00」)。"""
+    return tuple(f"{m // 60 % 24:02d}:{m % 60:02d}" for m in x)
+
+
+def suggest_slots(role_ids: list[int], day: int | None, kind: str, sub: int = 0, avoid=(), n: int = SLOTS) -> tuple[list[tuple[str, str]], bool] | None:
+    """挑几个大家都空着的时间给玩家点。返回 ([(「14:00」, 「15:00」), …], 还有没有别的可以换)；这天不按钟点约（故事历）、没有游戏天数时返回 None。
+    故意随机挑、从早到晚分散开，也不说一共有几个：全列出来，或者每次都挑一样的，会让人看出对方几点有约。
+    先给早上 8 点以后的，不够才给凌晨的。avoid：上一批给过的，够换就不再给。"""
     from . import storycal
     if day is None or storycal.exclusive(day):
+        return None
+    full, half = slot_pool(role_ids, day, kind, sub)
+    fresh = [x for x in half if _slot_hm(x) not in avoid]
+    if len(fresh) < n:
+        fresh = half
+    day_ = [x for x in fresh if x[0] >= 480]
+    whole = [x for x in day_ if x in full]
+    base = whole if len(whole) >= n else day_
+    if len(base) >= n:                                   # 从早到晚切成 n 份，每份里随便拿一个
+        cut = [len(base) * i // n for i in range(n + 1)]
+        got = [random.choice(base[a:b]) for a, b in zip(cut, cut[1:])]
+    else:
+        rest = [x for x in fresh if x not in base]
+        got = sorted(base + random.sample(rest, min(n - len(base), len(rest))))
+    return [_slot_hm(x) for x in got], len(half) > len(got)
+
+
+def free_hint(role_ids: list[int], day: int | None, kind: str, sub: int = 0) -> str:
+    """约不上（对方有安排 / 碰到禁约钟点）时附在后面的一句：给几个能约的时间，不把空档全列出来（全列等于告诉人家对方几点有约）。
+    群里能挂按钮时由 plugins/play/launch.py 去掉这句、换成时间按钮（cut_hint）；小手机和发不了按钮时看这句。"""
+    got = suggest_slots(role_ids, day, kind, sub)
+    if got is None:
         return ""
-    free = free_windows(role_ids, day, kind)
-    who = "你们" if len(role_ids) > 1 else "你"
-    if not free:
-        return f"\nD{day} 已经找不到{who + '都' if len(role_ids) > 1 else who}空着、够约一场{tr(kind)}的时间了，换个人或者改天再约吧。"
-    fmt = lambda m: f"{m // 60:02d}:{m % 60:02d}"
-    parts = [f"{fmt(a)}-{fmt(b)}" for a, b in free[:limit]]
-    more = f" 等 {len(free)} 段" if len(free) > limit else ""
-    return f"\n💡 D{day} {who + '都' if len(role_ids) > 1 else who}空着的时间：{'、'.join(parts)}{more}，在这里面挑一段再约就行。"
+    if not got[0]:
+        return "\n" + (NO_SLOT if len(role_ids) > 1 else NO_SLOT_SOLO)
+    return SLOT_MARK + "、".join(f"{a}-{b}" for a, b in got[0])
+
+
+def cut_hint(text: str) -> str:
+    """去掉 free_hint 附上的那句。"""
+    for mark in (SLOT_MARK, "\n" + NO_SLOT, "\n" + NO_SLOT_SOLO):
+        text = text.partition(mark)[0]
+    return text
 
 
 def clash_when(hit, day) -> str:
@@ -307,7 +376,7 @@ def open_date_count(role_id: int, wish: bool = True) -> int:
     with get_conn() as c:
         n = c.execute("SELECT COUNT(*) FROM rooms r JOIN room_members m ON m.room_id=r.id "
                       "WHERE m.role_id=? AND r.kind IN ('约会','心愿') AND r.status='open'", (role_id,)).fetchone()[0]
-    return n + (len(wishes.list_open(role_id)) if wish else 0)
+    return n + (len(wishes.list_open(role_id)) if wish and wishes_count() else 0)
 
 
 def date_cap_hit(role_id: int, wish: bool = True) -> str:
@@ -489,7 +558,7 @@ def create(kind: str, creator_id: int, target_ids: list[int], time_text: str, pl
         if not official:
             closed_h = blocked_hit(day, hm[0], hm[1])
             if closed_h:
-                return False, closed_h + free_hint([creator_id] + ids, day, kind), 0
+                return False, closed_h + free_hint([creator_id] + ids, day, kind, sub_id), 0
         for rid in [creator_id] + ids:
             own = rid == creator_id and not official
             hit = conflict(rid, day, hm[0], hm[1], locks=not official, ignore_wish=wish_id, wishes=own)
@@ -499,13 +568,13 @@ def create(kind: str, creator_id: int, target_ids: list[int], time_text: str, pl
                 if wish_id:                                                # 摘心愿：不能写出挂的人是谁（wishes.take 先查过，走到这里是正好同时撞上了）
                     from .wishes import stuck_text
                     return False, stuck_text(), 0
-                # 别人的安排只说「有安排了」：不写是约会、电话还是心愿，也不写那场几点到几点（作者 2026-12-24 定的）
+                # 别人的安排不说是谁、是约会电话还是心愿，也不写那场几点到几点（作者 2026-12-24、12-27 定的）
                 if own:
-                    return False, f"{own_clash(hit, day)}，时间撞了。{free_hint([creator_id] + ids, day, kind)}", 0
+                    return False, f"{own_clash(hit, day)}，时间撞了。{free_hint([creator_id] + ids, day, kind, sub_id)}", 0
                 who = f"「{names.get(rid, '对方')}」"
                 if official:                     # 官约由管理员发起，creator 只是名单上的第一个人：写名字，不写「你」；管理员要排时间，写上几点到几点
                     return False, f"{who}在 {clash_when(hit, day)} 已经有安排，时间撞了。", 0
-                return False, f"{who}这个时间已经有安排了，换个时间再约吧。{free_hint([creator_id] + ids, day, kind)}", 0
+                return False, f"这个时间约不了，换一个吧。{free_hint([creator_id] + ids, day, kind, sub_id)}", 0
     with get_conn() as c:
         cur = c.execute("INSERT INTO rooms(kind, creator_id, day, start_hm, end_hm, place, note, dkey, created_ts, sub, sub_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
                         (kind, creator_id, day, hm[0], hm[1], place, note, "" if defer else season.day_key(), int(time.time()), sub_name, sub_id))
@@ -902,6 +971,14 @@ def request_join(room_id: int, role_id: int) -> tuple[bool, str, int]:
         return True, "", c.execute("INSERT INTO join_requests(room_id, role_id, created_ts) VALUES(?,?,?)", (room_id, role_id, int(time.time()))).lastrowid
 
 
+def drop_requests(room_id: int) -> list[int]:
+    """房间没了（结束、取消、被删）：还没人答复的加入申请都作废，返回申请的人，由调用方去告诉他们。"""
+    with get_conn() as c:
+        ids = [r["role_id"] for r in c.execute("SELECT role_id FROM join_requests WHERE room_id=? AND status='pending' ORDER BY id", (room_id,))]
+        c.execute("UPDATE join_requests SET status='rejected' WHERE room_id=? AND status='pending'", (room_id,))
+    return ids
+
+
 def pending_requests(role_id: int) -> list:
     """别人想加入我所在房间的申请。申请加入关着时一律当没有（「我的待回」也不再提醒以前剩下的）。"""
     if not joinreq_enabled():
@@ -919,7 +996,7 @@ def answer_request(req_id: int, role_id: int, accept: bool) -> tuple[bool, str, 
     with get_conn() as c:
         q = c.execute("SELECT * FROM join_requests WHERE id=?", (req_id,)).fetchone()
         if not q or q["status"] != "pending":
-            return False, "没有这条待处理的申请。", None
+            return False, "这条申请已经有人答复过了，或者那一场已经结束了，不用再管。" if q else "没有这个编号的申请。发「加入请求」看现在有哪些。", None
         if not c.execute("SELECT 1 FROM room_members WHERE room_id=? AND role_id=?", (q["room_id"], role_id)).fetchone():
             return False, "这条申请不是发给你的。", None
     if accept:

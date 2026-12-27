@@ -1,4 +1,4 @@
-"""功能简介页（/features/help）：核心功能、辅助功能每张卡片都有一节，「功能与设置」两栏和每张卡片都链过去。
+"""功能简介页（/features/help）：核心功能、辅助功能每张卡片都有一节，「功能」两栏和每张卡片都链过去。
 
 - features/modhelp/guide.py 里的 GUIDE 要跟核心功能 + 非个性化的官方扩展一一对上：新加功能忘了写简介、删了功能留着旧简介都会挂
 - 简介里写的指令（反引号包着的）要是真有的指令
@@ -43,7 +43,7 @@ class GuideData(unittest.TestCase):
         from changri.features.modhelp.guide import GUIDE
         want = {c["id"] for c in extensions.CORE_CARDS} | {e["id"] for e in extensions.OFFICIAL if not e.get("personal")}
         self.assertEqual(set(GUIDE) - want, set(), "guide.py 里有已经不存在（或是个性化模块）的功能")
-        self.assertEqual(want - set(GUIDE), set(), "这些功能在「功能与设置」里有卡片，但 guide.py 没写简介")
+        self.assertEqual(want - set(GUIDE), set(), "这些功能在「功能」里有卡片，但 guide.py 没写简介")
         for fid, g in GUIDE.items():
             self.assertEqual(set(g), {"what", "player", "admin"}, fid)
             for k, v in g.items():

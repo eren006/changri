@@ -252,6 +252,16 @@ class PhoneExtras(Phone):
         r = self.c.post("/p/me/collect/submit", data={"cid": cid, "text": "晚上好", "_csrf": tok}, follow_redirects=True)
         self.assertIn("晚上好", r.get_data(as_text=True))
         self.assertEqual(collect.items(int(cid), 0)[0]["content"], "晚上好")
+        # 别人交的：平时看不到；新建时开了「大家都能看」的才列出来，结束了也还能翻
+        collect.submit(self.b["id"], "只给管理员看", int(cid))
+        self.assertNotIn("只给管理员看", self.c.get("/p/me/collect").get_data(as_text=True))
+        two = int(collect.create("公开的", "", shared=True)[1])
+        collect.submit(self.b["id"], "给大家看", two)
+        for closed in (False, True):
+            collect.set_closed(two, closed)
+            html = self.c.get("/p/me/collect").get_data(as_text=True)
+            self.assertIn("给大家看", html); self.assertNotIn("只给管理员看", html)
+            self.assertEqual("交的内容大家都能看到" in html, not closed)
         # RPG 页：背包、属性；抽卡 tab 要抽取池开着
         for v in ("", "?view=attrs"):
             self.assertEqual(self.c.get("/p/me/char" + v).status_code, 200)
@@ -328,6 +338,9 @@ class PhoneExtras(Phone):
         for tab in ("chat", "detail", "time"):
             r = self.c.get(f"/p/me/rel/乙?tab={tab}")
             self.assertEqual(r.status_code, 200, tab)
+        html = self.c.get("/p/me/rel/乙?tab=detail").get_data(as_text=True)
+        self.assertIn('class="card tally"', html); self.assertIn(f"<b>{len(d['text'])}</b> 字", html)
+        self.assertEqual(relations.tally(rel["id"], self.b["id"]), f"一共 1 段、{len(d['text'])} 字\n你写了 0 段、0 字")
         self.c.post(f"/p/me/rel/detail/{d['id']}/edit", data={"text": "改过了", "_csrf": tok})
         self.assertEqual(relations.details(rel["id"])[0]["text"], "改过了")
         from unittest import mock
@@ -345,6 +358,7 @@ class PhoneExtras(Phone):
             self.c.post("/p/me/rel/乙/confirm", data={"_csrf": tok})
         self.assertTrue(relations.get_rel(self.a["id"], self.b["id"])["confirmed"])
         self.assertTrue(any("「甲」把你们的关系线标成完成了" in t for t in pushed), pushed)   # 对方收到通知
+        self.assertFalse(any("一共 0 段" in t for t in pushed), pushed)               # 没写过内容就不盘点
 
     def test_relation_chat_pushes_to_group(self):
         """关系线留言（新建时的第一句、之后的留言）也发到对方个人群。"""

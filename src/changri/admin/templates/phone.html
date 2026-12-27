@@ -4,26 +4,26 @@
 {% block head %}
 <style>
 /* 小手机管理页：iOS 风（公共件在 base.html 的 .ios 里），这里只放这一页独有的 */
-.ios .tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin:0 0 36px}
+.ios .tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin:0 0 32px}
 .ios .tiles.t2{grid-template-columns:repeat(2,minmax(0,1fr));max-width:560px}
-.ios .tile{display:block;padding:18px 18px 16px;color:inherit}
-.ios .tile .v{display:block;font:700 26px/1.15 var(--sans);letter-spacing:-.02em;font-variant-numeric:tabular-nums;margin:14px 0 4px;overflow-wrap:anywhere}
-.ios .tile .n{display:block;color:var(--mute);font-size:13px;line-height:1.4}
-.ios .sec{margin:0 0 36px}
+.ios .tile{display:block;padding:12px 20px;color:inherit}
+.ios .tile .v{display:block;font:700 24px/32px var(--sans);letter-spacing:-.02em;font-variant-numeric:tabular-nums;margin:12px 0 4px;overflow-wrap:anywhere}
+.ios .tile .n{display:block;color:var(--mute);font-size:14px;line-height:24px}
+.ios .sec{margin:0 0 32px}
 .ios .stat-dot{flex:none;width:12px;height:12px;border-radius:50%}
 .ios .stat-dot.ok{background:var(--ok)}.ios .stat-dot.bad{background:var(--bad)}.ios .stat-dot.unknown{background:var(--field)}
-.ios .card .actions{margin:0;padding:6px 20px 20px}
-.ios .fpad .actions{padding:0;margin-top:22px}
-.ios .help{margin:0 20px 20px;padding:14px 16px;border-radius:12px;background:color-mix(in srgb,var(--warn) 9%,transparent);border:1px solid var(--warn)}
+.ios .card .actions{margin:0;padding:4px 20px 20px}
+.ios .fpad .actions{padding:0;margin-top:20px}
+.ios .help{margin:0 20px 20px;padding:12px 16px;border-radius:12px;background:color-mix(in srgb,var(--warn) 9%,transparent);border:1px solid var(--warn)}
 .ios .help summary{cursor:pointer;font-weight:600}
 .ios .help ul{margin:8px 0 0;padding-left:20px}
 .ios .codes .grow{flex-wrap:wrap}
 .ios .codes .nm{min-width:5em;font-weight:600}
-.ios .codes .seen{color:var(--mute);font-size:13px;margin-left:auto}
+.ios .codes .seen{color:var(--mute);font-size:14px;margin-left:auto}
 .ios .codes form{margin:0}
-.ios .gen{padding:16px 20px;border-bottom:1px solid var(--line)}
+.ios .gen{padding:12px 20px;border-bottom:1px solid var(--line)}
 @media (max-width:860px){.ios .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (max-width:720px){.ios .lt{font-size:32px}.ios .tiles{gap:12px}.ios .fgrid{padding:18px 16px 4px}.ios .fpad{padding:18px 16px}.ios .codes .seen{margin-left:0;flex:1 1 100%}}
+@media (max-width:720px){.ios .lt{font-size:32px;line-height:40px}.ios .tiles{gap:12px}.ios .fgrid{padding:16px 16px 4px}.ios .fpad{padding:12px 16px}.ios .codes .seen{margin-left:0;flex:1 1 100%}}
 </style>
 {% endblock %}
 {% block body %}
@@ -119,7 +119,7 @@
     <div class="fgrid">
       <div><label for="pf-d">朋友圈：每人每天最多发几条（0=不限；图片额度在「图片管理 → 朋友圈」）</label><input id="pf-d" type="text" name="moment_daily_posts" value="{{ fcfg.moment_daily_posts }}" inputmode="numeric"></div>
       <div><label for="pf-g">小游戏：每人每款每天几次</label><input id="pf-g" type="text" name="game_daily_attempts" value="{{ fcfg.game_daily_attempts }}" inputmode="numeric"></div>
-      <div><label for="pf-bgm">背景音乐（小手机主页面标题右边的 ♪，玩家自己点了才放）</label><select id="pf-bgm" name="phone_bgm">{% for k, label in bgm_opts %}<option value="{{ k }}"{% if k == bgm_cur %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>{% if bgm_status.text %}<p class="note" style="margin:6px 0 0">现在这首：{{ bgm_status.text }}{% if bgm_status.state == 'failed' %}（服务器连不上 system.changri.work）{% endif %}</p>{% endif %}</div>
+      <div><label for="pf-bgm">背景音乐（小手机主页面标题右边的 ♪，玩家自己点了才放）</label><select id="pf-bgm" name="phone_bgm">{% for k, label in bgm_opts %}<option value="{{ k }}"{% if k == bgm_cur %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>{% if bgm_status.text %}<p class="note" style="margin:4px 0 0">现在这首：{{ bgm_status.text }}{% if bgm_status.state == 'failed' %}（服务器连不上 system.changri.work）{% endif %}</p>{% endif %}</div>
     </div>
     <div class="fpad" style="padding-top:8px">
       <p class="note" style="margin:0">改了立刻生效，不用重启。管理页：{% if feats.moments %}<a href="{{ url_for('moments_page') }}">朋友圈</a>{% endif %}{% if feats.masquerade %}　<a href="{{ url_for('masq_admin_page') }}">匿名舞会</a>{% endif %}</p>
@@ -130,8 +130,8 @@
 
 <div class="sec">
   <p class="label">激活码</p>
-  {% if enabled %}<form method="post" action="{{ url_for('phone_open_admin') }}" target="_blank" style="margin:0 0 10px">{{ csrf() }}<button class="btn ghost">打开管理员手机</button></form>
-  <form method="post" action="{{ url_for('phone_admin_link') }}" style="margin:0 0 10px">{{ csrf() }}<button class="btn ghost">给 App 用的管理员链接</button></form>{% endif %}
+  {% if enabled %}<form method="post" action="{{ url_for('phone_open_admin') }}" target="_blank" style="margin:0 0 8px">{{ csrf() }}<button class="btn ghost">打开管理员手机</button></form>
+  <form method="post" action="{{ url_for('phone_admin_link') }}" style="margin:0 0 8px">{{ csrf() }}<button class="btn ghost">给 App 用的管理员链接</button></form>{% endif %}
   <div class="card codes">
     <div class="gen"><form method="post" action="{{ url_for('phone_generate') }}" style="margin:0">{{ csrf() }}<button class="btn ghost">给还没有码的角色都生成</button></form></div>
     <div class="group">

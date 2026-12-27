@@ -25,7 +25,7 @@
         {% endif %}
         {% if m.song_id %}{{ rxm.react_row(rx|default(none), 'song', m.song_id) }}{% endif %}
         {{ ch.cheer_bar(cheers|default(none), m.id) }}
-        {% if admin_viewing and m.id %}<form method="post" action="{{ url_for('admin_msg_delete', mid=m.id) }}" onsubmit="return confirm('删除这条？收发双方的小手机里都不再显示；对方 QQ 群里那条不会跟着消失，要你在那个群里长按它、点「撤回」（得是群主或管理员）。')" style="align-self:center"><input type="hidden" name="_csrf" value="{{ csrf() }}"><button type="submit" class="linkbtn" style="font-size:12px;color:#c33">删除</button></form>{% endif %}{% if admin_viewing and m.song_id %}<form method="post" action="{{ url_for('admin_song_delete', sid=m.song_id) }}" onsubmit="return confirm('删除这条点歌？')" style="align-self:center"><input type="hidden" name="_csrf" value="{{ csrf() }}"><button type="submit" class="linkbtn" style="font-size:12px;color:#c33">删除</button></form>{% endif %}
+        {% if admin_viewing and m.id %}<form method="post" action="{{ url_for('admin_msg_delete', mid=m.id) }}" onsubmit="return confirm('删除这条？收发双方的小手机里都不再显示；对方 QQ 群里那条不会跟着消失，要你在那个群里长按它、点「撤回」（得是群主或管理员）。')" style="align-self:center"><input type="hidden" name="_csrf" value="{{ csrf() }}"><button type="submit" class="linkbtn" style="font-size:12px;line-height:20px;color:#c33">删除</button></form>{% endif %}{% if admin_viewing and m.song_id %}<form method="post" action="{{ url_for('admin_song_delete', sid=m.song_id) }}" onsubmit="return confirm('删除这条点歌？')" style="align-self:center"><input type="hidden" name="_csrf" value="{{ csrf() }}"><button type="submit" class="linkbtn" style="font-size:12px;line-height:20px;color:#c33">删除</button></form>{% endif %}
       </div>
       {% else %}
       <div class="empty">还没有记录</div>
@@ -47,7 +47,7 @@
         <div class="input-wrap"><textarea name="text" rows="1" maxlength="500" placeholder="{{ '匿名短信' if alias_side == 'owner' else '回复（写你的名字）' }}" aria-label="内容" required data-draft="alias:{{ alias.id }}"></textarea></div>
         <button class="icon send" type="submit" aria-label="发送"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg></button>
       </form>
-      <form method="post" action="{{ url_for('alias_block', alias_id=alias.id) }}" style="padding:4px 16px 10px" onsubmit="return confirm('拉黑并结束这段匿名对话？只作用于这个化名，满 2 小时后才能解除。')"><input type="hidden" name="_csrf" value="{{ csrf() }}"><button type="submit" class="pick-tab">拉黑并结束</button></form>
+      <form method="post" action="{{ url_for('alias_block', alias_id=alias.id) }}" style="padding:4px 16px 8px" onsubmit="return confirm('拉黑并结束这段匿名对话？只作用于这个化名，满 2 小时后才能解除。')"><input type="hidden" name="_csrf" value="{{ csrf() }}"><button type="submit" class="pick-tab">拉黑并结束</button></form>
     {% endif %}
   {% endif %}
 {% endblock %}

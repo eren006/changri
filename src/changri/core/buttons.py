@@ -32,6 +32,11 @@ class Btn:
     style: str = "primary"   # primary 主要（蓝）/ secondary 次要（灰）/ danger 危险（红，见 DANGER_STYLE）
 
 
+class Rows(list):
+    """一串按钮，另外记着一行放几个（主动推送默认一行 3 个；一人一行、每行固定两个的用这个）。"""
+    per_row = 3
+
+
 def enabled() -> bool:
     return get_config("qq_buttons", "1") == "1"
 
@@ -154,6 +159,14 @@ def markdown(text: str) -> str:
     out = [f"**{md_escape(head)}**" if head.strip() else ""]
     out += [md_escape(x) for x in rest]
     return "  \n".join(out)
+
+
+def card(title: str, quote: list[str], body: list[str] = (), note: str = "") -> str:
+    """通知小卡片的 Markdown：标题加粗，要紧的几行放引用块，下面接正文，最后一句小字用斜体。传进来的都是原文，这里统一 md_escape。"""
+    def block(lines, lead="") -> str:
+        return "  \n".join(lead + md_escape(x) for part in lines for x in str(part).split("\n") if x.strip())
+    parts = [f"**{md_escape(title)}**", block(quote, "> "), block(body), f"*{md_escape(note)}*" if note else ""]
+    return "\n\n".join(p for p in parts if p)
 
 
 def build(text: str, btns: list[Btn], per_row: int = 3, md: str = "") -> tuple[str, dict]:

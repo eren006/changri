@@ -1,38 +1,58 @@
 {% extends "base.html" %}{% block title %}{{ label if label != 'all' else '全部' }} 复盘{% endblock %}
 {% block body %}
 <style>
-.ev{border:1px solid var(--card-line);box-shadow:var(--shadow-sm);border-radius:var(--r-card);background:var(--surface);padding:16px 20px;margin:0 0 14px}
-.ev .h{display:flex;gap:10px;flex-wrap:wrap;align-items:baseline}
-.ev .tp{font-size:12px;border:1px solid var(--line);border-radius:4px;padding:0 7px;color:var(--mute)}
-.ev .m{color:var(--mute);font-size:12.5px}
-.ev .bd{margin:6px 0 0;white-space:pre-wrap;word-break:break-word}
-.ev .evacts{display:flex;gap:10px;margin-top:12px}
+.ev{border:1px solid var(--card-line);box-shadow:var(--shadow-sm);border-radius:var(--r-card);background:var(--surface);padding:12px 20px;margin:0 0 12px}
+.ev .h{display:flex;gap:12px;flex-wrap:wrap;align-items:baseline}
+.ev .tp{font-size:12px;line-height:20px;border:1px solid var(--line);border-radius:4px;padding:0 8px;color:var(--mute)}
+.ev .m{color:var(--mute);font-size:12px;line-height:20px}
+.ev .bd{margin:4px 0 0;white-space:pre-wrap;word-break:break-word}
+.ev .evacts{display:flex;gap:12px;margin-top:12px}
 @media (max-width:560px){.ev .evacts .btn{flex:1 1 0}}
-.dayh{margin:22px 0 8px;font:600 17px var(--sans)}
-.ln{display:grid;grid-template-columns:48px 100px 1fr;gap:10px;padding:4px 0;border-top:1px solid var(--line);align-items:baseline}
-.ln .t{color:var(--mute);font-size:12.5px}.ln .w{font-weight:600}.ln.chat .x{color:var(--mute)}.ln .x{white-space:pre-wrap;word-break:break-word}
+.dayh{margin:20px 0 8px;font:600 16px/24px var(--sans)}
+.ln{display:grid;grid-template-columns:48px 100px 1fr;gap:12px;padding:4px 0;border-top:1px solid var(--line);align-items:baseline}
+.ln .t{color:var(--mute);font-size:12px;line-height:20px}.ln .w{font-weight:600}.ln.chat .x{color:var(--mute)}.ln .x{white-space:pre-wrap;word-break:break-word}
 @media (max-width:560px){.ln{grid-template-columns:44px 1fr}.ln .x{grid-column:1 / -1}}
+.dg{max-width:680px;margin:0 0 24px}
+.dg h2{margin:0 0 4px}
+.ui .dg .rowlist>.row{display:grid;grid-template-columns:6.2em 1fr auto;gap:4px 16px;align-items:center;padding:12px 0}
+@media (max-width:560px){.ui .dg .rowlist>.row{grid-template-columns:1fr auto}.dg .no{grid-column:1 / -1}}
+.dg .no{font-weight:600;white-space:nowrap}
+.dg .gid{font-weight:600;font-size:16px;user-select:all}
+.dg .gid.none{font-weight:400;font-size:14px;color:var(--mute)}
+.dg .muted{overflow-wrap:anywhere}
 </style>
 <p><a href="{{ url_for('reviews_page', role=f.role, kind=f.kind, q=f.q, tab=f.tab) }}">← 复盘</a></p>
 <h1>{{ '全部（按天）' if label == 'all' else label }}{% if f.role %} · {{ f.role }}{% endif %}</h1>
 {% include "_review_filter.html" %}
+{% macro day_groups(rows) %}{% if rows %}
+<section class="dg">
+  <h2>这天开的群<span class="n" style="font:400 14px/24px var(--sans);color:var(--mute);margin-left:12px">{{ rows|length }} 个</span></h2>
+  <p class="note">按开的先后排，已经结束的也在。{% if f.role or f.q %}现在只列出筛选到的，「第几个」还是按全部人算的。{% endif %}</p>
+  <div class="rowlist">{% for e in rows %}
+    <div class="row"><span class="no">第 {{ e.nth }} 个群</span>
+      <div>{% if e.gid %}<span class="gid tabular">{{ e.gid }}</span>{% else %}<span class="gid none">{{ '群已经从群池里删了，查不到群号' if e.gone else '还没填群号，去「备用群池」里填' }}</span>{% endif %}
+        <div class="muted"><a href="{{ url_for('review_view', rid=e.id) }}">R{{ e.id }}</a> {{ e.kind }} · {{ e.who|join('、') }}{% if e.slot %} · {{ e.slot }}{% endif %} · {{ status_text[e.status] }}</div></div>
+      {% if e.gid %}<button type="button" class="btn sm ghost" data-gid="{{ e.gid }}" onclick="copyText(this.dataset.gid,this)" aria-label="复制群号 {{ e.gid }}">复制</button>{% endif %}</div>{% endfor %}
+  </div>
+</section>{% endif %}{% endmacro %}
+{% if label != 'all' %}{{ day_groups(evts|selectattr('nth', 'defined')|selectattr('nth')|list) }}{% if evts and evts[0].type == 'room' %}<h2>每一场</h2>{% endif %}{% endif %}
 {% set cur = [] %}
 {% for e in evts %}
-  {% if label == 'all' and (not cur or cur[-1] != e.day_label) %}{% set _ = cur.append(e.day_label) %}<div class="dayh">{{ e.day_label }}</div>{% endif %}
+  {% if label == 'all' and (not cur or cur[-1] != e.day_label) %}{% set _ = cur.append(e.day_label) %}<div class="dayh">{{ e.day_label }}</div>{{ day_groups(evts|selectattr('day_label', 'equalto', e.day_label)|selectattr('nth', 'defined')|selectattr('nth')|list) }}{% endif %}
   <div class="ev">
     <div class="h">
       <span class="tp">{{ {'room': e.kind, 'sms': '短信', 'gift': '礼物'}[e.type] if e.type == 'room' else (e.sub or {'sms': '短信', 'gift': '礼物'}[e.type]) }}</span>
       <span class="tabular m">{{ e.ts|ts }}</span>{% if e.story %}<span class="m">故事里：{{ e.story }}</span>{% endif %}
       {% if e.type == 'room' %}
-        <b><a href="{{ url_for('review_view', rid=e.id) }}">R{{ e.id }}　{{ e.who|join('、') }}</a></b><span class="m">{{ e.slot }}　{{ status_text[e.status] }}</span>
-        <span class="m">{% if e.n %}戏文 {{ e.n }} 条 · {{ e.chars }} 字{% elif not e.chat %}还没有发言{% endif %}{% if e.chat %}{{ '，' if e.n }}闲聊 {{ e.chat }} 条{% endif %}</span>
+        <b>{% if e.pre %}{{ e.who|join('、') }}{% else %}<a href="{{ url_for('review_view', rid=e.id) }}">R{{ e.id }}　{{ e.who|join('、') }}</a>{% endif %}</b><span class="m">{{ e.slot }}　{{ status_text[e.status] }}</span>
+        <span class="m">{% if e.pre %}{{ e.n }} 条{% elif e.n %}戏文 {{ e.n }} 条 · {{ e.chars }} 字{% elif not e.chat %}还没有发言{% endif %}{% if e.chat %}{{ '，' if e.n }}闲聊 {{ e.chat }} 条{% endif %}</span>
       {% else %}
         <b>{{ e.frm }} → {{ e.to }}</b>{% if e.type == 'gift' %}<span>「{{ e.title }}」</span>{% endif %}<span class="m">{{ status_text[e.status] }}</span>
       {% endif %}
     </div>
     {% if e.type == 'room' %}
-      <div class="evacts"><a class="btn sm" href="{{ url_for('review_view', rid=e.id) }}">打开</a><a class="btn sm ghost" href="{{ url_for('review_export', rid=e.id) }}">导出</a></div>
-      {% if e.lines %}<details style="margin-top:6px"><summary class="m" style="cursor:pointer">展开聊天</summary>
+      <div class="evacts">{% if e.pre %}<a class="btn sm ghost" href="{{ url_for('review_precall_export', sid=e.pre) }}">导出</a>{% else %}<a class="btn sm" href="{{ url_for('review_view', rid=e.id) }}">打开</a><a class="btn sm ghost" href="{{ url_for('review_export', rid=e.id) }}">导出</a>{% endif %}</div>
+      {% if e.lines %}<details style="margin-top:4px"><summary class="m" style="cursor:pointer">展开聊天</summary>
         {% for l in e.lines %}<div class="ln {{ '' if l.is_rp else 'chat' }}"><span class="t">{{ l.ts|ts }}</span><span class="w">{{ l.name }}</span><span class="x">{{ l.text }}</span></div>{% endfor %}</details>{% endif %}
     {% elif e.content %}<div class="bd">{{ e.content }}</div>{% endif %}
   </div>

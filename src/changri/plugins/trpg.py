@@ -17,7 +17,7 @@ from changri.core import admins, roles, trpg, trpglog
 from changri.core.roles import bind_qq as roles_bind
 from changri.plugins._logtap import tap_reply
 from changri.plugins._mentions import mentioned
-from changri.core.qqsend import reply_long
+from changri.core.qqsend import reply_buttons, reply_long
 from changri.core.terms import tr
 
 # 跑团模式的群里不响应的插件（恋综玩法）
@@ -75,7 +75,7 @@ async def _(event: GroupMessageCreateEvent, args=CommandArg()):
     if new is None:
         await mode_cmd.finish("只有「恋综」「跑团」「长期群」三种。")
     if new == "longterm" and not trpg.longterm_enabled():
-        await mode_cmd.finish("长期群模式没打开：在设置平台「功能与设置 → 个性化模块」里打开「长期群」，重启后再切。")
+        await mode_cmd.finish("长期群模式没打开：在设置平台「功能 → 个性化模块」里打开「长期群」，重启后再切。")
     if not admins.is_admin(current_bot.get().self_id, event.author.member_openid):
         await mode_cmd.finish("切换模式需要机器人管理员。")
     if new == cur:
@@ -109,7 +109,7 @@ async def _(event: GroupMessageCreateEvent, args=CommandArg()):
     first = False
     if role:
         from changri.core.roles import qqs_of_role
-        first = not qqs_of_role(role["id"])                  # 建角色的第 2 步：绑好就发完整回执（第 3 步）
+        first = not qqs_of_role(role["id"])                  # 建角色的第 2 步：绑好就发最后那张短卡片
         err = roles_bind(role["id"], text)
         if err:
             await bindqq_cmd.finish(err)
@@ -121,7 +121,11 @@ async def _(event: GroupMessageCreateEvent, args=CommandArg()):
         done.append("跑团身份")
     if first:
         from changri.core import formats
-        await bindqq_cmd.finish(formats.welcome(role, f"✅ 第 2 步完成：QQ {text} 认到「{role['name']}」名下了。\n\n第 3 步：这是你的完整回执，收好～"))
+        from changri.plugins import pushcheck
+        body, md, btns, plain = formats.welcome(role)
+        await reply_buttons(bindqq_cmd, body, btns, md=md, plain=plain)
+        await pushcheck.check(bindqq_cmd, current_bot.get(), event, role)
+        await bindqq_cmd.finish()
     await bindqq_cmd.finish(f"好，QQ {text} 认到你的" + "、".join(done) + "名下了。" if done else "这里认不出你是谁：恋综要先有角色，跑团的群要先 /st 或 /pc new 建过卡。")
 
 

@@ -78,6 +78,7 @@ def rooms_open(now: float | None = None) -> list[dict]:
     from . import arclen, pool, rooms
     from .overview import slot_text
     now = time.time() if now is None else now
+    rest = arclen.skipped_rest()
     out, lim, expire = [], stuck_hours(), rooms.expire_enabled()
     with get_conn() as c:
         rs = c.execute("SELECT * FROM rooms WHERE status='open' AND " + rooms.NOT_DEFERRED + " ORDER BY id").fetchall()
@@ -88,7 +89,7 @@ def rooms_open(now: float | None = None) -> list[dict]:
             names = {m["role_id"]: m["name"] for m in mem}
             wait = [] if r["kind"] == "微信" else [m for m in names if m not in npcs and (m in since if last is not None else True)]
             start = min((since[m] for m in wait), default=r["created_ts"]) if last is not None else r["created_ts"]
-            hours = max(0.0, (now - start) / 3600) if wait else 0.0
+            hours = arclen.counted(start, now, rest) / 3600 if wait else 0.0
             g = pool.get(r["pool_id"]) if r["pool_id"] else None
             end = r["created_ts"] + _limit_h(r) * 3600
             out.append({"id": r["id"], "kind": "官电" if rooms.is_official(r) and r["kind"] == "电话" else r["sub"] or r["kind"], "place": r["place"] or "", "slot": slot_text(r),

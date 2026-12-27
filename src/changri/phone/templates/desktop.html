@@ -10,16 +10,17 @@
       {% else %}<div class="admin-app is-off" role="link" aria-disabled="true" title="关系线暂时没有开放"><span class="dk-ic">{{ admin_app_icon('rel') }}</span><span>关系线</span><span class="dk-off">未开放</span></div>{% endif %}
       {% if appt_on %}<a class="admin-app" href="{{ url_for('appoint_page') }}"><span class="dk-ic">{{ admin_app_icon('appt') }}</span><span>邀约</span></a>{% endif %}
       {% if precall_on %}<a class="admin-app" href="{{ url_for('precall_page') }}"><span class="dk-ic">{{ admin_app_icon('precall') }}{% if precall_badge %}<b class="dk-badge" aria-label="{{ precall_badge }} 条新电话消息">{{ precall_badge }}</b>{% endif %}</span><span>前置电话</span></a>{% endif %}
+      {% if pair %}<a class="admin-app" href="{{ url_for('pairpick_phone') }}"><span class="dk-ic">{{ admin_app_icon('pairpick') }}</span><span>双选</span></a>{% endif %}
       <a class="admin-app" href="{{ url_for('archive_page') }}"><span class="dk-ic">{{ admin_app_icon('archive') }}</span><span>戏录</span></a>
       <a class="admin-app" href="{{ url_for('char_page') }}"><span class="dk-ic">{{ admin_app_icon('rpg') }}</span><span>RPG</span></a>
     </nav>
   </div>
   <style>
-  .player-desktop { padding-top: 22px; }
+  .player-desktop { padding-top: 20px; }
   .dk-ic { position: relative; display: inline-block; }
   .admin-app.is-off { opacity: .45; cursor: not-allowed; }
   .admin-app.is-off .app-icon { filter: grayscale(1); }
-  .dk-off { margin-top: -6px; font-size: 11px; color: var(--muted); }
-  .dk-badge { position: absolute; top: -6px; right: -8px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #d64545; color: #fff; font-size: 11px; line-height: 18px; text-align: center; font-weight: 600; }
+  .dk-off { margin-top: -6px; font-size:12px;line-height:20px; color: var(--muted); }
+  .dk-badge { position: absolute; top: -6px; right: -8px; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 999px; background: #d64545; color: #fff; font-size:12px; line-height:20px; text-align: center; font-weight: 600; }
   </style>
 {% endblock %}

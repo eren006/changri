@@ -9,7 +9,7 @@
   <div class="scroll list">
     {% for m in get_flashed_messages() %}<div class="notice inbox-flash" role="status" style="white-space:pre-line">{{ m }}</div>{% endfor %}
     {% if shop_on %}
-      <form method="post" action="{{ url_for('shop_visit') }}" style="padding:8px 16px"><input type="hidden" name="_csrf" value="{{ csrf() }}"><button class="profile-item" type="submit" style="width:100%;text-align:center;padding:10px">逛一逛礼品店</button></form>
+      <form method="post" action="{{ url_for('shop_visit') }}" style="padding:12px 16px"><input type="hidden" name="_csrf" value="{{ csrf() }}"><button class="profile-item" type="submit" style="width:100%;text-align:center;padding:12px">逛一逛礼品店</button></form>
       <div class="disc-label">我的图鉴（可以无限送）</div>
       {% if mine %}<div class="disc-group">
         {% for g in mine %}<a class="row" href="{{ url_for('new_chat', gift=g.name) }}">{{ admin_app_icon('shop') }}<span class="name">{{ g.code }}「{{ g.name }}」{% if g.note %}<small style="display:block;opacity:.7">{{ g.note }}</small>{% endif %}</span><span class="chev" aria-hidden="true">›</span></a>{% endfor %}
@@ -17,10 +17,10 @@
     {% endif %}
     {% if steal %}
       <div class="disc-label">偷取礼物</div>
-      <form method="post" action="{{ url_for('shop_steal') }}" style="padding:8px 16px;display:flex;gap:8px;align-items:center">
+      <form method="post" action="{{ url_for('shop_steal') }}" style="padding:12px 16px;display:flex;gap:8px;align-items:center">
         <input type="hidden" name="_csrf" value="{{ csrf() }}">
         <select name="target" aria-label="选一个人下手" style="flex:1;padding:8px">{% for t in steal.targets %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select>
-        <button class="profile-item" type="submit" style="padding:8px 14px"{% if steal.wait %} disabled{% endif %} onclick="return confirm('从 TA 的图鉴里偷一件你没有的礼物？可能失手，也可能被发现。')">偷一件</button>
+        <button class="profile-item" type="submit" style="padding:12px 16px"{% if steal.wait %} disabled{% endif %} onclick="return confirm('从 TA 的图鉴里偷一件你没有的礼物？可能失手，也可能被发现。')">偷一件</button>
       </form>
       {% if steal.wait %}<div class="empty">手还没缓过来，{{ steal.wait }} 分钟后才能再偷。</div>{% endif %}
       {% if steal.log %}<div class="disc-group">{% for r in steal.log %}<div class="row" style="white-space:normal;line-height:1.5"><span class="name">{{ r.text }}</span></div>{% endfor %}</div>{% endif %}

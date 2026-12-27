@@ -16,7 +16,7 @@
     </div>
     <fieldset style="border:0;padding:0;margin:12px 0"><legend class="note">参与者（至少两位；第一位算发起人）</legend>
       <div style="display:flex;flex-wrap:wrap;gap:8px 16px">
-        {% for r in roles %}<label style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" name="role" value="{{ r.id }}">{{ r.name }}</label>{% else %}<span class="muted">还没有角色。</span>{% endfor %}
+        {% for r in roles %}<label style="display:inline-flex;gap:8px;align-items:center"><input type="checkbox" name="role" value="{{ r.id }}">{{ r.name }}</label>{% else %}<span class="muted">还没有角色。</span>{% endfor %}
       </div></fieldset>
     <div class="actions"><button class="btn" type="submit">发起并通知</button></div>
   </form>

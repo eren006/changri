@@ -3,6 +3,7 @@
 池子分两种（老长日系统就有这两种）：权重池（mode='weight'，抽不完；每件填概率 %，存在 weight 里，加起来不到 / 超过 100 就按比例算）；数量池（mode='stock'，按份数放，每一份被抽中的机会一样，抽走一份少一份，抽完就没）。
 另有「通用次数」（gacha_common，每人一份）：哪个池子都能用，抽的时候先用池子自己的次数，不够再用通用的。发的时候池子写「通用」。"""
 import random
+import re
 import time
 
 from . import rpg
@@ -251,31 +252,42 @@ def my_status(role_id: int) -> list[dict]:
 
 
 def draw(role_id: int, pool_key: str, times: int = 1) -> tuple[bool, str]:
+    return draw_more(role_id, pool_key, times)[:2]
+
+
+def pool_ref(pool) -> str:
+    """按钮指令里怎么写这个池子：一般写名字；名字里最后是数字（会被当成抽几次）、或者连着几个空格的，写编号。"""
+    name = pool["name"]
+    return str(pool["id"]) if re.search(r"(^|\s)\d+$", name) or " ".join(name.split()) != name else name
+
+
+def draw_more(role_id: int, pool_key: str, times: int = 1) -> tuple[bool, str, dict]:
+    """跟 draw 一样，多返回排版和按钮要用的：title 标题、prizes 抽到的几行、tail 剩余次数那几行、ref 池子怎么写、again 还能不能再抽一次。没抽成是空的。"""
     if times < 1 or times > MAX_TIMES:
-        return False, f"一次最多抽 {MAX_TIMES} 次，至少 1 次。"
+        return False, f"一次最多抽 {MAX_TIMES} 次，至少 1 次。", {}
     if is_common(pool_key):
-        return False, "通用次数哪个池子都能用，抽的时候写想抽的池子，比如「抽取 池子名」（发「查看池子」看有哪些）。"
+        return False, "通用次数哪个池子都能用，抽的时候写想抽的池子，比如「抽取 池子名」（发「查看池子」看有哪些）。", {}
     pool, err = find_pool(pool_key)
     if not pool:
-        return False, err
+        return False, err, {}
     if not pool["enabled"]:
-        return False, f"「{pool['name']}」现在没有开放。"
+        return False, f"「{pool['name']}」现在没有开放。", {}
     with get_conn() as c:
         ps = prizes(pool["id"], c)
         if not ps:
-            return False, f"「{pool['name']}」里还没有奖品。"
+            return False, f"「{pool['name']}」里还没有奖品。", {}
         stock_mode = pool["mode"] == "stock"
         if stock_mode:
             left_total = sum(p["stock"] for p in ps)
             if not left_total:
-                return False, f"「{pool['name']}」里的奖品已经被抽完了，等管理员再放进去吧。"
+                return False, f"「{pool['name']}」里的奖品已经被抽完了，等管理员再放进去吧。", {}
             if left_total < times:
-                return False, f"「{pool['name']}」只剩 {left_total} 份奖品了，最多再抽 {left_total} 次。"
+                return False, f"「{pool['name']}」只剩 {left_total} 份奖品了，最多再抽 {left_total} 次。", {}
         st = _state(c, role_id, pool["id"])
         common = _common(c, role_id)
         if st["tickets"] + common < times:
             have = f"「{pool['name']}」你只有 {st['tickets']} 次抽取" + (f"，加上通用次数 {common} 次也" if common else "，")
-            return False, have + f"不够 {times} 次。"
+            return False, have + f"不够 {times} 次。", {}
         own_use = min(st["tickets"], times)          # 先用这个池子自己的，不够再用通用的
         common_use = times - own_use
         since, lines, got, long_desc = st["since_rare"], [], {}, False
@@ -313,7 +325,9 @@ def draw(role_id: int, pool_key: str, times: int = 1) -> tuple[bool, str]:
         + (f"\n池子里还剩 {sum(p['stock'] for p in ps)} 份奖品。" if stock_mode else "")
     if long_desc:
         tail += "\n看完整说明：背包 详情 物品名"
-    return True, f"🎰 「{pool['name']}」抽取 ×{times}\n" + "\n".join(lines) + tail
+    more = {"title": f"🎰 {pool['name']} · 抽了 {times} 次", "prizes": [x.strip("　") for x in lines], "tail": tail.strip().split("\n"), "ref": pool_ref(pool),
+            "again": left + common_left > 0 and (not stock_mode or any(p["stock"] for p in ps))}
+    return True, f"🎰 「{pool['name']}」抽取 ×{times}\n" + "\n".join(lines) + tail, more
 
 
 def pool_text(key: str = "") -> str:

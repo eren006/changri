@@ -28,10 +28,10 @@
   }
 }
 @media (min-width:861px){:root[data-theme="poirot"] .rail{padding-bottom:128px}}
-@media (max-width:860px){:root[data-theme="poirot"] .msheet{background-size:min(100%,420px) auto,auto;padding-bottom:calc(150px + env(safe-area-inset-bottom))}}
+@media (max-width:860px){:root[data-theme="poirot"] .msheet{background-size:min(100%,420px) auto,auto;padding-bottom:calc(152px + env(safe-area-inset-bottom))}}
 /* 标题和小标题用老报纸的宋体；标题上方一粗一细两道线 */
 :root[data-theme="poirot"] main :is(h1,h2),:root[data-theme="poirot"] .ios .label{font-family:var(--po-serif)}
-:root[data-theme="poirot"] main h1::before{content:"";display:block;width:132px;height:6px;margin:0 0 14px;border:solid var(--ink);border-width:2.500px 0 .8px;box-sizing:border-box;opacity:.82}
+:root[data-theme="poirot"] main h1::before{content:"";display:block;width:132px;height:6px;margin:0 0 12px;border:solid var(--ink);border-width:2.500px 0 .8px;box-sizing:border-box;opacity:.82}
 /* 正文最宽 1080、侧栏 232：屏幕更宽时那桌旧物也贴到窗口右边。滚动条占宽的电脑上会多出十几像素，裁掉 */
 :root[data-theme="poirot"] body{overflow-x:clip}
 /* 标题右边：从页角伸进来的一桌旧信、电报、礼帽、放大镜和怀表（真旧物照片，出处见 static/poirot/SOURCES.txt） */
@@ -52,9 +52,9 @@
 /* ---- 线索板：框和卡片是钉在板上的纸片（方一点的角、纸的影子）。图钉、回形针、红线、小证物由下面的 js() 画在一层上面，
    只占框的角和右边页边的空白，不改任何尺寸 ---- */
 :root[data-theme="poirot"] main :is(.card,.ext,.callout,.form,.hub a,.mn-card,.rule,.tester,.pg,.rc-box,details.fold,.ev,.nowcard,.grp,.steps>li,.na-copy,.stat){box-shadow:0 1px 0 rgb(60 45 15 / .10),0 7px 12px -7px rgb(40 28 8 / .38)}
-:root[data-theme="poirot"] .ios{--r:6px;--rs:6px}
+:root[data-theme="poirot"] .ios{--r:8px;--rs:8px}
 /* 小标题：案卷的索引标签，贴着下面的卡片（总高度跟原来一样） */
-:root[data-theme="poirot"] .ios :is(p,h2).label:not(.qk-t):is(:has(+.card,+.tiles),.mine-hd>*){width:fit-content;max-width:100%;margin:0 0 0 12px;padding:6px 18px 6px 14px;background:var(--po-tab);color:var(--ink);clip-path:polygon(7px 0,calc(100% - 9px) 0,100% 100%,0 100%)}
+:root[data-theme="poirot"] .ios :is(p,h2).label:not(.qk-t):is(:has(+.card,+.tiles),.mine-hd>*){width:fit-content;max-width:100%;margin:0 0 0 12px;padding:4px 20px 4px 16px;background:var(--po-tab);color:var(--ink);clip-path:polygon(7px 0,calc(100% - 9px) 0,100% 100%,0 100%)}
 :root[data-theme="poirot"] .ios .mine-hd{align-items:flex-end;margin-bottom:0}
 :root[data-theme="poirot"] .ios .label:is(:has(+.card),.mine-hd>*) .qk-n{color:inherit}
 /* 小图标的底色：旧印刷品的墨色，不要鲜亮的 */
@@ -66,14 +66,14 @@
 :root[data-theme="poirot"] .ios .ico.c-red{background:#97352a}
 :root[data-theme="poirot"] .ios .ico.c-teal{background:#4b6a66}
 :root[data-theme="poirot"] .ios .ico.c-gray{background:#6f6350}
-:root[data-theme="poirot"] .ios .ico{border-radius:6px}
+:root[data-theme="poirot"] .ios .ico{border-radius:8px}
 /* 「需要处理」：一张便签 */
 :root[data-theme="poirot"] #todo>.card{background:var(--po-note);border-color:color-mix(in srgb,var(--po-brass) 45%,transparent)}
 /* 数字小卡片：索引卡，顶上一道红线 */
 :root[data-theme="poirot"] .ios .tile,:root[data-theme="poirot"] main .stat{border-top:2px solid var(--po-string)}
 /* 「官方」「核心」这类小标：盖章 */
-:root[data-theme="poirot"] .ui .kind{border-width:1.5px;border-radius:3px;transform:rotate(-2deg);font-weight:600;letter-spacing:.06em}
-:root[data-theme="poirot"] .ui .kind:not(.cur,.warn,.lock,.bad,.ok){color:var(--po-string);border-color:color-mix(in srgb,var(--po-string) 65%,transparent)}
+:root[data-theme="poirot"] .ui .kind{border-width:1.5px;border-radius:4px;transform:rotate(-2deg);font-weight:600;letter-spacing:.06em}
+:root[data-theme="poirot"] .ui .kind:not(.cur,.warn,.lock,.bad,.ok){color:color-mix(in srgb,var(--po-string) 70%,var(--ink));border-color:color-mix(in srgb,var(--po-string) 65%,transparent)}
 #clues{position:absolute;left:0;top:0;pointer-events:none;z-index:1;overflow:hidden}
 #clues .st{fill:none;stroke:var(--po-string);stroke-width:1.2;filter:drop-shadow(0 2px 1px rgb(20 10 5 / .28))}
 /* 开关：圆钮是放大镜照着的指纹，打开时底色变深棕 */

@@ -7,7 +7,7 @@ import time
 
 from flask import request, session, url_for
 
-from changri.core import datekinds, extensions, terms
+from changri.core import datekinds, extensions, leftovers, terms
 from changri.core.db import get_config, get_conn, set_config
 
 def _can_toggle() -> bool:
@@ -24,18 +24,18 @@ def _can_restart() -> bool:
 
 # 长标签在手机上放不下的，给个短名。完整说明点开那一行就有
 SHORT = {
-    "hello_text": "/ping 的回复", "error_report_url": "报错发到哪", "usage_report": "匿名使用情况", "season_share_qq": "季度概况带 QQ 号", "season_save_reminder": "收尾前提醒存档", "season_poster_skin": "海报样式",
+    "hello_text": "/ping 的回复", "error_report_url": "报错发到哪", "usage_report": "匿名使用情况", "season_share_qq": "季度概况带 QQ 号", "season_save_reminder": "收尾前提醒存档", "d0_hello": "开始那天说一声", "collect_open_notice": "开始收时告诉玩家", "collect_staff_notice": "有人交了告诉后台群", "nightly_report": "每晚小结", "nightly_report_hm": "小结几点发", "season_poster_skin": "海报样式",
     "record_mode": "什么时候发", "record_target": "发到哪个群", "record_digest_times": "定时汇总的时刻", "announce_frequency": "每满几次发一句", "block_undo_hours": "拉黑多久才能解除",
     "image_min_chars": "至少多少字才发图", "qq_buttons": "列表下面挂按钮", "phone_card": "手机码附图文卡片", "require_prefix": "指令必须带前缀",
-    "season_view_sms": "放短信", "season_view_gift": "放礼物", "season_view_lovemail": "放心动信",
+    "season_view_sms": "放短信", "season_view_gift": "放礼物", "season_view_lovemail": "放心动信", "season_view_precall": "放前置电话",
     "sms_cooldown_sec": "两条之间隔", "sms_daily_limit": "每人每天最多", "msg_max_len": "最多多少字", "sms_image_enabled": "可以带图片", "sms_image_max_mb": "单张图片最大", "allow_custom_sign": "可以自定义署名", "window_sms": "短信、礼物开放时段",
     "gift_image_enabled": "照片礼物", "gift_cooldown_sec": "两次之间隔", "gift_daily_limit": "每人每天最多", "gift_public_send": "公开播报", "gift_public_target": "播报到哪个群", "gift_public_chance": "播报的概率", "gift_hide_sender": "送礼人", "gift_hide_receiver": "收礼人",
-    "window_date": "约会、电话、微信时段", "window_forum": "论坛开放时段", "min_minutes_约会": "约会最短", "min_minutes_电话": "电话最短", "room_redo_similarity": "重复发言的相似度", "arc_max_hours": "最长弧长",
+    "window_date": "约会、电话、微信时段", "window_forum": "论坛开放时段", "min_minutes_约会": "约会最短", "min_minutes_电话": "电话最短", "room_redo_similarity": "重复发言的相似度", "arc_max_hours": "最长弧长", "arc_skip_rest": "睡觉时间不算弧长",
     "limit_约会": "每天约会", "limit_电话": "每天电话", "limit_微信": "每天微信", "phone_open_cap": "同时进行的电话", "date_open_cap": "同时进行的约会和心愿", "room_expire_enabled": "到时间自动结束", "room_expire_hours": "结戏限时", "room_expire_warn_hours": "结束前多久提醒",
     "bind_nag": "催没绑 QQ 的玩家", "bind_nag_days": "最多催几天", "bind_nag_hm": "每天几点催", "pool_auto_free": "小号的群自动放回", "room_auto_review": "结束后自动发戏文",
     "lovemail_default_limit": "每人每天最多投", "lovemail_day_limits": "某几天单独的上限", "window_lovemail": "投稿时段", "lovemail_delivery_time": "每天派送", "lovemail_notice10": "派送前 10 分钟提醒玩家", "lovemail_notice5": "派送前 5 分钟发公告群",
     "lovemail_max_len": "一封最多多少字", "lovemail_image_enabled": "可以附一张图", "lovemail_expose": "随机曝光", "lovemail_expose_chance": "曝光的概率", "lovemail_expose_target": "曝光发到哪个群", "lovemail_hide_sender": "落款", "lovemail_hide_receiver": "收信人", "daily_tip": "派送后的小提示",
-    "sheet_nag": "截止前自动催交", "sheet_nag_hours": "截止前几小时催", "rel_alert_hours": "多久没回算超时", "max_detail_chars": "一段最多多少字", "max_detail_count": "一条线最多几段", "max_rel_total_chars": "一条线总字数", "max_relationships_per_user": "每人最多发起", "max_relationships_total": "每人最多有",
+    "sheet_nag": "截止前自动催交", "sheet_nag_hours": "截止前几小时催", "rel_alert_hours": "多久没回算超时", "rel_confirm_nag": "开始前提醒确认", "rel_npc_free": "和 NPC 的线不占名额", "max_detail_chars": "一段最多多少字", "max_detail_count": "一条线最多几段", "max_rel_total_chars": "一条线总字数", "max_relationships_per_user": "每人最多发起", "max_relationships_total": "每人最多有",
     "dice_default_rule": "群里默认规则", "dice_card": "结果发成小卡片", "dice_status": "卡片上显示角色状态", "item_tracker_success_rate": "追踪器成功率", "item_tracker_show_partner": "追踪器显示和谁在一起", "tap_blur": "窃听被干扰的概率",
     "limit_踩点": "每人每天最多", "min_minutes_踩点": "最短时长", "join_kinds": "哪些房间能申请", "wechat_max_groups": "最多同时占几个群", "wechat_pool_set": "微信专用群组",
     "window_wish": "开放时段", "wish_max_concurrent": "同时最多挂", "limit_挂心愿": "每天最多挂", "limit_摘心愿": "每天最多摘", "wish_stage_send": "挂心愿时发到戏群", "wish_public_send": "挂心愿时发到公告群",
@@ -48,21 +48,21 @@ SHORT = {
     "forum_notify": "被 @、被回复时提醒", "forum_notify_like": "被点赞时提醒",
     "song_daily_limit": "每人每天最多", "song_card": "发图文卡片", "sighting_chance": "看见的概率", "sighting_daily_limit": "每人每天最多看见", "sighting_overlap_pct": "重叠多少才算撞见", "sighting_seen_mode": "对方收到的提示", "sighting_notify_seen": "通知被看见的人", "sighting_include_ended": "结束了的约会也算",
     "precall_max_picks": "每轮最多选", "precall_mutual": "互相选了才接通", "precall_group_mode": "翻谁的资料卡", "precall_anonymous": "选人时匿名", "precall_msg_limit": "每人最多说几句", "place_system_enabled": "只能用预设地点", "allow_private_rooms": "可以用「某某的房间」",
-    "overdue_phone_hours": "电话多久没回", "overdue_other_hours": "其他房间多久没回", "overdue_quiet_text": "免打扰时段", "overdue_quiet": "免打扰时段",
+    "overdue_phone_hours": "电话多久没回", "overdue_other_hours": "其他房间多久没回", "overdue_quiet": "睡觉时间",
     "wl_daily_limit": "每人每天最多寄", "wl_cooldown_min": "两封之间隔", "wl_reward": "每封给几个币", "wl_min_chars": "至少写多少字才给", "wl_wish_cost": "挂心愿要花", "wl_date_cost": "发起约会要花",
 }
 # 一张卡片里怎么分组；没列到的自动归到「其他」，不会漏（test_mapp 会查）
 SECTS = {
-    "base": [("季末", "season_report season_poster_skin season_save_reminder"), ("第 N 次记录", "record_mode record_target record_digest_times announce_frequency"),
+    "base": [("开始那天", "d0_hello"), ("收集", "collect_open_notice collect_staff_notice"), ("后台群每晚小结", "nightly_report nightly_report_hm"), ("季末", "season_report season_poster_skin season_save_reminder"), ("第 N 次记录", "record_mode record_target record_digest_times announce_frequency"),
              ("哪些要播报", "announce_on_phone announce_on_date announce_on_official announce_on_wish announce_on_sms announce_on_gift announce_on_lovemail announce_on_relation announce_on_wechat"),
              ("回复的样子", "long_as_image image_min_chars qq_buttons phone_card require_prefix brand_name hello_text"), ("联系作者", "contact_qq error_report_url usage_report season_share_qq")],
-    "season": [("复盘网页里", "season_view_sms season_view_gift season_view_lovemail")],
+    "season": [("复盘网页里", "season_view_sms season_view_gift season_view_lovemail season_view_precall")],
     "social": [("次数和字数", "sms_daily_limit sms_cooldown_sec msg_max_len"), ("什么时候能发", "window_sms"), ("能发什么", "sms_image_enabled sms_image_max_mb allow_custom_sign"), ("公开掉落", "letter_public_send letter_public_target letter_public_chance letter_hide_sender letter_hide_receiver")],
     "gift": [("次数", "gift_daily_limit gift_cooldown_sec gift_image_enabled"), ("公开播报", "gift_public_send gift_public_target gift_public_chance gift_hide_sender gift_hide_receiver")],
-    "play": [("每人每天最多", "limit_约会 limit_电话 limit_微信"), ("同时最多", "date_open_cap phone_open_cap"), ("时间", "min_minutes_约会 min_minutes_电话 window_date window_forum arc_max_hours"),
+    "play": [("每人每天最多", "limit_约会 limit_电话 limit_微信"), ("同时最多", "date_open_cap phone_open_cap"), ("时间", "min_minutes_约会 min_minutes_电话 window_date window_forum"), ("弧长", "arc_max_hours arc_skip_rest overdue_quiet"),
              ("自动结束", "room_expire_enabled room_expire_hours room_expire_warn_hours"), ("复盘", "room_auto_review room_redo_similarity"), ("QQ 小号", "pool_auto_free bind_nag bind_nag_days bind_nag_hm")],
     "lovemail": [("投稿", "lovemail_default_limit lovemail_day_limits lovemail_max_len window_lovemail lovemail_image_enabled"), ("派送", "lovemail_delivery_time lovemail_notice10 lovemail_notice5 daily_tip"), ("曝光", "lovemail_expose lovemail_expose_chance lovemail_expose_target lovemail_hide_sender lovemail_hide_receiver")],
-    "relations": [("公知和二表", "sheet_nag sheet_nag_hours"), ("关系线", "rel_alert_hours max_relationships_per_user max_relationships_total max_detail_count max_detail_chars max_rel_total_chars")],
+    "relations": [("公知和二表", "sheet_nag sheet_nag_hours"), ("关系线", "rel_confirm_nag rel_alert_hours rel_npc_free max_relationships_per_user max_relationships_total max_detail_count max_detail_chars max_rel_total_chars")],
     "wishes": [("次数", "wish_max_concurrent limit_挂心愿 limit_摘心愿"), ("时间", "window_wish"), ("发到群里", "wish_stage_send wish_public_send")],
     "giftshop": [("逛店", "gift_only_preset gift_shop_refresh_hours gift_shop_bonus_pct"), ("偷礼物", "gift_steal_enabled gift_steal_cooldown_hours gift_steal_min_owned gift_steal_fail_pct gift_steal_take_pct gift_steal_find_pct")],
     "chaos_letter": [("短信出岔子的概率", "chaos_typo chaos_mis chaos_torn chaos_lose chaos_blackout chaos_reverse chaos_sign"), ("礼物出岔子的概率", "chaos_gift_lost chaos_gift_mis")],
@@ -71,7 +71,7 @@ SECTS = {
 }
 # 只有打开了前面那项才有用的：关着时这几行变淡
 NEEDS = {"gift_public_target": "gift_public_send", "gift_public_chance": "gift_public_send", "gift_hide_sender": "gift_public_send", "gift_hide_receiver": "gift_public_send", "letter_public_target": "letter_public_send", "letter_public_chance": "letter_public_send", "letter_hide_sender": "letter_public_send", "letter_hide_receiver": "letter_public_send",
-         "lovemail_expose_chance": "lovemail_expose", "lovemail_expose_target": "lovemail_expose", "lovemail_hide_sender": "lovemail_expose", "lovemail_hide_receiver": "lovemail_expose", "room_expire_hours": "room_expire_enabled", "room_expire_warn_hours": "room_expire_enabled", "bind_nag_days": "bind_nag", "bind_nag_hm": "bind_nag",
+         "lovemail_expose_chance": "lovemail_expose", "lovemail_expose_target": "lovemail_expose", "lovemail_hide_sender": "lovemail_expose", "lovemail_hide_receiver": "lovemail_expose", "room_expire_hours": "room_expire_enabled", "room_expire_warn_hours": "room_expire_enabled", "bind_nag_days": "bind_nag", "bind_nag_hm": "bind_nag", "nightly_report_hm": "nightly_report",
          "sheet_nag_hours": "sheet_nag", "sms_image_max_mb": "sms_image_enabled", "forum_image_total_mb": "forum_image_enabled", "image_min_chars": "long_as_image", "season_poster_skin": "season_report",
          **{f"gift_steal_{k}": "gift_steal_enabled" for k in ("cooldown_hours", "fail_pct", "take_pct", "find_pct", "min_owned")},
          **{f"dinner_{g}_wait_min": f"dinner_{g}_auto" for g in ("ihave", "paranoia", "callnum")}}
@@ -82,7 +82,7 @@ UNITS = {"sms_daily_limit": "条", "msg_max_len": "字", "sms_image_max_mb": "MB
          "dinner_ihave_wait_min": "分钟", "dinner_paranoia_wait_min": "分钟", "dinner_callnum_wait_min": "分钟", "song_daily_limit": "首", "sighting_daily_limit": "次", "precall_max_picks": "人", "precall_msg_limit": "句", "wl_daily_limit": "封", "wl_reward": "个", "wl_min_chars": "字", "wl_wish_cost": "个", "wl_date_cost": "个"}
 PICK = {"sighting_seen_mode": ["匿名", "点名", "随机"], "dice_default_rule": ["coc", "dnd", "dg"]}
 PICK_NAMES = {"coc": "COC", "dnd": "DND", "dg": "绿色三角洲"}
-TIMES = {"lovemail_delivery_time", "bind_nag_hm"}
+TIMES = {"lovemail_delivery_time", "bind_nag_hm", "nightly_report_hm"}
 BLANK = {"brand_name": "默认", "contact_qq": "没填", "lovemail_day_limits": "没有", "daily_tip": "不发", "wechat_pool_set": "不限", "error_report_url": "不发"}
 
 
@@ -210,7 +210,7 @@ def cards() -> list[dict]:
 
 
 def _all_cards() -> list[dict]:
-    """「功能与设置」里的每一张卡片（没有设置项的也在，能开关）。"""
+    """「功能」里的每一张卡片（没有设置项的也在，能开关）。"""
     have = {c["id"]: c for c in cards()}
     out = []
     for c in extensions.CORE_CARDS + extensions.OFFICIAL:
@@ -228,10 +228,10 @@ def guide(ext_id: str) -> str:
     return "\n\n".join(f"{t}：{g[k]}" for k, t in (("what", "是什么"), ("player", "玩家"), ("admin", "你")) if g.get(k)).replace("`", "")
 
 
-# 「功能与设置」：按拿它来干什么分，每张卡片写一句现状。(组, 功能)
-KINDS = [("来往", "social gift lovemail letters wishes bottle song forum"), ("见面", "play wechat stakeout joinreq precall sighting dinner overdue rewards places"), ("这一季", "season entrance relations base storycal"),
+# 「功能」：按拿它来干什么分，每张卡片写一句现状。(组, 功能)
+KINDS = [("来往", "social gift lovemail letters wishes bottle song forum"), ("见面", "play wechat stakeout joinreq precall sighting dinner overdue rewards places"), ("这一季", "season entrance relations pairpick base storycal"),
          ("道具和玩法", "rpg giftshop gacha chaos_letter dice decks alarm"), ("别的", "phone paidan longterm")]
-FICON = dict(social="say", gift="gift", lovemail="mail", letters="text", wishes="star", bottle="drop", song="song", forum="list", play="date", wechat="say", stakeout="eye", joinreq="plus", precall="call", sighting="eye", dinner="cup", overdue="nag",
+FICON = dict(social="say", gift="gift", lovemail="mail", letters="text", wishes="star", bottle="drop", song="song", forum="list", play="date", wechat="say", stakeout="eye", joinreq="plus", precall="call", pairpick="star", sighting="eye", dinner="cup", overdue="nag",
              rewards="star", places="pin", season="cal", entrance="ppl", relations="link", base="gear", storycal="cal", rpg="bag", giftshop="gift", gacha="dice", chaos_letter="shuffle", dice="dice", decks="cards", alarm="nag", phone="phone", paidan="list", longterm="door")
 
 
@@ -250,7 +250,7 @@ def _now_line(ext_id: str) -> str:
 
 # 没开的功能：一句话说清开了以后玩家能干什么（这一页是拿来决定要不要开的）
 WHAT = {"wishes": "挂出想做的事，等别人来摘", "bottle": "匿名的话随机送到一个人手里", "song": "分享一首歌，点给某个人", "letters": "写正式的信，攒写信币", "wechat": "微信也用 QQ 群写", "stakeout": "一个人去某处踩点，占时间", "joinreq": "申请加入别人正在进行的场",
-        "precall": "小手机里翻资料卡，选人通电话", "sighting": "约会时间地点撞上，会看见对方", "dinner": "入座、敬酒、我有你没有", "overdue": "轮到谁太久没回，自动提醒", "rewards": "结戏按字数段数发奖", "storycal": "现实一天当成好几个故事日", "giftshop": "逛店收集礼物，攒图鉴",
+        "precall": "小手机里翻资料卡，选人通电话", "pairpick": "季末悄悄选人，互相选了才配成", "sighting": "约会时间地点撞上，会看见对方", "dinner": "入座、敬酒、我有你没有", "overdue": "轮到谁太久没回，自动提醒", "rewards": "结戏按字数段数发奖", "storycal": "现实一天当成好几个故事日", "giftshop": "逛店收集礼物，攒图鉴",
         "chaos_letter": "短信会错字、误投、撕成两半", "gacha": "放奖品的池子，按权重抽", "alarm": "到点在个人群叫自己", "phone": "网页小手机收发短信礼物", "paidan": "接稿排单，额度和兑换码", "longterm": "没有季度和时间线的长期群", "entrance": "抽顺序，在戏群里依次出场",
         "lovemail": "匿名投信，每天统一派送", "relations": "公知、二表，两个人一起写关系线", "dice": "COC、DND 检定和战斗", "forum": "群里和小手机都能发帖", "rpg": "物品、背包、货币商城", "places": "预设地点，可以带钥匙", "decks": "自己写牌堆，机器人抽"}
 
@@ -267,9 +267,9 @@ def p_settings(arg: str) -> dict:
         n = {k: sum(1 for c in _all_cards() if c["on"] == (k == "on") and (c["n"] or c["tab"] != "core")) for k in ("on", "off")}
         placed = [(t, [cs.pop(k) for k in ks.split() if k in cs]) for t, ks in KINDS]
         placed[-1][1].extend(cs.values())
-        return {"title": "功能与设置", "back": "all", "tabs": [["settings/on", f"开着的 {n['on']}"], ["settings/off", f"没开的 {n['off']}"]], "tab": f"settings/{arg}",
+        return {"title": "功能", "back": "all", "tabs": [["settings/on", f"开着的 {n['on']}"], ["settings/off", f"没开的 {n['off']}"]], "tab": f"settings/{arg}",
                 "groups": [{"t": t, **({"rows": [], "cards": [{"t": NAME.get(c["id"], c["name"]), "s": _now_line(c["id"]), "ic": FICON.get(c["id"], "gear"), "go": f"settings/{c['id']}"} for c in cs_]} if arg == "on" else {"rows": [
-                    {"t": c["name"], "s": WHAT.get(c["id"], ""), "sw": False, "act": "ext", "arg": {"id": c["id"]}, "off": not _can_toggle()} for c in cs_]})} for t, cs_ in placed if cs_],
+                    {"t": c["name"], "s": leftovers.note(c["id"]) or WHAT.get(c["id"], ""), "sw": False, "act": "ext", "arg": {"id": c["id"]}, "off": not _can_toggle()} for c in cs_]})} for t, cs_ in placed if cs_],
                 "empty": "" if n[arg] else "都开着。", "dock": _restart_dock()}
     c = next((x for x in _all_cards() if x["id"] == arg), None)
     if not c:
@@ -316,18 +316,22 @@ def p_relations(arg: str) -> dict:
         with get_conn() as c:
             rels = [dict(r) for r in c.execute("SELECT x.*, a.name AS a, b.name AS b, (SELECT COUNT(*) FROM rel_details d WHERE d.rel_id=x.id) AS n FROM relations x "
                                                "JOIN roles a ON a.id=x.role_lo JOIN roles b ON b.id=x.role_hi ORDER BY x.id DESC")]
+            people = [["", "选一个人"]] + [[str(r["id"]), r["name"] + ("（NPC）" if r["is_npc"] else "")] for r in c.execute("SELECT id, name, is_npc FROM roles ORDER BY is_npc, name")]
         wm = {x["rel_id"]: x for x in waits}
 
         def line(r):
             w = wm.get(r["id"])
-            return {"t": f"{r['a']} ⇄ {r['b']}", "s": f"等 {w['waiting_on']} · {_ago(w['hours'])}" if w and not r["confirmed"] else "", "pill": "超时" if r["id"] in late else "", "bad": True, "go": f"rel/{r['id']}"}
+            return {"t": f"{r['a']} ⇄ {r['b']}", "s": f"等 {w['waiting_on']} · {_ago(w['hours'])}" if w and not r["confirmed"] else "", "pill": "超时" if r["id"] in late else "管理员加的" if r["extra"] else "", "bad": r["id"] in late, "go": f"rel/{r['id']}"}
         open_ = [r for r in rels if not r["confirmed"]]
         open_.sort(key=lambda r: -(wm[r["id"]]["hours"] if r["id"] in wm else -1))
         done = [r for r in rels if r["confirmed"]]
         return {**base, "stats": [["进行中", len(open_), 0], ["超时", len(late), len(late)], ["写完了", len(done), 0]],
                 "groups": [g for g in [{"t": "进行中", "rows": [line(r) for r in open_]}, {"t": "写完了", "rows": [line(r) for r in done], "fold": len(done) > 6},
                                        {"t": "设置", "rows": [dl, *again, row_of(field("rel_alert_hours")), {"t": "字数和条数上限", "go": "settings/relations"}]}] if _full(g)],
-                "empty": "" if rels else "还没有人拉线。"}
+                "empty": "" if rels else "还没有人拉线。",
+                "dock": {"t": "＋ 加一条关系线", "form": {"title": "加一条关系线", "act": "rel_add", "ok": "加上", "arg": {}, "fields": [
+                    {"n": "a", "t": "谁", "v": "", "options": people}, {"n": "b", "t": "和谁", "v": "", "options": people},
+                    {"n": "text", "t": "开头写一段（可以不写）。不占名额，两个人都会收到消息", "type": "lines"}]}} if len(people) > 2 else None}
     rows = [x for x in sheets.overview()]
     got, miss = [x for x in rows if x[tab]], [x for x in rows if not x[tab]]
     with get_conn() as c:
@@ -367,7 +371,7 @@ def p_rel(arg: str) -> dict:
     if not r:
         return {}
     w = next((x for x in relations.waiting_lines() if x["rel_id"] == r["id"]), None)
-    return {"title": f"{r['a']} ⇄ {r['b']}", "chat": [{"who": d["from_name"], "me": d["from_role_id"] == r["role_lo"], "text": d["text"], "ts": time.strftime("%m-%d %H:%M", time.localtime(d["created_ts"]))} for d in relations.details(r["id"])],
+    return {"title": f"{r['a']} ⇄ {r['b']}", "chat": ([{"who": "管理员写的开头", "me": False, "text": r["opening"], "ts": time.strftime("%m-%d %H:%M", time.localtime(r["created_ts"]))}] if r["opening"] else []) + [{"who": d["from_name"], "me": d["from_role_id"] == r["role_lo"], "text": d["text"], "ts": time.strftime("%m-%d %H:%M", time.localtime(d["created_ts"]))} for d in relations.details(r["id"])],
             "groups": [{"t": "", "rows": [{"t": "删掉这条关系线", "danger": True, "hold": {"title": f"删掉 {r['a']} 和 {r['b']} 的关系线？", "note": "写的内容一起删，找不回来。", "label": "按住删掉", "act": "rel_del", "arg": {"id": r["id"]}, "back": True}}]}],
             "dock": {"t": f"提醒 {w['waiting_on']}", "act": "rel", "arg": {"rel": r["id"]}, "wait": "6 秒后发出提醒"} if w and not r["confirmed"] else None}
 
@@ -463,7 +467,7 @@ def p_season(arg: str) -> dict:
         head = {"t": "", "big": "没有季度", "s": "先预订一季，再开始"}
         dock = book
     st = entrance.state()
-    if st in ("on", "ready", "paused"):
+    if st in ("on", "ready", "paused") and extensions.is_enabled("entrance"):
         gs.append({"t": "", "rows": [{"t": "出场", "v": f"轮到 {entrance.current()['name']}" if st == "on" else "没开始" if st == "ready" else "中途结束了", "href": url_for("season_page") + "#entrance"}]})
     gs.append({"t": "预订", "rows": [{"t": b["name"], "v": f"{b['start_date']} 开始", "form": {**_season_form("改预订", "season_edit", "改好了", b), "del": {"act": "season_del", "arg": {"id": b["id"]}, "label": "按住删掉预订"}}} for b in booked] + ([] if dock is book else [book])})
     gs.append({"t": "NPC", "rows": [{"av": x["name"], "t": x["name"], "pill": "" if x["groups"] else "没有个人群", "bad": True, "go": f"person/{x['id']}"} for x in npc.listing()]

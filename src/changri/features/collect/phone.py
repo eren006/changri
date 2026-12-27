@@ -16,8 +16,11 @@ def register(app, ctx):
             k = collect.active_round(c)
             mine = next((i for i in collect.items(c["id"], k) if i["role_id"] == role["id"]), None)
             rows.append({"id": c["id"], "title": c["title"], "prompt": c["prompt"], "end": collect.window(c, k)[1], "day": k + 1 if c["repeat_days"] > 1 else 0,
-                         "mine": mine["content"] if mine else ""})
-        return page("collect.html", role=role, rows=rows, mode="discover")
+                         "mine": mine["content"] if mine else "", "shared": c["shared"],
+                         "others": [i for i in collect.items(c["id"], k) if i["role_id"] != role["id"]] if c["shared"] else []})
+        live = {r["id"] for r in rows}
+        ended = [{"title": c["title"], "prompt": c["prompt"], "items": collect.items(c["id"], collect.status(c)[1])} for c in collect.shared_list() if c["id"] not in live]
+        return page("collect.html", role=role, rows=rows, ended=[e for e in ended if e["items"]], mode="discover")
 
     @app.post("/p/me/collect/submit")
     def collect_submit():

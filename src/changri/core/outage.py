@@ -120,6 +120,12 @@ def phone_set_by_admin() -> None:
     set_config(AUTO_KEY, "0")
 
 
+def gone_links() -> list[int]:
+    """记着掉线、但连接已经被管理员删掉的号：它们等不到「恢复」，要当成结束处理，不然小手机一直停在掉线状态。"""
+    have = {x["id"] for x in qqpool.links()}
+    return [x for x in down_links() if x not in have]
+
+
 def players() -> list[int]:
     with get_conn() as c:
         return [r["id"] for r in c.execute("SELECT id FROM roles WHERE is_npc=0 ORDER BY id")]
@@ -137,4 +143,5 @@ def down_text(role_id: int) -> str:
             f"\n你的激活码：{code}（只给你自己用，别发给别人）\nQQ 号恢复后会再通知你回 QQ 群。")
 
 
+GONE_TEXT = "✅ 掉线的那个 QQ 号已经换下来了，可以回 QQ 群接着回戏了。小手机上写的已经记进复盘，从那里的进度接着来就行。"
 UP_TEXT = "✅ 拉群用的 QQ 号已经恢复，可以回 QQ 群接着回戏了。小手机上写的已经记进复盘，从那里的进度接着来就行。"

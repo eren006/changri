@@ -129,7 +129,7 @@ async def send(me, target, kind: str, gift: str, content: str, sign: str, send_f
         return True, ok_text
     if refused := messaging.refused_by_qq(mid, target["name"]):
         return refused
-    return True, f"「{target['name']}」那边暂时收不到，已记下，稍后会自动重试。"
+    return True, messaging.waiting_text(target["name"])
 
 
 # ---------- 混乱短信（额外）：开着时短信可能出岔子 ----------
@@ -241,7 +241,11 @@ async def _public_drop(m, shown_from: str, chaos: dict | None, send_fn) -> None:
 
 
 async def recall(m) -> None:
-    """撤回 messaging.last_recallable 找到的那一条：先撤文字（失败就抛出去，调用方告诉玩家），再撤跟着发的图片（撤不掉不影响）。"""
+    """撤回 messaging.last_recallable 找到的那一条：先撤文字（失败就抛出去，调用方告诉玩家），再撤跟着发的图片（撤不掉不影响）。
+    对方根本没收到的（静默拉黑、路上丢了）群里没有消息可撤，只记成已撤回，发件人看到的跟平常一样。"""
+    if m["status"] != "sent":
+        messaging.mark_recalled(m["id"])
+        return
     import nonebot
 
     from .qqsend import recall_group_message

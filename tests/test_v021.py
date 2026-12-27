@@ -37,6 +37,7 @@ class V021(unittest.TestCase):
             for t in ("messages", "chaos_letters", "room_lines", "room_members", "rooms", "reward_log", "reward_rules", "gacha_state", "gacha_prizes",
                       "gacha_pools", "blocks", "role_groups", "roles", "config"):
                 c.execute(f"DELETE FROM {t}")
+        set_config("arc_skip_rest", "0")      # 别让半夜跑测试时等待时间被睡觉时间扣掉
         for i, n in enumerate("甲乙丙"):
             roles.create_role(n, "B", f"G{i}", f"M{i}")
         self.r = {n: roles.get_role_by_name(n) for n in "甲乙丙"}

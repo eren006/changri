@@ -4,13 +4,13 @@
 /* 放在主页面（信息、发现、桌面、我的）大标题的右侧；别的页面不显示按钮，音乐照常接着放 */
 .tab-head.has-bgm{display:flex;align-items:center;justify-content:space-between;gap:12px}
 #bgmBtn{position:relative;z-index:2;flex:none;width:34px;height:34px;border-radius:50%;border:0;background:color-mix(in srgb,var(--mine) 16%,var(--bg));color:color-mix(in srgb,var(--mine) 55%,var(--text));
-  font-size:15px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background .2s,color .2s}
+  font-size:16px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background .2s,color .2s}
 #bgmBtn[aria-pressed=true]{background:var(--mine);color:var(--mine-text,#fff)}
 #bgmBtn[hidden]{display:none}
 #bgmBtn.busy{animation:bgm-busy 1s ease-in-out infinite alternate}
 @keyframes bgm-busy{to{opacity:.4}}
 @media (prefers-reduced-motion:reduce){ #bgmBtn.busy{animation:none;opacity:.6}}
-#bgmTip{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 64px);z-index:60;padding:8px 14px;border-radius:12px;background:rgba(20,18,16,.88);color:#fff;font-size:14px;white-space:nowrap}
+#bgmTip{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 64px);z-index:60;padding:12px 16px;border-radius:12px;background:rgba(20,18,16,.88);color:#fff;font-size:14px;white-space:nowrap}
 #bgmTip[hidden]{display:none}
 .bar.tab-bar:not(.big) #bgmBtn{grid-row:1;grid-column:1 / -1;justify-self:end;align-self:center}
 </style>

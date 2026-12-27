@@ -50,7 +50,7 @@ def register(app, login_required):
         role = next((p for p in people if p["id"] == rid), None)
         from changri.core import rooms as rooms_core
         blocked = rooms_core.blocked_hours()
-        any_global = bool(god_core.global_locks() or blocked or any(god_core.global_off(k) for k in god_core.FEATURES))
+        any_global = bool(god_core.global_locks() or blocked or any(god_core.global_off(k) for k in god_core.shown_features()))
         if request.args.get("role") == "all":                 # 全体：对所有人一起生效的开关和时间锁定
             return render_template("god.html", people=people, role=None, everyone=True, tab="", god=god_core,
                                    g_off={k for k in god_core.FEATURES if god_core.global_off(k)}, g_locks=god_core.global_locks(),

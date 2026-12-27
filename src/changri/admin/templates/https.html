@@ -58,7 +58,7 @@
       </div>
       <p class="note">服务器在中国大陆的话，域名要先<b>备案</b>，否则云服务商会拦掉 80 端口，证书申请不下来。没备案就别填，用 IP 就好。</p></div>
     </details>
-    <div class="actions" style="margin-top:14px"><button class="btn" type="submit" {{ 'disabled' if not (st.api and st.version_ok) }}>开通 HTTPS</button></div>
+    <div class="actions" style="margin-top:12px"><button class="btn" type="submit" {{ 'disabled' if not (st.api and st.version_ok) }}>开通 HTTPS</button></div>
     {% if not (st.api and st.version_ok) %}<p class="note">先完成第 1 步。</p>{% endif %}
   </form>
 
@@ -79,7 +79,7 @@
   {% endif %}
 
   {% if st.enabled %}
-  <form method="post" action="{{ url_for('https_disable') }}" onsubmit="return confirm('关闭 HTTPS？小手机网址会改回 http，https 端口停止服务。可以随时再开。')" style="margin-top:18px">{{ csrf() }}
+  <form method="post" action="{{ url_for('https_disable') }}" onsubmit="return confirm('关闭 HTTPS？小手机网址会改回 http，https 端口停止服务。可以随时再开。')" style="margin-top:16px">{{ csrf() }}
     <button class="linkbtn" type="submit">关闭 HTTPS</button></form>
   {% endif %}
 </section>
@@ -105,9 +105,9 @@
 {% endif %}
 {% endif %}
 <style>
-.ui .cmd{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--soft);border:1px solid var(--line);border-radius:var(--r-ctl);padding:10px 12px;margin:10px 0}
+.ui .cmd{display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:var(--soft);border:1px solid var(--line);border-radius:var(--r-ctl);padding:8px 12px;margin:8px 0}
 .ui .cmd{min-width:0;max-width:100%}
-.ui .cmd code{flex:1 1 240px;min-width:0;overflow-wrap:anywhere;font-size:13px}
+.ui .cmd code{flex:1 1 240px;min-width:0;overflow-wrap:anywhere;font-size:14px}
 .ui .cmd code.pre{white-space:pre-wrap;overflow-x:auto}
 </style>
 {% endblock %}

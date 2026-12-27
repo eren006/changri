@@ -128,6 +128,7 @@ class OverdueTest(unittest.TestCase):
 
     def test_quiet_defers_then_sends(self):
         set_config("overdue_quiet", "0000-0800")
+        set_config("arc_skip_rest", "0")             # 按钟算；扣掉睡觉时间的在 test_rest_arclen.py
         r = self._room()
         night, morning = self._at(3), self._at(8, 1)
         with get_conn() as c:

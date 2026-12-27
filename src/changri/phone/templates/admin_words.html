@@ -19,14 +19,14 @@
     {% if w.off %}<div class="disc-label">已停用 · {{ w.off|length }}</div>{{ chips(w.off, 1, 'off') }}{% endif %}
   </div>
   <style>
-    .aw-note{margin:12px 20px;color:var(--muted);font-size:13px;line-height:1.7}
+    .aw-note{margin:12px 20px;color:var(--muted);font-size:14px;line-height:24px}
     .aw-add{display:flex;flex-direction:column;gap:8px;padding:0 20px 8px}
-    .aw-add textarea{padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--text);font:inherit;resize:vertical}
-    .aw-chips{display:flex;flex-wrap:wrap;gap:8px;padding:6px 20px 14px}
-    .aw-chip{display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:var(--bg);color:var(--text);font:inherit;font-size:14px;cursor:pointer}
+    .aw-add textarea{padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);font:inherit;resize:vertical}
+    .aw-chips{display:flex;flex-wrap:wrap;gap:8px;padding:4px 20px 12px}
+    .aw-chip{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:999px;background:var(--bg);color:var(--text);font:inherit;font-size:14px;cursor:pointer}
     .aw-chip.own{border-color:var(--mine);color:var(--mine-ink)}
     .aw-chip.off{border-style:dashed;color:var(--muted);text-decoration:line-through}
     .aw-chip.lock{cursor:default;color:var(--muted)}
-    .aw-more summary{padding:8px 20px;min-height:44px;cursor:pointer;color:var(--muted)}
+    .aw-more summary{padding:12px 20px;min-height:44px;cursor:pointer;color:var(--muted)}
   </style>
 {% endblock %}

@@ -83,7 +83,7 @@ def do_phone_on(f):
     on = f["v"] == "1"
     outage.phone_set_by_admin()
     set_config("phone_enabled", "1" if on else "0")
-    if extensions.is_enabled("phone") != on:                  # 「功能与设置」里的小手机是同一个开关
+    if extensions.is_enabled("phone") != on:                  # 「功能」里的小手机是同一个开关
         extensions.set_enabled("phone", on)
     msg = phoneserver.start()
     if on and "没能" in msg:

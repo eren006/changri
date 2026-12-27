@@ -27,7 +27,7 @@ class Calls(dk.Base):
         self.assertEqual(datekinds.save([row(x["name"], id=x["id"], lim=lim)], kind=kind), "")
 
     def test_launch_shown_and_end(self):
-        out = self.all(self.say("深夜电话 2200-2300 乙"))
+        out = self.all(self.say("深夜电话 乙 2200-2300"))
         self.assertIn("深夜电话已发起", out)
         self.assertIn("甲 向你发起了深夜电话", out)
         r = self.last()
@@ -35,22 +35,22 @@ class Calls(dk.Base):
         self.assertEqual(overview.timeline_days(self.ids["甲"])[0]["items"][0]["kind"], "深夜电话")
         self.say(f"结束深夜电话 R{r['id']}")
         self.assertEqual(rooms.get(r["id"])["status"], "ended")
-        self.say("电话 1000-1100 乙")
+        self.say("电话 乙 1000-1100")
         self.assertEqual(self.last()["sub_id"], 0)
         self.assertIn("深夜电话 对方 时间", formats.template("深夜电话")[1])
         self.assertIn("还可以用：深夜电话、视频电话", formats.template("电话")[1])
         self.assertIn("深夜电话", [b[0] for b in contacts.date_card(roles.get_role_by_name("甲"), roles.get_role_by_name("乙"), kind="电话")[1]])
 
     def test_no_leak_when_busy(self):
-        self.say("深夜电话 2200-2300 乙")
-        out = self.all(self.say("公开约会 2230-2330 花园 乙", member="M2", group="P2"))
-        mine = next(x for x in out.split("\n") if "这个时间已经有安排了，换个" in x)
+        self.say("深夜电话 乙 2200-2300")
+        out = self.all(self.say("公开约会 乙 花园 2230-2330", member="M2", group="P2"))
+        mine = next(x for x in out.split("\n") if "这个时间约不了" in x)
         self.assertNotIn("电话", mine)
         self.assertNotIn("深夜", mine)
 
     def test_pause_does_not_touch_official_calls(self):
         self.assertEqual(datekinds.save(base={"use": 0, "tap": 0, "lim": {"hours": "01:00-02:00"}}, kind="电话"), "")
-        self.assertIn("停用", self.say("电话 1400-1500 乙")[0])
+        self.assertIn("停用", self.say("电话 乙 1400-1500")[0])
         ok, why, rid = rooms.create("电话", self.ids["甲"], [self.ids["乙"]], "1400-1500", "", official=True, note="官电")
         self.assertTrue(ok, why)
         self.assertEqual(rooms.get(rid)["sub_id"], 0)
@@ -153,7 +153,7 @@ class Calls(dk.Base):
 
     def test_roles(self):
         self.limit({"roles": [self.ids["丙"]]})
-        self.assertIn("不是每个人都能用", self.say("深夜电话 2200-2300 乙")[0])
+        self.assertIn("不是每个人都能用", self.say("深夜电话 乙 2200-2300")[0])
         self.assertNotIn("深夜电话", datekinds.open_names("电话", self.ids["甲"]))
         self.assertIn("深夜电话", datekinds.open_names("电话", self.ids["丙"]))
         self.assertTrue(self.make(self.night, who="丙", to="甲")[0])                # 被约的人不限

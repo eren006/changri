@@ -13,6 +13,7 @@
     <div class="td-acts">
       {% if x.goto == 'appoint' %}<a class="td-btn" href="{{ url_for('appoint_page') }}">去处理</a>
       {% elif x.goto == 'rel' and x.other %}<a class="td-btn" href="{{ url_for('rel_line', other=x.other) }}">打开关系线</a>
+      {% elif x.goto == 'pairpick' %}<a class="td-btn" href="{{ url_for('pairpick_phone') }}">去选人</a>
       {% elif x.goto == 'lovemail' %}<a class="td-btn" href="{{ url_for('lovemail_page') }}">打开心动信箱</a>
       {% elif x.room and chat_on and x.tone in ('live', 'over') %}<a class="td-btn" href="{{ url_for('room_page', rid=x.room) }}">看这一场</a>{% endif %}
       <form method="post" action="{{ url_for('todo_dismiss') }}"><input type="hidden" name="_csrf" value="{{ csrf() }}"><input type="hidden" name="key" value="{{ key }}">{% if off %}<input type="hidden" name="action" value="restore">{% endif %}<button type="submit" class="td-btn quiet">{{ '恢复提醒' if off else '暂不提醒' }}</button></form>

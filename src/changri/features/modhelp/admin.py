@@ -26,7 +26,7 @@ def register(app, login_required):
 
 
 def feature_groups() -> list[dict]:
-    """[{key, title, lede, items: [{id, name, on, core, page, page_label, what, player, admin}]}]，顺序跟「功能与设置」一样。"""
+    """[{key, title, lede, items: [{id, name, on, core, page, page_label, what, player, admin}]}]，顺序跟「功能」一样。"""
     from changri.core import extensions
     from .guide import GUIDE
     groups = [{"key": "core", "title": "核心功能", "lede": "一直开着，不能关。", "items": []},

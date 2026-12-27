@@ -104,8 +104,9 @@ class AdminModes(_Base):
 
     def test_default_mode_setting(self):
         html = self.page(B + "/settings")
-        for s in ("这个机器人", "全部机器人共用", "功能与设置", "QQ 管理员", "机器人接入", "外观", "退出登录", "打开后台时默认是"):
+        for s in ("这个机器人", "全部机器人共用", "QQ 管理员", "机器人接入", "外观", "退出登录", "打开后台时默认是"):
             self.assertIn(s, html)
+        self.assertNotIn("哪些功能开着、冷却", html)                             # 「功能」挪到左侧菜单了，设置页不再放
         r = self.c.post(B + "/admin-mode/default", data={"mode": "trpg", "_csrf": self._csrf(B + "/settings")})
         self.assertEqual(r.status_code, 302)
         fresh = self.app.test_client()                                         # 新开浏览器：没有模式 cookie，用默认的
@@ -116,6 +117,17 @@ class AdminModes(_Base):
         from changri.admin import modes
         with db.use_bot("111111"):
             self.assertEqual(modes.default_mode(), "trpg")                     # 乱填的不改
+
+    def test_features_in_menu_every_mode(self):
+        """「功能」在左侧菜单最外层，哪个模式都看得到；「更多（未开启）」点了直接到那张卡片（作者 2026-12-26 定）。"""
+        for m in ("love", "trpg"):
+            self.c.get(B + "/admin-mode/" + m)
+            menu = self.page(B + "/").split('aria-label="主导航"', 1)[1].split("</nav>", 1)[0]
+            self.assertEqual(menu.count(f'<a href="{B}/extensions?tab=aux" >功能</a>'), 1, m)
+        self.c.get(B + "/admin-mode/love")
+        menu = self.page(B + "/")
+        self.assertIn(f'href="{B}/extensions?tab=aux#x-bottle"', menu)
+        self.assertIn('id="x-bottle"', self.page(B + "/extensions?tab=aux"))
 
     def test_npc_moved_to_roles_page(self):
         god = self.page(B + "/god")

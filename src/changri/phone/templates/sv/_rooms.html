@@ -2,12 +2,12 @@
 {% for s in list %}
 <a href="{{ root }}/room/{{ s.id }}" class="room-card" data-kind="{{ s.kind_name }}" data-search="{{ s.place }} {{ s.who|join(' ') }}" style="display:block;color:inherit">
   <div class="card">
-    <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;flex-wrap:wrap">
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px;flex-wrap:wrap">
       <span class="card-title">{{ s.place or s.kind_name }}</span>
       <span class="tag tag-{{ s.tag }}">{{ s.kind_name }}</span>
-      <span style="color:var(--muted);font-size:12px">R{{ s.id }}{% if show_day %} · {{ s.day_label }}{% endif %}</span>
+      <span style="color:var(--muted);font-size:12px;line-height:20px">{{ s.code }}{% if show_day %} · {{ s.day_label }}{% endif %}</span>
     </div>
-    <div class="card-meta" style="margin-bottom:10px">
+    <div class="card-meta" style="margin-bottom:8px">
       {% if s.story or s.time %}<span>🕐 {{ s.story or s.time }}</span>{% endif %}
       <span>📅 {{ fmt(s.ts) }}</span>
       <span>💬 {% if s.said is none %}{{ s.rp_n }} 条 · {{ s.rp_chars }} 字{% else %}{{ s.said }} 条{% endif %}</span>

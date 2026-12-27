@@ -240,7 +240,7 @@ class AdminPage(unittest.TestCase):
         self.assertIn('value="炸弹"', page)
 
     def test_contact_qq_entry(self):
-        # 弹窗点了「不用了」以后，功能与设置能搜到「联系 QQ」（总览上的入口在 test_admin_multibot 里测）
+        # 弹窗点了「不用了」以后，功能能搜到「联系 QQ」（总览上的入口在 test_admin_multibot 里测）
         ext = self.c.get("/extensions").get_data(as_text=True)
         import re
         base = next(m for m in re.findall(r'data-search="([^"]*)"', ext) if m.startswith("基础"))

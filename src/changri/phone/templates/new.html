@@ -15,8 +15,8 @@
       <input type="hidden" name="_csrf" value="{{ csrf() }}">
       <select name="to" aria-label="收件人" required>{% for o in others %}<option value="{{ o.id }}">{{ o.name }}</option>{% endfor %}</select>
       <input name="alias" maxlength="10" placeholder="化名（10 字内）" aria-label="化名" required>
-      <p style="font-size:12px;color:var(--muted);margin:0">对方只看到化名，可以来回聊；对同一个人最多用 3 个化名。跟短信共用每天的次数。只有管理员能看到化名背后是谁。</p>
-      <button type="submit" class="profile-item" style="padding:9px">开始匿名对话</button>
+      <p style="font-size:12px;line-height:20px;color:var(--muted);margin:0">对方只看到化名，可以来回聊；对同一个人最多用 3 个化名。跟短信共用每天的次数。只有管理员能看到化名背后是谁。</p>
+      <button type="submit" class="profile-item" style="padding:8px">开始匿名对话</button>
     </form>
   </details>
   {% include '_flash.html' %}

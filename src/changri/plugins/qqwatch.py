@@ -77,6 +77,11 @@ if _notify_cmd not in qqmanager._notifiers:
 async def _tick():
     from changri.core import qqpool
     secs = get_int("qqlink_alert_secs", qqmanager.ALERT_AFTER)
+    for lid in outage.gone_links():                             # 掉线的号被管理员删掉了：不会再「恢复」，直接收尾
+        try:
+            await _fallback_off(lid, outage.GONE_TEXT)
+        except Exception as e:  # noqa: BLE001
+            logger.warning(f"[掉线备案] 删掉的 QQ 号 {lid} 没收好尾，30 秒后再试：{e}")
     for ln in qqpool.links():
         if not ln["enabled"]:
             continue
@@ -131,9 +136,9 @@ async def _fallback_on(link_id: int) -> None:
     await _notify(("📱 已自动打开小手机，" if res["phone_opened"] else "📱 ") + f"已通知 {n} 位玩家暂停 QQ 群回戏、到小手机上接着写（激活码已发到各自的个人群）。" + tail)
 
 
-async def _fallback_off(link_id: int) -> None:
+async def _fallback_off(link_id: int, text: str = outage.UP_TEXT) -> None:
     res = await asyncio.to_thread(outage.end, link_id)        # 里面会关小手机（要等它收尾）：同上
     if not res["all_clear"]:
         return
-    n = await _tell_players(lambda rid: outage.UP_TEXT)
+    n = await _tell_players(lambda rid: text)
     await _notify(f"✅ 已通知 {n} 位玩家回 QQ 群接着回戏" + ("，自动打开的小手机已关回去。" if res["phone_closed"] else "。"))

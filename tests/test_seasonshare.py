@@ -41,6 +41,7 @@ class ShareTests(unittest.TestCase):
             for t in ("season_archives", "seasons", "room_lines", "room_members", "rooms", "messages", "person_qq", "roles", "config"):
                 c.execute(f"DELETE FROM {t}")
         set_config("usage_report", "1")
+        set_config("arc_skip_rest", "0")      # 别让半夜跑测试时等待时间被睡觉时间扣掉
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         old, usage.DATA_DIR = usage.DATA_DIR, Path(self.tmp.name)

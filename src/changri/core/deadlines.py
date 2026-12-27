@@ -107,7 +107,10 @@ async def tick(send, announce, now: float | None = None) -> bool:
     """定时检查（跟季度的定时任务一起，30 秒一次）：公知过了截止时间，往公告群播一句。
     每个截止时间只播一次：记下播过的是哪个时间，管理员改了截止时间会再播。没设公告群就先不播、也不记，设了以后补播。
     返回这次播了没有。"""
+    from . import extensions, sheets
     at = get("gongzhi")
+    if not extensions.is_enabled("relations") or not sheets.enabled("gongzhi"):    # 功能或公知开关关着：玩家查不了、后台也改不了截止时间，不播
+        return False
     if not at or not passed("gongzhi", now) or get_config("gongzhi_deadline_announced", "") == at or not announce:
         return False
     set_config("gongzhi_deadline_announced", at)        # 先记再发：发失败也不会每 30 秒刷一遍

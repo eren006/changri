@@ -7,6 +7,8 @@ from .db import get_conn
 DAY = 86400
 MAX_LEN = 1000
 MAX_REPEAT = 60
+SHARED_NOTE = "交的内容大家都能看到"
+SHARED_ENDED = 10              # 结束了的，最近几个还能翻
 NO_END = 4102444800            # 2100 年：没填结束时间 = 不限，手动关闭才停
 
 
@@ -18,8 +20,9 @@ def parse_local(s: str) -> int:
         return 0
 
 
-def create(title: str, prompt: str, start_ts: int = 0, end_ts: int = 0, repeat_days: int = 1) -> tuple[bool, str]:
-    """开始时间不填 = 现在就开始；结束时间不填 = 不限（在后台手动关闭）。网页不再提供「重复几天」，老的重复收集照常工作。"""
+def create(title: str, prompt: str, start_ts: int = 0, end_ts: int = 0, repeat_days: int = 1, shared: bool = False) -> tuple[bool, str]:
+    """开始时间不填 = 现在就开始；结束时间不填 = 不限（在后台手动关闭）。网页不再提供「重复几天」，老的重复收集照常工作。
+    shared：交的内容大家都能看（玩家交之前会看到这句提醒）。"""
     title = title.strip()
     if not title:
         return False, "标题不能空。"
@@ -31,8 +34,8 @@ def create(title: str, prompt: str, start_ts: int = 0, end_ts: int = 0, repeat_d
     if repeat_days > 1 and end_ts - start_ts > DAY:
         return False, "要重复的话，每轮不能超过 24 小时，不然两轮会叠在一起。"
     with get_conn() as c:
-        cur = c.execute("INSERT INTO collections(title, prompt, start_ts, end_ts, repeat_days, created_ts) VALUES(?,?,?,?,?,?)",
-                        (title[:40], prompt.strip()[:300], start_ts, end_ts, repeat_days, int(time.time())))
+        cur = c.execute("INSERT INTO collections(title, prompt, start_ts, end_ts, repeat_days, created_ts, shared) VALUES(?,?,?,?,?,?,?)",
+                        (title[:40], prompt.strip()[:300], start_ts, end_ts, repeat_days, int(time.time()), int(bool(shared))))
     return True, str(cur.lastrowid)
 
 
@@ -99,6 +102,12 @@ def set_closed(cid: int, closed: bool) -> None:
         c.execute("UPDATE collections SET closed=? WHERE id=?", (1 if closed else 0, cid))
 
 
+def unshare(cid: int) -> None:
+    """改成只有管理员能看。反过来不行：交的时候以为只有管理员看得到，不能事后公开。"""
+    with get_conn() as c:
+        c.execute("UPDATE collections SET shared=0 WHERE id=?", (cid,))
+
+
 def delete(cid: int) -> None:
     with get_conn() as c:
         c.execute("DELETE FROM collections WHERE id=?", (cid,))
@@ -129,7 +138,7 @@ def submit(role_id: int, text: str, cid: int | None = None) -> tuple[bool, str]:
         c.execute("INSERT INTO collect_items(collection_id, round, role_id, content, ts) VALUES(?,?,?,?,?) "
                   "ON CONFLICT(collection_id, round, role_id) DO UPDATE SET content=excluded.content, ts=excluded.ts",
                   (col["id"], k, role_id, text, int(now)))
-    return True, f"✅ 已{'更新' if had else '提交'}「{col['title']}」" + (f"（第 {k + 1} 天）" if col["repeat_days"] > 1 else "") + "。窗口没关之前再发一次会覆盖这份。"
+    return True, f"✅ 已{'更新' if had else '提交'}「{col['title']}」" + (f"（第 {k + 1} 天）" if col["repeat_days"] > 1 else "") + "。窗口没关之前再发一次会覆盖这份。" + ("\n这次大家交的都能看，发「看收集" + (f" {col['id']}" if len(shared_list()) > 1 else "") + "」。" if col["shared"] else "")
 
 
 def describe_open() -> str:
@@ -141,7 +150,7 @@ def describe_open() -> str:
         k = active_round(r)
         e = window(r, k)[1]
         end = "不限时" if e >= NO_END else time.strftime("%m-%d %H:%M", time.localtime(e)) + " 截止"
-        lines.append(f"{r['id']}. {r['title']}（{end}）" + (f"\n   {r['prompt']}" if r["prompt"] else ""))
+        lines.append(f"{r['id']}. {r['title']}（{end}）" + (f"\n   {r['prompt']}" if r["prompt"] else "") + (f"\n   {SHARED_NOTE}" if r["shared"] else ""))
     return "📥 正在收集：\n" + "\n".join(lines) + "\n\n提交：收集 内容（有多个时：收集 编号 内容）"
 
 
@@ -161,3 +170,31 @@ def export_text(col, k: int) -> str:
     rows = items(col["id"], k)
     head = f"{col['title']}" + (f"（第 {k + 1} 天）" if col["repeat_days"] > 1 else "")
     return head + "\n\n" + "\n\n".join(f"【{r['role_name']}】{time.strftime('%m-%d %H:%M', time.localtime(r['ts']))}\n{r['content']}" for r in rows)
+
+
+# ---------- 大家都能看的 ----------
+
+def shared_list() -> list:
+    """玩家现在能看的：正在收的在前，再是最近结束、有人交过的几个。"""
+    now = time.time()
+    with get_conn() as c:
+        rows = c.execute("SELECT * FROM collections WHERE shared=1 AND start_ts<=? ORDER BY id DESC", (int(now),)).fetchall()
+        used = {r[0] for r in c.execute("SELECT DISTINCT collection_id FROM collect_items")}
+    live = [r for r in rows if active_round(r, now) is not None]
+    return live + [r for r in rows if active_round(r, now) is None and r["id"] in used][:SHARED_ENDED]
+
+
+def shared_text(cid: int | None = None) -> str:
+    """群里「看收集」「看收集 编号」。只有一个能看的，不用写编号。"""
+    rows = shared_list()
+    if not rows:
+        return "现在没有大家都能看的收集。"
+    if cid is None and len(rows) > 1:
+        return "📥 有好几个可以看，后面写编号：\n" + "\n".join(f"{r['id']}. {r['title']}（{status(r)[0]}）" for r in rows) + f"\n\n例：看收集 {rows[0]['id']}"
+    col = rows[0] if cid is None else next((r for r in rows if r["id"] == cid), None)
+    if not col:
+        return f"没有编号是 {cid} 的、大家都能看的收集。发「看收集」看有哪些。"
+    label, k = status(col)
+    got = items(col["id"], k)
+    head = f"📥 {col['title']}（{label}，收到 {len(got)} 份）" + (f"\n{col['prompt']}" if col["prompt"] else "")
+    return head + ("\n\n" + "\n\n".join(f"{i['role_name']}：{i['content']}" for i in got) if got else "\n还没有人交。")

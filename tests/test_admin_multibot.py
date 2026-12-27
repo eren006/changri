@@ -572,7 +572,7 @@ class AdminMultiBot(unittest.TestCase):
     def test_extra_section_forum_items_places(self):
         """「额外」：论坛、物品与商城、地点都是可开关的扩展；开着的常显，关着的收进「更多」；属性一直在。"""
         base = "/b/111111"
-        for e in ("rewards", "alarm", "bottle", "chaos_letter", "dinner", "phone", "giftshop", "gacha", "song", "moments", "masquerade", "sighting", "precall", "wishes"):      # 这些默认关，先打开才算「都开着」
+        for e in ("rewards", "alarm", "bottle", "chaos_letter", "dinner", "phone", "giftshop", "gacha", "song", "moments", "masquerade", "sighting", "precall", "pairpick", "wishes"):      # 这些默认关，先打开才算「都开着」
             self.c.post(f"{base}/extensions/toggle", data={"id": e, "on": "1", "_csrf": self._csrf(f"{base}/extensions")})
         self.assertEqual(self.c.get(f"{base}/attrs").status_code, 200)       # 属性是常规功能，不受任何扩展开关影响
         for path in ("/forum", "/rpg", "/places"):

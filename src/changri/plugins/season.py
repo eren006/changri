@@ -281,12 +281,29 @@ async def _(event: GroupMessageCreateEvent):
     await npc_list.finish("🎭 NPC：" + "、".join(f"{n['name']}{'' if n['groups'] else '（无群）'}" for n in ns) if ns else "现在没有 NPC。用「创建NPC 名字」或「设为NPC 角色名」。")
 
 
+async def _nightly_report() -> None:
+    """每晚小结：到点往后台群发今天的数量和现在的设置。没设后台群不发，不退回公告群；机器人不在线就等下一轮再试。"""
+    from changri.core import setstatus
+    from changri.core.buttons import Btn
+    try:
+        staff = get_backstage()
+        if not staff or staff[0] not in nonebot.get_bots() or not setstatus.report_due():
+            return
+        text = setstatus.text(report=True)
+        setstatus.mark_report()                                     # 先记再发：发出去却报错时不会每 30 秒重发一遍
+        await make_send()(*staff, text, buttons=[Btn("看最新的", "设置状态"), Btn("季度状态", "季度状态", style="secondary")])
+        logger.info("[每晚小结] 已发到后台群")
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"[每晚小结] 没发出去：{e}")
+
+
 @scheduler.scheduled_job("interval", seconds=30, id="season_tick", max_instances=1, coalesce=True)
 @per_bot
 async def _season_tick():
     if not nonebot.get_bots():
         return
     from changri.core import deadlines
+    await _nightly_report()                                         # 放在换天前面：定在 23:59 的，数的还是今天
     try:
         send, target = make_send(), get_announce()
         if not target and (target := get_backstage()):             # 没设公告群：开演、换天的播报改发后台群，不再静悄悄丢掉
@@ -309,3 +326,10 @@ async def _season_tick():
             logger.info(f"[催交] 催了 {n} 个还没交公知 / 二表的人")
     except Exception as e:  # noqa: BLE001
         logger.warning(f"[催交] 出错：{e}")
+    from changri.core import kickoff
+    for what, job in (("开始前提醒确认关系线", kickoff.rel_nag), ("正式开始那天说一声", kickoff.d0_hello)):
+        try:
+            if n := await job(make_send()):
+                logger.info(f"[{what}] 发给了 {n} 个人")
+        except Exception as e:  # noqa: BLE001
+            logger.warning(f"[{what}] 出错：{e}")

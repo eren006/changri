@@ -4,22 +4,22 @@
 {% import "_rpg_icons.html" as ic %}
 {% macro cancel() %}<button class="btn ghost" type="button" onclick="this.closest('details').open=false">取消</button>{% endmacro %}
 <style>
-.ui .nowcard{border:1px solid var(--card-line);box-shadow:var(--shadow-sm);background:var(--surface);border-radius:var(--r-card);padding:6px 20px;max-width:560px}
-.ui .nowcard .top{display:flex;align-items:center;gap:16px;padding:14px 0}
+.ui .nowcard{border:1px solid var(--card-line);box-shadow:var(--shadow-sm);background:var(--surface);border-radius:var(--r-card);padding:4px 20px;max-width:560px}
+.ui .nowcard .top{display:flex;align-items:center;gap:16px;padding:12px 0}
 .ui .nowcard .sl{flex:1;min-width:0}
-.ui .nowcard .snm{font:700 22px var(--serif,Georgia,serif);line-height:1.3;overflow-wrap:anywhere;margin-bottom:4px}
+.ui .nowcard .snm{font:700 20px/28px var(--serif,Georgia,serif);line-height:1.3;overflow-wrap:anywhere;margin-bottom:4px}
 .ui .nowcard .day{text-align:center;flex:none}
-.ui .nowcard .day b{display:block;font:700 30px var(--serif,Georgia,serif);line-height:1.1}
-.ui .nowcard .day span{color:var(--mute);font-size:12px}
+.ui .nowcard .day b{display:block;font:700 32px/40px var(--serif,Georgia,serif);line-height:1.1}
+.ui .nowcard .day span{color:var(--mute);font-size:12px;line-height:20px}
 .ui .nowcard .kv{display:flex;align-items:center;gap:12px;min-height:48px;border-top:1px solid var(--line);margin:0}
 .ui .nowcard .kv>span{color:var(--mute);font-size:14px;flex:1}
 .ui .nowcard .kv>b{font-weight:600;text-align:right;overflow-wrap:anywhere}
-.ui .sw-btn{display:inline-flex;align-items:center;gap:8px;border:0;background:none;padding:6px 0;cursor:pointer;font:inherit;color:var(--mute)}
+.ui .sw-btn{display:inline-flex;align-items:center;gap:8px;border:0;background:none;padding:4px 0;cursor:pointer;font:inherit;color:var(--mute)}
 .ui .sw-btn i{position:relative;width:44px;height:26px;border-radius:999px;background:var(--line);transition:background .15s}
 .ui .sw-btn i::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .15s}
 .ui .sw-btn.on i{background:var(--ok)}
 .ui .sw-btn.on i::after{transform:translateX(18px)}
-.ui .sw-btn em{font-style:normal;font-size:13px;min-width:1em}
+.ui .sw-btn em{font-style:normal;font-size:14px;min-width:1em}
 .ui .nowacts{display:flex;gap:12px;flex-wrap:wrap;margin:16px 0 0;max-width:560px}
 .ui .nowacts details[open]{flex:1 1 100%}
 .ui .btn.danger{color:var(--bad)}
@@ -88,7 +88,7 @@
         <div class="muted tabular">{{ b.start_date }} ~ {{ b.end_date }}{% if b.supp_end %} · 补戏到 {{ b.supp_end }}{% endif %}</div></div>
       <div class="acts">
         {% if not running %}<form method="post" action="{{ url_for('season_start') }}">{{ csrf() }}<input type="hidden" name="name" value="{{ b.name }}">
-          <label class="muted" style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" name="clear" value="1"> 清空旧数据后</label>
+          <label class="muted" style="display:inline-flex;gap:8px;align-items:center"><input type="checkbox" name="clear" value="1"> 清空旧数据后</label>
           <button class="btn sm">开始</button></form>{% endif %}
         <form method="post" action="{{ url_for('season_delete', season_id=b.id) }}" onsubmit="return confirm('删除这个预订？')">{{ csrf() }}<button class="linkbtn">删除</button></form>
       </div>
@@ -108,13 +108,13 @@
 
 <section id="report">
   <style>
-  .ui .rp-steps{margin:0 0 14px;padding-left:20px;line-height:1.8}
-  .ui .skins{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px;margin:10px 0}
-  .ui .skin{border:2px solid var(--line);border-radius:12px;padding:6px;background:var(--surface);text-align:center;cursor:pointer;font:inherit;color:inherit}
+  .ui .rp-steps{margin:0 0 12px;padding-left:20px;line-height:1.8}
+  .ui .skins{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px;margin:8px 0}
+  .ui .skin{border:2px solid var(--line);border-radius:12px;padding:8px;background:var(--surface);text-align:center;cursor:pointer;font:inherit;color:inherit}
   .ui .skin.on{border-color:var(--dusk)}
   .ui .skin img{width:100%;aspect-ratio:3/4;object-fit:cover;object-position:top;border-radius:8px;background:var(--line);display:block}
-  .ui .skin span{display:block;font-size:13px;margin-top:6px}
-  .ui .skin a{font-size:12px;color:var(--mute)}
+  .ui .skin span{display:block;font-size:14px;margin-top:4px}
+  .ui .skin a{font-size:12px;line-height:20px;color:var(--mute)}
   .ui .dl{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
   </style>
   <div class="sec-head keep"><h2>季末报告</h2></div>
@@ -135,7 +135,7 @@
       <a href="{{ url_for('season_poster_preview', skin=sid) }}" target="_blank" rel="noopener">看大图</a>
     </form>{% endfor %}
   </div>
-  <h3 style="font-size:15px;margin:16px 0 4px">下载这一季的海报</h3>
+  <h3 style="font-size:16px;margin:16px 0 4px">下载这一季的海报</h3>
   {% if report.live %}
     <div class="dl"><a class="btn" href="{{ url_for('season_poster_live_zip') }}">全部打包下载（{{ report.live|length }} 张）</a></div>
     <div class="dl">{% for p in report.live %}<a class="btn sm ghost" href="{{ url_for('season_poster_live', role_id=p.id) }}">{{ p.name }}</a>{% endfor %}</div>
@@ -164,14 +164,16 @@
   .ui .entlist .acts:has(details[open])>form{display:none}
   .ui #entrance details[open]>summary.btn{display:none}
   .ui #entrance summary.btn{box-sizing:border-box;line-height:1.3;margin:0}
-  .ui #entrance .btn:where(button,details:not([open])>summary){min-height:42px;padding-top:0;padding-bottom:0;display:inline-flex;align-items:center;justify-content:center}
-  .ui #entrance .btn.sm{min-height:34px;font-size:13px}
+  .ui #entrance .btn:where(button,details:not([open])>summary){min-height:40px;padding-top:0;padding-bottom:0;display:inline-flex;align-items:center;justify-content:center}
+  .ui #entrance .btn.sm{min-height:36px;font-size:14px}
   @media (max-width:720px){.ui #entrance .btn,.ui #entrance .btn.sm{min-height:44px}}
   .ui .entlist details[open]{flex:1 1 100%}
   .ui .entlist>.row:has(details[open]){flex-wrap:wrap}
-  @media (max-width:720px){.ui .entlist>.row{flex-wrap:nowrap;gap:10px}.ui .entlist .nm{flex:1 1 0}.ui .entlist .row form{margin:0}.ui .entlist .acts{flex-wrap:nowrap;gap:8px}.ui .entlist>.row:has(details[open]),.ui .entlist .acts:has(details[open]){flex-wrap:wrap}}
+  @media (max-width:720px){.ui .entlist>.row{flex-wrap:nowrap;gap:12px}.ui .entlist .nm{flex:1 1 0}.ui .entlist .row form{margin:0}.ui .entlist .acts{flex-wrap:nowrap;gap:8px}.ui .entlist>.row:has(details[open]),.ui .entlist .acts:has(details[open]){flex-wrap:wrap}}
   </style>
   <div class="sec-head keep"><h2>出场</h2></div>
+  {% if not ent_on %}<p class="note">出场功能现在关着{{ '，进行到一半的出场也停住了，打开后接着来' if ent_state == 'on' }}。要用的话，到<a href="{{ url_for('extensions_page', tab='aux') }}#x-entrance">「功能」</a>打开「出场」。</p>
+  {% else %}
   {% set left = queue|rejectattr('done')|list %}{% set out = queue|selectattr('done', 'equalto', 2)|list %}{% set came = queue|selectattr('done', 'equalto', 1)|list %}
   <div class="nowcard">
     <div class="top"><div class="sl"><div class="snm">{{ {'none':'还没抽顺序','ready':'顺序抽好了','paused':'出场已结束','done':'都出完了'}.get(ent_state) or '轮到 ' ~ ent_cur.name }}</div>
@@ -202,6 +204,7 @@
     {% endfor %}
   </div>{% endif %}
   <p class="note">这些在群里也能发：抽取出场顺序、开始出场、结束出场、跳过出场（挪到最后）、移出出场顺序 角色名、加回出场顺序 角色名、查看出场状态。「提交出场 角色名 内容」玩家发是交自己的，管理员发可以替任何人交。</p>
+  {% endif %}
 </section>
 
 <p class="note" id="npc">NPC 挪到「角色」页了：<a href="{{ url_for('god_page') }}#npc">去「角色」页管 NPC →</a></p>
@@ -209,9 +212,9 @@
 {% if past %}
 <section id="past">
   <style>
-  .ui .hrow{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid var(--line)}
+  .ui .hrow{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
   .ui .hrow .nm{flex:1;min-width:180px}
-  .ui .hrow .hacts{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .ui .hrow .hacts{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
   .ui .hrow .hacts .btn{min-width:72px;justify-content:center}
   .ui .hrow details>summary{list-style:none}
   .ui .hrow details>summary::-webkit-details-marker{display:none}

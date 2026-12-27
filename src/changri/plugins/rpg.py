@@ -7,7 +7,7 @@ from changri.core import specials
 from changri.core import blocks, messaging, roles, rpg, rpgcard
 from changri.core.buttons import Btn
 from changri.core.qqsend import make_send, reply_buttons, reply_long
-from changri.core.textutil import parse_id
+from changri.core.textutil import parse_id, split_count
 from changri.core.namehint import finish_unknown
 
 NEED_ROLE = "你还没有角色。在你的个人群里发「创建新角色 名字」就能创建。"
@@ -85,10 +85,7 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     me = _me(bot, event)
     if not me:
         await buy.finish(NEED_ROLE)
-    parts = args.extract_plain_text().strip().rsplit(maxsplit=1)
-    has_count = len(parts) == 2 and parts[1].isdigit()
-    count = int(parts[1]) if has_count else 1
-    name = parts[0] if has_count else " ".join(parts)
+    name, count = split_count(args.extract_plain_text(), rpg.find_item)
     ok, text = rpg.buy(me["id"], name, count)
     await buy.finish(("✅ " if ok else "❌ ") + text)
 
@@ -102,14 +99,12 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     words = raw.split()
     if words:                                            # 特殊道具：使用 道具名 目标 [参数]（以前误放在「购买」里：使用用不了、购买反而用掉）
         from changri.core import specials
-        it = rpg.find_item(words[0])
+        n = next((i for i in range(len(words), 0, -1) if rpg.find_item(" ".join(words[:i]))), 1)      # 管理员改过的名字里可能有空格：从最长的认起
+        it = rpg.find_item(" ".join(words[:n]))
         if specials.is_special(it):
-            ok, text = specials.use(me, it, words[1:])
+            ok, text = specials.use(me, it, words[n:])
             await use.finish(text if ok else "❌ " + text)
-    parts = raw.rsplit(maxsplit=1)
-    has_count = len(parts) == 2 and parts[1].isdigit()
-    count = int(parts[1]) if has_count else 1
-    name = parts[0] if has_count else " ".join(parts)
+    name, count = split_count(raw, rpg.find_item)
     ok, text = rpg.use_item(me["id"], name, count)
     await use.finish(("✅ " if ok else "❌ ") + text)
 
@@ -125,8 +120,7 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     target = roles.get_role_by_name(parts[0])
     if not target:
         await give.finish("找不到这个角色。")
-    count = int(parts[-1]) if parts[-1].isdigit() else 1
-    item = " ".join(parts[1:-1] if parts[-1].isdigit() else parts[1:])
+    item, count = split_count(" ".join(parts[1:]), rpg.find_item)
     b = blocks.get_block(target["id"], me["id"])
     if b:                                                   # 对方拉黑了你：不转，非静默的告诉你
         await give.finish("❌ 赠送失败，请稍后再试。" if b["silent"] else f"❌ 「{target['name']}」已拒绝你的联系。")
@@ -168,8 +162,9 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
             await craft_cmd.finish("⚗️ 现在没有可以合成的东西。")
         await craft_cmd.finish("⚗️ 合成表\n" + "\n".join(f"{x['id']}. {x['name']}：" + "＋".join(f"{m['name']}×{m['n']}" for m in x["mats"]) + f" → {x['out_name']}×{x['out_n']}" for x in rows)
                                + "\n用法：合成 编号或名字 次数（次数可以不写）")
-    times = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 1
-    ok, text = rpg.craft(me["id"], parts[0], times)
+    known = {x["name"] for x in rpg.recipes(True)}
+    name, times = split_count(" ".join(parts), known.__contains__)
+    ok, text = rpg.craft(me["id"], name, times)
     await craft_cmd.finish(("✅ " if ok else "❌ ") + text)
 
 

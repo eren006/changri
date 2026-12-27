@@ -7,10 +7,10 @@
 <section>
   <h2>{{ pid(p.id) }}　{{ p.sign }} <span class="tag">（{{ p.real_name }}）</span></h2>
   <p style="white-space:pre-wrap">{{ p.content }}</p>
-  {% if pics.get(p.id) %}<div style="display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px">{% for i in pics[p.id] %}<a href="{{ url_for('images_raw', src='forum', img_id=i) }}" target="_blank" rel="noopener"><img src="{{ url_for('images_raw', src='forum', img_id=i) }}" alt="帖子里的图，点开看大图" loading="lazy" style="width:110px;height:110px;object-fit:cover;border-radius:10px;display:block"></a>{% endfor %}</div>{% endif %}
+  {% if pics.get(p.id) %}<div style="display:flex;flex-wrap:wrap;gap:8px;margin:0 0 8px">{% for i in pics[p.id] %}<a href="{{ url_for('images_raw', src='forum', img_id=i) }}" target="_blank" rel="noopener"><img src="{{ url_for('images_raw', src='forum', img_id=i) }}" alt="帖子里的图，点开看大图" loading="lazy" style="width:110px;height:110px;object-fit:cover;border-radius:8px;display:block"></a>{% endfor %}</div>{% endif %}
   <form method="post" action="{{ url_for('forum_delete_post', post_id=p.id) }}" onsubmit="return confirm('删除这个帖子和它的全部回复？')">{{ csrf() }}<button class="linkbtn">删除整帖</button></form>
   {% for x in by_post.get(p.id, []) %}
-  <div style="margin:10px 0 0 18px;padding-left:12px;border-left:2px solid var(--line)">
+  <div style="margin:8px 0 0 20px;padding-left:12px;border-left:2px solid var(--line)">
     <b>{{ x.floor }} 楼</b> {{ x.sign }} <span class="tag">（{{ x.real_name }}）</span>
     {% if x.quote %}<div class="note">引用 {{ x.quote }}</div>{% endif %}
     <div style="white-space:pre-wrap">{{ x.content }}</div>

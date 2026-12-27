@@ -1,6 +1,6 @@
 """长期群（第三种群模式，个性化模块）：后台页面在 admin.py，群指令在 plugins/longterm.py。"""
 
-# 功能声明：由 features/registry.py 收集。放在「功能与设置 → 个性化模块」，默认关；
+# 功能声明：由 features/registry.py 收集。放在「功能 → 个性化模块」，默认关；
 # 关着时：左侧菜单不显示「长期群」一节、/longterm 页面 404、群指令不加载、/模式 长期群 切不过去（core/trpg.get_mode 退回恋综）。
 FEATURE = {'id': 'longterm',
  'name': '长期群',

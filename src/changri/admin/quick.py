@@ -55,10 +55,10 @@ def _god(k: str, label: str) -> tuple:
             ("god_page", {"role": "all"}), lambda: k in god_core.shown_features(), None)
 
 
-# ---------- 「功能与设置」里的设置项：开关直接改，要填字的点了跳到那一项 ----------
+# ---------- 「功能」里的设置项：开关直接改，要填字的点了跳到那一项 ----------
 
 def _card_of(key: str) -> tuple[str | None, str]:
-    """设置项属于哪张功能卡片：(扩展 id，核心卡片为 None；「功能与设置」的哪个标签)。"""
+    """设置项属于哪张功能卡片：(扩展 id，核心卡片为 None；「功能」的哪个标签)。"""
     from .common import SECTIONS, group_card
     group = next((g for g, items in SECTIONS if key in items), None)
     card = group_card(group) if group else None
@@ -73,7 +73,7 @@ def _shown(key: str, also: str = "") -> bool:
 
 
 def _page(key: str) -> tuple[str, dict]:
-    """「功能与设置」里直接打开这一项的链接（extensions.html 认 ?open=设置项）。"""
+    """「功能」里直接打开这一项的链接（extensions.html 认 ?open=设置项）。"""
     _, tab = _card_of(key)
     return "extensions_page", ({"open": key} if tab == "core" else {"tab": tab, "open": key})
 
@@ -115,7 +115,7 @@ def _all() -> dict[str, tuple]:
     out.update(_auto())
     for k, label in god_core.shown_features().items():
         out[f"god:{k}"] = _god(k, label)
-    for k, f in pickable().items():                    # 「功能与设置」里别的开关也认（快速开关、手机 App 里改）
+    for k, f in pickable().items():                    # 「功能」里别的开关也认（快速开关、手机 App 里改）
         if f["kind"] == "bool":
             out.setdefault(f"cfg:{k}", _cfg(k, f["label"], f["hint"] or "开着", "关着"))
     return out
@@ -188,7 +188,7 @@ def _window_rows(url_for) -> list[dict]:
     return out
 
 
-# 功能卡片的总开关：只显示开没开，点了去「功能与设置」
+# 功能卡片的总开关：只显示开没开，点了去「功能」
 _MASTER = [("relations", "关系线"), ("dice", "跑团骰子")]
 
 
@@ -209,7 +209,7 @@ def _master_rows(url_for) -> list[dict]:
                         "page": url_for("extensions_page", tab=tab)})
             continue
         out.append({"key": f"ext:{ext}", "label": name, "value": "开着" if on else "关着",
-                    "desc": "整个功能（群指令和后台页面）的总开关；在「功能与设置」的卡片上改，马上生效，只管这个机器人", "note": "",
+                    "desc": "整个功能（群指令和后台页面）的总开关；在「功能」的卡片上改，马上生效，只管这个机器人", "note": "",
                     "page": url_for("extensions_page", tab=tab)})
     return out
 
@@ -231,7 +231,7 @@ def groups(url_for) -> list[tuple[str, list[dict], bool]]:
     return [g for g in out if g[1]]
 
 
-# ---------- 快速开关：自己从「功能与设置」里挑的设置项（点设置框里的☆），放在总览最上面直接改 ----------
+# ---------- 快速开关：自己从「功能」里挑的设置项（点设置框里的☆），放在总览最上面直接改 ----------
 # 作者 2026-12-13 要的：开关、数字、选项都能挑；在总览上直接开关、改数字，不用跳回设置框。
 # 每个登录账号自己一套，每个机器人分开记（存在这个机器人的 config 里，键是 my_quick:<账号编号>）。
 
@@ -240,7 +240,7 @@ MINE_MAX = 40
 
 
 def pickable() -> dict[str, dict]:
-    """「功能与设置」设置框里能加进快速开关的项：开关、数字、选项（大段文字不行）。key → field_view 那一套 + card（在哪张卡片）。"""
+    """「功能」设置框里能加进快速开关的项：开关、数字、选项（大段文字不行）。key → field_view 那一套 + card（在哪张卡片）。"""
     from .common import HIDDEN_FIELDS, SECTIONS, field_view, group_card
     out = {}
     for group, items in SECTIONS:
@@ -314,7 +314,7 @@ def set_value(key: str, value: str) -> tuple[bool, str]:
         return False, "这一项已经不在了，刷新一下再看"
     ext, _ = _card_of(key)
     if ext is not None and not extensions.is_enabled(ext):
-        return False, f"「{f['card']}」这个功能现在关着，先在「功能与设置」里把它打开"
+        return False, f"「{f['card']}」这个功能现在关着，先在「功能」里把它打开"
     value = (value or "").strip()
     if f["kind"] == "bool":
         value = "1" if value not in ("", "0") else "0"

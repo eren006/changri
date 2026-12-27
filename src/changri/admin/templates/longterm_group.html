@@ -1,18 +1,18 @@
 {% extends "base.html" %}{% block title %}{{ g.name }} · 长期群{% endblock %}
 {% block head %}<style>
 .lt-feed .row{align-items:flex-start}
-.lt-feed .k{display:inline-block;min-width:3em;margin-right:10px;padding:1px 8px;border-radius:999px;font-size:12px;text-align:center;background:var(--soft);color:var(--mute)}
+.lt-feed .k{display:inline-block;min-width:3em;margin-right:12px;padding:1px 8px;border-radius:999px;font-size:12px;line-height:20px;text-align:center;background:var(--soft);color:var(--mute)}
 .lt-feed .k.字数{background:color-mix(in srgb,var(--dusk) 14%,transparent);color:var(--ink)}
 .lt-feed .k.商城,.lt-feed .k.合成{background:color-mix(in srgb,var(--ok) 14%,transparent);color:var(--ink)}
 .lt-feed .k.管理{background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--ink)}
 .lt-feed .row{justify-content:space-between;gap:12px}
-.lt-feed .t{color:var(--mute);font-size:12.5px;white-space:nowrap;margin-left:auto;padding-top:2px}
+.lt-feed .t{color:var(--mute);font-size:12px;line-height:20px;white-space:nowrap;margin-left:auto;padding-top:2px}
 .lt-filter{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px}
-.lt-filter a{padding:4px 12px;border:1px solid var(--card-line);border-radius:999px;font-size:13px;text-decoration:none;color:var(--ink)}
+.lt-filter a{padding:4px 12px;border:1px solid var(--card-line);border-radius:999px;font-size:14px;text-decoration:none;color:var(--ink)}
 .lt-filter a[aria-current]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
-.lt-form p{margin:0 0 14px}
+.lt-form p{margin:0 0 12px}
 .lt-form .wide{width:100%;max-width:440px}
-details.lt-add{margin-top:14px}
+details.lt-add{margin-top:12px}
 details.lt-add>summary{cursor:pointer;display:inline-block}
 </style>{% endblock %}
 {% block body %}
@@ -30,14 +30,14 @@ details.lt-add>summary{cursor:pointer;display:inline-block}
 <div class="callout">
   <b>{{ pending|length }} 次字数统计等你批准</b>
   <div class="muted">批准时按现在的比例换：每 {{ g.chars_per_step }} 字换 {{ g.coins_per_step }} {{ g.currency }}，不够一档的零头留着下次凑。比例在 <a href="{{ url_for('longterm_group', gid=g.id, tab='settings') }}">设置</a> 里改。</div>
-  <div class="rowlist" style="margin-top:10px">{% for s in pending %}
+  <div class="rowlist" style="margin-top:8px">{% for s in pending %}
     <div class="row"><div><a href="{{ url_for('longterm_submission', sid=s.id) }}"><b>#{{ s.id }}</b></a> {{ s.submitter_name or '管理员' }} 交的 · {{ s.total_chars }} 字<div class="muted">{{ s.ts|ts }} · {{ s.n_counted }}/{{ s.n_lines }} 条算数</div></div>
       <div class="acts">
         <form method="post" action="{{ url_for('longterm_review', sid=s.id) }}" style="display:inline">{{ csrf() }}<input type="hidden" name="act" value="approve"><input type="hidden" name="back" value="{{ back }}"><button class="btn sm">批准</button></form>
         <form method="post" action="{{ url_for('longterm_review', sid=s.id) }}" style="display:inline" onsubmit="return confirm('驳回 #{{ s.id }}？不入账，玩家可以重新交。')">{{ csrf() }}<input type="hidden" name="act" value="reject"><input type="hidden" name="back" value="{{ back }}"><button class="btn sm ghost">驳回</button></form>
       </div></div>
   {% endfor %}</div>
-  {% if pending|length > 1 %}<form method="post" action="{{ url_for('longterm_review_all', gid=g.id) }}" style="margin-top:10px" onsubmit="return confirm('批准全部 {{ pending|length }} 次？')">{{ csrf() }}<input type="hidden" name="back" value="{{ back }}"><button class="btn sm">全部批准</button></form>{% endif %}
+  {% if pending|length > 1 %}<form method="post" action="{{ url_for('longterm_review_all', gid=g.id) }}" style="margin-top:8px" onsubmit="return confirm('批准全部 {{ pending|length }} 次？')">{{ csrf() }}<input type="hidden" name="back" value="{{ back }}"><button class="btn sm">全部批准</button></form>{% endif %}
 </div>
 {% endif %}
 {% endmacro %}
@@ -93,7 +93,7 @@ details.lt-add>summary{cursor:pointer;display:inline-block}
   </table></div>
   {% else %}<p class="empty">{% if q %}没有匹配的玩家。{% else %}还没有人注册。玩家在接好的 QQ 群里发「/注册 名字」。{% endif %}</p>{% endif %}
   <details class="lt-add"><summary class="btn ghost sm">手动加一位</summary>
-    <form class="inline" method="post" action="{{ url_for('longterm_member_add', gid=g.id) }}" style="margin-top:10px">{{ csrf() }}
+    <form class="inline" method="post" action="{{ url_for('longterm_member_add', gid=g.id) }}" style="margin-top:8px">{{ csrf() }}
       <label>名字<input type="text" name="name" maxlength="16" required></label><button class="btn sm">加</button></form>
     <p class="note">本人以后在群里用同一个名字「/注册」就认上。</p></details>
 </section>
@@ -105,8 +105,8 @@ details.lt-add>summary{cursor:pointer;display:inline-block}
       <br><span class="note">跟群里「/调整」一样：属性名改属性，「{{ g.currency }}」改货币，「字数」改字数，其余当物品。</span></p>
     <p><input class="wide" type="text" name="note" maxlength="60" placeholder="原因（可不填，会记进动态）" aria-label="原因"></p>
     <p><label class="check"><span class="sw"><input type="checkbox" name="all" value="1"><i></i></span>发给全员（{{ all_members|length }} 人）</label></p>
-    {% if all_members %}<details style="margin:0 0 14px"><summary>或者只勾几位</summary><p style="display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:8px">
-      {% for m in all_members %}<label style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" name="member" value="{{ m.id }}">{{ m.name }}</label>{% endfor %}</p></details>{% endif %}
+    {% if all_members %}<details style="margin:0 0 12px"><summary>或者只勾几位</summary><p style="display:flex;flex-wrap:wrap;gap:4px 20px;margin-top:8px">
+      {% for m in all_members %}<label style="display:inline-flex;gap:8px;align-items:center"><input type="checkbox" name="member" value="{{ m.id }}">{{ m.name }}</label>{% endfor %}</p></details>{% endif %}
     <p><button class="btn">发放</button></p>
   </form>
 </section>
@@ -156,7 +156,7 @@ details.lt-add>summary{cursor:pointer;display:inline-block}
 
   {% set e = edit_item %}
   <details class="lt-add" id="itemform" {{ 'open' if e }}><summary class="btn {{ '' if e else 'ghost' }} sm">{{ '编辑「' ~ e.name ~ '」' if e else '登记新道具' }}</summary>
-  <form method="post" action="{{ url_for('longterm_item_save', gid=g.id) }}" class="lt-form" style="margin-top:14px">{{ csrf() }}
+  <form method="post" action="{{ url_for('longterm_item_save', gid=g.id) }}" class="lt-form" style="margin-top:12px">{{ csrf() }}
     <input type="hidden" name="old_name" value="{{ e.name if e else '' }}">
     <p><label>名字<br><input type="text" name="name" value="{{ e.name if e else '' }}" maxlength="20" required placeholder="回血药水"></label></p>
     <p><label>说明<br><input class="wide" type="text" name="description" value="{{ e.description if e else '' }}" maxlength="200" placeholder="可不填"></label></p>
@@ -183,7 +183,7 @@ details.lt-add>summary{cursor:pointer;display:inline-block}
   {% else %}<p class="empty">还没有配方。玩家 /合成表 看、/合成 配方名 做；写货币名就是兑换（「{{ g.currency }}×100 → 金钥匙×1」）。</p>{% endif %}
   {% set r = edit_recipe %}
   <details class="lt-add" id="recipeform" {{ 'open' if r }}><summary class="btn {{ '' if r else 'ghost' }} sm">{{ '编辑「' ~ r.name ~ '」' if r else '添加配方' }}</summary>
-  <form method="post" action="{{ url_for('longterm_recipe_save', gid=g.id) }}" class="lt-form" style="margin-top:14px">{{ csrf() }}
+  <form method="post" action="{{ url_for('longterm_recipe_save', gid=g.id) }}" class="lt-form" style="margin-top:12px">{{ csrf() }}
     <input type="hidden" name="old_name" value="{{ r.name if r else '' }}">
     <p><label>配方名<br><input type="text" name="name" value="{{ r.name if r else '' }}" maxlength="20" required placeholder="稀有剑"></label></p>
     <p><label>用掉<br><input class="wide" type="text" name="inputs" value="{{ r.inputs if r else '' }}" required placeholder="碎片×3 {{ g.currency }}×10"></label></p>

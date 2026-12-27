@@ -1,15 +1,15 @@
 {% extends "base.html" %}{% block title %}{{ m.name }} · 长期群{% endblock %}
 {% block head %}<style>
 .lt-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:24px}
-.lt-kv{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0}
+.lt-kv{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:0}
 .lt-kv dt{color:var(--mute)}
 .lt-kv dd{margin:0;font-variant-numeric:tabular-nums}
-.lt-form p{margin:0 0 14px}
+.lt-form p{margin:0 0 12px}
 .lt-form .wide{width:100%;max-width:440px}
 details.lt-more{margin-top:8px;border-top:1px solid var(--line);padding-top:12px}
-details.lt-more>summary{cursor:pointer;font-weight:600;margin-bottom:10px}
+details.lt-more>summary{cursor:pointer;font-weight:600;margin-bottom:8px}
 .lt-feed .row{justify-content:space-between;gap:12px}
-.lt-feed .t{color:var(--mute);font-size:12.5px;white-space:nowrap;margin-left:auto;padding-top:2px}
+.lt-feed .t{color:var(--mute);font-size:12px;line-height:20px;white-space:nowrap;margin-left:auto;padding-top:2px}
 </style>{% endblock %}
 {% block body %}
 <p><a href="{{ url_for('longterm_group', gid=g.id, tab='players') }}">← {{ g.name }} · 玩家</a></p>
@@ -52,7 +52,7 @@ details.lt-more>summary{cursor:pointer;font-weight:600;margin-bottom:10px}
 <section id="notes">
   <div class="sec-head"><h2>条目</h2></div>
   {% if m.notes %}<div class="lt-two">{% for s, f in m.notes.items() %}
-    <div><h3 style="margin:0 0 6px;font-size:15px">{{ s }}</h3>
+    <div><h3 style="margin:0 0 4px;font-size:16px">{{ s }}</h3>
       {% if f %}<dl class="lt-kv">{% for k, v in f.items() %}<dt>{{ k }}</dt><dd style="white-space:pre-wrap">{{ v or '—' }}</dd>{% endfor %}</dl>
       {% else %}<p class="empty" style="margin:0">还没写内容。</p>{% endif %}</div>
   {% endfor %}</div>{% else %}<p class="empty">还没有。玩家在群里发「/写条目 魔杖 木材：冬青」就会出现在这里。</p>{% endif %}

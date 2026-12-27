@@ -79,14 +79,16 @@ class JoinGidTests(unittest.TestCase):
                 async def send(self, t):
                     out.append(t)
 
-                async def finish(self, t):
-                    out.append(t)
+                async def finish(self, t=None):
+                    if t is not None:
+                        out.append(t)
                     raise Done
 
             with self.assertRaises(Done):
                 asyncio.run(finish_with_gid(M(), "回执", self._room("1000-1100" if gid else "1600-1700", gid)))
             self.assertEqual(len(out), n, out)
-            self.assertEqual(out[0], "回执")
+            self.assertIn("回执", str(out[0]))                       # 回执下面挂着「改时间」「取消」
+            self.assertNotIn("123456", str(out[0]))
             if gid:
                 self.assertTrue(out[1].endswith("\n123456"))
 

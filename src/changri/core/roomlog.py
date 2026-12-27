@@ -13,12 +13,14 @@ from .textutil import hm_text
 
 NAME_LEN = 20              # 首行的名字最多认几个字，要跟 roles.NAME_MAX 一样（以前是 12，名字长的人整场都被当成闲聊）
 _RP = re.compile(r"^\s*(\S{1,%d}?)\s*[：:\s]\s*(.+)$" % NAME_LEN, re.S)
-_ROOM_CMD = re.compile(r"(?:@\S+\s*)*[/.。]?(结束(?:约会|私约|电话|官约|微信|心愿|前置电话|踩点)|修改时间线|同意时间线|拒绝时间线|拒绝约会|取消约会|绑定qq|绑定QQ|补录)\s*.*", re.S)
+_ROOM_CMD = re.compile(r"(?:@\S+\s*)*[/.。]?(结束(?:约会|私约|电话|官约|微信|心愿|前置电话|踩点)|修改时间线|同意时间线|不同意改时间|不同意时间线|拒绝时间线|拒绝约会|取消约会|绑定qq|绑定QQ|补录)\s*.*", re.S)
+
+_RECALL = re.compile(r"(?:@\S+\s*)*[/.。]?撤回[。.！!]?")       # 只认单独两个字：「撤回了一条消息」是闲聊
 
 
 def _is_cmd(text: str) -> bool:
     """房间指令，管理员改过的叫法（「结束密会」）也算。"""
-    return bool(_ROOM_CMD.fullmatch(text) or _ROOM_CMD.fullmatch(to_base(re.sub(r"^(?:@\S+\s*)+", "", text))))
+    return bool(_RECALL.fullmatch(text) or _ROOM_CMD.fullmatch(text) or _ROOM_CMD.fullmatch(to_base(re.sub(r"^(?:@\S+\s*)+", "", text))))
 
 
 def body_of(name: str, text: str) -> str:
@@ -296,6 +298,13 @@ def recall(message_id: str, room_gid: str = "") -> int:
         return c.execute("DELETE FROM room_lines WHERE msg_id=?", (str(message_id),)).rowcount
 
 
+def sender_of(message_id: str) -> str:
+    """复盘里这条消息是哪个 QQ 发的（小号听到的才有）；没记过返回空串。"""
+    with get_conn() as c:
+        r = c.execute("SELECT qq FROM room_lines WHERE msg_id=? ORDER BY id DESC LIMIT 1", (str(message_id),)).fetchone()
+    return r["qq"] if r and r["qq"].isdigit() else ""
+
+
 def lines(room_id: int, after: int = 0) -> list:
     """after：只要编号比它大的（小手机房间页轮询用，别每次都读整场）。"""
     with get_conn() as c:
@@ -535,24 +544,41 @@ def _day_of(key: str) -> tuple[int, str]:
 
 
 def events(role: str = "", kind: str = "", q: str = "") -> list[dict]:
-    """所有房间、短信、礼物，按发生的先后排好，每条带第几天。role：只要这个人参与的；kind：room / sms / gift / msg（短信和礼物，不含房间）；q：内容里有这个词。"""
+    """所有房间（连前置电话）、短信、礼物，按发生的先后排好，每条带第几天。role：只要这个人参与的；kind：room / sms / gift / msg（短信和礼物，不含房间）；q：内容里有这个词。
+    房间另外带 nth（这一天开的第几个群，没用 QQ 群的是 0）、gid（群号，没填是空串）、gone（群已经从群池里删了）。"""
     out: list[dict] = []
     with get_conn() as c:
         if kind in ("", "room"):
-            for r in c.execute("SELECT * FROM rooms WHERE status!='cancelled' ORDER BY id"):
+            gids = {g["id"]: (g["real_gid"] or "").strip() for g in c.execute("SELECT id, real_gid FROM pool_groups")}
+            nth: dict[str, int] = {}                                       # 每天开到第几个群了。先数再筛：只看某个人时，编号还是全部人里的第几个
+            for r in c.execute("SELECT * FROM rooms WHERE status!='cancelled' ORDER BY created_ts, id"):
+                num, label = _day_of(r["dkey"])
+                if r["day"] is not None:                                   # 约好的是第几天，就算在第几天
+                    num, label = r["day"], f"D{r['day']}"
+                if r["pool_id"]:
+                    nth[label] = nth.get(label, 0) + 1
                 who = [m["name"] for m in rooms.members(r["id"])]
                 if role and role not in who:
                     continue
                 ls = lines(r["id"])
                 if q and not any(q in x["text"] for x in ls) and q not in "".join(who) + (r["place"] or ""):
                     continue
-                num, label = _day_of(r["dkey"])
-                if r["day"] is not None:                                   # 约好的是第几天，就算在第几天
-                    num, label = r["day"], f"D{r['day']}"
-                out.append({"type": "room", "ts": r["created_ts"], "day": num, "day_label": label, "id": r["id"], "kind": r["sub"] or r["kind"],
+                out.append({"type": "room", "nth": nth[label] if r["pool_id"] else 0, "gid": gids.get(r["pool_id"], ""),
+                            "gone": bool(r["pool_id"]) and r["pool_id"] not in gids,       # 群已经从池里删掉，查不到群号了
+                            "ts": r["created_ts"], "day": num, "day_label": label, "id": r["id"], "kind": r["sub"] or r["kind"],
                             "story": ("" if r["kind"] in rooms.NO_TIMELINE else storycal.label_for_slot(num, r["start_hm"])),
                             "who": who, "slot": ("" if r["kind"] in rooms.NO_TIMELINE else f"{hm_text(r['start_hm'], r['end_hm'])}" + (f" @{r['place']}" if r["place"] else "")),
                             "status": r["status"], "lines": ls, "n": sum(1 for x in ls if x["is_rp"]), "chat": sum(1 for x in ls if not x["is_rp"]), "chars": sum(x["chars"] for x in ls)})
+        if kind in ("", "room"):
+            from . import precall
+            for r in precall.review_rooms():
+                if role and role not in r["members"]:
+                    continue
+                if q and not any(q in x["text"] for x in r["lines"]) and q not in "".join(r["members"]):
+                    continue
+                out.append({"type": "room", "pre": r["id"] - precall.REVIEW_BASE, "nth": 0, "gid": "", "gone": False, "ts": r["created_ts"], "day": r["day_num"], "day_label": r["day_label"],
+                            "id": r["id"], "kind": r["kind"], "story": "", "who": r["members"], "slot": "", "status": "ended" if r["hung_up"] else "open",
+                            "lines": [{**x, "is_rp": 1} for x in r["lines"]], "n": len(r["lines"]), "chat": 0, "chars": sum(x["chars"] for x in r["lines"])})
         if kind in ("", "sms", "gift", "msg"):
             sql = ("SELECT m.*, f.name AS fn, t.name AS tn FROM messages m JOIN roles f ON f.id=m.from_role_id JOIN roles t ON t.id=m.to_role_id "
                    "WHERE m.error!='已撤回'")

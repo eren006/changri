@@ -690,14 +690,15 @@ async def _send_with_buttons(bot, group_openid: str, text: str, btns, long_md: b
 
     m = AT_RE.match(text)
     body = text[m.end():] if m else text
-    if not btns or not buttons.enabled() or time.time() < _btn_off_until.now() or (_image_wanted(body) and not long_md) or len(body) > BTN_MD_MAX:
+    if not (btns or md) or not buttons.enabled() or time.time() < _btn_off_until.now() or (_image_wanted(body) and not long_md) or len(body) > BTN_MD_MAX:
         return None
-    md, kb = buttons.build(body, btns, per_row=3, md=md)          # md：调用方排好版的 Markdown（论坛新帖用）
+    md, kb = buttons.build(body, btns or [], per_row=getattr(btns, "per_row", 3), md=md)          # md：调用方排好版的 Markdown（论坛新帖、约会邀请用）；没有按钮时只发排好版的正文
+    tail = [MessageSegment.keyboard(MessageKeyboard.model_validate(kb))] if btns else []
     if m:
         md = f'<qqbot-at-user id="{m.group(1)}" />  \n' + md
     try:
         r = await bot.send_to_group(group_openid=group_openid,
-                                    message=Message([MessageSegment.markdown(md), MessageSegment.keyboard(MessageKeyboard.model_validate(kb))]))
+                                    message=Message([MessageSegment.markdown(md), *tail]))
     except ActionFailed as e:
         if "主动消息失败" in str(e) and "无权限" in str(e):    # 只是这个群没开主动发言，不算按钮被拒，不暂停别的群的按钮
             logger.warning(f"[主动发言] 没发出去（群里没打开机器人主动在群聊内发言）：{e}")
@@ -713,9 +714,9 @@ async def _send_with_buttons(bot, group_openid: str, text: str, btns, long_md: b
     return getattr(r, "id", "") or ""
 
 
-async def _send_once(bot, group_openid: str, text: str, buttons) -> str:
-    if buttons:
-        mid = await _send_with_buttons(bot, group_openid, text, buttons)
+async def _send_once(bot, group_openid: str, text: str, buttons, md: str = "") -> str:
+    if buttons or md:
+        mid = await _send_with_buttons(bot, group_openid, text, buttons, md=md)
         if mid is not None:
             return mid
     m = AT_RE.match(text)
@@ -737,15 +738,16 @@ def _note_push(bot_id: str, group_openid: str, ok: bool) -> None:
 
 def make_send():
     """按群所属的机器人选发送者（定时任务、出场用）。文本开头写 {{AT:成员openid:名字}} 就会在开头 @ 这个人。
-    buttons=[Btn…] 时在消息下面挂按钮，发不了就照常发文字（见 _send_with_buttons）。"""
+    buttons=[Btn…] 时在消息下面挂按钮，发不了就照常发文字（见 _send_with_buttons）。
+    md：排好版的 Markdown，能发时代替 text；text 照旧是发不了时的文字，要写清怎么手打指令。"""
     import nonebot
 
-    async def send(bot_id: str, group_openid: str, text: str, buttons=None) -> str:
+    async def send(bot_id: str, group_openid: str, text: str, buttons=None, md: str = "") -> str:
         bot = nonebot.get_bots().get(bot_id)
         if bot is None:
             raise RuntimeError(f"机器人 {bot_id} 当前不在线")
         try:
-            mid = await _send_once(bot, group_openid, text, buttons)
+            mid = await _send_once(bot, group_openid, text, buttons, md)
         except Exception as e:
             if "主动消息失败" in str(e) and "无权限" in str(e):
                 _note_push(bot_id, group_openid, False)
@@ -754,6 +756,46 @@ def make_send():
         return mid
 
     send.buttons_ok = True          # messaging.push_to_role_ex 看这个决定传不传按钮（测试里的假 send 没有）
+    return send
+
+
+def make_reply_send(bot, event):
+    """用「回复这条消息」的方式发到它所在的群：群里没打开主动发言也发得出去（补送用，见 core/undelivered.py）。
+    用法和 make_send() 一样，只能发到这条消息所在的群。一条消息最多回 5 次，指令自己也要用，补送的条数由调用方限制。
+    others：发给别的群（告诉发件人「送到了」）还是走主动发。"""
+    from nonebot.adapters.qq import Message
+    from nonebot.adapters.qq.exception import ActionFailed
+    from nonebot.adapters.qq.models import MessageKeyboard
+
+    from changri.core import buttons as btn_core
+
+    def _here(bot_id: str, group_openid: str) -> None:
+        if bot_id != bot.self_id or group_openid != event.group_openid:
+            raise RuntimeError("不是这条消息所在的群")
+
+    async def send(bot_id: str, group_openid: str, text: str, buttons=None, md: str = "") -> str:
+        _here(bot_id, group_openid)
+        m = AT_RE.match(text)
+        body = text[m.end():] if m else text              # TA 正在群里说话，不用再 @
+        if (buttons or md) and btn_core.enabled() and time.time() >= _btn_off_until.now() and len(body) <= BTN_MD_MAX:
+            shown, kb = btn_core.build(body, buttons or [], per_row=getattr(buttons, "per_row", 3), md=md)
+            tail = [MessageSegment.keyboard(MessageKeyboard.model_validate(kb))] if buttons else []
+            try:
+                r = await bot.send(event, Message([MessageSegment.markdown(shown), *tail]))
+                return getattr(r, "id", "") or ""
+            except ActionFailed as e:
+                logger.warning("[补送] 带按钮的没发出去，改发文字：" + ascii(str(e))[:200])
+        r = await bot.send(event, body)
+        return getattr(r, "id", "") or ""
+
+    async def send_image(bot_id: str, group_openid: str, data: bytes) -> str:
+        _here(bot_id, group_openid)
+        r = await bot.send(event, MessageSegment.file_image(data))
+        return getattr(r, "id", "") or ""
+
+    send.buttons_ok = True
+    send.send_image = send_image
+    send.others = make_send()
     return send
 
 

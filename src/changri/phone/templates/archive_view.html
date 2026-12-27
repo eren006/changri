@@ -13,7 +13,7 @@
     {% for m in lines %}
     <div class="msg {{ 'mine' if m.me else 'theirs' }}" id="l{{ m.id }}"><div class="bubble"{% if not m.rp %} style="opacity:.6"{% endif %}>{% if not m.me %}<b>{{ m.name }}</b><br>{% endif %}{{ m.text }}</div><div class="meta">{{ m.time }}{% if not m.rp %} · 闲聊{% endif %}</div>{{ ch.cheer_bar(cheers|default(none), m.id) }}</div>
     {% else %}<div class="empty">这场没有记到戏文。</div>{% endfor %}
-    <div style="padding:10px 16px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
+    <div style="padding:12px 16px;display:flex;gap:12px;justify-content:center;flex-wrap:wrap">
       {% if has_chat %}<a class="linkbtn" href="{{ url_for(view, rid=room.id, chat=(0 if chat else 1)) }}">{{ '只看戏文' if chat else '连闲聊一起看' }}</a>{% endif %}
        {% if can_send %}<form class="fan-hide" method="post" action="{{ url_for('archive_send', rid=room.id) }}"><input type="hidden" name="_csrf" value="{{ csrf() }}"><button class="linkbtn" type="submit">发到我的个人群</button></form>{% endif %}
     </div>

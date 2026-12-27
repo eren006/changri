@@ -74,10 +74,10 @@ def register(app, ctx):
             if not await play.settle_wish_room(wid, room_id):
                 return play.NO_GROUP_TEXT.format(kind=tr("心愿"))
             w, room = wishes.get(wid), rooms_core.get(room_id)
-            await play._push(w["poster_id"], f"🌠 你的{tr('心愿')} #{wid} 被 {role['name']} 摘走了！")
-            await play._invite(w["poster_id"], room, fix=(f"💌 {tr('心愿')}", f"💌 {tr('心愿')}{tr('约会')}"))
+            await play._push(w["poster_id"], f"🌠 你的{tr('心愿')} #{wid} 被 {role['name']} 摘走了！", ref=f"room:{room_id}")
+            got, why_not = await play._invite(w["poster_id"], room, fix=(f"💌 {tr('心愿')}", f"💌 {tr('心愿')}{tr('约会')}"))
             await play._announce_in_room(room_id)
-            return f"✅ 你摘了{tr('心愿')} #{wid}，对方已收到通知。\n{play._slot(room)}\n{play._group_line(room)}\n房间号 R{room_id}" + play._qq_hint(role["id"], room)
+            return f"✅ 你摘了{tr('心愿')} #{wid}。{play.notified_line([] if got else [("对方", why_not)])}\n{play._slot(room)}\n{play._group_line(room)}\n房间号 R{room_id}" + play._qq_hint(role["id"], room)
         try:
             flash(loopbridge.run(go()))
         except Exception as e:  # noqa: BLE001

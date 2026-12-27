@@ -16,7 +16,7 @@
       <li>名字以 <code>_</code> 开头的牌堆只给别的牌堆用：不能直接抽，也不出现在列表里。</li>
       <li>一行里想换行写 <code>\n</code>。牌堆名最多 20 个字，全群不能重名。文件要存成 UTF-8 编码的 .txt。</li>
     </ul>
-    <pre id="dkTpl" style="margin:0;padding:12px;border-radius:8px;background:var(--soft);white-space:pre-wrap;font-size:13px;line-height:1.6">{{ tpl_text }}</pre>
+    <pre id="dkTpl" style="margin:0;padding:12px;border-radius:8px;background:var(--soft);white-space:pre-wrap;font-size:14px;line-height:24px">{{ tpl_text }}</pre>
   </div>
 </section>
 
@@ -24,9 +24,9 @@
   <div class="sec-head keep"><h2>让 AI 帮忙写</h2>
     <span class="btns"><button class="btn ghost" type="button" id="dkAiCopy">复制 AI 提示词</button></span></div>
   <div class="card">
-    <p style="margin:0 0 10px">把下面这段发给玩家：贴给 ChatGPT、豆包、Kimi 这类 AI，把第一行括号里换成想要的内容，AI 写出来的就能直接贴进下面「添加牌堆」。格式规则和上限都写在里面了。</p>
+    <p style="margin:0 0 8px">把下面这段发给玩家：贴给 ChatGPT、豆包、Kimi 这类 AI，把第一行括号里换成想要的内容，AI 写出来的就能直接贴进下面「添加牌堆」。格式规则和上限都写在里面了。</p>
     <details><summary>看提示词全文</summary>
-    <pre id="dkAi" style="margin:10px 0 0;padding:12px;border-radius:8px;background:var(--soft);white-space:pre-wrap;font-size:13px;line-height:1.6;max-height:360px;overflow:auto">{{ ai_prompt }}</pre>
+    <pre id="dkAi" style="margin:8px 0 0;padding:12px;border-radius:8px;background:var(--soft);white-space:pre-wrap;font-size:14px;line-height:24px;max-height:360px;overflow:auto">{{ ai_prompt }}</pre>
     </details>
   </div>
 </section>
@@ -39,7 +39,7 @@
       <div><label for="dkTitle">这份叫什么（可空，空着就用第一个牌堆的名字）</label><input id="dkTitle" name="title" maxlength="30" value="{{ draft_title if draft is not none else (edit.title if edit else '') }}" placeholder="比如：阿林的晚饭牌堆"></div>
       <div><label for="dkFile">上传文件（.txt / .json / .toml）</label><input id="dkFile" type="file" name="file" accept=".txt,.json,.toml,text/plain,application/json"></div>
       <div style="grid-column:1/-1"><label for="dkRaw">或者直接贴内容（选了文件就以文件为准）</label>
-        <textarea id="dkRaw" name="raw" rows="14" spellcheck="false" style="font-family:ui-monospace,Menlo,monospace;font-size:13px">{{ draft if draft is not none else (edit.raw if edit else '') }}</textarea></div>
+        <textarea id="dkRaw" name="raw" rows="14" spellcheck="false" style="font-family:ui-monospace,Menlo,monospace;font-size:14px">{{ draft if draft is not none else (edit.raw if edit else '') }}</textarea></div>
     </div>
     <div class="actions"><button class="btn" type="submit">{{ '保存修改' if edit else '保存' }}</button>{% if not edit %}<button class="btn ghost" type="button" id="dkUse">把模板填进来</button>{% else %}<a class="btn ghost" href="{{ url_for('decks_page') }}">取消</a>{% endif %}</div>
   </form>
@@ -51,16 +51,16 @@
     <div class="fields"><div><label for="dkTry">牌堆名（后面可以跟张数）</label><input id="dkTry" name="try" value="{{ try_name }}" placeholder="今晚吃什么 3"></div></div>
     <div class="actions"><button class="btn" type="submit">抽一下</button></div>
   </form>
-  {% if try_text %}<div class="card" role="status" style="white-space:pre-wrap;margin-top:10px">{{ try_text }}</div>{% endif %}
+  {% if try_text %}<div class="card" role="status" style="white-space:pre-wrap;margin-top:8px">{{ try_text }}</div>{% endif %}
 </section>
 
 <section>
   <div class="sec-head keep"><h2>全部<span class="n">{{ files|length }} 份</span></h2></div>
   {% for f in files %}
-  <details class="panel" style="margin-bottom:10px">
+  <details class="panel" style="margin-bottom:8px">
     <summary><b>{{ f.title }}</b>　<span class="muted">{{ f.updated_ts|ts }} · {% for d in f.decks %}{{ d.name }}（{{ d.n }}）{% if not loop.last %}、{% endif %}{% endfor %}</span></summary>
-    <pre style="margin:10px 0;padding:12px;border-radius:8px;background:var(--soft);white-space:pre-wrap;max-height:360px;overflow:auto;font-size:13px">{{ f.raw }}</pre>
-    <div style="display:flex;gap:10px;align-items:center">
+    <pre style="margin:8px 0;padding:12px;border-radius:8px;background:var(--soft);white-space:pre-wrap;max-height:360px;overflow:auto;font-size:14px">{{ f.raw }}</pre>
+    <div style="display:flex;gap:12px;align-items:center">
       <a class="btn ghost sm" href="{{ url_for('decks_page', edit=f.id) }}">改</a>
       <form method="post" action="{{ url_for('decks_delete', fid=f.id) }}" data-q="删掉「{{ f.title }}」？里面的牌堆都会没有。" onsubmit="return confirm(this.dataset.q)" style="margin:0">{{ csrf() }}<button class="btn ghost sm" type="submit">删除</button></form>
     </div>

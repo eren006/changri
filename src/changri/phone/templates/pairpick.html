@@ -1,0 +1,63 @@
+{% extends 'base.html' %}
+{% block title %}双选 · {{ brand }}{% endblock %}
+{% block body %}
+<header class="bar">
+  <a class="back" href="{{ url_for('discover') }}">发现</a>
+  <div class="title">双选</div>
+  <div class="right"></div>
+</header>
+<div class="scroll pp-page">
+  {% for m in get_flashed_messages() %}<div class="pp-flash" role="status">{{ m }}</div>{% endfor %}
+  {% if why %}<div class="pp-flash" role="status">{{ why }}</div>{% endif %}
+  {% if not st %}
+  <div class="pp-hero"><i aria-hidden="true">♥</i><h2>现在没有双选</h2><p>开始的时候，会在你的个人群里告诉你。</p></div>
+  {% else %}
+  {% set picking = st.open and not st.done %}
+  {% set shown = [] if picking and st.redo else st.mine %}
+  <div class="pp-hero{{ ' on' if matched }}"><i aria-hidden="true">♥</i>
+    {% if matched %}<h2>你和{{ matched|join('、') }}</h2><p>互相选了对方</p>
+    {% elif st.told %}<h2>这次没有配成</h2>{% if st.mine %}<p>你选了谁，不会告诉别人。</p>{% endif %}
+    {% elif not st.open %}<h2>双选已经截止</h2><p>结果等管理员来公布。</p>
+    {% elif st.done %}<h2>{{ '你选好了' if st.mine else '这次你谁都不选' }}</h2><p>{{ when }}</p>
+    {% else %}<h2>{{ '第 %d 名选谁？'|format(shown|length + 1) if st.max > 1 else '选谁？' }}</h2><p>互相选了才算配成。没配成的话，对方不会知道你选过 TA。</p>{% endif %}
+  </div>
+  {% if st.max > 1 or shown %}{% if picking or shown %}
+  <ol class="pp-slots" aria-label="我的选择">{% for i in range(st.max if picking else shown|length) %}<li class="{{ 'full' if i < shown|length else 'now' if picking and i == shown|length else '' }}"><small>{{ '第 %d 名'|format(i + 1) if st.max > 1 else '我选了' }}</small><b>{{ shown[i] if i < shown|length else '' }}</b></li>{% endfor %}</ol>
+  {% endif %}{% endif %}
+  {% if picking and st.redo and st.mine %}<p class="pp-note">之前选的：{{ st.mine|join('、') }}。点了新的名字，之前的才会清掉。</p>{% endif %}
+  {% if st.open %}
+  <form method="post" action="{{ url_for('pairpick_post') }}"><input type="hidden" name="_csrf" value="{{ csrf() }}">
+    <fieldset{% if why or readonly %} disabled{% endif %}>
+    {% if picking %}
+    <div class="pp-list">{% for n in opts %}<button type="submit" name="to" value="{{ n }}" aria-label="选 {{ n }}"><span class="avatar" data-name="{{ n }}" aria-hidden="true">{{ n[0] }}</span><b>{{ n }}</b><em aria-hidden="true">选 TA</em></button>{% endfor %}</div>
+    {% if st.redo and st.mine %}<button class="pp-quiet" type="submit" name="do" value="done">不改了</button>
+    {% elif shown %}<button class="pp-quiet" type="submit" name="do" value="done">就选这些</button>
+    {% else %}<button class="pp-quiet" type="submit" name="do" value="none">谁都不选</button>{% endif %}
+    {% else %}<button class="pp-quiet" type="submit" name="do" value="redo">重新选</button>{% endif %}
+    </fieldset>
+  </form>
+  {% endif %}
+  {% endif %}
+</div>
+<style>
+  .pp-page { padding: 0 16px calc(32px + env(safe-area-inset-bottom)); }
+  .pp-page fieldset { border: 0; margin: 0; padding: 0; min-width: 0; } .pp-page fieldset[disabled] { opacity: .5; }
+  .pp-flash { margin: 12px 0 0; padding: 12px 16px; border-radius: 12px; background: var(--theirs); color: var(--theirs-text); font-size:14px; }
+  .pp-hero { margin: 24px 8px 20px; text-align: center; color: var(--text); }
+  .pp-hero i { display: block; font-style: normal; font-size:32px; line-height: 1; color: color-mix(in srgb, var(--mine) 45%, var(--bg)); }
+  .pp-hero.on i { font-size:32px;line-height:40px; color: #e0486e; }
+  .pp-hero h2 { margin: 12px 0 4px; font-size:20px;line-height:28px; overflow-wrap: anywhere; }
+  .pp-hero p { margin: 0; font-size:14px; line-height:24px; color: var(--muted); }
+  .pp-slots { list-style: none; display: flex; gap: 8px; margin: 0 0 16px; padding: 0; }
+  .pp-slots li { flex: 1; min-width: 0; padding: 8px 8px; border-radius: 12px; border: 1.5px dashed var(--line); text-align: center; }
+  .pp-slots li.full { border-style: solid; background: color-mix(in srgb, var(--mine) 12%, var(--bg)); } .pp-slots li.now { border-color: var(--mine-ink); }
+  .pp-slots small { display: block; font-size:12px;line-height:20px; color: var(--muted); } .pp-slots b { display: block; min-height: 24px; margin-top: 2px; font-size:16px; line-height:24px; color: var(--text); overflow-wrap: anywhere; }
+  .pp-note { margin: 0 4px 12px; font-size:14px; line-height:24px; color: var(--muted); text-align: center; }
+  .pp-list { border-radius: 16px; overflow: hidden; background: var(--bg); box-shadow: 0 0 0 .5px var(--line); }
+  .pp-list button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 12px 16px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+  .pp-list button + button { border-top: .5px solid var(--line); } .pp-list button:active { background: var(--theirs); }
+  .pp-list b { flex: 1; min-width: 0; font-size:16px; font-weight: 600; overflow-wrap: anywhere; }
+  .pp-list em { flex: none; font-style: normal; font-size:14px; font-weight: 600; padding: 4px 12px; border-radius: 999px; background: color-mix(in srgb, var(--mine) 16%, var(--bg)); color: var(--mine-ink); }
+  .pp-quiet { display: block; width: 100%; min-height: 48px; margin-top: 16px; border: 0; border-radius: 8px; background: var(--theirs); color: var(--theirs-text); font: inherit; font-size:16px; font-weight: 600; cursor: pointer; }
+</style>
+{% endblock %}

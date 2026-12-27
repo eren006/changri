@@ -20,9 +20,15 @@ def register(app, ctx):
             return bad
         from changri.core import roomlog
         items = roomlog.archive_for(role["id"])
+        from changri.core import extensions, precall
+        if extensions.is_enabled("phone") and precall.is_on():          # 前置电话的聊天也列在这里，点进去是那通电话
+            items += [{"id": r["id"], "pre": r["id"] - precall.REVIEW_BASE, "status": "ended" if r["hung_up"] else "open", "kind": r["kind"], "sub": "",
+                       "group": r["day_label"] if r["hung_up"] else "进行中", "said": len(r["lines"]), "ts": r["ended_ts"],
+                       "others": "、".join(n for n in r["members"] if n != role["name"])} for r in precall.review_rooms() if role["name"] in r["members"]]
+            items.sort(key=lambda x: x.get("ts") or x["ended_ts"] or x["created_ts"], reverse=True)
         items.sort(key=lambda x: x["status"] != "open")
         for x in items:
-            x["who"] = "、".join(m["name"] for m in rooms_core.members(x["id"]) if m["role_id"] != role["id"]) or "自己"
+            x["who"] = x["others"] if x.get("pre") else "、".join(m["name"] for m in rooms_core.members(x["id"]) if m["role_id"] != role["id"]) or "自己"
         return page("archive.html", role=role, mode="discover", items=items)
 
     def _archive_render(r, role):

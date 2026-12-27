@@ -39,6 +39,7 @@ class Mapp(unittest.TestCase):
         conn.close()
         with get_conn() as c:
             c.execute("INSERT INTO seasons(name,start_date,end_date,status) VALUES('长夏','2000-01-01','2099-01-01','running')")
+        set_config("arc_skip_rest", "0")      # 别让半夜跑测试时等待时间被睡觉时间扣掉
         set_config("game_day", "3")
         sent.clear()
         webusers.create_user("boss", PW, "owner")
@@ -346,7 +347,7 @@ class Mapp(unittest.TestCase):
         return [r for g in self.page(name)["groups"] for r in g["rows"]]
 
     def test_every_setting_is_reachable(self):
-        """后台「功能与设置」里的每一项，App 里都要有，一项不能少；分组里写的键都真的存在。"""
+        """后台「功能」里的每一项，App 里都要有，一项不能少；分组里写的键都真的存在。"""
         from changri.features.manual import admin as manual
         from changri.features.mapp import pages
         with self.app.test_request_context("/"):

@@ -78,14 +78,15 @@ class MessagingTests(Base):
             self.sent.append((group, text))
         return send
 
-    def test_retry_then_fail(self):
+    def test_retry_keeps_waiting(self):
+        """送不到的不再试 3 次就放弃，留 24 小时等对方的群能收（作者 2026-12-26 定）。"""
         mid = messaging.queue_message("gift", self.a, self.b, "玫瑰", "给你")
         self.assertFalse(run(messaging.deliver(mid, self.sender(fail={"G2"}))))
         with get_conn() as c:
             self.assertEqual(c.execute("SELECT status, attempts FROM messages").fetchone()[:], ("pending", 1))
         run(messaging.retry_pending(self.sender(fail={"G2"}))); run(messaging.retry_pending(self.sender(fail={"G2"})))
         with get_conn() as c:
-            self.assertEqual(c.execute("SELECT status, attempts FROM messages").fetchone()[:], ("failed", 3))
+            self.assertEqual(c.execute("SELECT status, attempts FROM messages").fetchone()[:], ("pending", 3))
         self.assertEqual(self.sent, [])
 
     def test_retry_succeeds_and_gift_text(self):

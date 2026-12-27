@@ -11,7 +11,7 @@ from changri.core.buttons import Btn
 from changri.core.qqsend import BTN_MD_MAX, IMG, reply_buttons, reply_long, reply_parts
 from changri.core.textutil import hm_text, join_time_range
 
-from .common import NEED_ROLE, _cmd, _is_admin, _me, _push
+from .common import NEED_ROLE, _cmd, _end_btn, _is_admin, _me, _push
 from .finish import _finish_room, _room_arg, remove_room
 from changri.core.terms import room_kind, tr
 from changri.core.namehint import finish_unknown
@@ -151,7 +151,8 @@ async def _(bot: Bot, event: GroupMessageCreateEvent):
         await todo.finish(NEED_ROLE)
     from changri.core.overview import join_msg, lingering, todo_gids, todo_items
     items = todo_items(me, await lingering(me))
-    await reply_long(todo, "📋 你的待回\n" + ("\n".join(f"· {x}" for x in items) if items else "没有要回的事。"))
+    ends = [_end_btn(r, f"结束 R{r['id']}") for r in rooms.my_open(me["id"]) if rooms.started(r["id"])]      # 已经开始写的，聊完可以直接在这里结束
+    await reply_buttons(todo, "📋 你的待回\n" + ("\n".join(f"· {x}" for x in items) if items else "没有要回的事。"), [b for b in ends if b][:6])
     gids = join_msg(todo_gids(me))
     if gids:
         await todo.finish(gids)                           # 上面那条可能是长图：没进的群另发一条普通文字，群号才会变蓝、能点
@@ -195,15 +196,16 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     old, new = _when(room), f"D{day} {hm[0]}-{hm[1]}"
     if not [m for m in rooms.members(r) if m["role_id"] != me["id"]]:      # 只有自己（踩点）：不用等谁同意，直接生效
         await chg.finish(await _vote_result(room, me, True, bool(here and here["id"] == r)))
-    vote_btns = [Btn("同意", f"同意时间线 R{r}")]          # 不同意就不理它；「拒绝约会」是整场取消，不放在这里免得误点
+    vote_btns = [Btn("同意", f"同意时间线 R{r}"), Btn("不同意", f"不同意改时间 R{r}", style="secondary")]          # 「拒绝约会」是整场取消，不放在这里免得误点
+    ref = f"change:{r}:{rooms.get(r)['pending_change']}"
     others = [m for m in rooms.members(r) if m["role_id"] != me["id"]]
     if here and here["id"] == r:            # 在房间群里：大家都看得到，直接在群里挂按钮
         await reply_buttons(chg, _propose_in_room(me, room, others, day, hm),
-                            [Btn("同意时间线", "同意时间线")], per_row=2)
+                            [Btn("同意", "同意时间线"), Btn("不同意", "不同意改时间", style="secondary")], per_row=2)
         await chg.finish()
     for m in others:                        # 在个人群发的：房间里的人看不到，推到他们各自的个人群
         await _push(m["role_id"], f"📝 {me['name']} 申请把 R{r} {room_kind(room)}的时间线改成 {new}（原来 {old}）。\n"
-                                  f"同意发「同意时间线 R{r}」，全部同意后生效；不同意就不用理，时间不变。", buttons=vote_btns)
+                                  f"同意发「同意时间线 R{r}」，全部同意后生效；不同意发「不同意改时间 R{r}」，时间不变。", buttons=vote_btns, ref=ref)
     await chg.finish(f"📝 已申请把 R{r} 的时间线从 {old} 改成 {new}，已通知" + "、".join(m["name"] for m in others) + "，全部同意后生效。\n"
                      f"在那之前时间线还是 {old}。")
 
@@ -222,18 +224,18 @@ async def _vote_result(room, me, agree: bool, in_room: bool) -> str:
             if m["role_id"] != me["id"]:
                 mine = m["role_id"] == ch["by"]
                 await _push(m["role_id"], f"❌ {me['name']} 拒绝了{'你' if mine else ' ' + by_name + ' '}把 R{rid} 改到 {new} 的申请，"
-                                          f"时间线保持 {old}。")
+                                          f"时间线保持 {old}。", ref="say")
         return f"已拒绝 {by_name} 的申请（改到 {new}），R{rid} 的时间线保持 {old}。" + ("" if in_room else "已通知其他参与者。")
     if st == "conflict":
         for m in rooms.members(rid):
             if m["role_id"] != me["id"]:
-                await _push(m["role_id"], f"⚠️ R{rid} 改到 {new} 的申请没能生效：{ch['clash']}。时间线保持 {old}。")
+                await _push(m["role_id"], f"⚠️ R{rid} 改到 {new} 的申请没能生效：{ch['clash']}。时间线保持 {old}。", ref="say")
         return f"大家都同意了，但{ch['clash']}，改到 {new} 的申请作废，R{rid} 的时间线保持 {old}。"
     if st == "waiting":
         wait = [m["name"] for m in rooms.members(rid) if not m["agree"]]
         return f"已记下你同意改到 {new}。还在等：{'、'.join(wait)}。全部同意后生效。"
     for m in rooms.members(rid):
-        await _push(m["role_id"], f"✅ R{rid} {room_kind(room)}的时间线已从 {old} 改为 {new}，所有人的时间线都已更新。")
+        await _push(m["role_id"], f"✅ R{rid} {room_kind(room)}的时间线已从 {old} 改为 {new}，所有人的时间线都已更新。", ref=f"room:{rid}")
     r2 = rooms.get(rid)
     gi = rooms.group_info(r2) if r2 else None
     if gi and gi[1].startswith(pool.QQ_PREFIX):             # 房间群群名里带着时间，改了要跟着改
@@ -246,12 +248,12 @@ async def _vote_result(room, me, agree: bool, in_room: bool) -> str:
 
 def _propose_in_room(me, room, others, day: int, hm) -> str:
     return (f"📝 {me['name']} 申请把时间线改成 D{day} {hm[0]}-{hm[1]}（原来 {_when(room)}）。\n"
-            f"要 {'、'.join(m['name'] for m in others)} 都发「同意时间线」才生效；不同意就不用理，时间不变。（「拒绝{tr('约会')}」是整场取消，不是不同意改时间。）")
+            f"要 {'、'.join(m['name'] for m in others)} 都发「同意时间线」才生效；不同意发「不同意改时间」，时间不变。（「拒绝{tr('约会')}」是整场取消，不是不同意改时间。）")
 
 
 async def _decline(room, me, in_room: bool) -> str:
     """「拒绝约会」（0.23 前叫「拒绝时间线」）= 不想参加（照老系统，作者定的更严）：开始写戏之前，任何一个参与者发，整场取消、所有人的时间线拿掉、群放回去；
-    多人房也整场解散；有人申请改时间也一样直接取消（不再是对申请投反对票：不同意改时间就不理它）。官约 / 官电 / 心愿不能拒。"""
+    多人房也整场解散；有人申请改时间也一样直接取消（不再是对申请投反对票：不同意改时间发「不同意改时间」）。官约 / 官电 / 心愿不能拒。"""
     why = rooms.decline_check(room, me["id"])
     if why:
         return f"❌ {why}"
@@ -261,21 +263,23 @@ async def _decline(room, me, in_room: bool) -> str:
     return f"✅ 已取消 R{rid}（{_when(room)}），所有人的时间线上都拿掉了" + (f"，也通知了{'、'.join(others)}" if others else "") + "。"
 
 
-async def _vote(matcher, bot: Bot, event: GroupMessageCreateEvent, args, agree: bool):
+async def _vote(matcher, bot: Bot, event: GroupMessageCreateEvent, args, what: str):
+    """what：agree 同意时间线 / disagree 不同意改时间 / cancel 拒绝约会（整场取消）。"""
     me = _me(bot, event)
     room = rooms.room_of_group(bot.self_id, event.group_openid)
     if not room:
         rid = _room_arg(args.extract_plain_text()) if args else None
         room = rooms.get(rid) if rid else None
     if not me or not room:
-        await matcher.finish(f"请在{tr('约会')}房间的群里发（或带上房间号：{'同意时间线' if agree else tr('拒绝约会')} R12）。")
+        await matcher.finish(f"请在{tr('约会')}房间的群里发（或带上房间号：{({'agree': '同意时间线', 'disagree': '不同意改时间'}.get(what) or tr('拒绝约会'))} R12）。")
     if not any(m["role_id"] == me["id"] for m in rooms.members(room["id"])):
         await matcher.finish("你不是这个房间的参与者。")
     in_room = rooms.room_of_group(bot.self_id, event.group_openid) is not None
-    await matcher.finish(await (_vote_result(room, me, True, in_room) if agree else _decline(room, me, in_room)))
+    await matcher.finish(await (_decline(room, me, in_room) if what == "cancel" else _vote_result(room, me, what == "agree", in_room)))
 
 
 agree_tl = _cmd("同意时间线")
+disagree_tl = _cmd("不同意改时间", {"不同意时间线"})       # 只驳回这次改时间，约会照旧（作者 2026-12-26 定；以前是「不同意就不用理」，申请的人只能干等）
 reject_tl = _cmd("拒绝约会", {"取消约会"})            # 整场取消；以前叫「拒绝时间线」，容易当成「不同意改时间」误发
 old_reject = _cmd("拒绝时间线")
 
@@ -285,18 +289,23 @@ def old_reject_hint(room) -> str:
     rid = f" R{room['id']}" if room else " R房间号"
     cancel = f"整场取消请发「拒绝{tr('约会')}{rid}」（只能在开始写戏之前）。"
     if room and room["pending_change"]:
-        return f"不同意改时间就不用理它，时间不变。\n{cancel}"
+        return f"不同意改时间：发「不同意改时间{rid if room else ''}」，时间不变。\n{cancel}"
     return f"「拒绝时间线」已改名。{cancel}"
 
 
 @agree_tl.handle()
 async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
-    await _vote(agree_tl, bot, event, args, True)
+    await _vote(agree_tl, bot, event, args, "agree")
+
+
+@disagree_tl.handle()
+async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
+    await _vote(disagree_tl, bot, event, args, "disagree")
 
 
 @reject_tl.handle()
 async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
-    await _vote(reject_tl, bot, event, args, False)
+    await _vote(reject_tl, bot, event, args, "cancel")
 
 
 @old_reject.handle()

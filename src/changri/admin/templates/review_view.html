@@ -1,28 +1,28 @@
 {% extends "base.html" %}{% block title %}R{{ room.id }} 复盘{% endblock %}
 {% block body %}
 <style>
-.ln{display:grid;grid-template-columns:48px 110px 1fr;gap:10px;padding:5px 0;border-bottom:1px solid var(--line);align-items:baseline}
-.ln .t{color:var(--mute);font-size:12.5px} .ln .w{font-weight:600} .ln.chat .x{color:var(--mute)} .ln .x{white-space:pre-wrap;word-break:break-word}
+.ln{display:grid;grid-template-columns:48px 110px 1fr;gap:12px;padding:4px 0;border-bottom:1px solid var(--line);align-items:baseline}
+.ln .t{color:var(--mute);font-size:12px;line-height:20px} .ln .w{font-weight:600} .ln.chat .x{color:var(--mute)} .ln .x{white-space:pre-wrap;word-break:break-word}
 @media (max-width:560px){.ln{grid-template-columns:44px 1fr}.ln .x{grid-column:1 / -1}}
 .ln{grid-template-columns:24px 48px 110px 1fr auto}
 .ln .pk{width:18px;height:18px;margin:0;align-self:center;accent-color:var(--dusk)}
 .ln .w{overflow-wrap:anywhere}
-.tag{display:inline-block;margin-left:6px;padding:0 6px;border:1px solid var(--line);border-radius:99px;font-size:12px;font-weight:400;color:var(--mute);white-space:nowrap}
-.pickbar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:12px 0 8px}
-.pickbar label{display:inline-flex;gap:6px;align-items:center;margin:0}
-.dobar{position:sticky;bottom:0;z-index:5;display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px;padding:10px 12px;background:var(--surface);border:1px solid var(--card-line);border-radius:10px;box-shadow:var(--shadow-sm)}
+.tag{display:inline-block;margin-left:8px;padding:0 8px;border:1px solid var(--line);border-radius:99px;font-size:12px;line-height:20px;font-weight:400;color:var(--mute);white-space:nowrap}
+.pickbar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin:12px 0 8px}
+.pickbar label{display:inline-flex;gap:8px;align-items:center;margin:0}
+.dobar{position:sticky;bottom:0;z-index:5;display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:8px;padding:8px 12px;background:var(--surface);border:1px solid var(--card-line);border-radius:8px;box-shadow:var(--shadow-sm)}
 .dobar[hidden]{display:none}
-.dobar label{display:inline-flex;gap:6px;align-items:center;margin:0;white-space:nowrap}
+.dobar label{display:inline-flex;gap:8px;align-items:center;margin:0;white-space:nowrap}
 .dobar select{width:auto;max-width:220px}
 #lines.only .ln:not(.chat){display:none}
-.ln .acts{display:flex;gap:10px;align-items:baseline;white-space:nowrap}
+.ln .acts{display:flex;gap:12px;align-items:baseline;white-space:nowrap}
 .ln details.ed{grid-column:1 / -1}
-.ln details.ed summary{cursor:pointer;color:var(--mute);font-size:13px;list-style:none;display:inline}
+.ln details.ed summary{cursor:pointer;color:var(--mute);font-size:14px;list-style:none;display:inline}
 .ln details.ed form{display:grid;gap:8px;margin-top:8px;max-width:560px}
 .ln details.ed textarea,.addline textarea{width:100%;min-height:70px}
 .addline{margin:0 0 12px}
 .addline summary{cursor:pointer}
-.addline form{display:grid;gap:8px;margin-top:10px;max-width:560px}
+.addline form{display:grid;gap:8px;margin-top:8px;max-width:560px}
 @media (max-width:560px){.ln{grid-template-columns:24px auto 1fr auto}.ln .t{white-space:nowrap}.ln .acts{grid-row:1;grid-column:4}}
 </style>
 <p><a href="{{ url_for('reviews_page') }}">← 复盘</a></p>

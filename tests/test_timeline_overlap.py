@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 _tmp = tempfile.mkdtemp()
 os.environ["CHANGRI_DB_PATH"] = str(Path(_tmp) / "t.db")
 
-from changri.core import blocks, db, pool, roles, rooms, season, storycal, wishes  # noqa: E402
+from changri.core import blocks, db, extensions, pool, roles, rooms, season, storycal, wishes  # noqa: E402
 from changri.core.db import get_conn, init_db  # noqa: E402
 
 
@@ -26,6 +26,7 @@ class OverlapTests(unittest.TestCase):
             self.addCleanup(p.stop)
         for n in "甲乙丙丁":
             roles.create_role(n, "B1", "G" + n, "M" + n)
+        extensions.set_enabled("wishes", True)               # 默认关；关着时挂着的心愿不占时间（test_hidden_off）
         self.a, self.b, self.c, self.d = (roles.get_role_by_name(n)["id"] for n in "甲乙丙丁")
 
     def test_ended_room_still_occupies(self):
@@ -35,7 +36,7 @@ class OverlapTests(unittest.TestCase):
         ok, info, _ = rooms.create("约会", self.b, [self.c], "0830-0930", "湖边")
         self.assertFalse(ok); self.assertIn("撞了", info)
         ok, info, _ = rooms.create("电话", self.c, [self.d], "0800-0900")
-        self.assertFalse(ok); self.assertIn("「丁」", info)
+        self.assertFalse(ok); self.assertIn("这个时间约不了", info)
 
     def test_cancelled_room_frees_slot(self):
         ok, _, rid = rooms.create("约会", self.b, [self.d], "0800-0900", "花园")
@@ -64,8 +65,8 @@ class OverlapTests(unittest.TestCase):
         _, wid = wishes.post(self.a, "1400-1500", "花园", "散步")
         self.assertTrue(rooms.create("约会", self.b, [self.c], "0900-1000", "湖边")[0])
         said = [rooms.create("约会", self.b, [x], "0930-1030", "咖啡厅")[1] for x in (self.a, self.d)]    # 空着的时间里不能缺一段
-        self.assertEqual(said[0], said[1])
-        self.assertNotIn("14:00", said[0])
+        self.assertEqual(*map(rooms.cut_hint, said))
+        self.assertEqual(rooms.slot_pool([self.b, self.a], 1, "约会"), rooms.slot_pool([self.b, self.d], 1, "约会"))      # 给的时间是随机挑的，比能挑的那一堆
         _, _, rid = rooms.create("约会", self.b, [self.a], "1600-1700", "湖边")
         self.assertTrue(rooms.propose_change(rid, self.b, 1, "14:00", "15:00")[0])
         self.assertEqual(rooms.vote_change(rid, self.a, True)[0], "applied")
@@ -89,16 +90,15 @@ class OverlapTests(unittest.TestCase):
             self.assertEqual(wishes.take(int(wid), self.b)[1], wishes.stuck_text())
 
     def test_clash_never_says_what_kind(self):
-        """别人的安排只说「有安排了」，约会、电话、摘走的心愿看不出区别，也不写几点到几点。"""
+        """别人的安排只说「约不了」，约会、电话、摘走的心愿看不出区别，也不写几点到几点。"""
         rooms.create("约会", self.a, [self.d], "0900-1000", "花园")
         rooms.create("电话", self.a, [self.d], "1100-1200")
         _, wid = wishes.post(self.a, "1400-1500", "花园", "散步")
         self.assertTrue(wishes.take(int(wid), self.d)[0])
         _, _, rid = rooms.create("约会", self.b, [self.a], "2000-2100", "湖边")
-        said = {rooms.create("约会", self.b, [self.a], t, "湖边")[1] for t in ("0930-1030", "1130-1230", "1430-1530")}
+        said = {rooms.cut_hint(rooms.create("约会", self.b, [self.a], t, "湖边")[1]) for t in ("0930-1030", "1130-1230", "1430-1530")}
         self.assertEqual(len(said), 1, said)
-        first = said.pop().split("\n")[0]
-        self.assertEqual(first, "「甲」这个时间已经有安排了，换个时间再约吧。")
+        self.assertEqual(said.pop(), "这个时间约不了，换一个吧。")
         why = rooms.propose_change(rid, self.b, 1, "14:30", "15:30")[1]
         self.assertEqual(why, "「甲」这个时间已经有安排了，改不了，换个时间再试吧。")
 

@@ -87,14 +87,14 @@ class Play(Base):
         self.assertIn("现在没有可以用的", contacts.date_card(me, you)[0])
 
     def test_launch_and_shown(self):
-        out = self.all(self.say("秘密约会 2000-2100 咖啡厅 乙"))
+        out = self.all(self.say("秘密约会 乙 咖啡厅 2000-2100"))
         self.assertIn("秘密约会已发起", out)
         self.assertIn("甲 向你发起了秘密约会", out)
         self.assertIn("结束秘密约会", out)
         r = self.last()
         self.assertEqual((r["kind"], r["sub"], r["sub_id"]), ("约会", "秘密约会", self.secret))
         self.assertEqual(overview.timeline_days(self.ids["甲"])[0]["items"][0]["kind"], "秘密约会")
-        self.say("约会 1400-1500 花园 丙")
+        self.say("约会 丙 花园 1400-1500")
         self.assertEqual((self.last()["sub"], self.last()["sub_id"]), ("", 0))
         self.say(f"结束秘密约会 R{r['id']}")
         self.assertEqual(rooms.get(r["id"])["status"], "ended")
@@ -108,53 +108,53 @@ class Play(Base):
         self.assertIn("秘密约会 对方 地点 时间", self.all(self.say("秘密约会")))
 
     def test_no_leak_to_others(self):
-        self.say("秘密约会 2000-2100 咖啡厅 乙")
-        out = self.all(self.say("公开约会 2030-2130 花园 乙", member="M2", group="P2"))
-        mine = next(x for x in out.split("\n") if "这个时间已经有安排了，换个" in x)       # 发给丙看的
+        self.say("秘密约会 乙 咖啡厅 2000-2100")
+        out = self.all(self.say("公开约会 乙 花园 2030-2130", member="M2", group="P2"))
+        mine = next(x for x in out.split("\n") if "这个时间约不了" in x)       # 发给丙看的
         self.assertNotIn("约会", mine)
         self.assertNotIn("秘密", mine)
-        out = self.all(self.say("公开约会 2030-2130 花园 丙"))         # 自己撞自己的：写清楚是哪场
+        out = self.all(self.say("公开约会 丙 花园 2030-2130"))         # 自己撞自己的：写清楚是哪场
         self.assertIn("已经有安排（秘密约会）", out)
 
     def test_shared_limit(self):
         set_config("limit_约会", "1")
-        self.say("秘密约会 2000-2100 咖啡厅 乙")
-        self.assertIn("次数用完", self.all(self.say("约会 1400-1500 花园 乙")))
+        self.say("秘密约会 乙 咖啡厅 2000-2100")
+        self.assertIn("次数用完", self.all(self.say("约会 乙 花园 1400-1500")))
 
     def test_disable_and_days(self):
-        self.say("秘密约会 2000-2100 咖啡厅 乙")
+        self.say("秘密约会 乙 咖啡厅 2000-2100")
         rid = self.last()["id"]
         self.assertEqual(datekinds.save([row("秘密约会", use=0, id=self.secret), row("公开约会", days="D2-3", id=self.open)]), "")
-        out = self.say("秘密约会 1400-1500 花园 丙")[0]
+        out = self.say("秘密约会 丙 花园 1400-1500")[0]
         self.assertIn("现在停用了", out)
         self.assertIn("可以用：约会", out)
-        self.assertIn("开放的日子：D2-D3", self.say("公开约会 1400-1500 花园 丙")[0])
+        self.assertIn("开放的日子：D2-D3", self.say("公开约会 丙 花园 1400-1500")[0])
         self.assertEqual(self.last()["id"], rid)
         ok, why, _ = rooms.create("约会", self.ids["甲"], [self.ids["丙"]], "1400-1500", "花园", sub=self.secret)     # 不走群指令（小手机）也拦
         self.assertFalse(ok)
         self.assertIn("停用", why)
         set_config("game_day", "2")
-        self.assertIn("公开约会已发起", self.all(self.say("公开约会 1400-1500 花园 丙")))
+        self.assertIn("公开约会已发起", self.all(self.say("公开约会 丙 花园 1400-1500")))
         self.say(f"结束秘密约会 R{rid}")                                # 停用不影响已经约好的
         self.assertEqual(rooms.get(rid)["status"], "ended")
 
     def test_default_can_pause_but_not_delete(self):
         self.assertEqual(datekinds.save(base={"use": 0, "days": ""}), "")
-        self.assertIn("停用", self.say("约会 1400-1500 花园 乙")[0])
-        self.assertIn("公开约会已发起", self.all(self.say("公开约会 1400-1500 花园 乙")))
+        self.assertIn("停用", self.say("约会 乙 花园 1400-1500")[0])
+        self.assertIn("公开约会已发起", self.all(self.say("公开约会 乙 花园 1400-1500")))
         self.assertEqual(datekinds.save(base={"use": 1, "days": ""}, delete=0), "")
         self.assertEqual(datekinds.open_names()[0], "约会")
-        self.assertIn("约会已发起", self.all(self.say("约会 1600-1700 花园 乙")))
+        self.assertIn("约会已发起", self.all(self.say("约会 乙 花园 1600-1700")))
 
     def test_delete_guard(self):
-        self.say("秘密约会 2000-2100 咖啡厅 乙")
+        self.say("秘密约会 乙 咖啡厅 2000-2100")
         r = self.last()
         self.assertIn("还有 1 场没结束", datekinds.save(delete=self.secret))           # 页面上没看到有没结束的：先拦
         self.assertTrue(datekinds.get(self.secret))
         self.assertEqual(datekinds.save(delete=self.secret, seen=1), "")
         self.assertIsNone(datekinds.get(self.secret))
         self.assertEqual(terms.room_kind(rooms.get(r["id"])), "秘密约会")
-        self.assertIn("已经停用了", self.say("秘密约会 1400-1500 花园 丙")[0])
+        self.assertIn("已经停用了", self.say("秘密约会 丙 花园 1400-1500")[0])
         self.assertEqual(overview.timeline_days(self.ids["乙"])[0]["items"][0]["kind"], "秘密约会")
         self.say(f"结束秘密约会 R{r['id']}")
         self.assertEqual(rooms.get(r["id"])["status"], "ended")
@@ -162,12 +162,12 @@ class Play(Base):
         self.assertEqual(datekinds.items()[-1]["id"], self.secret)
 
     def test_rename_keeps_old_rooms(self):
-        self.say("秘密约会 2000-2100 咖啡厅 乙")
+        self.say("秘密约会 乙 咖啡厅 2000-2100")
         rid = self.last()["id"]
         self.assertEqual(datekinds.save([row("地下约会", id=self.secret)]), "")
         self.assertEqual(rooms.get(rid)["sub"], "秘密约会")
-        self.assertIn("已经停用了", self.say("秘密约会 1400-1500 花园 丙")[0])
-        self.assertIn("地下约会已发起", self.all(self.say("地下约会 1400-1500 花园 丙")))
+        self.assertIn("已经停用了", self.say("秘密约会 丙 花园 1400-1500")[0])
+        self.assertIn("地下约会已发起", self.all(self.say("地下约会 丙 花园 1400-1500")))
         self.assertEqual(terms.to_base("结束秘密约会"), "结束约会")
 
     def test_stale_page_does_not_undo(self):
@@ -190,9 +190,9 @@ class Play(Base):
         milestone.switches_all_on()                                                    # 进 D0 自动全开：关掉的小类还是关着
         self.assertFalse(milestone.announce_on(f"约会#{self.secret}"))
         milestone.reset()
-        self.say("秘密约会 2000-2100 咖啡厅 乙")
-        self.say("公开约会 1400-1500 花园 乙")
-        self.say("约会 1000-1100 花园 乙")
+        self.say("秘密约会 乙 咖啡厅 2000-2100")
+        self.say("公开约会 乙 花园 1400-1500")
+        self.say("约会 乙 花园 1000-1100")
         real = milestone.real_today()
         self.assertEqual((real["约会"], real[f"约会#{self.secret}"], real[f"约会#{self.open}"]), (1, 1, 1))
         text = milestone.digest_text()
@@ -202,7 +202,7 @@ class Play(Base):
 
     def test_all_room_commands(self):
         for cmd in ("拒绝秘密约会", "取消秘密约会", "结束秘密约会"):
-            self.say("秘密约会 2000-2100 咖啡厅 乙")
+            self.say("秘密约会 乙 咖啡厅 2000-2100")
             rid = self.last()["id"]
             datekinds.save([row("秘密约会", use=0, id=self.secret)])           # 停用了照样能结束、拒绝
             self.say(f"{cmd} R{rid}")
@@ -216,7 +216,7 @@ class Play(Base):
         self.assertIn("R1 约会", overdue.text_for([{**it, "sub": ""}]))
 
     def test_season_end(self):
-        self.say("秘密约会 2000-2100 咖啡厅 乙")
+        self.say("秘密约会 乙 咖啡厅 2000-2100")
         self.say(f"结束秘密约会 R{self.last()['id']}")
         sid = season.running()["id"]
         seasonarchive.snapshot(sid)
@@ -229,8 +229,8 @@ class Play(Base):
         self.assertEqual(terms.save({"约会": "密会"}), "")
         try:
             self.assertEqual(terms.tr("秘密约会、约会"), "秘密约会、密会")
-            self.assertIn("密会已发起", self.all(self.say("密会 1000-1100 花园 乙")))
-            self.assertIn("秘密约会已发起", self.all(self.say("秘密约会 2000-2100 咖啡厅 乙")))
+            self.assertIn("密会已发起", self.all(self.say("密会 乙 花园 1000-1100")))
+            self.assertIn("秘密约会已发起", self.all(self.say("秘密约会 乙 咖啡厅 2000-2100")))
             self.assertTrue(terms.save({"电话": "公开约会"}))                             # 跟小类重名
         finally:
             terms.reset()
@@ -248,7 +248,8 @@ class Names(Base):
         """时间连着写也认得对；叫「约会1」会把「约会1400-1500」认错，所以不让起。"""
         self.assertEqual(datekinds.match("约会1400-1500 花园 乙"), (0, ""))
         self.assertEqual(datekinds.match("公开约会1400-1500 花园 乙"), (self.open, ""))
-        self.say("公开约会1400-1500 花园 乙")
+        self.assertIn("公开约会 乙 花园 1400-1500", self.say("公开约会1400-1500 花园 乙")[0])      # 时间写在前面：不照办，教排好的写法，小类的名字还在
+        self.say("公开约会 乙 花园1400-1500")
         self.assertEqual((self.last()["sub"], self.last()["start_hm"]), ("公开约会", "14:00"))
         self.assertTrue(terms.save({"电话": "电话2"}))
         set_config("term_电话", "传音2")                                   # 以前就这么起的：不拦着管理员改别的
@@ -311,7 +312,7 @@ class Page(Base):
         terms.reset()
 
     def test_delete(self):
-        self.say("秘密约会 2000-2100 咖啡厅 乙")
+        self.say("秘密约会 乙 咖啡厅 2000-2100")
         self.assertIn("还有 1 场没结束", self.post("/terms", self.form(sub_del=str(self.secret))))
         self.assertTrue(datekinds.get(self.secret))
         self.assertIn("叫法已保存", self.post("/terms", self.form(sub_del=str(self.secret), **{f"sub_seen_{self.secret}": "1"})))

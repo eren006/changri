@@ -54,7 +54,8 @@ def register(app, ctx):  # noqa: ARG001
             abort(404)
         resp = make_response(text.encode("utf-8"))
         resp.headers["Content-Type"] = "text/plain; charset=utf-8"
-        resp.headers["Content-Disposition"] = f"attachment; filename=\"R{rid}.txt\"; filename*=UTF-8''{quote(f'{sv.season_name(sid)}_R{rid}.txt')}"
+        code = sv.room(sid, rid)["code"]
+        resp.headers["Content-Disposition"] = f"attachment; filename=\"R{rid}.txt\"; filename*=UTF-8''{quote(f'{sv.season_name(sid)}_{code}.txt')}"
         resp.headers["Cache-Control"] = "no-store"
         return resp
 
