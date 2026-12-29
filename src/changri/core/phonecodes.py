@@ -3,7 +3,8 @@
 import secrets
 import time
 
-from .db import current_bot, get_conn
+from .seasonwork import key as workspace_key
+from .db import get_conn
 
 ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"      # 去掉容易看错的 I O 0 1
 LENGTH = 10
@@ -65,7 +66,7 @@ _seen_mem: dict[tuple[str, int], float] = {}         # (机器人, 角色)：角
 def touch(role_id: int) -> None:
     """记一笔「刚来过」，同一角色 5 分钟内只写一次库。"""
     now = time.time()
-    key = (current_bot(), role_id)
+    key = (workspace_key(), role_id)
     if now - _seen_mem.get(key, 0) < 300:
         return
     _seen_mem[key] = now

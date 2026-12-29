@@ -104,7 +104,7 @@
       var id = art.dataset.id, form = art.querySelector('.cform');
       var like = art.querySelector('.m-like');
       if (like) like.addEventListener('click', function () {
-        post('/p/me/moments/' + id + '/like').then(function (r) { if (r.ok) reloadKeep(); else alert(r.msg); });
+        post('{{ request.script_root }}/p/me/moments/' + id + '/like').then(function (r) { if (r.ok) reloadKeep(); else alert(r.msg); });
       });
       var cmt = art.querySelector('.m-cmt');
       function openReply(who) {
@@ -123,25 +123,25 @@
         if (!form.content.value.trim()) return;
         var fd = new FormData(form);
         form.querySelector('button').disabled = true;
-        post('/p/me/moments/' + id + '/comment', fd).then(function (r) {
+        post('{{ request.script_root }}/p/me/moments/' + id + '/comment', fd).then(function (r) {
           if (r.ok) reloadKeep(); else { alert(r.msg); form.querySelector('button').disabled = false; }
         });
       });
       art.querySelectorAll('.cdel').forEach(function (b) {
         b.addEventListener('click', function () {
           if (!confirm('删除这条评论？')) return;
-          post('/p/me/moments/comment/' + b.dataset.cid + '/delete').then(function (r) { if (r.ok) reloadKeep(); else alert(r.msg); });
+          post('{{ request.script_root }}/p/me/moments/comment/' + b.dataset.cid + '/delete').then(function (r) { if (r.ok) reloadKeep(); else alert(r.msg); });
         });
       });
       var del = art.querySelector('.m-del');
       if (del) del.addEventListener('click', function () {
         if (!confirm('删除这条朋友圈？图片也会一起删掉。')) return;
-        post('/p/me/moments/' + id + '/delete').then(function (r) { if (r.ok) reloadKeep(); else alert(r.msg); });
+        post('{{ request.script_root }}/p/me/moments/' + id + '/delete').then(function (r) { if (r.ok) reloadKeep(); else alert(r.msg); });
       });
       art.querySelectorAll('.img-del').forEach(function (b) {
         b.addEventListener('click', function () {
           if (!confirm('删除这张图片？这条朋友圈的文字会保留，删掉后腾出一张额度。')) return;
-          post('/p/me/moments/image/' + b.dataset.img + '/delete').then(function (r) { if (r.ok) reloadKeep(); else alert(r.msg); });
+          post('{{ request.script_root }}/p/me/moments/image/' + b.dataset.img + '/delete').then(function (r) { if (r.ok) reloadKeep(); else alert(r.msg); });
         });
       });
     });
@@ -213,7 +213,7 @@
       fd.append('content', text.value);
       files.forEach(function (f, i) { fd.append('images', f, 'img' + i + '.jpg'); });
       submit.disabled = true; submit.textContent = '发送中…'; err.hidden = true;
-      post('/p/me/moments/post', fd).then(function (r) {
+      post('{{ request.script_root }}/p/me/moments/post', fd).then(function (r) {
         if (r.ok) { if (dlg.close) dlg.close(); location.href = {{ url_for('moments_feed')|tojson }}; return; }
         err.textContent = r.msg; err.hidden = false; submit.disabled = false; submit.textContent = '发表';
       });

@@ -1,5 +1,6 @@
 """设置平台 · 季度、出场与 NPC。由 changri.admin.create_app 调用 register(app, login_required) 挂上路由（路由名不变，模板里的 url_for 照常用）。"""
 from flask import Response, abort, flash, redirect, render_template, request, url_for
+from changri.core.seasonwork import key as workspace_key
 from changri.core import loopbridge, npc as npc_core, season as season_core, seasonarchive
 from changri.core.db import current_bot, get_config, set_config
 
@@ -10,13 +11,13 @@ _ending: dict = {}          # 机器人 → 还在发季末报告的那件事（
 
 def _ending_note() -> None:
     """上次「结束季度」页面先返回了、季末报告在后台发：发完了就把结果显示一次，没发完提示还在发。"""
-    fut = _ending.get(current_bot())
+    fut = _ending.get(workspace_key())
     if fut is None:
         return
     if not fut.done():
         flash(ENDING_TEXT)
         return
-    _ending.pop(current_bot(), None)
+    _ending.pop(workspace_key(), None)
     try:
         flash(fut.result()[1])
     except Exception:  # noqa: BLE001
@@ -280,13 +281,13 @@ def register(app, login_required):
     @login_required
     def season_end():
         from changri.core.qqsend import make_send, make_send_image
-        fut = _ending.get(current_bot())
+        fut = _ending.get(workspace_key())
         if fut is not None and not fut.done():         # 上一次的还在发：季度页会提示，不再结束一次
             return redirect(url_for("season_page"))
         try:
             flash(loopbridge.run(season_core.end_and_report(make_send(), make_send_image()), timeout=20)[1])
         except loopbridge.StillRunning as e:          # 每人一张海报，人多要几分钟：页面先返回（季度页提示还在发），发完的结果下次打开季度页时显示
-            _ending[current_bot()] = e.future
+            _ending[workspace_key()] = e.future
         return redirect(url_for("season_page"))
 
     # ---------- 季末报告：开关、样式、下载 ----------

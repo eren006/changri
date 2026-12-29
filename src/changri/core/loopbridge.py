@@ -32,7 +32,16 @@ def run(coro, timeout: float = 25):
         async def _in_bot():
             with use_bot(app_id):
                 return await coro
-        fut = asyncio.run_coroutine_threadsafe(_in_bot(), _loop)
+        from . import repair
+        if not repair.enter():
+            coro.close()
+            raise RuntimeError("正在更新，请稍后再试。")
+        try:
+            fut = asyncio.run_coroutine_threadsafe(_in_bot(), _loop)
+        except BaseException:
+            repair.leave()
+            raise
+        fut.add_done_callback(repair.leave)
         try:
             return fut.result(timeout)
         except concurrent.futures.TimeoutError:

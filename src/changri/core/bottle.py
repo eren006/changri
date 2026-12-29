@@ -20,9 +20,10 @@ def day_count(role_id: int) -> int:
 def _precheck(role_id: int, content: str) -> str:
     if not content.strip():
         return "写点什么再扔吧。"
-    lim = get_int("msg_max_len", 200)
-    if len(content) > lim:
-        return f"内容太长了，最多 {lim} 字。"
+    from . import messaging
+    long = messaging.too_long("漂流瓶", content, get_int("msg_max_len", 200))
+    if long:
+        return long
     cap = daily_limit()
     if cap > 0 and day_count(role_id) >= cap:
         return f"今天的漂流瓶次数用完了（{day_count(role_id)}/{cap}）。"

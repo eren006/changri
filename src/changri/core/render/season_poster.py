@@ -15,6 +15,8 @@ import logging
 import math
 import re
 import threading
+import time
+from collections import OrderedDict
 from functools import lru_cache
 from pathlib import Path
 
@@ -62,25 +64,38 @@ def _rgb(h: str, a: int = 255) -> tuple[int, int, int, int]:
 # ───────────── 素材 ─────────────
 
 _img_lock = threading.Lock()
-_img_cache: dict[str, Image.Image | None] = {}
+_last_asset_use = 0.0
+last_auto_release = None
+_IDLE_SECONDS = 15 * 60
+# 一款皮肤至多需要一张底图和一张装饰图。只移除引用，不能关闭别的线程还在用的图。
+_img_cache: OrderedDict[str, Image.Image] = OrderedDict()
+_unavailable: set[str] = set()
+_render_slots = threading.BoundedSemaphore(2)
 
 
 def _asset(name: str) -> Image.Image | None:
     """皮肤图：本机有就用，没有就从主页下载（校验 sha256）。下载失败返回 None（画纯色纸），本进程里不再反复重试。"""
+    global _last_asset_use
     rel = f"assets/skins/{name}.png"
     with _img_lock:
+        _last_asset_use = time.monotonic()
+        if name in _unavailable:
+            return None
         if name in _img_cache:
+            _img_cache.move_to_end(name)
             return _img_cache[name]
         from ...platform import remote_media
         try:
             path = remote_media.local_path(rel)
-            im = Image.open(path)
-            im.load()
-            im = im.convert("RGBA")
+            with Image.open(path) as source:
+                im = source.convert("RGBA")
         except Exception as e:  # noqa: BLE001 下载失败、文件坏了都退回纯色纸
             log.warning("季末海报皮肤 %s 取不到，改用纯色纸：%s", name, e)
-            im = None
+            _unavailable.add(name)
+            return None
         _img_cache[name] = im
+        if len(_img_cache) > 2:
+            _img_cache.popitem(last=False)
         return im
 
 
@@ -95,10 +110,37 @@ def prefetch(skin_id: str | None) -> bool:
     return ok
 
 
+def release_idle_images(*, manual=False) -> str:
+    """不等正在绘制或下载的任务。只移除内存引用，不关闭图片或删除文件。"""
+    global last_auto_release
+    slots = 0
+    try:
+        for _ in range(2):
+            if not _render_slots.acquire(blocking=False):
+                return "busy"
+            slots += 1
+        if not _img_lock.acquire(blocking=False):
+            return "busy"
+        try:
+            if not _img_cache:
+                return "empty"
+            if not manual and time.monotonic() - _last_asset_use < _IDLE_SECONDS:
+                return "recent"
+            _img_cache.clear()
+            if not manual:
+                last_auto_release = time.time()
+            return "released"
+        finally:
+            _img_lock.release()
+    finally:
+        for _ in range(slots):
+            _render_slots.release()
+
+
 def clear_cache() -> None:
     with _img_lock:
         _img_cache.clear()
-    _tile.cache_clear()
+        _unavailable.clear()
 
 
 # ───────────── 纸张 ─────────────
@@ -145,11 +187,7 @@ def _mirrored_tile(image: Image.Image, sx: int, sy: int, sw: int = 192, sh: int 
     return tile
 
 
-@lru_cache(maxsize=16)
-def _tile(name: str, kind: str) -> Image.Image | None:
-    image = _asset(name)
-    if image is None:
-        return None
+def _tile(image: Image.Image, kind: str) -> Image.Image:
     iw, ih = image.size
     sx = int(iw * .20) if kind == "landscape" else 80 if kind == "botanical" else int(iw * .40)
     sy = 400 if kind == "botanical" else int(ih * .55)
@@ -216,7 +254,7 @@ def paper(canvas: Image.Image, skin_id: str) -> bool:
     if image is None:
         d.rectangle((20, 20, w - 21, h - 21), outline=_rgb(t["rule"]), width=1)
         return False
-    tile = _tile(sid, t["kind"])
+    tile = _tile(image, t["kind"])
     _tile_fill(canvas, tile, 0, 0, w, h)
     if t["kind"] == "botanical":                     # 连续的米纸与侧栏，花枝是单独的透明画层
         band_x, band_w = int(w * .745), int(w * .225)
@@ -487,9 +525,11 @@ def render_image(data: dict, skin: str | None = None) -> Image.Image:
 
 def render(data: dict, skin: str | None = None) -> bytes:
     """画好的海报（JPEG 字节；纸纹细节多，PNG 要好几 MB，发群太慢）"""
-    out = io.BytesIO()
-    render_image(data, skin).save(out, "JPEG", quality=90, optimize=True)
-    return out.getvalue()
+    # 多季度同时结算或预览时，限制同时持有的长图数量。只在工作线程里等待。
+    with _render_slots, io.BytesIO() as out:
+        with render_image(data, skin) as image:
+            image.save(out, "JPEG", quality=90, optimize=True)
+        return out.getvalue()
 
 
 SAMPLE = {

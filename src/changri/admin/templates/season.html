@@ -31,6 +31,26 @@
 }
 </style>
 <h1>季度与出场</h1>
+{% if can_parallel and (running or booked or quarters) %}
+<details class="panel"><summary class="btn ghost">预订并行季度</summary>
+<form class="form" method="post" action="{{ url_for('book_parallel') }}">{{ csrf() }}
+<p>各季可以同时进行。角色、群和房间分开管理，原季度照常运行。</p>
+<div class="fields"><div><label for="qn">季度名字</label><input id="qn" name="name" required maxlength="30"></div>
+<div><label for="qs">开始日</label><input id="qs" name="start" type="date" required></div>
+<div><label for="qe">结束日</label><input id="qe" name="end" type="date" required></div>
+<div><label for="qx">补戏截止日（可空）</label><input id="qx" name="supp" type="date"></div></div>
+<label><input type="checkbox" name="inherit" value="1"> 复制本季的玩法、群名、叫法、短信种类、道具和地点。之后分别修改</label>
+{% if quarter_staff %}<p>允许管理新季度的账号（主账号始终可以管理）。原季度的管理员不会自动获得新季度权限。</p>
+{% for u in quarter_staff %}<label><input type="checkbox" name="staff" value="{{ u.id }}"> {{ u.username }}</label>{% endfor %}{% endif %}
+<div class="actions"><button class="btn">预订新季度</button>{{ cancel() }}</div></form></details>
+{% endif %}
+{% if quarters %}<a class="btn ghost" href="{{ url_for('season_bindings') }}">{{ this_quarter.name }} · 玩家绑定</a>{% endif %}
+{% if quarters and can_parallel and quarter_staff %}
+<details class="panel"><summary class="btn ghost">谁可以管理「{{ this_quarter.name }}」</summary>
+<form class="form" method="post" action="{{ url_for('quarter_access') }}">{{ csrf() }}
+<p>只有主账号和下面勾选的账号能管理这个季度。请分别为每个季度选择管理员。</p>
+{% for u in quarter_staff %}<label><input type="checkbox" name="staff" value="{{ u.id }}" {{ 'checked' if u.id|string in season_staff_ids }}>{{ u.username }}</label>{% endfor %}
+<button class="btn">保存到 {{ this_quarter.name }}</button></form></details>{% endif %}
 <p class="lede">先预订季度，开始后筹备期玩家创建角色，档期开始日自动进入 D0，之后每天 23:59 自动加一天。</p>
 
 <section>
@@ -56,11 +76,11 @@
         <form class="form" method="post" action="{{ url_for('season_day') }}">{{ csrf() }}
           <div class="fields"><div><label for="sd">天数</label><input id="sd" name="day" placeholder="D3"></div></div>
           <div class="actions"><button class="btn" type="submit">设置</button>{{ cancel() }}</div></form></details>
-      <form method="post" action="{{ url_for('season_end') }}" onsubmit="return confirm('结束这个季度？')">{{ csrf() }}<button class="btn ghost danger" type="submit">结束季度</button></form>
+      <form method="post" action="{{ url_for('season_end') }}" onsubmit="return confirm('结束这个季度？')">{{ csrf() }}<button class="btn ghost danger" type="submit">结束{{ this_quarter.name if this_quarter else "季度" }}</button></form>
     </div>
   {% elif phase == 'ended' %}
     <div class="callout">上一季已结束，还没收尾。收尾会清空：{% for k, v in preview.items() %}{{ k }} {{ v }}{{ '、' if not loop.last }}{% endfor %}，还有晚餐小游戏、没执行的计划官约、插件的本季数据和按角色记的旧数据（会先备份）。房间的戏录会先存进往季档案；论坛帖子、信件、心愿不存档，要留的先自己存。管理员、设置、季度记录保留。</div>
-    <div class="btns"><details class="panel"><summary class="btn">收尾</summary>
+    <div class="btns"><details class="panel"><summary class="btn">收尾{{ this_quarter.name if this_quarter else "" }}</summary>
       <form class="form" method="post" action="{{ url_for('season_wipe') }}">{{ csrf() }}
         <div class="fields"><div><label for="wc">输入「收尾」确认</label><input id="wc" name="confirm" autocomplete="off"></div></div>
         <div class="actions"><button class="btn" type="submit">收尾</button>{{ cancel() }}</div></form></details></div>
@@ -110,7 +130,7 @@
   <style>
   .ui .rp-steps{margin:0 0 12px;padding-left:20px;line-height:1.8}
   .ui .skins{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px;margin:8px 0}
-  .ui .skin{border:2px solid var(--line);border-radius:12px;padding:8px;background:var(--surface);text-align:center;cursor:pointer;font:inherit;color:inherit}
+  .ui .skin{border:2px solid var(--line);border-radius:20px;padding:8px;background:var(--surface);text-align:center;cursor:pointer;font:inherit;color:inherit}
   .ui .skin.on{border-color:var(--dusk)}
   .ui .skin img{width:100%;aspect-ratio:3/4;object-fit:cover;object-position:top;border-radius:8px;background:var(--line);display:block}
   .ui .skin span{display:block;font-size:14px;margin-top:4px}

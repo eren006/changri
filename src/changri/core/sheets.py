@@ -22,6 +22,9 @@ _NAME_RE = re.compile(r"\d{1,9}_(gongzhi|erbiao)_\d{1,2}_\d{9,12}\.(jpg|png)")
 def folder() -> Path:
     app = db.current_bot()
     base = db.workspace_path(app).parent if app and not db.LEGACY_SINGLE else db.DB_PATH.parent
+    from .seasonwork import current_key
+    if k := current_key():
+        base = base / "seasons" / k
     d = base / "sheets"
     d.mkdir(parents=True, exist_ok=True)
     return d

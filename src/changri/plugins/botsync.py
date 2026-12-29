@@ -2,6 +2,7 @@
 设置平台和机器人在同一个进程里，所以不需要重启程序。"""
 import asyncio
 import os
+import sys
 
 import nonebot
 from nonebot import logger
@@ -38,9 +39,13 @@ def _start(adapter, cfg: dict) -> None:
 async def _sync():
     want = {b["id"]: b for b in qq_bots_config()}
     adapter = nonebot.get_adapter(QQAdapter)
+    from changri.core import official_move
+    official_move.sync_links()
     for bot_id in want:
+        if official_move.pending(bot_id):
+            continue
         with use_bot(bot_id):
-            on = joinapprove.enabled()
+            on = joinapprove.any_enabled()
         if _join_on.setdefault(bot_id, on) != on:
             _join_on[bot_id] = on
             qq_compat.intent_blocked.discard(bot_id)      # 重新开一次就再试一次
@@ -170,6 +175,15 @@ async def _usage_save():
     """还没报出去的指令次数存盘，重启（包括 Windows 直接关窗口）最多丢 5 分钟的。"""
     from changri.core import usage
     await asyncio.get_running_loop().run_in_executor(None, usage.save_pending)
+
+
+@scheduler.scheduled_job("interval", minutes=5, id="release_poster_images", max_instances=1, coalesce=True)
+async def _release_poster_images():
+    # 全部官骰共用一份。未用过海报的机器无需为清理加载绘图库。
+    poster = sys.modules.get("changri.core.render.season_poster")
+    if poster is not None and hasattr(poster, "release_idle_images"):
+        from changri.core import maintenance
+        await asyncio.to_thread(maintenance.auto_release, poster)
 
 
 _driver = nonebot.get_driver()

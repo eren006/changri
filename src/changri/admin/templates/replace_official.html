@@ -1,0 +1,262 @@
+{% extends "base.html" %}
+{% block title %}更换官骰{% endblock %}
+{% macro fields(action,row='') %}
+{{ csrf() }}
+<input type="hidden" name="action" value="{{ action }}">
+<input type="hidden" name="ticket" value="{{ p.ticket or last.ticket }}">
+<input type="hidden" name="row" value="{{ row }}">
+{% endmacro %}
+{% macro ledger(reports) %}
+{% for report in reports if report.counts %}
+<div class="part">
+<div class="bar"><b>{{ report.name }}</b><span class="ok">资料一致</span></div>
+<table class="ledger"><thead><tr><th>核对项目</th><th>更换前</th><th>更换后</th></tr></thead>
+<tbody>{% for label, before, after in report.counts %}
+<tr><td>{{ label }}</td><td>{{ before }}</td><td>{{ after }}</td></tr>
+{% endfor %}</tbody></table>
+</div>
+{% endfor %}
+{% endmacro %}
+{% block body %}
+<style>
+.move{overflow-wrap:anywhere}
+.move .ledger{width:100%;border-collapse:collapse;margin:8px 0;table-layout:fixed;font-variant-numeric:tabular-nums}
+.move .ledger th,.move .ledger td{padding:8px 4px;text-align:right;border-bottom:1px solid var(--line);white-space:normal}
+.move .ledger :is(th,td):first-child{width:40%;text-align:left}
+.move>section{background:var(--surface);padding:16px 24px;border:1px solid var(--card-line);border-radius:var(--r-card);box-shadow:var(--shadow-sm)}
+.move .steps{background:var(--surface);border-radius:var(--r-card)}
+:root[data-theme="poirot"] .move{--r-card:0;--r-ctl:0}
+.move .steps{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;list-style:none;padding:0;margin:16px 0}
+.move .steps li{text-align:center;font-size:14px;line-height:24px;color:var(--mute);padding:8px 0}
+.move .steps li[aria-current]{font-weight:bold;background:var(--night);color:var(--night-ink);border-radius:var(--r-ctl)}
+.move .bar{display:flex;gap:8px 16px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.move progress{width:100%;height:8px;accent-color:var(--dusk);display:block;margin:12px 0 20px}
+.move .tip{background:color-mix(in srgb,var(--warn) 9%,var(--surface));color:var(--warn);padding:12px 16px;border-radius:var(--r-ctl);margin:16px 0}
+.move .stop{color:var(--bad);font-weight:bold}
+.move .ok{color:var(--ok)}
+.move .part{border-top:1px solid var(--line);padding:16px 0}
+.move .part:target{scroll-margin-top:80px}
+.move .part p,.move .part form{margin:8px 0}
+.move .cmd{user-select:all;font-size:20px;line-height:28px}
+.move .receipt{max-width:240px}
+.move details>summary{cursor:pointer;padding:12px 0;min-height:44px}
+.move .mini{color:var(--mute);font-size:14px;line-height:24px}
+.move .acts-inline{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.move .acts-inline form{margin:0}
+@media(max-width:860px){.move>section{padding:12px 16px}.move .steps{grid-template-columns:repeat(3,minmax(0,1fr))}.move .btn{min-height:44px}.move .steps li{font-size:12px;line-height:20px}}
+</style>
+{% set titles=['停用原官骰','接入新官骰','核对人和群','试迁移','开始试运行','检查结果'] %}
+<div class="move">
+<a href="{{ url_for('bots_page') }}">返回机器人</a>
+<h1>更换官骰</h1>
+<p>原官骰的所有季度一起更换。小号继续用原来的，每季保留自己的设置。</p>
+{% if step < 6 %}<p class="stop">只停用，千万不要删除原官骰。不要收尾，也不要清空资料。</p>{% endif %}
+<ol class="steps" aria-label="更换进度">{% for title in titles %}
+<li {% if loop.index==step %}aria-current="step"{% endif %}>{{ loop.index }}　{{ title }}</li>
+{% endfor %}</ol>
+<section class="guided">
+<div class="bar"><b>第 {{ step }} 步，共 6 步</b><span class="mini">{{ '主账号、管理员和玩家' if step==3 else '主账号' }}</span></div>
+<progress value="{{ step }}" max="6" aria-label="当前步骤"></progress>
+<h2>{{ titles[step-1] }}</h2>
+{% if (p and p.baseline) or (last and last.baseline) %}<p class="ok">已保存更换前的完整备份，日常清理不会删除。</p>{% endif %}
+{% if (step==5 and untested) or (step==6 and last.warnings) %}
+<div class="guide"><b>以下群在切换前未通过全部检查，可能收不到消息或提醒</b>
+{% for q in (checks if step==5 else last.warnings) if not q.plain or not q.push %}
+<div class="part"><strong>{{ q.season }} · {{ q.name }}</strong>
+{% if not q.plain %}<p>尚未收到普通群消息。请检查「获取群内全部消息」。</p>{% endif %}
+{% if not q.push %}<p>{{ "未能确认发言成功" if q.push is sameas false else "尚未测试主动发言" }}。请检查「机器人主动在群聊内发言」。</p>{% endif %}</div>
+{% endfor %}
+{% if step==6 %}<p>这是切换当时的记录。请到原群确认现在能正常收发。</p>{% endif %}</div>
+{% endif %}
+{% if step in (1,2,3) %}
+<div class="guide">
+{% if step==1 %}<b>先把新官骰加进原来的群</b>
+{% else %}<details><summary>请确认新官骰已进群，群主已打开两项设置</summary>{% endif %}
+<ol>
+<li>用手机打开原来的群，点右上角的群设置，进入「群机器人」，添加新官骰。</li>
+<li>请群主点开新官骰，打开「获取群内全部消息」和「机器人主动在群聊内发言」。</li>
+<li>每个季度的个人群、后台群、公告群、戏群和其他原本使用官骰的群，都要分别检查。只用小号的群不用加。</li>
+</ol>
+<p class="mini">请群主逐群确认。收到指令回复，也不能说明这两项都已打开。</p>
+{% if step!=1 %}</details>{% endif %}
+</div>
+{% endif %}
+{% if step==1 %}
+<p>先通知玩家暂停发指令，暂停修改后台资料。记下还在进行的房间和待发提醒。</p>
+<p class="tip">下一步检查新官骰时会自动备份整套资料。备份未完成就不会开始更换。</p>
+<b>找到要换掉的原官骰，核对备注和编号。</b>
+{% for a in accounts %}
+<div class="part bar">
+<div><b>{{ a.note or '未填备注' }} · {{ a.app_id }}</b><div class="mini">{{ '尚未停用' if a.enabled else '已停用，资料保留' }}</div></div>
+{% if a.enabled %}
+<form method="post" action="{{ url_for('bots_toggle',app_id=a.app_id) }}" onsubmit="return confirm('停用官骰 {{ a.app_id }} 后，它的所有季度将暂停收发消息。确认已通知玩家吗？')">
+{{ csrf() }}<input type="hidden" name="on" value="0"><input type="hidden" name="replace" value="1">
+<button class="btn ghost">停用并保留资料</button></form>
+{% else %}<a class="btn" href="{{ url_for('replace_official', old=a.app_id) }}">用这个原官骰继续</a>{% endif %}
+</div>
+{% else %}<p>没有找到原官骰。请确认登录的是原来那套长日，找不到时请联系维护者。</p>{% endfor %}
+{% elif step==2 %}
+<p>原官骰 <b>{{ selected.note }} {{ selected.app_id }}</b> 已停用，资料仍在。 <a href="{{ url_for('replace_official') }}">重新选择</a></p>
+<p>打开 QQ 开放平台，点「机器人」，选中新的机器人，进入「开发设置」。请用尚未接入这套长日的新官骰，不要先去点「添加机器人」。</p>
+<form class="flow-fields" method="post" autocomplete="off">{{ fields('start') }}
+<input type="hidden" name="old" value="{{ selected.app_id }}">
+<div><label for="number">新官骰编号</label><input id="number" name="new" placeholder="复制新机器人的应用编号，只填数字" inputmode="numeric" required></div>
+<div><label for="secret">新官骰密钥</label><input id="secret" name="secret" placeholder="复制同一页的应用密钥" type="password" autocomplete="new-password" required></div>
+<p class="mini">密钥只填在这里，不要发到群里。下一步先核对人和群，暂不恢复游戏。</p>
+<button class="btn">检查新官骰并开始核对</button></form>
+{% elif step in (3,4,5) %}
+<p class="mini">原官骰 {{ p.old }}　→　新官骰 {{ p.new }}</p>
+<div class="guide">
+<b>新官骰准备好了吗？</b>
+<span class="ok">编号和密钥已通过，机器可以连接 QQ。</span>
+{% if online %}<span class="ok">新官骰已在线</span>
+{% else %}<p class="stop">还没连上新官骰。请稍后刷新，仍未连上时请检查新官骰的设置。</p>
+<a class="btn ghost" href="{{ url_for('replace_official') }}">刷新连接状态</a>{% endif %}
+</div>
+{% if step==3 %}
+<p>对照下面的季度和名字，逐条生成指令。每条十五分钟内有效。</p>
+<div class="bar"><b>已核对 {{ count }} / {{ p.rows|length }}</b>
+<a class="btn ghost" href="{{ url_for('replace_official') }}#pending">刷新进度</a></div>
+<div id="pending">
+{% for group in p.rows|groupby('key') %}
+{% set todo=group.list|selectattr('code')|list + group.list|rejectattr('match')|rejectattr('code')|list %}
+{% if todo %}
+<h3>{{ group.list[0].season }} · 还剩 {{ todo|length }} 项</h3>
+{% for r in todo %}
+<div class="part" id="r{{ r.id }}">
+<div class="bar"><b>{{ r.label }}</b><span class="mini">{{ '本人操作' if r.personal else '玩家操作' if r.role else '管理员操作' }}</span></div>
+{% if r.gid or r.qq %}<p class="mini">{% if r.gid %}原群号 {{ r.gid }}　{% endif %}{% if r.qq %}登记的账号尾号 {{ r.qq[-4:] }}{% endif %}</p>{% endif %}
+{% if failed_row == r.id %}<p class="stop" role="alert">{{ failed_reason }}</p>{% endif %}
+{% if r.blocked %}<p class="stop">发言人或群与原记录不符。请先回原群核对本人和群，再重新生成。</p>
+{% elif r.code and now>=r.until %}<p>指令已过期，请重新生成再私发。旧指令不能再用。</p>
+{% elif r.receipt %}
+<p>请主账号亲自到「{{ r.season }}」的{{ r.where or "原群" }}，核对本人和群，再输入新官骰当场回复的八位核对码。不要接受转发。</p>
+<form method="post">{{ fields('confirm',r.id) }}
+<label for="rc{{ r.id }}">核对码</label><div class="acts-inline">
+<input class="receipt" id="rc{{ r.id }}" name="receipt" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" placeholder="填八位数字，保留开头的零" required>
+<button class="btn">已核对本人和原群</button></div></form>
+{% elif r.code %}
+<p>{% if r.personal %}只私发给本人。请本人在{{ r.where }}里提及新官骰，发送下面整条指令。{% else %}{{ '只私发给这位玩家。请本人回原个人群，提及新官骰并发送下面整条指令。' if r.role else '请管理员回对应的原群，提及新官骰并发送下面整条指令。' }}{% endif %}</p>
+<div class="bar"><strong class="cmd">{{ '恢复身份' if r.personal else '恢复角色' if r.role else '恢复群' }} {{ r.code }}</strong>
+<button class="btn copy-cmd" type="button">复制指令</button></div>
+<p class="mini" role="status">请勿把指令发到其他群。</p>
+{% else %}<p class="mini">{{ '请为这位玩家单独生成一条指令，私发给本人。' if r.role or r.personal else '为这个群生成一条指令，由管理员在原群发送。' }}</p>{% endif %}
+<div class="acts-inline">
+{% if r.code and not r.receipt and not r.blocked and now < r.until %}<a class="btn ghost" href="{{ url_for('replace_official') }}#r{{ r.id }}" onclick="location.reload();return false">刷新进度</a>{% endif %}
+<form method="post" {% if r.code %}onsubmit="return confirm('旧指令和本次核对会失效。重新生成吗？')"{% endif %}>{{ fields('issue',r.id) }}
+<button class="btn ghost">{{ '重新生成' if r.code else '生成专属指令' }}</button></form></div>
+</div>
+{% endfor %}{% endif %}{% endfor %}
+</div>
+<p class="tip">所有人和群都核对完，才会进入第 4 步。已核对的不必重复发送。</p>
+<script>
+document.querySelectorAll('.copy-cmd').forEach(button=>button.addEventListener('click',async()=>{
+  const row=button.closest('.part'), text=row.querySelector('.cmd')
+  await window.copyText(text.textContent.trim(),button,text)
+}))
+</script>
+{% elif step==4 %}
+<p class="ok">全部核对完成。请展开下面的名单，逐季确认没有认错人或群。</p>
+<p>点「在副本上试迁移」。系统会复制各季度资料，逐季检查设置。这一步不会恢复收发。</p>
+{% else %}
+<p class="ok">{% if interrupted %}上次试运行中断，原资料仍保留。点下方按钮重新核对后继续，也可以撤回本次更换。{% else %}副本检查完成。新官骰还没有接管，原资料仍保留。{% endif %}</p>
+{{ ledger(p.reports) }}
+{% for report in p.reports %}<div class="part bar"><b>{{ report.name }} · {{ report.roles }} 个角色</b><span class="ok">本季设置已核对</span></div>
+<p class="mini">已核对 {{ report.people }} 项身份和 {{ report.groups }} 个群。<br>房间自动结束：{{ (report.hours|string + ' 小时后') if report.hours>0 else '未开启' }}<br>启用的额外短信：{{ report.kinds|join('、') or '无' }}</p>{% endfor %}
+<p><b>各季分别保留</b>　角色、背包、短信、规则、道具和提醒设置。</p>
+<p><b>继续共用</b>　小号连接、群号组和发送上限。后台登录和更新设置不变。</p>
+<p><b>需要重新确认</b>　管理员、额外账号、排单负责人、群发言权限和小手机入口。</p>
+{% endif %}
+{% if count %}
+<details><summary>已核对 {{ count }} / {{ p.rows|length }} · 查看名单</summary>
+{% for r in p.rows if r.match and not r.code %}
+<div class="part bar" id="r{{ r.id }}"><span>{{ r.season }} · {{ r.label }}{% if r.gid %} · {{ r.gid }}{% endif %}</span>
+{% if step!=5 %}<form method="post" onsubmit="return confirm('这项要重新核对，原来的核对结果会失效。继续吗？')">{{ fields('issue',r.id) }}<button class="btn ghost">重新生成</button></form>{% endif %}</div>
+{% endfor %}</details>
+{% endif %}
+{% if step==4 %}
+<p>检查每个群的两个开关。请在原群发一句普通的「你好」，不用提及新官骰，再刷新进度。点「测试发言」会让新官骰在该群发一条测试消息。</p>
+<div id="pending">
+{% for q in checks %}
+<div class="part" id="check{{ q.id }}">
+<b>{{ q.season }} · {{ q.name }}</b>
+{% if q.plain %}<span class="ok">已收到普通群消息</span>{% else %}<p>还没收到普通消息，请检查「获取群内全部消息」。</p>{% endif %}
+{% if q.waiting %}<p>正在检查主动发言，请稍后刷新。</p>
+{% elif q.push %}<span class="ok">主动发言已通过</span>
+{% elif q.push is sameas false %}<p class="stop">没能确认发言成功。请检查「机器人主动在群聊内发言」，再试一次。</p>
+{% else %}<p>还没测试主动发言。</p>{% endif %}
+<div class="acts-inline">
+{% if not q.push and not q.waiting and online %}
+<form method="post" onsubmit="return confirm('新官骰会在这个原群发一条测试消息。继续吗？')">{{ fields('probe',q.id) }}<button class="btn">测试发言</button></form>
+{% endif %}
+<button class="btn ghost" type="button" onclick="location.reload()">刷新进度</button></div>
+</div>
+{% endfor %}
+</div>
+<form class="flow-fields" method="post">{{ fields('review') }}
+{% if checking %}<p class="stop">还有群正在检查，请稍后刷新进度。</p>
+{% elif untested %}<label class="check"><input type="checkbox" name="untested" value="yes" required>我已核对上面没测完或未通过的群，知道这些群可能收不到消息或提醒，仍要继续。</label>{% endif %}
+<button class="btn" {% if checking or not online %}disabled{% endif %}>在副本上试迁移</button></form>
+{% elif step==5 %}
+
+<p class="tip">试运行期间，所有季度的指令、自动播报和提醒都会暂停。核对无误后点「确认保留新官骰」才会恢复。</p>
+<form method="post" onsubmit="return confirm('用新官骰 {{ p.new }} 开始试运行吗？消息和提醒仍会暂停。')">{{ fields('activate') }}<button class="btn">{{ "核对并继续试运行" if interrupted else "开始试运行" }}</button></form>
+{% endif %}
+<details><summary>想停下来或选错了官骰？</summary>
+<p>撤回后核对作废，原资料保留，原官骰仍停用。</p>
+<form method="post" onsubmit="return confirm('撤回本次更换吗？已核对的项目需要重新核对。')">{{ fields('cancel') }}<button class="btn ghost">撤回本次更换</button></form></details>
+{% else %}
+{% if registration %}
+<h3>重新登记群里的管理员</h3>
+<p>后台账号和原季度权限已保留，不用重新发密码。新官骰需要重新认识群里的管理员。</p>
+<p class="tip">每次只私发给一位管理员。登记成功后，再为下一位生成。请核对本人，人数只供对照。</p>
+{% for q in registration.rows %}
+<div class="part" id="admin{{ q.tag }}">
+<h3>{{ q.name }}</h3>
+<p>原来 {{ q.admins }} 人　已登记 {{ q.current }} 人</p>
+{% if q.code %}
+<p>请本人在{{ '本季度后台群' if q.backstage else '本季度已核对的原群' }}提及新官骰，发送整条指令。一天内有效，只能用一次。</p>
+<div class="bar"><strong class="cmd">认管理员 {{ q.code }}</strong>
+<button class="btn" type="button" onclick="const t=this.previousElementSibling;window.copyText(t.textContent,this,t)">复制指令</button></div>
+{% endif %}
+<div class="acts-inline">
+{% if not q.code %}<form method="post">{{ fields('register',q.tag) }}<input type="hidden" name="bot" value="{{ last.new }}"><button class="btn">生成管理员码</button></form>{% endif %}
+<a class="btn ghost" href="{{ url_for('replace_official',register=last.new) }}#admin{{ q.tag }}" onclick="location.reload();return false">刷新进度</a>
+</div></div>
+{% endfor %}
+<a class="btn" href="{{ url_for('bots_page') }}">完成，返回机器人</a>
+{% else %}
+<p>新官骰 <b>{{ last.new }}</b> 正在试运行。原官骰 {{ last.old }} 的资料保留，请勿删除。</p>
+<p><b>先只查看，不要修改。</b> 指令和定时消息已暂停。请逐季核对下方资料。</p>
+{{ ledger(last.reports) }}
+<p class="tip">发现不对请先暂停操作，点「检查并回退」。任一边的资料有变化都会阻止回退。回退成功后，两个官骰都停用，资料都保留。</p>
+<form method="post" onsubmit="return confirm('回到原官骰并停用两个官骰吗？')">{{ fields('undo') }}<button class="btn ghost">检查并回退</button></form>
+<p><b>全部无误再确认。</b> 确认后恢复收发和定时任务，关闭直接回退入口，再逐季生成新的管理员码。请重新登记管理员和额外账号，检查群发言权限，重新领取小手机链接。每季先请一位玩家核对角色和背包，再通知其他人。</p>
+<form method="post" onsubmit="return confirm('确认保留新官骰吗？之后将无法在这里直接回退。')">{{ fields('keep') }}<input type="hidden" name="bot" value="{{ last.new }}"><button class="btn">确认保留新官骰</button></form>
+{% endif %}
+{% endif %}
+</section>
+{% if history %}
+<section class="guided" id="history">
+<h2>更换记录与备份</h2>
+<p>备份保存在这台机器上，只有主账号可以在这里删除。需要恢复时请联系维护者，先保留最新资料。</p>
+{% for item in history %}
+<details class="part"><summary>{{ item.date }} · {{ item.result }}<br>原官骰 {{ item.old }} → 新官骰 {{ item.new }}</summary>
+{{ ledger(item.reports) }}
+{% if item.removed %}<p>这份备份已由主账号删除。</p>
+{% elif not item.available %}<p class="stop">未找到备份，请联系维护者检查。</p>
+{% else %}
+<p class="ok">已保存更换前的完整备份</p>
+<details><summary>查看备份位置</summary><p>请把复制的位置交给维护者。备份含私人资料，请勿转发。</p><button type="button" class="btn ghost" onclick="window.copyText('official-vault/{{ item.ticket }}',this)">复制备份位置</button></details>
+{% if not p and not last %}
+<details><summary>删除这份备份</summary>
+<form method="post" class="flow-fields" onsubmit="return confirm('永久删除这份备份吗？删除后无法找回。')">
+{{ csrf() }}<input type="hidden" name="action" value="remove_backup"><input type="hidden" name="ticket" value="{{ item.ticket }}">
+<label>请输入原官骰编号 {{ item.old }}，确认只删除这份备份。<input name="confirm_old" required inputmode="numeric" autocomplete="off"></label>
+<button class="btn ghost">永久删除这份备份</button></form></details>
+{% endif %}{% endif %}</details>
+{% endfor %}
+</section>
+{% endif %}
+</div>
+{% endblock %}

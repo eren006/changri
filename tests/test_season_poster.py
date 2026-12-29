@@ -35,6 +35,35 @@ class PosterRenderTest(unittest.TestCase):
     def tearDown(self):
         P.clear_cache()
 
+    def test_parallel_skins_keep_output_and_bound_cache(self):
+        from concurrent.futures import ThreadPoolExecutor
+        ids = list(P.SKINS)
+        expected = [P.render(P.SAMPLE, sid) for sid in ids]
+        self.assertLessEqual(len(P._img_cache), 2)
+        with ThreadPoolExecutor(max_workers=4) as workers:
+            actual = list(workers.map(lambda sid: P.render(P.SAMPLE, sid), ids))
+        self.assertEqual(actual, expected)
+        self.assertLessEqual(len(P._img_cache), 2)
+        P.clear_cache()
+        self.assertFalse(P._img_cache)
+
+    def test_idle_release_and_reload(self):
+        with mock.patch.object(P, "time") as clock:
+            clock.monotonic.return_value = 100
+            original = P.render(P.SAMPLE, "rose")
+            retained = P._asset("rose")
+            clock.monotonic.return_value = 999
+            P.release_idle_images()
+            self.assertIn("rose", P._img_cache)
+            clock.monotonic.return_value = 1000
+            with P._img_lock:
+                P.release_idle_images()
+                self.assertIn("rose", P._img_cache)
+            P.release_idle_images()
+            self.assertFalse(P._img_cache)
+            self.assertIsNotNone(retained.getpixel((0, 0)))
+            self.assertEqual(original, P.render(P.SAMPLE, "rose"))
+
     def test_every_skin_renders(self):
         for sid in P.SKINS:
             im = _open(P.render(P.SAMPLE, sid))

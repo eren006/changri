@@ -121,7 +121,8 @@ def link_ready(g) -> bool:
     from . import qqmanager, qqpool
     from .db import use_bot
     bot = g["bot_id"]
-    with use_bot(bot):
+    from .seasonpool import root
+    with root(), use_bot(bot):
         owner = qqpool.owner_of(g["real_gid"])
         links = [x["id"] for x in qqpool.links()]
     if not links:
@@ -137,13 +138,23 @@ def link_ready(g) -> bool:
 def allocate(room_id: int):
     """领一个空群给房间。池里没有空群返回 None（调用方会撤掉这个房间，不排队）。
     QQ 号没登录（没连上）的群不分：登记在哪个 QQ 号名下，就跟着那个号走。"""
+    from . import seasonpool
     wset = wechat_set()
+    multi = seasonpool.active()
+    if multi:
+        shared = seasonpool.allocate(room_id, wset)
+        if shared:
+            return shared
     with get_conn() as c:
+        if multi:
+            c.execute("BEGIN IMMEDIATE")
+            if not c.execute("SELECT 1 FROM rooms WHERE id=? AND status='open' AND pool_id IS NULL", (room_id,)).fetchone():
+                return None
         kind = (c.execute("SELECT kind FROM rooms WHERE id=?", (room_id,)).fetchone() or {"kind": ""})["kind"]
         g = next((x for x in c.execute(                       # 已经绑成谁的个人群的不分（放进池以前就有人在里面建了角色）
             "SELECT * FROM pool_groups p WHERE in_pool=1 AND moved=0 AND state='free' AND NOT EXISTS "
             "(SELECT 1 FROM role_groups g WHERE g.bot_id=p.bot_id AND g.group_openid=p.group_openid) ORDER BY RANDOM()")
-            if link_ready(x) and (not wset or (x["set_name"] == wset) == (kind == "微信"))), None)   # 微信专用组：微信只用这组，别的房间不用
+            if (not multi or not is_qq_only(x)) and link_ready(x) and (not wset or (x["set_name"] == wset) == (kind == "微信"))), None)   # 微信专用组：微信只用这组，别的房间不用
         if not g:
             return None
         c.execute("UPDATE pool_groups SET state='occupied', room_id=? WHERE id=?", (room_id, g["id"]))
@@ -179,6 +190,9 @@ def take_exhausted(now: int | None = None) -> dict | None:
 
 
 def release(pool_id: int, to: str = "cleaning") -> None:
+    from . import seasonpool
+    if seasonpool.active() and seasonpool.release(pool_id, to):
+        return
     with get_conn() as c:
         c.execute("UPDATE pool_groups SET state=?, room_id=NULL WHERE id=?", (to, pool_id))
 
@@ -201,6 +215,9 @@ def room_qqs(room_id: int) -> set[str]:
 
 def reject(pool_id: int, room_id: int, to: str = "cleaning") -> None:
     """分到的群里还有别的玩家：群先放一边（等人退群），房间退回未分群的状态，再领一个；领不到由调用方撤掉房间。"""
+    from . import seasonpool
+    handled = seasonpool.active() and seasonpool.release(pool_id, to)
     with get_conn() as c:
-        c.execute("UPDATE pool_groups SET state=?, room_id=NULL WHERE id=?", (to, pool_id))
-        c.execute("UPDATE rooms SET pool_id=NULL WHERE id=?", (room_id,))
+        if not handled:
+            c.execute("UPDATE pool_groups SET state=?, room_id=NULL WHERE id=?", (to, pool_id))
+        c.execute("UPDATE rooms SET pool_id=NULL WHERE id=? AND pool_id=?", (room_id, pool_id))

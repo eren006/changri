@@ -16,6 +16,7 @@ import re
 import secrets
 import time
 
+from . import seasonplayer
 from .db import get_config, get_conn, set_config
 
 CODE_TTL = 600
@@ -88,6 +89,7 @@ def list_for(role_id: int) -> list[dict]:
         return [dict(r) for r in c.execute("SELECT * FROM role_extra_accounts WHERE role_id=? ORDER BY id", (role_id,))]
 
 
+@seasonplayer.serialized
 def use_code(code: str, qq: str, bot_id: str, member_openid: str) -> tuple[bool, str]:
     """小号用码把自己挂到码主人的角色名下。成功返回 (True, 回执)，不成功返回 (False, 原因)。"""
     from . import qqnum, roles
@@ -101,6 +103,8 @@ def use_code(code: str, qq: str, bot_id: str, member_openid: str) -> tuple[bool,
     role = roles.get_role(int(d["rid"]))
     if not role:
         return False, "这个码的角色已经不在了。"
+    if seasonplayer.taken(member_openid, qq):
+        return False, seasonplayer.BUSY
     if is_main(bot_id, member_openid):
         return False, "你现在用的这个号自己就有角色，不能再挂给别的角色。请换成小号来发。"
     now_owner = role_of(bot_id, member_openid)
@@ -115,6 +119,7 @@ def use_code(code: str, qq: str, bot_id: str, member_openid: str) -> tuple[bool,
         c.execute("INSERT INTO role_extra_accounts(role_id, bot_id, member_openid, qq, created_ts) VALUES(?,?,?,?,?) "
                   "ON CONFLICT(bot_id, member_openid) DO UPDATE SET qq=excluded.qq",
                   (role["id"], bot_id, member_openid, qq, now))
+        seasonplayer.remember(c, member_openid, qq)
         if role["member_openid"]:                                  # 真实 QQ 号也认到主号名下：QQ 小号管的群里说话算到场、提醒 @ 得到
             c.execute("INSERT INTO person_qq(qq, member_openid, created_ts) VALUES(?,?,?) "
                       "ON CONFLICT(qq) DO UPDATE SET member_openid=excluded.member_openid", (qq, role["member_openid"], now))
@@ -128,6 +133,9 @@ def remove(role_id: int, qq: str) -> bool:
     qq = qq.strip()
     role = None
     with get_conn() as c:
+        if seasonplayer.keys():
+            for row in c.execute("SELECT member_openid FROM role_extra_accounts WHERE role_id=? AND qq=?", (role_id, qq)):
+                seasonplayer.reserve(c, row[0], qq)
         n = c.execute("DELETE FROM role_extra_accounts WHERE role_id=? AND qq=?", (role_id, qq)).rowcount
         if n:
             role = c.execute("SELECT member_openid FROM roles WHERE id=?", (role_id,)).fetchone()

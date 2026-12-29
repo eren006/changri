@@ -10,6 +10,7 @@ from functools import wraps
 from markupsafe import Markup
 from changri import config as _config
 from changri.core import datekinds, smskinds, terms
+from changri.core.db import DIAGNOSTICS
 from changri.core import botconf, extensions as ext_core, loopbridge, netcheck, pool as pool_core, qqmanager as qqmanager_core, roles as roles_core, roomnotify as roomnotify_core, rooms as rooms_core, season as season_core, setupcode, updater, webusers
 from changri.core import notices as author_notices
 from changri.core.db import LEGACY_SINGLE, DB_PATH, current_bot, enter_bot, get_config, get_conn, init_db, leave_bot, list_bot_ids, set_config, use_bot
@@ -33,13 +34,17 @@ def create_app() -> Flask:
     if webusers.count() == 0:
         log.warning("首次设置：从别的电脑打开设置平台时，需要验证码 %s（也在 data/.setup_code）", setupcode.code())
     app = Flask(__name__)
+    from changri.core import repair
+    repair.web(app, "/healthz")
     app.secret_key = _secret_key()
     # cookie 起个专属名字：浏览器按 IP / 域名存 cookie、不分端口，同一台服务器上别的网站也叫默认的「session」时会互相冲掉，
     # 冲掉以后提交表单对不上校验码，以前直接报 400 Bad Request（登录后跳不进去）
     app.config.update(SESSION_COOKIE_NAME="changri_admin", SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
                       PERMANENT_SESSION_LIFETIME=REMEMBER_DAYS * 86400)        # 只有手机 App 里勾了「保持登录」的用得上；每次打开都往后顺延
     app.jinja_env.filters["datetimefmt"] = lambda ts: time.strftime("%m-%d %H:%M", time.localtime(ts))
-    app.jinja_env.globals["csrf"] = lambda: Markup(f'<input type="hidden" name="_csrf" value="{_csrf_token()}">')
+    from . import quarters
+    app.jinja_env.globals["global_csrf"] = lambda: Markup(f'<input type="hidden" name="_csrf" value="{_csrf_token()}">')
+    app.jinja_env.globals["csrf"] = lambda: Markup(f'<input type="hidden" name="_csrf" value="{quarters.token(_csrf_token())}">')
     app.jinja_env.globals["tr"] = terms.tr             # 后台一律显示默认词；只有填好要发给玩家的话才用
     app.jinja_env.globals["next_day"] = next_day_mark            # 跨午夜的约会在结束时间前显示「次日」
     app.jinja_env.globals["NOTICE_GROUP"] = "120287262"       # 长日bot 通知群（作者的 QQ 群）；二维码在 static/notice-group-qr.png，换群要两个一起换
@@ -57,6 +62,9 @@ def create_app() -> Flask:
             if bid not in list_bot_ids(False):
                 abort(404)
             g._bot_token = enter_bot(bid)
+            response = quarters.enter()
+            if response is not None:
+                return response
             if session.get("uid"):
                 session["bot"] = bid
         elif session.get("uid") and request.endpoint and request.endpoint not in GLOBAL_ENDPOINTS and any(list_bot_ids(False)):
@@ -64,12 +72,19 @@ def create_app() -> Flask:
             if request.method != "GET":      # 没带机器人前缀的写操作：不猜是哪个机器人，宁可拒绝，免得角色建到别人名下
                 flash("没有选定机器人，这次操作没有执行。请先选择机器人，再从它的页面操作。", "error")
                 return redirect("/?pick=1")
+            if ids and request.path in ("/m", "/m/"):
+                user = webusers.get_user(session["uid"])
+                if user and user["role"] != "owner":
+                    ids = [bid for bid in ids if quarter_access.can_see(bid, user["id"], False)]
+                    if not ids:
+                        abort(403)
             if ids:
                 pick = session.get("bot") if session.get("bot") in ids else ids[0]
                 return redirect(f"/b/{pick}{request.full_path.rstrip('?')}")
 
     @app.teardown_request
     def bot_context_end(_exc):
+        quarters.leave()
         tok = g.pop("_bot_token", None)
         if tok is not None:
             leave_bot(tok)
@@ -106,7 +121,7 @@ def create_app() -> Flask:
         for prefix, ext_id in _guards:      # 扩展关了，页面网址也一并关掉（前缀在各功能的 FEATURE["url_prefixes"] 里）
             if request.path.startswith(prefix) and not ext_core.is_enabled(ext_id):
                 abort(404)
-        if request.method == "POST" and not secrets.compare_digest(request.form.get("_csrf", "").encode(), session.get("csrf", "-").encode()):
+        if request.method == "POST" and not secrets.compare_digest(request.form.get("_csrf", "").encode(), quarters.token(session.get("csrf", "-")).encode()):
             return _csrf_failed()
 
     def login_required(view):
@@ -131,6 +146,20 @@ def create_app() -> Flask:
                 abort(403)
             return view(*args, **kwargs)
         return wrapper
+
+    quarters.register(app, owner_required)
+    from . import official_move
+    official_move.register(app, owner_required)
+
+    @app.before_request
+    def protect_replacement():
+        if request.endpoint in {"bots_erase","bots_toggle","bots_delete","bots_secret"} and request.view_args:
+            from changri.core import db, official_move as move
+            with db.get_global_conn() as conn:
+                bid=request.view_args.get("app_id")
+                if move.reserved(conn,bid) or bid==move.recent(conn).get("new"):
+                    flash("正在更换官骰，请先核对更换结果。","error")
+                    return redirect(url_for("replace_official"))
 
     @app.post("/theme")
     def theme_set():
@@ -173,7 +202,9 @@ def create_app() -> Flask:
                 pass
         if session.get("uid"):
             accs = botconf.list_accounts()
-            ctx["bots"] = [(a["app_id"], _bot_label(a)) for a in accs]
+            from changri.core import quarter_access
+            ctx["bots"] = [(a["app_id"], _bot_label(a)) for a in accs
+                           if quarter_access.can_see(a["app_id"], session["uid"], session.get("owner"))]
             ctx["bot_label"] = next((_bot_label(a) for a in accs if a["app_id"] == ctx["bot_id"]), "")
             ctx["author_notices"] = author_notices.current()   # 作者的通知：base.html 里弹窗，总览页上列着
             ctx["checklist_float"] = None
@@ -362,8 +393,10 @@ def create_app() -> Flask:
             if not _db.LEGACY_SINGLE and not botconf.list_accounts() and session.get("owner"):
                 return redirect(url_for("wizard"))          # 刚装好、还没接入机器人：走安装向导
             cards = _bot_cards()
+            if not cards and botconf.list_accounts():
+                abort(403)
             if len(cards) == 1 and not request.args.get("pick"):
-                return redirect(f"/b/{cards[0]['id']}/")          # 只有一个机器人：直接进去
+                return redirect(f"/b/{cards[0]['id']}/" + ("?choose=1" if cards[0].get("quarter_count") else ""))          # 只有一个机器人：直接进去
             if cards:
                 return render_template("picker.html", cards=cards)
         from changri.admin import quick
@@ -381,7 +414,7 @@ def create_app() -> Flask:
         return render_template("dashboard.html", phase=season_core.phase(), d=_dashboard(), errors=errors, err_serious=len(serious),
                                err_notices=len(err_rows) - len(serious), err_url=errlog.report_url(), err_contact=errlog.contact_qq(),
                                cal=season_core.month_grid(request.args.get("cal", "")), cal_line=season_core.upcoming_line(),
-                               live_rooms=live_rooms, quick_groups=quick.groups(url_for), waiting_rooms=sum(1 for r in live_rooms if not r["grp"]),
+                               live_rooms=live_rooms, notify_max=roomnotify_core.limit(), notify_now=roomnotify_core.progress(), notify_last=roomnotify_core.last(), quick_groups=quick.groups(url_for), waiting_rooms=sum(1 for r in live_rooms if not r["grp"]),
                                ask_contact=_should_ask_contact(), checklist=checklist.summary(url_for),
                                runlog_ok=runlog_core.allowed(), runlog_sent=runlog_core.sent_at(),
                                my_quick=quick.mine_rows(session.get("uid"), url_for), tour_key=quick.tour_example())
@@ -516,8 +549,16 @@ def create_app() -> Flask:
             flash("没有符合条件的房间", "error")
             return redirect(url_for("dashboard") + "#rooms")
         from changri.core.qqsend import make_send
-        ok, bad = loopbridge.run(roomnotify_core.notify(items, text, current_bot(), make_send(), qqmanager_core.room_say), timeout=120)
-        flash(f"已通知 {ok} 个房间" + (f"；{len(bad)} 个没发出去：" + "；".join(bad[:3]) if bad else ""))
+        send = make_send()
+        if not roomnotify_core.claim(items):
+            flash("上一次的通知还在发，等它发完再点。", "error")
+            return redirect(url_for("dashboard") + "#rooms")
+        many = roomnotify_core.too_many(items)
+        try:
+            flash("通知发完了：" + loopbridge.run(roomnotify_core.run(items, text, current_bot(), send, qqmanager_core.room_say), timeout=5))
+        except loopbridge.StillRunning:          # 故意发得慢，不让页面干等：结果写在「一键通知」下面
+            flash(("要通知的房间群太多，怕 QQ 号被当成刷屏，改成在玩家的个人群提醒。" if many else "已经开始发了，为了 QQ 号安全，会一个群一个群慢慢发。")
+                  + "你可以先去忙别的，过几分钟刷新这一页，结果写在「一键通知」下面。")
         return redirect(url_for("dashboard") + "#rooms")
 
     @app.post("/runlog/send")
@@ -542,7 +583,7 @@ def create_app() -> Flask:
         if "ChangriAdminApp/" in request.headers.get("User-Agent", "") and resp.mimetype == "text/html" and resp.status_code == 200 and not resp.direct_passthrough and not resp.is_streamed:
             body = resp.get_data(as_text=True)
             if 'class="shell"' in body and "</head>" in body:
-                resp.set_data(body.replace("</head>", '<link rel="stylesheet" href="/static/app/skin.css?v=3"></head>', 1).replace("</body>", '<script src="/static/app/skin.js?v=1"></script></body>', 1))
+                resp.set_data(body.replace("</head>", '<link rel="stylesheet" href="/static/app/skin.css?v=4"></head>', 1).replace("</body>", '<script src="/static/app/skin.js?v=1"></script></body>', 1))
         return resp
 
     @app.after_request
@@ -568,6 +609,26 @@ def create_app() -> Flask:
     def healthz():
         """网页自己轮询它：连不上就说明正在重启，页面上显示「正在重启」并在恢复后自动刷新。不需要登录、不返回任何数据。"""
         return Response("ok", mimetype="text/plain", headers={"Cache-Control": "no-store"})
+
+    @app.route("/runtime", methods=["GET", "POST"])
+    @owner_required
+    def runtime_page():
+        from changri.core import maintenance
+        if request.method == "POST":
+            action = request.form.get("action")
+            if action == "release":
+                result = maintenance.release()
+                flash({"busy": "正在准备海报，请等画完后再试。",
+                       "empty": "暂时没有需要释放的海报图片。",
+                       "released": "已释放闲置的海报图片，所有季度照常运行。"}[result])
+            elif action in ("enable", "disable"):
+                enabled = action == "enable"
+                maintenance.set_enabled(enabled)
+                flash("已开启自动释放。" if enabled else "已关闭自动释放，仍可手动释放。")
+            else:
+                abort(400)
+            return redirect(url_for("runtime_page"))
+        return render_template("runtime.html", **maintenance.status())
 
     @app.route("/settings")
     @login_required
@@ -628,6 +689,13 @@ def create_app() -> Flask:
 
         def flat(v):
             return str(v).replace("\r\n", "\n").strip()
+        if getattr(g, "multi", False) and "room_notify_max" in keys and "season_notify_max" in request.form:
+            value = request.form["season_notify_max"].strip()
+            if not value.isdecimal() or len(value) > 9:
+                flash("本季通知数量不合适，请填零或正整数。", "error")
+                return redirect(url_for("extensions_page"))
+            if value != request.form.get("_old_limit"):
+                set_config("season_notify_max", str(int(value)))
         for key in keys:
             # 只存改过的：页面开着的时候，别人（或手机 App）改了同一张卡的别的项，不能拿旧值盖回去
             if key in request.form and (key not in was or flat(request.form[key]) != flat(was[key])):
@@ -636,7 +704,10 @@ def create_app() -> Flask:
             for key, kind, x in datekinds.switches():
                 if key in request.form and (key not in was or flat(request.form[key]) != flat(was[key])):
                     datekinds.set_on(x["id"], request.form[key].strip() == "1", kind)
-        flash(f"「{group}」的设置已保存，机器人马上按新设置运行")
+        if getattr(g, "multi", False):
+            flash(f"「{group}」的设置已保存到「{quarters.context()['this_quarter']['name']}」。")
+        else:
+            flash(f"「{group}」的设置已保存，机器人马上按新设置运行")
         return redirect(_back_here(url_for("extensions_page")))
 
     @app.route("/wizard")
@@ -668,6 +739,8 @@ def create_app() -> Flask:
         status = {b["id"]: b for b in _bot_status()}
         accounts = []
         for a in botconf.list_accounts():
+            if not quarter_access.can_see(a["app_id"], session["uid"], owner):
+                continue
             st = status.get(a["app_id"], {"online": False, "seen": 0, "groups": 0, "admins": 0})
             accounts.append({**a, **st, "masked": botconf.mask(a["secret"])})
         return render_template("bots.html", accounts=accounts, owner=owner, ip=botconf.public_ip() if owner else "",
@@ -714,6 +787,9 @@ def create_app() -> Flask:
     @owner_required
     def bots_toggle(app_id):
         botconf.set_enabled(app_id, request.form.get("on") == "1")
+        if request.form.get("replace") and request.form.get("on") == "0":
+            flash("原官骰已停用，资料保留。请接入新官骰。")
+            return redirect(url_for("replace_official", old=app_id))
         flash("已更新，机器人会自动跟上。")
         return redirect(url_for("bots_page"))
 
@@ -740,17 +816,57 @@ def create_app() -> Flask:
         flash("已移除这个机器人。它在群里绑定的角色和数据还保留着。")
         return redirect(url_for("bots_page"))
 
+    from changri.core import quarter_access
+    from changri.core.db import get_global_conn as db_access_connection
+
     @app.route("/accounts")
     @login_required
     def accounts_page():
-        return render_template("accounts.html", users=webusers.list_users() if session.get("owner") else [], my_id=session["uid"],
-                               cred=session.pop("new_cred", None))
+        users = webusers.list_users() if session.get("owner") else []
+        choices = quarter_access.catalog() if users and not LEGACY_SINGLE else {}
+        assigned = {}
+        for user in users:
+            if user["role"] != "owner":
+                tags = quarter_access.grants(user["id"])
+                assigned[user["id"]] = tags if tags is not None else quarter_access.initial(user["id"], choices)
+        return render_template("accounts.html", users=users, my_id=session["uid"],
+                               choices=choices, assigned=assigned, cred=session.pop("new_cred", None))
 
     @app.post("/accounts/generate")
     @owner_required
     def accounts_generate():
-        username, password = webusers.generate_admin(request.form.get("note", "").strip())
+        choices = quarter_access.catalog() if not LEGACY_SINGLE else {}
+        selected = set(request.form.getlist("quarter"))
+        if len(choices) == 1 and not request.form.get("selecting") and not selected:
+            selected = set(choices)
+        if not selected <= choices.keys() or (choices and not selected):
+            flash("请先勾选要管理的季度，再生成账号。", "error")
+            return redirect(url_for("accounts_page"))
+        username, password = webusers.generate_admin(request.form.get("note", "").strip(),
+                                                     quarters=selected if choices else None)
         session["new_cred"] = {"username": username, "password": password}
+        return redirect(url_for("accounts_page"))
+
+    @app.post("/accounts/<int:user_id>/quarters")
+    @owner_required
+    def accounts_access(user_id):
+        choices = quarter_access.catalog()
+        selected = set(request.form.getlist("quarter"))
+        if not choices or not selected <= choices.keys() or not request.form.get("selecting"):
+            flash("季度名单有变化，请刷新后重新选择。", "error")
+            return redirect(url_for("accounts_page"))
+        with db_access_connection() as c:
+            c.execute("BEGIN IMMEDIATE")
+            if not c.execute("SELECT 1 FROM web_users WHERE id=? AND role='admin'", (user_id,)).fetchone():
+                abort(404)
+            current = quarter_access.grants(user_id, c)
+            if current is None:
+                current = quarter_access.initial(user_id, choices)
+            if set(request.form.getlist("before")) != current.intersection(choices):
+                flash("管理范围刚刚有变化，请核对后再保存。", "error")
+                return redirect(url_for("accounts_page"))
+            quarter_access.save(c, user_id, selected)
+        flash("已保存管理范围。这个账号只能管理勾选的季度。" if selected else "已取消这个账号的所有季度权限。")
         return redirect(url_for("accounts_page"))
 
     @app.post("/accounts/<int:user_id>/reset")
@@ -806,13 +922,24 @@ def create_app() -> Flask:
                 flash(str(e), "error")
         from changri.core import autoupdate
         cur = updater.current_version()
+        review, confirm = [], ""
+        if info and info.get("newer") and (info.get("repair") or info.get("gray")):
+            from changri.core import updateguard
+            try:
+                review = updateguard.review(DB_PATH.parent)
+                if any(r["busy"] for r in review):
+                    confirm = repair.ticket(info, review)
+            except updater.UpdateError as exc:
+                flash(str(exc), "error")
         auto = autoupdate.status(info)
+        if confirm:
+            auto["decision"] = (False, "季度还没收尾，需要主账号确认")
         last = auto.get("last") or {}
         since = last.get("from", "") if last.get("to") == cur else ""
         mine = updater.installed_changes(cur, since)          # 后台每次检查更新时存的说明（启动 2 分钟后、之后每 6 小时）；打开页面不联网
         return render_template("update.html", current=cur, info=info, done=done, mine=mine, since=since if len(mine) > 1 else "",
                                skipped=get_config("update_skip", ""), failed=failed.read_text(encoding="utf-8") if failed.exists() else "",
-                               auto=auto, beta=updater.is_beta())
+                               auto=auto, beta=updater.is_beta(), review=review, confirm=confirm)
 
     @app.post("/update/auto")
     @owner_required
@@ -877,7 +1004,8 @@ def create_app() -> Flask:
     def update_apply():
         try:
             from changri.core import autoupdate
-            res = updater.update_now(extra=autoupdate.snapshot())       # 记下更新前的样子，新版本起来后对照检查
+            token = request.form.get("repair", "")
+            res = updater.update_now(extra=autoupdate.snapshot(), **({"confirm": token} if token else {}))       # 记下更新前的样子，新版本起来后对照检查
         except updater.UpdateError as e:
             flash(str(e), "error")
             return redirect(url_for("update_page"))
@@ -885,6 +1013,9 @@ def create_app() -> Flask:
             log.exception("更新失败")
             flash("更新没成功，原来的版本没有被改动，机器人照常运行。过一会儿再点一次；还不行的话，在「报错日志」里能看到详细情况。", "error")
             return redirect(url_for("update_page"))
+        if res.get("protected"):
+            updater.restart()
+            return Response("<meta charset=utf-8><meta http-equiv=refresh content='10;url=/update'>正在重启并核对资料，请稍后刷新更新页。", mimetype="text/html")
         set_config("update_latest", "")
         (DB_PATH.parent / "update_failed.txt").unlink(missing_ok=True)
         updater.restart()
@@ -970,7 +1101,7 @@ def create_app() -> Flask:
         made = rpg.seed_defaults(force=True)
         n = 0
         for key, (_label, default) in SETTINGS.items():
-            if key in HIDDEN_FIELDS:
+            if key in HIDDEN_FIELDS or ((key in DIAGNOSTICS or key == "room_notify_max") and getattr(g, "multi", False)):
                 continue
             if mode == "reset" or get_config(key, "\0") == "\0":
                 set_config(key, default)
@@ -998,11 +1129,15 @@ def create_app() -> Flask:
             groups = card_groups(it)
             it["settings_group"] = groups[0] if groups else None
             it["fields"] = []
-            for i, g in enumerate(groups):
-                fs = [field_view(k, label, default, get_config(k, default)) for k, (label, default) in dict(SECTIONS)[g].items() if k not in HIDDEN_FIELDS]
+            for i, group_name in enumerate(groups):
+                fs = [field_view(k, label, default, get_config(k, default)) for k, (label, default) in dict(SECTIONS)[group_name].items() if k not in HIDDEN_FIELDS]
                 if i and fs:
-                    fs[0]["sub"] = g                # 挂进来的组前面加个小标题
+                    fs[0]["sub"] = group_name                # 挂进来的组前面加个小标题
                 it["fields"] += fs
+            if getattr(g, "multi", False):
+                it["shared_notify"] = any(f["key"] == "room_notify_max" for f in it["fields"])
+                it["diagnostics"] = [f for f in it["fields"] if f["key"] in DIAGNOSTICS]
+                it["fields"] = [f for f in it["fields"] if f["key"] != "room_notify_max" and f["key"] not in DIAGNOSTICS]
             it["fields"] = combine_sentences(it["fields"])     # 播报那几项合成一句话
             it["load_error"] = it.get("error") or ext_core.load_error(it["id"])
             if it["kind"] == "user":

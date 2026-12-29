@@ -4,6 +4,7 @@ from . import blocks, gifts, godmode, messaging, msgimages, smskinds, windows
 from .db import get_config, get_int
 
 KIND_NAME = {"sms": "短信", "gift": "礼物"}
+GIFT_NAME_MAX = 30
 PHOTO_GIFT = "一张照片"          # 照片礼物没写礼物名时叫这个
 
 
@@ -29,8 +30,12 @@ def precheck(me, target, kind: str, gift: str, content: str, has_image: bool = F
     if target["id"] == me["id"]:
         return "不能发给自己。"
     limit_len = get_int("msg_max_len", 200)
-    if len(content) > limit_len or (kind == "gift" and len(gift) > 30):
-        return f"内容太长了，最多 {limit_len} 字（礼物名最多 30 字）。"
+    if kind == "gift":
+        long = messaging.too_long("礼物名", gift, GIFT_NAME_MAX) or messaging.too_long("留言", content, limit_len)
+    else:
+        long = messaging.too_long(smskinds.name(sub_id), content, limit_len, split=True)
+    if long:
+        return long
     if kind == "sms" and not content.strip() and not has_image:
         return "短信内容不能为空。"
     if kind == "gift" and not gift.strip():

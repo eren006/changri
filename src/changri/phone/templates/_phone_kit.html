@@ -46,7 +46,7 @@
 .phone .bottle-row, .phone .wish-card, .phone .wish-operation {
   background: none; border: 0; border-bottom: .5px solid var(--line); border-radius: 0; box-shadow: none; padding: 16px 2px; min-height: 0; }
 .phone .bottle-row:last-child, .phone .wish-card:last-child, .phone .wish-operation:last-child { border-bottom: 0; }
-.phone .wish-card.is-mine { background: color-mix(in srgb, var(--mine) 6%, transparent); border-radius: 12px; padding: 12px 16px; border-bottom: 0; margin: 4px 0; }
+.phone .wish-card.is-mine { background: color-mix(in srgb, var(--mine) 6%, transparent); border-radius: 20px; padding: 12px 16px; border-bottom: 0; margin: 4px 0; }
 .phone .wish-card.is-ending { opacity: .72; }
 .phone .bottle-row.is-pending, .phone .wish-operation.is-waiting { background: none; border-style: solid; opacity: .7; }
 .phone .bottle-row.is-failed, .phone .wish-operation.is-failed, .phone .bottle-alert, .phone .wish-notice {
@@ -92,9 +92,9 @@
 .phone:is([data-mode="discover"],[data-mode="wishes"],[data-mode="bottles"],[data-mode="song"],[data-mode="games"],[data-mode="maps"],[data-mode="lovemail"]):not([data-visual="cloudpost"]) {
   background: var(--ios-canvas); --pk-fill: var(--ios-group); }
 .phone:is([data-mode="discover"],[data-mode="wishes"],[data-mode="bottles"],[data-mode="song"],[data-mode="games"],[data-mode="maps"],[data-mode="lovemail"]):not([data-visual="cloudpost"]) .scroll { background: transparent; }
-.phone:is([data-mode="discover"],[data-mode="wishes"],[data-mode="bottles"],[data-mode="song"],[data-mode="games"],[data-mode="maps"],[data-mode="lovemail"]):not([data-visual="cloudpost"]) .disc-group { background: var(--ios-group); border-radius: 12px; }
+.phone:is([data-mode="discover"],[data-mode="wishes"],[data-mode="bottles"],[data-mode="song"],[data-mode="games"],[data-mode="maps"],[data-mode="lovemail"]):not([data-visual="cloudpost"]) .disc-group { background: var(--ios-group); border-radius: 20px; }
 .phone[data-visual]:not([data-visual="cloudpost"]) .wish-wall, .phone[data-visual]:not([data-visual="cloudpost"]) .bottle-list, .phone[data-visual]:not([data-visual="cloudpost"]) .wish-operations {
-  background: var(--ios-group); border-radius: 12px; padding: 0 16px; }
+  background: var(--ios-group); border-radius: 20px; padding: 0 16px; }
 .phone[data-visual]:not([data-visual="cloudpost"]) .wish-card.is-mine { margin: 0 -16px; padding: 16px; border-radius: 0; }
 .phone .wish-empty, .phone .bottle-empty { padding: 32px 16px; }
 
@@ -162,7 +162,7 @@
 .phone .plugin-chip.bad { background: color-mix(in srgb, #ff453a 14%, transparent); color: color-mix(in srgb, #ff453a 60%, var(--text)); }
 
 /* 分组列表：白色圆角分组 + 细线 */
-.phone[data-mode^="admin_"] .ch-list { background: var(--ios-group); border: 0; border-radius: 12px; overflow: hidden; }
+.phone[data-mode^="admin_"] .ch-list { background: var(--ios-group); border: 0; border-radius: 20px; overflow: hidden; }
 .phone[data-mode^="admin_"] .ch-item { padding: 12px 16px; }
 .phone[data-mode^="admin_"] .ch-row { min-height: 52px; }
 .phone[data-mode^="admin_"] .ch-row select { flex: 1 1 140px; min-width: 0; min-height: 44px; padding: 0 12px; font: inherit; font-size:16px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
@@ -186,7 +186,7 @@
 .phone .ch-give > input, .phone .ch-give > select { width: 100%; }
 .phone .ch-give input:focus, .phone .ch-give select:focus { outline: 0; box-shadow: 0 0 0 2px var(--pk-focus); }
 .phone .ch-give input[type=time] { min-width: 0; width: 100%; }
-.phone .ch-give details { background: var(--ios-group); border-radius: 12px; padding: 12px 16px; }
+.phone .ch-give details { background: var(--ios-group); border-radius: 20px; padding: 12px 16px; }
 .phone .ch-give summary { font-size:16px; color: var(--text); cursor: pointer; }
 .phone .ch-give label { font-size:16px; }
 
@@ -213,7 +213,7 @@
 .phone .admin-urge .urge-card.is-urged { opacity: .6; }
 .phone .urge-tag { font-weight: 500; font-size:12px;line-height:20px; padding: 1px 8px; border-radius: 8px; background: color-mix(in srgb, var(--tag) 14%, transparent); color: var(--tag); }
 /* 催戏页：勾选卡片改成分组里的行 */
-.phone .admin-urge .ch-list { background: var(--ios-group); border-radius: 12px; padding: 0 16px; overflow: hidden; }
+.phone .admin-urge .ch-list { background: var(--ios-group); border-radius: 20px; padding: 0 16px; overflow: hidden; }
 .phone .admin-urge .urge-card { background: none; border: 0; border-bottom: .5px solid var(--line); border-radius: 0; margin: 0; padding: 12px 0; box-shadow: none; }
 .phone .admin-urge .urge-card:last-child { border-bottom: 0; }
 .phone .admin-urge .is-overdue { border-inline-start: 0; }
@@ -225,22 +225,22 @@
 .phone .choices .choice { background: var(--pk-fill); border: 0; border-radius: 16px; padding: 12px 16px; font-size:14px; color: var(--text); box-shadow: none; }
 .phone .choices .choice[aria-pressed="true"] { background: var(--mine); color: var(--mine-text); box-shadow: none; font-weight: 600; }
 .phone .choices .choice i { border-color: color-mix(in srgb, var(--text) 18%, transparent); }
-.phone .admin-appearance .appearance-preview { background: var(--ios-group); border: 0; border-radius: 12px; margin: 12px var(--gutter, 16px) 0; }
+.phone .admin-appearance .appearance-preview { background: var(--ios-group); border: 0; border-radius: 20px; margin: 12px var(--gutter, 16px) 0; }
 .phone .admin-appearance .choices, .phone .admin-appearance .ch-note { margin-left: calc(var(--gutter, 16px) + 4px); margin-right: calc(var(--gutter, 16px) + 4px); }
 .phone .admin-appearance .ch-note .quiet-button { color: var(--mine-ink); }
 /* 角色列表、漂流瓶总览：白色圆角分组 */
 /* 角色列表：白色圆角分组。注意别动 .scroll 自己的 flex/overflow（动了就滑不动了）——圆角和白底画在每一行上，首尾两行各切一边的圆角 */
 .phone[data-mode="admin_index"] .admin-roles { padding: 12px var(--gutter, 16px) 112px; }
 .phone[data-mode="admin_index"] .admin-roles .row { background: var(--ios-group); border-bottom: .5px solid var(--line); }
-.phone[data-mode="admin_index"] .admin-roles .row:first-child { border-radius: 12px 12px 0 0; }
-.phone[data-mode="admin_index"] .admin-roles .row:last-child { border-bottom: 0; border-radius: 0 0 12px 12px; }
-.phone[data-mode="admin_index"] .admin-roles .row:only-child { border-radius: 12px; }
-.phone .bottle-admin-card { background: var(--ios-group); border: 0; border-radius: 12px; }
+.phone[data-mode="admin_index"] .admin-roles .row:first-child { border-radius: 20px 20px 0 0; }
+.phone[data-mode="admin_index"] .admin-roles .row:last-child { border-bottom: 0; border-radius: 0 0 20px 20px; }
+.phone[data-mode="admin_index"] .admin-roles .row:only-child { border-radius: 20px; }
+.phone .bottle-admin-card { background: var(--ios-group); border: 0; border-radius: 20px; }
 .phone .bottle-admin-intro { border-bottom: 0; }
 
 /* 弹层：背景轻微模糊，卡片圆角更大 */
 .phone dialog.appearance::backdrop, dialog.appearance::backdrop { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); background: rgba(0,0,0,.28); }
-.phone dialog.appearance { border-radius: 16px; }
+.phone dialog.appearance { border-radius: 20px; }
 @media (prefers-reduced-motion: reduce) { .phone button, .phone a.row { transition: none; } .phone button:active { transform: none; } }
 </style>
 

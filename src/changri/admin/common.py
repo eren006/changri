@@ -122,6 +122,7 @@ SECTIONS = [
         "room_expire_enabled": ("到时间强制结群（1 开 / 0 关；开了以后，房间开满下面的「结戏限时」会自动结束，群放回备用群池）", "0"),
         "room_expire_hours": ("结戏限时（小时，从房间开始算；要打开上面的「到时间强制结群」才生效）", "24"),
         "room_expire_warn_hours": ("结戏前提醒（小时，到时间前这么久在房间群里 @ 所有参与者，告诉大家可以收尾了；0 = 不提醒）", "4"),
+        "room_notify_max": ("一键通知：半小时内最多让 QQ 号往几个房间群发话（超过了 QQ 号就不发，改由机器人在玩家的个人群提醒，一人一条，免得 QQ 号被当成刷屏；0 = 一律改到个人群）", "5"),
         "bind_nag": ("催没绑 QQ 的玩家（1 开 / 0 关；只在连了 QQ 小号时生效：没绑的人在个人群里用机器人时，回复后面补一句提醒，每人每天最多一次；每天到点在个人群 @ 一次，催满下面的天数就不再 @。提醒里写明不绑的话房间群里说话不算到场、复盘记不到）", "1"),
         "bind_nag_days": ("没绑 QQ 的人每天定时 @ 最多催几天（0 = 不定时 @，只在回复后面提醒）", "3"),
         "bind_nag_hm": ("每天几点定时 @ 没绑 QQ 的人（写法 20:00）", "20:00"),
@@ -336,7 +337,12 @@ def _bot_status() -> list[dict]:
             beat = float(get_config(f"heartbeat:{bot_id}", "0"))
         except ValueError:
             beat = 0
-        with use_bot(bot_id), get_conn() as conn:
+        from contextlib import nullcontext
+        from changri.core import db
+        scope = nullcontext
+        if hasattr(db, "workspace_key") and db.current_bot() != bot_id:
+            from changri.core.seasonstore import original as scope
+        with scope(), use_bot(bot_id), get_conn() as conn:
             groups = conn.execute("SELECT COUNT(*) FROM role_groups WHERE bot_id=? AND group_openid IS NOT NULL", (bot_id,)).fetchone()[0]
             admins_n = conn.execute("SELECT COUNT(*) FROM admins WHERE bot_id=?", (bot_id,)).fetchone()[0]
         out.append({"id": bot_id, "online": now - beat <= ONLINE_WITHIN, "seen": int(beat) if beat else 0, "groups": groups, "admins": admins_n})
@@ -511,9 +517,9 @@ def _dashboard() -> dict:
 
 
 # 不属于任何一个机器人的页面（账号、更新、远程访问、机器人清单、登录）；其余页面都在 /b/<AppID>/ 下
-GLOBAL_ENDPOINTS = {"theme_set", "theme_own_css", "wizard", "bots_erase", "login", "logout", "setup", "static", "bots_page", "bots_add", "bots_test", "bots_secret", "bots_toggle", "bots_delete",
-                    "accounts_page", "accounts_generate", "accounts_reset", "accounts_disable", "accounts_password", "accounts_delete", "app_manifest", "ios_page", "ios_status", "app_page", "app_pair", "app_push_del", "admin_sw", "app_revoke", "app_signout", "app_status",
-                    "update_page", "update_check", "update_skip", "update_apply", "update_auto_seen", "autostart_install", "remote_page", "remote_save", "dashboard",
+GLOBAL_ENDPOINTS = {"replace_official", "theme_set", "theme_own_css", "wizard", "bots_erase", "login", "logout", "setup", "static", "bots_page", "bots_add", "bots_test", "bots_secret", "bots_toggle", "bots_delete",
+                    "accounts_page", "accounts_access", "accounts_generate", "accounts_reset", "accounts_disable", "accounts_password", "accounts_delete", "app_manifest", "ios_page", "ios_status", "app_page", "app_pair", "app_push_del", "admin_sw", "app_revoke", "app_signout", "app_status",
+                    "runtime_page", "update_page", "update_check", "update_skip", "update_apply", "update_auto_seen", "autostart_install", "remote_page", "remote_save", "dashboard",
                     "https_page", "https_status", "https_enable", "https_disable",
                     "setbackup_page", "setbackup_start", "setbackup_seen", "setbackup_code", "setbackup_now", "setbackup_rotate", "setbackup_secrets", "setbackup_stop", "setbackup_file", "setbackup_upload",
                     "setbackup_find", "setbackup_restore", "setbackup_apply", "setbackup_undo"}
@@ -680,7 +686,19 @@ def _bot_cards() -> list[dict]:
     status = {b["id"]: b for b in _bot_status()}
     cards = []
     for a in botconf.list_accounts():
+        from changri.core import parallel, seasonwork
+        from flask import has_request_context
         with use_bot(a["app_id"]), get_conn() as conn:
+            if has_request_context() and session.get("uid") and seasonwork.extra_keys():
+                allowed = [k for k in ["", *seasonwork.extra_keys()]
+                           if parallel.allowed(k, session["uid"], session.get("owner"))]
+                if allowed:
+                    st = status.get(a["app_id"], {})
+                    cards.append(dict(id=a["app_id"], label=_bot_label(a), enabled=bool(a["enabled"]),
+                                      online=st.get("online", False), quarter_count=len(allowed)))
+                continue
+            if has_request_context() and session.get("uid") and not parallel.allowed("", session["uid"], session.get("owner")):
+                continue
             n_roles = conn.execute("SELECT COUNT(*) FROM roles").fetchone()[0]
             running = _s.running()
             phone_on = get_config("phone_enabled", "0") == "1"

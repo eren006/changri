@@ -24,6 +24,7 @@ from nonebot.params import CommandArg
 from nonebot.rule import Rule
 
 from changri.core import paidan as pd
+from changri.core import outbound
 from changri.core.buttons import Btn
 from changri.core.db import current_bot, get_config, per_bot, set_config
 from changri.core.qqsend import AT_RE, reply_buttons, send_at, send_to_group
@@ -80,7 +81,7 @@ async def _post_images(bot: Bot, gid: str, imgs: list[bytes]) -> int:
     n = 0
     for data in imgs:
         try:
-            await bot.send_to_group(group_openid=gid, message=MessageSegment.file_image(data))
+            await outbound.official(bot, group_openid=gid, message=MessageSegment.file_image(data))
             n += 1
         except Exception as e:  # noqa: BLE001
             logger.warning(f"[排单] 发图失败：{e}")

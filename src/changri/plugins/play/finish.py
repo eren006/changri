@@ -7,7 +7,7 @@ from nonebot.params import CommandArg
 from changri.core import extra_accounts
 from changri.core import announce, pool, qqmanager, qqpool, roles, rooms, season, wishes
 from changri.core.buttons import Btn
-from changri.core.db import get_config, get_conn, get_int
+from changri.core.db import get_config, get_conn
 from changri.core.overview import slot_text as _slot
 from changri.core.qqsend import GroupGone, push_parts, reply_buttons, reply_parts, send_images
 from changri.core.textutil import hm_text, parse_id
@@ -142,8 +142,8 @@ async def remove_room(role_id: int, room_id: int) -> tuple[bool, str]:
 async def _warn_expiring() -> None:
     """「到时间强制结群」开着时：离结戏限时还剩 N 小时，在房间群里 @ 所有参与者提醒收尾（每个房间只提醒一次）。
     房间群发不出去（比如 QQ 号掉线），就改发到每个人的个人群。"""
-    left = get_int("room_expire_warn_hours", 4)
-    for r in rooms.expiring_soon():
+    left, pending = rooms.expiry_warnings()
+    for r in pending:
         rooms.mark_expire_warned(r["id"])
         mem = rooms.members(r["id"])
         text = f"⏰ R{r['id']} {room_kind(r)}离结戏限时还有 {left} 小时，可以开始收尾啦~"

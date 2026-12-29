@@ -1,0 +1,109 @@
+<style>
+.scopeBar,.scopeBox{box-sizing:border-box;background:var(--surface,#fff);border:1px solid var(--line,#dddfea);border-radius:20px;padding:12px 16px;margin:0 0 16px;overflow-wrap:anywhere}
+.scopeBar{position:sticky;top:0;z-index:9;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.scopeBar b,.scopeBox b{font-size:16px;line-height:24px}
+.scopeTabs{display:flex;gap:8px;flex-wrap:wrap;max-width:100%}
+.scopeTabs a,.scopeTag,.scopeAction{display:inline-flex;align-items:center;justify-content:center;padding:8px 12px;box-sizing:border-box;background:#eeeafe;color:#4d3986;border-radius:8px;font-size:14px;line-height:20px;font-weight:700;text-decoration:none;border:0;max-width:100%;overflow-wrap:anywhere}
+.scopeTabs a[aria-current],.scopeAction{background:#58499b;color:#fff}
+.scopeShared,.scopeShared .scopeTag{background:#fff1dc;color:#75400c}
+.scopeBox.scopeShared{margin-top:24px}
+.scopeShared .scopeAction{background:#82480f}
+.scopeBar small,.scopeBox small{display:block;font-size:14px;line-height:20px}
+.scopeBox input{max-width:100%;margin:8px 0}
+.scopeBox p{margin:8px 0 12px}
+.scopeAction{cursor:pointer;font:inherit;font-weight:700}
+#scopeCheck{box-sizing:border-box;border:0;border-radius:20px;padding:16px 24px;width:min(440px,calc(100% - 32px));background:var(--surface,#fff);color:var(--ink,#282941);overflow-wrap:anywhere}
+#scopeCheck::backdrop{background:rgba(25,23,52,.44)}
+#scopeCheck p{white-space:pre-line;margin:12px 0}
+#scopeCheck div{display:flex;gap:8px;flex-wrap:wrap}
+[data-theme=poirot] :is(.scopeBar,.scopeBox,.scopeTag,.scopeAction,.scopeTabs a,#scopeCheck){border-radius:0}
+@media(max-width:800px){.scopeBar{top:56px;display:block;padding:8px 12px}.scopeTabs{margin-top:4px;flex-wrap:nowrap;overflow:auto}.scopeTabs a{flex:none;max-width:none;white-space:nowrap}.scopeTabs a,.scopeAction{min-height:44px}.scopeBar small{display:inline}}
+.scopeBar{display:flex;flex-wrap:nowrap;justify-content:space-between}
+.scopeBar>b{font-size:14px}
+.scopeChoice{max-width:68%;flex-shrink:0}
+.scopeChoice summary{cursor:pointer;list-style:none;font-size:14px;line-height:20px}
+.scopeChoice summary::-webkit-details-marker{display:none}
+.scopeChoice .scopeTabs{display:grid;position:absolute;right:0;top:100%;padding:12px;border-radius:20px;box-shadow:0 8px 24px #14132a22;background:var(--surface,#fff);max-height:48vh;overflow:auto;width:min(320px,100%);box-sizing:border-box;z-index:10}
+.scopeChoice:not([open])>.scopeTabs{display:none}
+.scopeChoice .scopeTabs a{white-space:normal;justify-content:start;max-width:100%;min-height:44px}
+[data-theme=poirot] .scopeChoice .scopeTabs{border-radius:0}
+body.mobileScope .scopeBar{top:var(--st,0);max-width:528px;margin:var(--st,0) auto 8px;width:calc(100% - 32px);background:var(--bg,#fff)}
+body.mobileScope main#v{padding-top:0}
+.scopeCompare{display:block;font-size:14px;line-height:20px;color:var(--mute,#59596b);margin-top:4px}
+</style>
+{% if quarters %}
+<section class="scopeBar" aria-label="当前官骰和季度">
+<b>{{ bot_label }} · 官骰</b>
+{% if request.endpoint == 'qqlink_page' %}<span class="scopeTag scopeShared">小号连接与群号组共用</span>
+{% elif quarters|length == 1 %}<span class="scopeTag">当前季度 · {{ this_quarter.name }}</span>
+{% else %}
+<details class="scopeChoice"><summary class="scopeAction">当前季度 · {{ this_quarter.name }}　⌄</summary>
+<div class="scopeTabs" role="navigation" aria-label="切换季度">
+{% for q in quarters %}
+<a href="{{ q.root }}{{ '/m?selected=1' if mobile_scope else (request.path if request.endpoint in ('season_page','extensions_page','settings','phone_page','backup_pool_page','dashboard','god_page','season_bindings') else '/') }}" {% if q.selected %}aria-current="page"{% endif %}>{% if q.selected %}当前 · {% endif %}{{ q.name }} · {{ q.state }}</a>
+{% endfor %}</div></details>{% endif %}
+</section>
+{% endif %}
+<dialog id="scopeCheck" aria-labelledby="scopeTitle"><strong id="scopeTitle">确认修改范围</strong><p></p><div>
+<button class="scopeAction scopeShared" type="button">先不改</button><button class="scopeAction" type="button">确认修改</button>
+</div></dialog>
+<script>
+(function(){
+ const box=document.getElementById('scopeCheck'),buttons=box.querySelectorAll('button');
+ const names={{ quarters|default([])|map(attribute='name')|join('、')|tojson }};
+ window.confirmScope=function(message,fn,all){
+   box.querySelector('strong').textContent=all?'整套长日都会改':'这个官骰下的季度都会改';
+   box.querySelector('p').textContent=(all?'所有官骰和季度共用。':names+' 会一起使用新设置。')+'\n'+message;
+   buttons[0].onclick=()=>box.close();
+   buttons[1].onclick=()=>{box.close();fn()};
+   box.showModal();
+ };
+ document.addEventListener('submit',function(e){
+   const f=e.target, port=f.elements.phone_port;
+   if(f.dataset.scopeReady){delete f.dataset.scopeReady;return}
+   let msg=f.dataset.shared;
+   if(port && f.elements._port_before && port.value!==f.elements._port_before.value)
+      msg='小手机连接将改为 '+port.value+'。各季度的直连网址也会一起更新。';
+   if(!msg)return;
+   e.preventDefault();e.stopImmediatePropagation();
+   const value=f.elements.limit||f.elements.free_name;
+   if(value)msg+='\n'+value.defaultValue+' → '+value.value;
+   confirmScope(msg,()=>{
+     let field=f.elements._shared;
+     if(!field){field=document.createElement('input');field.type='hidden';field.name='_shared';f.append(field)}
+     field.value='yes';f.dataset.scopeReady='yes';f.requestSubmit(e.submitter||undefined)
+   },!!port)
+ },true);
+ const dirty=new Set();
+ document.addEventListener('click',e=>{
+   if(e.target.closest('.scopeAction') && e.target.closest('form') && dirty.size>1){
+     if(!confirm('其他设置也有修改。只保存这一块，放弃其他修改吗？')){
+       e.preventDefault();e.stopImmediatePropagation()
+     }
+   }
+ },true);
+ const choice=document.querySelector('.scopeChoice');
+ if(choice){
+   document.addEventListener('click',e=>{if(!choice.contains(e.target))choice.open=false});
+   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&choice.open){choice.open=false;choice.querySelector('summary').focus()}});
+   choice.addEventListener('toggle',()=>choice.querySelectorAll('a').forEach(a=>{
+     if(document.body.classList.contains('mobileScope')){
+       a.hash=/^#(p\/settings\/[a-z_]+|people|rooms|today|all)$/.test(location.hash)?location.hash:'#today'
+     }else if(location.pathname.endsWith('/extensions')){
+       a.hash=/^#set-[a-z_]+$/.test(location.hash)?location.hash:''
+     }
+   }))
+ }
+ document.querySelectorAll('.botswitch select').forEach(select=>select.addEventListener('change',e=>{
+   if(dirty.size&&!confirm('还有修改没保存。放弃修改并切换吗？')){
+     e.stopImmediatePropagation();select.form.reset()
+   }
+ },true));
+ document.addEventListener('input',e=>{if(e.target.form && e.target.form.method==='post')dirty.add(e.target.form)});
+ document.addEventListener('submit',e=>dirty.delete(e.target));
+ document.querySelectorAll('.scopeTabs a').forEach(a=>a.addEventListener('click',e=>{
+   if(a.hasAttribute('aria-current')){e.preventDefault();choice.open=false;choice.querySelector("summary").focus();return}
+   if(dirty.size&&!confirm('还有修改没保存。放弃修改并切换季度吗？'))e.preventDefault()
+ }));
+})();
+</script>

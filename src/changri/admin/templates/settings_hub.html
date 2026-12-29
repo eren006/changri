@@ -66,7 +66,7 @@
 <p class="lede">不常用的页面都收在这里。左上角的圆钮换模式，只换后台显示哪些页面，不会关掉群里的玩法。</p>
 
 {% if in_bot %}
-<h2 class="hs">这个机器人<span>{{ bot_label }}</span></h2>
+<h2 class="hs">{% if quarters %}只改当前季度<span>{{ this_quarter.name }}</span>{% else %}这个机器人<span>{{ bot_label }}</span>{% endif %}</h2>
 <ul class="hub">
   {% for ep, ico, name, line in [
       ('admins_page','shield','QQ 管理员','谁能在群里用管理指令'),
@@ -87,10 +87,10 @@
   <button type="submit" name="mode" value="{{ m }}" aria-pressed="{{ 'true' if m == mode_default else 'false' }}"><span class="mi m-{{ m }}">{{ md.icon(m) }}</span>{{ mode_names[m] }}</button>
   {% endfor %}
 </form>
-<p class="note" style="margin:0 0 48px">每次重新打开浏览器，先显示这个模式。每个机器人各设各的。</p>
+<p class="note" style="margin:0 0 48px">每次重新打开浏览器，先显示这个模式。{% if quarters %}只改「{{ this_quarter.name }}」。{% else %}每个机器人各设各的。{% endif %}</p>
 {% endif %}
 
-<h2 class="hs">全部机器人共用</h2>
+<h2 class="hs">整套长日共用</h2>
 <ul class="hub">
   <li><a href="{% if in_bot %}{{ url_for('dashboard') }}#notice{% else %}https://system.changri.work/#/faq#f-group{% endif %}"{% if not in_bot %} target="_blank" rel="noopener"{% endif %}>{{ hi('group') }}<span><b>交流群</b><small>有问题来问，新版本和维护通知也在群里</small></span></a></li>
   <li><a href="{{ root_url('dashboard') }}?pick=1">{{ hi('swap') }}<span><b>选择机器人</b><small>管好几个机器人时在这里换</small></span></a></li>
@@ -102,8 +102,9 @@
       ('remote_page','globe','远程访问','从别的电脑、手机打开后台'),
       ('https_page','lock','加密访问','让浏览器不再提示「不安全」'),
       ('app_page','phone','手机 App','在手机上管后台'),
+      ('runtime_page','sliders','运行状态','查看内存、释放闲置的海报图片'),
       ('update_page','update','更新','看新版本、自动更新')] %}
-  {% if (ep not in ('update_page','wizard','https_page','setbackup_page')) or is_owner %}
+  {% if (ep not in ('runtime_page','update_page','wizard','https_page','setbackup_page')) or is_owner %}
   <li><a href="{{ root_url(ep) }}">{{ hi(ico) }}<span><b>{{ name }}{% if ep == 'update_page' and update_dot %}<span class="reddot" title="有新版本 {{ update_dot }}" aria-label="有新版本 {{ update_dot }}"></span>{% endif %}</b><small>{% if ep == 'update_page' and update_dot %}有新版本 {{ update_dot }}{% else %}{{ line }}{% endif %}</small></span></a></li>
   {% endif %}
   {% endfor %}
@@ -120,6 +121,7 @@
                 ("catdiary", "猫咪日记", "conic-gradient(#3d4456 0 30%, #b07a45 0 58%, #7d8ba3 0 82%, #e9849a 0)"),
                 ("poirot", "波洛侦探", "conic-gradient(#2b1f15 0 40%, #7a2420 0 60%, #e3c88f 0)"),
                 ("own", "自选颜色", "conic-gradient(#f3a6b8,#f2cf7a,#8fd0a8,#7fb2e5,#b79ae0,#f3a6b8)" if admin_theme != "own" else own_color)] %}
+<p class="note">只影响你在这台设备上看到的后台，不会改变玩家的小手机。</p>
 <form class="pick" method="post" action="{{ url_for('theme_set') }}" aria-label="换外观">{{ csrf() }}<input type="hidden" name="at" value="look">
   {% for key, name, sw in opts %}<button type="submit" name="theme" value="{{ key }}" aria-pressed="{{ 'true' if admin_theme == key else 'false' }}"><span class="dot" style="--sw:{{ sw }}" aria-hidden="true"></span>{{ name }}</button>{% endfor %}
 </form>

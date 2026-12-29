@@ -12,6 +12,8 @@ import re
 import time
 from dataclasses import dataclass, field
 
+from . import repair
+
 log = logging.getLogger("qqlink")
 
 ALLOWED_ACTIONS = {"set_group_name", "get_group_list", "get_login_info", "get_group_member_list", "send_group_msg", "get_msg", "get_forward_msg", "set_group_add_request", "delete_msg"}     # 只放行这几个：不踢人、不禁言；delete_msg 只在有人回复一条消息发「撤回」时用（core/qqrecall.py）；set_group_add_request 只用来批准加群申请；send_group_msg 只给房间群提示用；get_msg / get_forward_msg 只读（补录合并转发）
@@ -247,7 +249,8 @@ class QQLink:
                         async for raw in ws:
                             data = self._parse(raw)
                             if data is not None and not self._take_reply(data):
-                                events.put_nowait(data)
+                                if repair.enter():
+                                    events.put_nowait(data)
                 except asyncio.CancelledError:
                     raise
                 except Exception as e:                      # 断线、连不上、口令错：记下原因，退避后重连
@@ -265,6 +268,9 @@ class QQLink:
                 delay = min(delay * 2, 30.0)
         finally:
             worker.cancel()
+            while not events.empty():
+                events.get_nowait()
+                repair.leave()
 
     async def _work(self, events: asyncio.Queue) -> None:
         """按收到的顺序一条一条处理事件（同一个群里发言、到场的先后不会乱）。一条出错（包括格式不对）不影响后面的，也不会断线。"""
@@ -274,6 +280,8 @@ class QQLink:
                 await self._dispatch(data)
             except Exception:
                 log.exception("处理 QQ 号事件出错")
+            finally:
+                repair.leave()
 
     def stop(self) -> None:
         """停掉这条连接。哪个线程都能调：后台网页（Flask 的线程）里删 QQ 号连接时也会调到这里，
@@ -310,6 +318,7 @@ class QQLink:
             fut.set_result(data)
         return True
 
+    @repair.operation
     async def _handle(self, raw) -> None:
         """一条消息当场处理完（测试直接调）。run() 里事件走队列，原因见 run 的说明。"""
         data = self._parse(raw)

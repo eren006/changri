@@ -4,6 +4,7 @@
 import time
 from changri.core.terms import tr
 
+from . import seasonplayer
 from .db import get_conn
 from .roles import name_problem
 
@@ -63,6 +64,7 @@ def listing() -> list[dict]:
     return out
 
 
+@seasonplayer.serialized
 def set_flag(name: str, on: bool) -> tuple[bool, str]:
     with get_conn() as c:
         r = c.execute("SELECT id, is_npc FROM roles WHERE name=?", (name,)).fetchone()
@@ -75,6 +77,12 @@ def set_flag(name: str, on: bool) -> tuple[bool, str]:
                                "JOIN roles r2 ON r2.id=g2.role_id WHERE g.role_id=? AND COALESCE(g.group_openid,'')!='' LIMIT 1", (r["id"],)).fetchone()
             if shared:
                 return False, f"「{name}」现在和「{shared['name']}」共用一个群。玩家要一人一个群：先给「{name}」换绑到自己的群，再改回普通角色。"
+        if not on and seasonplayer.keys():
+            people = c.execute("SELECT member_openid FROM roles WHERE id=? UNION SELECT member_openid "
+                               "FROM role_groups WHERE role_id=? UNION SELECT member_openid FROM role_extra_accounts "
+                               "WHERE role_id=?", (r["id"],)*3)
+            if any(seasonplayer.taken(person[0]) for person in people if person[0]):
+                return False, seasonplayer.BUSY
         c.execute("UPDATE roles SET is_npc=?, universal=0 WHERE id=?", (1 if on else 0, r["id"]))
     return True, f"「{name}」{'已设为 NPC' if on else '已改回普通角色'}。"
 

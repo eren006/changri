@@ -53,10 +53,11 @@ def apply() -> None:
 def wants_member_intent(bot_id: str) -> bool:
     from . import joinapprove
     from .db import use_bot
-    if bot_id in intent_blocked:
+    from . import official_move
+    if official_move.pending(bot_id) or bot_id in intent_blocked:
         return False
     with use_bot(bot_id):
-        return joinapprove.enabled()
+        return joinapprove.any_enabled()
 
 
 def _join_request() -> None:
@@ -118,22 +119,26 @@ def _join_request() -> None:
 MSG_EVENTS = ("GROUP_AT_MESSAGE_CREATE", "GROUP_MESSAGE_CREATE", "C2C_MESSAGE_CREATE")
 SEEN_TTL = 3600                 # 一小时内同一条消息只处理一次
 SEEN_MAX = 5000
-_seen_msgs: OrderedDict[tuple[str, str], float] = OrderedDict()
+_seen_msgs: OrderedDict[tuple, float] = OrderedDict()
 
 
-def seen_before(bot_id: str, msg_id: str, now: float | None = None) -> bool:
+def seen_before(bot_id: str, msg_id: str, now: float | None = None, *, source=()) -> bool:
     """这条消息处理过没有；没处理过就记下来。没有 id 的一律当没见过。"""
     if not msg_id:
         return False
-    now = now or time.time()
+    now = time.time() if now is None else now
     while _seen_msgs:                                   # 先清掉过期的（按收到的先后排，最老的在前）
         k, t = next(iter(_seen_msgs.items()))
-        if now - t < SEEN_TTL and len(_seen_msgs) < SEEN_MAX:
+        if now - t < SEEN_TTL:
             break
         _seen_msgs.popitem(last=False)
-    key = (bot_id, msg_id)
+    key = (bot_id, source, msg_id)
     if key in _seen_msgs:
+        from . import timing
+        timing.record("duplicate")
         return True
+    if len(_seen_msgs) >= SEEN_MAX:
+        _seen_msgs.popitem(last=False)
     _seen_msgs[key] = now
     return False
 
@@ -147,7 +152,11 @@ def _dedupe_messages() -> None:
     def dispatch_event(self, bot, payload):
         if getattr(payload, "type", "") in MSG_EVENTS and isinstance(payload.data, dict):
             msg_id = str(payload.data.get("id") or "")
-            if seen_before(bot.self_id, msg_id):
+            data = payload.data
+            author = data.get("author")
+            peer = author.get("user_openid") or author.get("id") if isinstance(author, dict) else ""
+            source = ("private", peer) if payload.type == "C2C_MESSAGE_CREATE" else ("group", data.get("group_openid") or data.get("group_id"))
+            if seen_before(bot.self_id, msg_id, source=source):
                 logger.info(f"[收消息] QQ 把同一条消息又推了一次，已跳过（{payload.type}）")
                 return
         return orig(self, bot, payload)

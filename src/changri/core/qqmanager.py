@@ -5,7 +5,7 @@ import logging
 import re
 import time
 
-from . import qqpool
+from . import qqpool, seasonroute
 from .db import list_bot_ids, use_bot
 from .qqlink import GroupMsg, QQLink, QQLinkError, QQLinkTimeout, call_in_loop
 
@@ -65,10 +65,17 @@ def _make_handler(app_id: str, link_id: int = 0):
             if owner and link_id and owner != link_id:        # 这个群归另一个 QQ 号管，两个号都在群里时只认归属的那个，不重复处理
                 return
             cmd = parse_command(m.text)
-            if cmd and m.user_id in qqpool.auth_qqs():          # 指令在哪个群发都行（群还不在池里也行），但只认授权的 QQ 号
-                await _run_command(app_id, m, cmd, link_id)
+            authorized = cmd and m.user_id in qqpool.auth_qqs()
+            if not authorized and not qqpool.in_pool(m.group_id):
                 return
-            if not qqpool.in_pool(m.group_id):
+            from . import db, qq_compat
+            mid = str(getattr(m, "message_id", "") or "")
+            scope = getattr(db, "workspace_key", db.current_bot)()
+            if mid not in ("", "0") and qq_compat.seen_before(
+                    scope, mid, source=("small", m.group_id, m.user_id, m.time)):
+                return
+            if authorized:          # 指令在哪个群发都行（群还不在池里也行），但只认授权的 QQ 号
+                await _run_command(app_id, m, cmd, link_id)
                 return
             if link_id and not owner:
                 qqpool.claim_owner(m.group_id, link_id)
@@ -82,7 +89,7 @@ def _make_handler(app_id: str, link_id: int = 0):
                         await res
                 except Exception:
                     log.exception("监听挂钩出错")
-    return on_msg
+    return seasonroute.small_handler(app_id, on_msg)
 
 
 _join_listeners: list = []     # 上层挂钩：fn(app_id, 群号, QQ号)，池里的群有人进群时调用
@@ -107,7 +114,7 @@ def _make_join_handler(app_id: str, link_id: int = 0):
                     await res
             except Exception:
                 log.exception("进群挂钩出错")
-    return on_join
+    return seasonroute.small_handler(app_id, on_join)
 
 
 def _make_recall_handler(app_id: str):
@@ -115,7 +122,7 @@ def _make_recall_handler(app_id: str):
         with use_bot(app_id):
             from . import roomlog
             roomlog.recall(message_id, gid)
-    return on_recall
+    return seasonroute.small_handler(app_id, on_recall)
 
 
 def _make_request_handler(app_id: str, link_id: int = 0):
@@ -139,20 +146,27 @@ def _make_request_handler(app_id: str, link_id: int = 0):
             log.warning(f"[自动入群] 群 {gid} 没批成 {user_id}（小号要是这个群的群主或管理员）：{e}")
             return
         log.info(f"[自动入群] 小号批准了 {user_id} 进群 {gid}")
-    return on_request
+    return seasonroute.small_handler(app_id, on_request)
 
 
 def _keys(app_id: str) -> list[tuple[str, int]]:
     return [k for k in _links if k[0] == app_id]
 
 
-def start(app_id: str) -> str:
+def start(app_id: str, *, verify_only=False) -> str:
     """按这个机器人当前的设置启动所有已启用的 QQ 号连接（已在跑的先停掉重来）。返回空串表示成功。"""
     stop(app_id)
     with use_bot(app_id):
-        qqpool.ensure_links()
+        if not verify_only:
+            qqpool.ensure_links()
         rows = [r for r in qqpool.links() if r["enabled"]]
     for r in rows:
+        if verify_only:
+            from . import official_move
+            link=QQLink(r["url"],r["token"], on_group_message=lambda msg: official_move.observe(app_id,msg))
+            _links[(app_id,r["id"])]=link
+            _tasks[(app_id,r["id"])]=asyncio.get_running_loop().create_task(link.run())
+            continue
         link = QQLink(r["url"], r["token"], on_group_message=_make_handler(app_id, r["id"]), on_group_join=_make_join_handler(app_id, r["id"]), on_group_recall=_make_recall_handler(app_id),
                       on_group_request=_make_request_handler(app_id, r["id"]))
         _links[(app_id, r["id"])] = link
@@ -209,6 +223,8 @@ def status(app_id: str) -> dict:
 async def rename(app_id: str, gid: str, name: str) -> str:
     """改群名。只能改池里的群。先让群归属的那个 QQ 号改，它连不上再试别的号。返回空串表示成功，否则是原因。"""
     with use_bot(app_id):
+        if not seasonroute.matches_current(str(gid), small=True):
+            return "无法确认这个群属于当前季度，请先在后台核对群号。"
         if not qqpool.in_pool(gid):
             return "这个群不在群号池里"
         owner = qqpool.owner_of(gid)
@@ -362,14 +378,28 @@ def link_heard(app_id: str, m: GroupMsg):
 async def room_say(app_id: str, gid: str, text: str, at_qqs: list[str]) -> str:
     """QQ 号在房间群里发一条话并 @ 指定的人（只用于「人到齐了」这类房间提示）。池外的群不发。返回空串表示成功，否则是原因。"""
     with use_bot(app_id):
+        if not seasonroute.matches_current(str(gid), small=True):
+            return "无法确认这个群属于当前季度，请先在后台核对群号。"
         if not qqpool.in_pool(gid):
             return "这个群不在群号池里"
         owner = qqpool.owner_of(gid)
     err = "QQ 号现在没有连上"
     for k in sorted((k for k in _keys(app_id) if _links[k].connected), key=lambda k: k[1] != owner):
         try:
-            await _links[k].send_group_text(gid, text, at_qqs)
-            return ""
+            with use_bot(app_id):
+                from . import roomnotify
+                if seasonroute.keys_for_bot() or len(roomnotify.peers()) > 1:
+                    prepaid = getattr(roomnotify, "_reserved", None)
+                    if prepaid is None:
+                        return "季度发送设置还没准备好，请先完成更新。"
+                    if prepaid.get() != (seasonroute.retry_scope(), str(gid)) and not roomnotify.reserve(1):
+                        return "小号已达到各季度共用的发送上限，请稍后再试。"
+                    origin = seasonroute.message_origin() or seasonroute._current_origin()
+                    await roomnotify.wait_turn(getattr(_links[k], "self_id", "") or min(roomnotify.peers()))
+                    if origin != seasonroute._current_origin() or not seasonroute.matches_current(str(gid), small=True):
+                        return "等待期间季度或群的归属变了，请重新核对。"
+            from . import outbound
+            return await outbound.small(_links[k], gid, text, at_qqs, app_id)
         except QQLinkError as e:
             err = f"没发出去：{e}"
     return err

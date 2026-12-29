@@ -462,5 +462,52 @@ class Page(Base):
         self.assertNotIn("备份设置", self.c.get("/b/111111/settings").get_data(as_text=True))
 
 
+class SeasonSettings(Base):
+    def test_multi_format_preserves_identity(self):
+        key = "111111:" + "b" * 32
+        data = {"app": sb.APP, "v": 2, "bots": [
+            {"id": key, "name": "海边", "s": {"groups": {"backstage_group": "111111|海边后台"}}},
+            {"id": "111111:../", "name": "错误", "s": {}},
+        ]}
+        result = sb.load(sb.dump(data))
+        self.assertEqual(result["bots"], data["bots"][:1])
+        self.assertEqual(result["v"], 2)
+
+    @unittest.skipUnless(hasattr(db, "workspace_key"), "需要季度独立存储")
+    def test_two_backstage_groups_export_restore_and_undo(self):
+        from changri.core import announce, seasonstore
+        botconf.add_account("111111", SECRET)
+        with db.use_bot("111111"):
+            announce.set_backstage("111111", "春日后台")
+            self.assertEqual(sb.pack()["v"], 1)
+            key = seasonstore.create_store()
+            target = "111111:" + key
+            with seasonstore.use_store(key):
+                announce.set_backstage("111111", "海边后台")
+                saved = sb.load(sb.dump(sb.pack()))
+                self.assertEqual(announce.get_staff_notice(), ("111111", "海边后台"))
+                announce.set_backstage("111111", "新后台")
+            self.assertEqual(announce.get_staff_notice(), ("111111", "春日后台"))
+            first, second = saved["bots"]
+            self.assertEqual(first["s"]["groups"]["backstage_group"], "111111|春日后台")
+            self.assertEqual(second["id"], target)
+            self.assertEqual(second["s"]["groups"]["backstage_group"], "111111|海边后台")
+            cb.keep_undo({target: ["groups"]})
+            self.assertEqual(sb.apply(target, second, ["groups"]), [])
+            with seasonstore.use_store(key):
+                self.assertEqual(announce.get_staff_notice(), ("111111", "海边后台"))
+            sb.apply("111111", second, ["groups"])
+            self.assertEqual(announce.get_staff_notice(), ("111111", "春日后台"))
+            self.assertEqual(cb.undo(), [])
+            with seasonstore.use_store(key):
+                self.assertEqual(announce.get_staff_notice(), ("111111", "新后台"))
+            self.assertEqual(announce.get_staff_notice(), ("111111", "春日后台"))
+
+            # 旧备份里的后台群已经分给另一季时，不能抢回来。
+            old = {"id": "111111", "s": {"groups": {"backstage_group": "111111|新后台"}}}
+            self.assertTrue(sb.apply("111111", old, ["groups"]))
+            self.assertEqual(announce.get_staff_notice(), ("111111", "春日后台"))
+
+
 if __name__ == "__main__":
     unittest.main()

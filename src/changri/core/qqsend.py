@@ -9,6 +9,7 @@ import time
 from nonebot import logger
 from nonebot.adapters.qq import MessageSegment
 
+from changri.core import outbound
 from changri.core.db import current_bot, get_config, get_int
 from changri.core.errlog import is_dup_error
 from changri.core.textutil import chunk_text
@@ -65,7 +66,7 @@ async def send_to_group(bot, group_openid: str, text: str) -> str:
         sent = 0
         try:
             for png in await _render_async(text):
-                r = await bot.send_to_group(group_openid=group_openid, message=MessageSegment.file_image(png))
+                r = await outbound.official(bot, group_openid=group_openid, message=MessageSegment.file_image(png))
                 first = first or (getattr(r, "id", "") or "")
                 sent += 1
             return first
@@ -76,7 +77,7 @@ async def send_to_group(bot, group_openid: str, text: str) -> str:
             logger.warning(f"[长图] 画图或发图失败，改发文字：{e}")
             if sent:
                 return first
-    r = await bot.send_to_group(group_openid=group_openid, message=text)
+    r = await outbound.official(bot, group_openid=group_openid, message=text)
     return getattr(r, "id", "") or ""
 
 
@@ -93,7 +94,7 @@ async def send_text_to_group(bot, group_openid: str, text: str, max_parts: int =
         if i:
             await asyncio.sleep(PART_PAUSE)
         try:
-            await bot.send_to_group(group_openid=group_openid, message=part)
+            await outbound.official(bot, group_openid=group_openid, message=part)
         except Exception:
             if not sent:
                 raise
@@ -114,7 +115,7 @@ async def send_md_to_group(bot, group_openid: str, text: str, cut_note: str = ""
     parts = recapmd.pack(segs)
 
     async def active(message):
-        await bot.send_to_group(group_openid=group_openid, message=message)
+        await outbound.official(bot, group_openid=group_openid, message=message)
 
     b = Blocked()
     sent, i, why = await _send_parts(None, active, parts, None, b)
@@ -137,7 +138,7 @@ async def send_images_to_group(bot, group_openid: str, images: list[bytes]) -> i
         if i:
             await asyncio.sleep(PART_PAUSE)
         try:
-            await bot.send_to_group(group_openid=group_openid, message=MessageSegment.file_image(data))
+            await outbound.official(bot, group_openid=group_openid, message=MessageSegment.file_image(data))
             sent += 1
         except Exception as e:  # noqa: BLE001
             logger.warning(f"[发图] 第 {i + 1} 张发不出去：{e}")
@@ -506,7 +507,7 @@ async def reply_parts(matcher, bot, group_openid: str, parts, btns, plain: str, 
     more_cmd(i)：从第 i 条（从 0 数）接着发的指令。on_reject()：一条都不收时改做什么（默认把 plain 画成长图）。返回是不是发到完了。
     有 QQ 不让发的字：只有一条的先改发长图（给了 plain 才行），长图也不收、或者本来就有好几条，就只跳过那一段。where / fix 见 Blocked。"""
     async def active(message):
-        await bot.send_to_group(group_openid=group_openid, message=message)
+        await outbound.official(bot, group_openid=group_openid, message=message)
 
     b = _blocked_for(matcher.send, plain, img_cmd, where, fix, len(parts))
     sent, i, why = await _send_parts(matcher.send, active, parts, btns, b)
@@ -558,7 +559,7 @@ async def push_parts(bot_id: str, group_openid: str, parts, btns, plain: str, im
         raise GroupGone(False)
 
     async def active(message):
-        await bot.send_to_group(group_openid=group_openid, message=message)
+        await outbound.official(bot, group_openid=group_openid, message=message)
 
     b = _blocked_for(active, plain, img_cmd, where, fix, len(parts))
     sent, i, why = await _send_parts(None, active, parts, btns, b)
@@ -637,7 +638,7 @@ async def send_at(bot, group_openid: str, member_openid: str, name: str, text: s
         return await send_to_group(bot, group_openid, text)
     if time.time() >= _md_off_until.now():
         try:
-            r = await bot.send_to_group(group_openid=group_openid,
+            r = await outbound.official(bot, group_openid=group_openid,
                                         message=MessageSegment.markdown(f'<qqbot-at-user id="{member_openid}" />\n{text}'))
             return getattr(r, "id", "") or ""
         except Exception as e:  # noqa: BLE001
@@ -646,7 +647,7 @@ async def send_at(bot, group_openid: str, member_openid: str, name: str, text: s
                 raise
             _md_off_until.put(time.time() + 3600)
             logger.warning(f"[@] markdown 发送失败（多半是机器人没有群 markdown 权限），一小时内改发纯文字 @：{e}")
-    r = await bot.send_to_group(group_openid=group_openid, message=f"@{name} {text}")
+    r = await outbound.official(bot, group_openid=group_openid, message=f"@{name} {text}")
     return getattr(r, "id", "") or ""
 
 
@@ -664,7 +665,7 @@ async def send_at_many(bot, group_openid: str, at: list[tuple[str, str]], text: 
 
     if any(o for _, o in at) and time.time() >= _md_off_until.now():
         try:
-            r = await bot.send_to_group(group_openid=group_openid, message=MessageSegment.markdown(at_markdown(text, at)))
+            r = await outbound.official(bot, group_openid=group_openid, message=MessageSegment.markdown(at_markdown(text, at)))
             return getattr(r, "id", "") or ""
         except RateLimitException:
             raise
@@ -674,7 +675,7 @@ async def send_at_many(bot, group_openid: str, at: list[tuple[str, str]], text: 
             _md_off_until.put(time.time() + 3600)
             logger.warning(f"[@] markdown 发送失败（多半是机器人没有群 markdown 权限），一小时内改发纯文字 @：{e}")
     head = " ".join(f"@{n}" for n, _ in at)
-    r = await bot.send_to_group(group_openid=group_openid, message=(head + "\n" if head else "") + text)
+    r = await outbound.official(bot, group_openid=group_openid, message=(head + "\n" if head else "") + text)
     return getattr(r, "id", "") or ""
 
 
@@ -697,7 +698,7 @@ async def _send_with_buttons(bot, group_openid: str, text: str, btns, long_md: b
     if m:
         md = f'<qqbot-at-user id="{m.group(1)}" />  \n' + md
     try:
-        r = await bot.send_to_group(group_openid=group_openid,
+        r = await outbound.official(bot, group_openid=group_openid,
                                     message=Message([MessageSegment.markdown(md), *tail]))
     except ActionFailed as e:
         if "主动消息失败" in str(e) and "无权限" in str(e):    # 只是这个群没开主动发言，不算按钮被拒，不暂停别的群的按钮
@@ -742,7 +743,11 @@ def make_send():
     md：排好版的 Markdown，能发时代替 text；text 照旧是发不了时的文字，要写清怎么手打指令。"""
     import nonebot
 
+    from .seasonroute import check_send, message_origin
+    origin = message_origin()
+
     async def send(bot_id: str, group_openid: str, text: str, buttons=None, md: str = "") -> str:
+        check_send(origin, bot_id, group_openid)
         bot = nonebot.get_bots().get(bot_id)
         if bot is None:
             raise RuntimeError(f"机器人 {bot_id} 当前不在线")
@@ -769,7 +774,11 @@ def make_reply_send(bot, event):
 
     from changri.core import buttons as btn_core
 
+    from .seasonroute import check_send, message_origin
+    origin = message_origin()
+
     def _here(bot_id: str, group_openid: str) -> None:
+        check_send(origin, bot_id, group_openid)
         if bot_id != bot.self_id or group_openid != event.group_openid:
             raise RuntimeError("不是这条消息所在的群")
 
@@ -803,12 +812,16 @@ def make_send_image():
     """发一张图（bytes）到群，按群所属的机器人选发送者。"""
     import nonebot
 
+    from .seasonroute import check_send, message_origin
+    origin = message_origin()
+
     async def send_image(bot_id: str, group_openid: str, data: bytes) -> str:
         """返回发出去的那条消息 id（撤回要用，拿不到是空串）。"""
+        check_send(origin, bot_id, group_openid)
         bot = nonebot.get_bots().get(bot_id)
         if bot is None:
             raise RuntimeError(f"机器人 {bot_id} 当前不在线")
-        r = await bot.send_to_group(group_openid=group_openid, message=MessageSegment.file_image(data))
+        r = await outbound.official(bot, group_openid=group_openid, message=MessageSegment.file_image(data))
         return getattr(r, "id", "") or ""
 
     return send_image

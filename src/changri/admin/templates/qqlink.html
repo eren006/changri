@@ -109,6 +109,16 @@
   <div class="sec-head keep" style="margin-top:20px"><h3 style="margin:0;font:600 16px/24px var(--sans)">{{ x.name }} <span class="kind {{ 'ok' if x.enabled }}">{{ '可用' if x.enabled else '暂停使用' }}</span>
       <span class="n">{{ x.groups|length }} 个群{% if x.busy %}，{{ x.busy }} 个占用中{% endif %}</span></h3>
     <div class="acts">
+      {% if quarters and x.name != '（未分组）' %}
+      <span class="kind">{{ (quarter_pins[x.name] ~ '专用') if x.name in quarter_pins else '各季共用' }}</span>
+      {% if is_owner %}<details class="panel"><summary class="btn sm ghost">整组指定季度</summary>
+      <form class="form" method="post" action="{{ url_for('pin_quarter') }}">{{ csrf() }}
+      <input type="hidden" name="group" value="{{ x.name }}">
+      <p>整组 {{ x.groups|length }} 个群一起调整。收尾后恢复共用，没清场的群会继续等清场。</p>
+      <div class="actions">
+      {% for q in quarters if q.state != "已收尾" %}<button type="submit" class="btn ghost" name="quarter" value="{{ q.key }}">整组指定给{{ q.name }}</button>{% endfor %}
+      <button type="submit" class="btn ghost" name="quarter" value="shared">恢复共用</button>{{ cancel() }}</div>
+      </form></details>{% endif %}{% endif %}
       <details class="panel"><summary class="btn sm ghost">改名</summary>
         <form class="form" method="post" action="{{ url_for('qqlink_sets_rename') }}">{{ csrf() }}<input type="hidden" name="old" value="{{ x.name }}">
           <div class="fields"><div><label>新名字</label><input type="text" name="new" value="{{ x.name }}" maxlength="20"></div></div>
@@ -164,7 +174,9 @@
         <label for="auth">授权的 QQ 号（一行一个，比如你自己的大号）</label><textarea id="auth" name="auth" rows="3">{{ auth }}</textarea>
         <div class="actions"><button class="btn" type="submit">保存</button>{{ cancel() }}</div>
       </form></details>
-    <details class="panel"><summary class="btn ghost">{{ ic.sliders() }}群名怎么起</summary>
+    {% if quarters %}<p class="note">群名和自动通过入群申请分别设置。请选择季度。</p>
+    {% for q in quarters %}<a class="btn ghost" href="{{ q.root }}/backup-pool#room-rules">{{ q.name }} · 群设置</a>{% endfor %}
+    {% else %}    <details class="panel"><summary class="btn ghost">{{ ic.sliders() }}群名怎么起</summary>
       <form class="form" method="post" action="{{ url_for('qqlink_roomname') }}">{{ csrf() }}
         <p class="note">房间占用时的群名（例子：小明和小红的约会，房间号 12）</p>
         {% for t, ex in presets %}<label class="check" style="display:flex;gap:8px;align-items:center;color:var(--ink);margin:4px 0"><input type="radio" name="preset" value="{{ t }}" {{ 'checked' if t == tpl }}> <span>{{ ex }}</span></label>{% endfor %}
@@ -175,17 +187,29 @@
         <p class="note">可以用 {set} 代表群号组的名字，比如「{set}·长日备用」。这个空闲群名和「备用群池（纯官方 · 单骰）」页的是同一个：官方机器人的备用群也一直叫这个名字。</p>
         <div class="actions"><button class="btn" type="submit">保存</button>{{ cancel() }}</div>
       </form></details>
+{% endif %}
   </div>
 </section>
 
-<section id="join-approve">
+    {% if quarters %}
+    <section id="safe-limit" class="scopeBox scopeShared"><b>小号一键通知 · 这个官骰共用</b>
+    <p>半小时内最多通知几个房间群。填零时改为通知个人群。同一小号接入多个官骰时合计，按较小上限执行。</p>
+    {% if can_parallel %}
+    <form method="post" action="{{ url_for('shared_notify') }}" data-shared="半小时内最多通知的房间群数量">{{ csrf() }}
+    <input type="hidden" name="old" value="{{ shared_limit }}">
+    <label>通知上限<input type="number" name="limit" min="0" required value="{{ shared_limit }}"></label>
+    <small>同时影响　{{ quarters|map(attribute='name')|join('、') }}</small>
+    <p><button class="scopeAction">核对共用设置</button></p></form>
+    {% else %}<p>现在是 {{ shared_limit }} 个群。需要调整时，请联系主账号。</p>{% endif %}
+    </section>{% endif %}
+{% if not quarters %}<section id="join-approve">
   <div class="sec-head keep"><h2>自动批准入群</h2></div>
   <form class="form" method="post" action="{{ url_for('qqlink_join_approve') }}">{{ csrf() }}
     <label class="check"><span class="sw"><input type="checkbox" name="join_approve" value="1" {{ 'checked' if join_on }}><i></i></span>有人申请进备用群，自动通过</label>
     <p class="note">归小号的群由小号批，归官方机器人的群由官方机器人批，负责批的那个要是群管理员。只管备用群，别的群不碰。群已经设成「允许任何人加群」的不会有申请，开着也没影响。连了小号默认就是开的；切换时官方机器人会断开几秒重连。</p>
     <div class="actions"><button class="btn" type="submit">保存</button></div>
   </form>
-</section>
+</section>{% endif %}
 
 <section>
   <div class="sec-head keep"><h2>QQ 号掉线时</h2></div>
@@ -204,33 +228,10 @@
     <ul>{% for m in fallback_missing %}<li>{{ m }}</li>{% endfor %}</ul>
     准备好以后小手机平时可以关着，掉线时会自动打开。<a href="{{ url_for('phone_page') }}">去「小手机」页</a></div>{% endif %}
 </section>
-<section id="binds">
-  <div class="sec-head keep"><h2>已绑定的玩家<span class="n">{{ (binds|length) }} 个</span></h2>
-    <span class="btns"><details class="panel"><summary class="btn">{{ ic.plus() }}手动绑定</summary>
-      <form class="form" method="post" action="{{ url_for('qqlink_bind') }}">{{ csrf() }}
-        <div class="fields">
-          <div><label>角色</label><input type="text" name="role" list="rolenames" placeholder="角色名"></div>
-          <div><label>QQ 号</label><input type="text" name="qq" placeholder="5 到 10 位数字" inputmode="numeric"></div>
-        </div>
-        <datalist id="rolenames">{% for n in role_names %}<option value="{{ n }}">{% endfor %}</datalist>
-        <p class="note">人齐回执、房间群里的发言记录都要靠这个绑定才认得出谁是谁：参与房间的每个人都得绑过。玩家自己绑就在群里发 /绑定QQ，你也可以在这里替他绑。</p>
-        <div class="actions"><button class="btn" type="submit">绑定</button>{{ cancel() }}</div>
-      </form></details></span></div>
-  <p class="note">这里是「哪个 QQ 号是哪位玩家」的对照表，房间群和跑团 log 里的发言靠它认出是谁说的。玩家在群里发 /绑定QQ 自己的QQ号 就会出现在这里。绑定按「人」认、永久有效：这个人以后再建的新角色、新的跑团卡，也自动算他的。角色本身和它的个人群在总览的「角色与群」里看。</p>
-  <div class="rowlist">
-    {% set seen = [] %}
-    {% for b in binds %}{% set _ = seen.append(b.qq) %}
-    <div class="row"><div class="nm"><b class="tabular">{{ b.qq }}</b>
-        <div class="muted">恋综：{{ b.roles|join('、') or '还没有角色' }} · 跑团：{% for t in trpg_binds if t.qq == b.qq %}{{ t.player }}{% if t.cards %}（{{ t.cards|join('、') }}）{% endif %}{% else %}—{% endfor %}</div></div>
-      <form method="post" action="{{ url_for('qqlink_unbind', qq=b.qq) }}" onsubmit="return confirm('解除这个 QQ 号的绑定？')">{{ csrf() }}<button class="linkbtn">解除</button></form></div>
-    {% endfor %}
-    {% for t in trpg_binds if t.qq not in seen %}
-    <div class="row"><div class="nm"><b class="tabular">{{ t.qq }}</b>
-        <div class="muted">恋综：— · 跑团：{{ t.player }}{% if t.cards %}（{{ t.cards|join('、') }}）{% endif %}</div></div>
-      <form method="post" action="{{ url_for('qqlink_unbind', qq=t.qq) }}" onsubmit="return confirm('解除这个 QQ 号的绑定？')">{{ csrf() }}<button class="linkbtn">解除</button></form></div>
-    {% endfor %}
-    {% if not binds and not trpg_binds %}<p class="empty">还没有人绑定。</p>{% endif %}
-  </div>
+{% if quarters %}
+<section id="binds"><h2>按季度管理玩家绑定</h2>
+{% for q in quarters %}<a class="btn ghost" href="{{ q.root }}/season/bindings">{{ q.name }} · 玩家绑定</a>{% endfor %}
 </section>
+{% else %}{% include "_season_bindings.html" %}{% endif %}
 {% endif %}
 {% endblock %}

@@ -7,7 +7,7 @@
 
 {% if need %}<div class="needbox">物品库里没有「{{ need.name }}」，之前被删掉了。加回来以后，用法和原来一样。
   <form method="post" action="{{ url_for('rpg_special_back', code=need.code) }}" style="margin-top:8px">{{ csrf() }}<button class="btn sm" type="submit">把「{{ need.name }}」加回来</button></form></div>{% endif %}
-<style>.rpg .needbox{padding:12px 16px;border:1px solid var(--warn);border-radius:12px;margin:0 0 20px}.rpg tr:target{outline:2px solid var(--ok);outline-offset:-1px}.rpg tr[id]{scroll-margin-top:80px}</style>
+<style>.rpg .needbox{padding:12px 16px;border:1px solid var(--warn);border-radius:20px;margin:0 0 20px}.rpg tr:target{outline:2px solid var(--ok);outline-offset:-1px}.rpg tr[id]{scroll-margin-top:80px}</style>
 <section>
   <div class="sec-head"><h2>物品库<span class="n">{{ items|length }} 件</span></h2>
     <span class="btns">

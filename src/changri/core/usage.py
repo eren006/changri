@@ -193,7 +193,34 @@ def payload(bots: int, online: int, cmds: int, by_name: dict[str, int] | None = 
             "plat": f"{sys.platform}-{platform.machine().lower()}"[:40],
             "bots": int(bots), "online": int(online), "cmds": int(cmds), "seasons": int(seasons),
             "by_cmd": dict(top), "exts": list(exts or []),
-            "uptime": int(time.time() - _started), **({"season_info": list(season_info)} if season_info else {}), **phone_state(), **mem_state()}
+            "uptime": int(time.time() - _started), **({"season_info": list(season_info)} if season_info else {}), **phone_state(), **mem_state(), **update_state()}
+
+
+def update_state():
+    from . import updater
+    if not updater.flag("managed"):
+        return {}
+    from . import autoupdate, gray
+    d = {"channel_ready": True, "receiving": "gray" if updater.flag("gray") else "beta" if updater.is_beta() else "stable",
+         "hold": updater.paused(), "automatic": autoupdate.enabled()}
+    if d["receiving"] != "gray":
+        return d
+    try:
+        from . import botconf, qqmanager
+        links = [qqmanager.status(a["app_id"]) for a in botconf.list_accounts()]
+        active = [s for s in links if s["running"]]
+        if active:
+            d["small"] = "up" if all(s["connected"] and s["online"] is not False for s in active) else "down"
+        package = gray.candidate() if d["receiving"] == "gray" else None
+        d["staged"] = package["version"] if package else ""
+        backups = (DATA_DIR / "backups").glob("update_*/changri.db")
+        d["backup_time"] = max((int(p.stat().st_mtime) for p in backups), default=0)
+        d["result"] = "pending" if updater.read_pending(DATA_DIR) else "failed" if (
+            DATA_DIR / "update_failed.txt").exists() else "ok" if (
+            DATA_DIR / "update_auto.json").exists() else ""
+    except Exception:
+        pass  # 状态不明也不影响常规上报
+    return d
 
 
 def mem_state() -> dict:
@@ -238,9 +265,12 @@ def _note_reply(resp) -> None:
         d = json.loads(resp.read(4096).decode("utf-8"))
     except Exception:  # noqa: BLE001
         return
-    if isinstance(d, dict) and isinstance(d.get("beta"), bool):
+    if isinstance(d, dict) and "channel" in d:
         from . import updater
-        updater.set_beta(d["beta"])
+        updater.set_policy(d)
+    elif isinstance(d, dict) and isinstance(d.get("beta"), bool):
+        from . import updater
+        updater.set_policy({"channel": "beta" if d["beta"] else "stable", "paused": updater.paused()})
     if isinstance(d, dict) and d.get("want_log") is True:      # 作者在后台点了「要运行记录」（core/runlog.py；装的人能关）
         from . import runlog
         if runlog.allowed():

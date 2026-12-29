@@ -143,6 +143,8 @@ def send(asked_by: str = "author", url: str = DEFAULT_URL, now: float | None = N
     rows = lines()
     if not rows:
         return False, "还没有运行记录（程序刚启动）。"
+    from .timing import summary
+    rows.extend(summary())
     body = json.dumps({"install": usage.install_id(), "version": errlog._version(), "by": asked_by,
                        "lines": rows}, ensure_ascii=False).encode()
     try:

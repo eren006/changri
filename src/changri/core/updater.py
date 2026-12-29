@@ -74,6 +74,23 @@ def sign_message(version: str, sha256: str) -> bytes:
     return f"changri-bot-update\n{version}\n{sha256}".encode()
 
 
+def repair_message(version, runtime, sha, reason):
+    """单独授权本次修复。旧版仍然能核对原来的程序包签名。"""
+    return json.dumps(["changri-repair-v1", version, runtime, sha, reason], separators=(",", ":")).encode()
+
+
+def verified_repair(manifest):
+    permit = manifest.get("repair")
+    if not isinstance(permit, dict):
+        return ""
+    reason = permit.get("reason")
+    if not isinstance(reason, str) or not 1 <= len(reason.strip()) <= 160:
+        return ""
+    msg = repair_message(manifest["version"], manifest["runtime"], manifest["app"]["sha256"], reason)
+    sig = permit.get("signature")
+    return reason if isinstance(sig, str) and _verify(msg, sig) else ""
+
+
 def runtime_sign_message(runtime: str, plat: str, sha256: str) -> bytes:
     return f"changri-bot-runtime\n{runtime}\n{plat}\n{sha256}".encode()
 
@@ -160,7 +177,7 @@ def fetch_manifest(url: str | None = None) -> dict:
     if not parse_version(version) or not layout.RUNTIME_RE.match(runtime):
         raise UpdateError("更新信息不完整，已忽略。")
     runtimes = {k: _item(url, v) for k, v in (data.get("runtimes") or {}).items()}
-    return {"version": version, "notes": str(data.get("notes", ""))[:2000], "app": _item(url, data.get("app")),
+    return {"repair": verified_repair(data), "version": version, "notes": str(data.get("notes", ""))[:2000], "app": _item(url, data.get("app")),
             "runtime": runtime, "runtimes": runtimes, "size": int((data.get("app") or {}).get("size") or 0),
             "changes": parse_changes(data.get("changes"))}
 
@@ -187,6 +204,31 @@ def set_beta(on: bool) -> None:
         set_config(BETA_KEY, "1" if on else "")
 
 
+def flag(name):
+    from .db import get_config
+    try:
+        return get_config("update_" + name, "") == "1"
+    except Exception:
+        return False
+
+
+def paused():
+    return flag("paused")
+
+
+def set_policy(d):
+    from .db import set_config
+    channel = d.get("channel")
+    valid = channel in ("gray", "beta", "stable") and type(d.get("paused")) is bool
+    if not flag("managed") and (channel == "gray" or d.get("paused") or d.get("managed")):
+        set_config("update_managed", "1")
+    set_beta(valid and channel == "beta")
+    for key, value in (("gray", valid and channel == "gray"), ("paused", not valid or d["paused"])):
+        if flag(key) != value:
+            set_config("update_" + key, "1" if value else "")
+    return valid
+
+
 def beta_url(url: str | None = None) -> str:
     """测试通道的清单：和正式清单同一个目录，叫 latest-beta.json。"""
     url = url or manifest_url()
@@ -195,15 +237,23 @@ def beta_url(url: str | None = None) -> str:
 
 
 def fetch_best(url: str | None = None) -> dict:
-    """正式清单；测试用户再看一眼测试清单，比正式的新就用测试的（带 beta: True）。测试清单拿不到不算错，照用正式的。"""
+    """按接收范围择新。同版本优先正式版，灰度包只从本机读取。"""
     m = fetch_manifest(url)
-    if not is_beta():
+    gray = flag("gray")
+    if not (gray or is_beta()):
         return m
     try:
         b = fetch_manifest(beta_url(url))
     except UpdateError:
-        return m
-    return {**b, "beta": True} if is_newer(b["version"], m["version"]) else m
+        b = None
+    if b and is_newer(b["version"], m["version"]):
+        m = {**b, "beta": True}
+    if gray:
+        from .gray import candidate
+        g = candidate()
+        if g and is_newer(g["version"], m["version"]):
+            return g
+    return m
 
 
 def parse_changes(raw) -> list[dict]:
@@ -342,6 +392,12 @@ def _download(item: dict, dest: Path, limit: int, message: bytes | None) -> Path
     再试 GitHub 直连（主页跳转到镜像时），也是接着已经下到的部分。最后校验 sha256 / 签名，对不上就丢掉。"""
     dest.unlink(missing_ok=True)
     urls, last = [item["url"]], None
+    if "local" in item:
+        source = Path(item["local"])
+        if not source.is_file() or source.stat().st_size > limit:
+            raise UpdateError("灰度包不完整，请重新送到这台机器。")
+        shutil.copyfile(source, dest)
+        urls = []
     direct_tried, tries = False, 0
     while urls:
         url, stalls = urls.pop(0), 0
@@ -452,7 +508,7 @@ def _move_into_place(tmp: Path, target: Path) -> None:
 
 # ---------- 更新 ----------
 
-def update_now(data_dir: Path | None = None, extra: dict | None = None) -> dict:
+def update_now(data_dir: Path | None = None, extra: dict | None = None, *, confirm: str = "") -> dict:
     """检查 → 下载校验 → 装到新目录 → 备份 → 切换。成功后调用方负责 restart()。
     extra 一起写进 update_pending.json：更新前的样子（几个机器人在线、有哪些定时任务……），新版本起来后拿来对照检查。"""
     data_dir = data_dir or DATA_DIR
@@ -461,25 +517,53 @@ def update_now(data_dir: Path | None = None, extra: dict | None = None) -> dict:
     if not _lock.acquire(blocking=False):
         raise UpdateError("正在更新中，请稍等。")
     try:
+        from . import repair, updateguard
+        if _pending_path(data_dir).exists():
+            raise UpdateError("上次更新还没结束，请稍后再检查。")
+        if not confirm or (extra or {}).get("auto"):
+            updateguard.check(data_dir)
         info = check()
+        if confirm:
+            if (extra or {}).get("auto"):
+                raise UpdateError("季度中途请由主账号手动确认。")
+            repair.authorize(info, data_dir, confirm)
         if not info["newer"]:
             raise UpdateError("已经是最新版本。")
+        from .gray import guard
+        auto = bool((extra or {}).get("auto"))
+        guard(info, auto)
         v, rt, plat = info["version"], info["runtime"], layout.platform_tag()
         if info["runtime_needed"] and plat not in info["runtimes"]:
             raise UpdateError("这个新版本暂时还没有适合这台服务器的安装包，等发布者补上后再更新就好，现在什么都不用做。")
         with tempfile.TemporaryDirectory(dir=layout.APP_ROOT, prefix=".download_") as tmp:     # 下载的包用完就删
             app_zip = _download(info["app"], Path(tmp) / "app.zip", MAX_APP, sign_message(v, info["app"]["sha256"]))
+            if confirm:
+                with zipfile.ZipFile(app_zip) as archive:
+                    if "changri/core/repair.py" not in archive.namelist():
+                        raise UpdateError("这个版本不支持安全暂停，请等季度收尾后再更新。")
+                    installed = layout.VERSIONS / v
+                    if installed.exists() and any(not (installed / _safe_name(n)).is_file() or
+                            (installed / n).read_bytes() != archive.read(n) for n in archive.namelist() if not n.endswith("/")):
+                        raise UpdateError("本机已有的版本与修复包不一致，请联系维护者。")
             _extract_app(app_zip, v, rt, layout.VERSIONS)
             if info["runtime_needed"]:
                 item = info["runtimes"][plat]
                 rt_tar = _download(item, Path(tmp) / "runtime.tar.gz", MAX_RUNTIME, runtime_sign_message(rt, plat, item["sha256"]))
                 _extract_runtime(rt_tar, rt, layout.RUNTIMES)
         cur = layout.read_current() or current_version()
+        if confirm or repair._scheduler is not None:
+            return repair.cutover(data_dir, info, confirm, extra or {}, cur)
         from ..platform import backup
         bdir = backup.make("update", f"{cur}_to_{v}", data_dir=data_dir)
-        _pending_path(data_dir).write_text(json.dumps({**(extra or {}), "from": cur, "to": v, "backup": str(bdir), "attempts": 0, "ts": int(time.time())}),
-                                   encoding="utf-8")
-        layout.write_current(v)
+        if info.get("gray"):
+            from .gray import check_backup
+            check_backup(data_dir, bdir)
+        guard(info, auto)
+        with updateguard.gate(data_dir):
+            updateguard.check(data_dir)
+            _pending_path(data_dir).write_text(json.dumps({**(extra or {}), "from": cur, "to": v, "backup": str(bdir), "attempts": 0, "ts": int(time.time())}),
+                                       encoding="utf-8")
+            layout.write_current(v)
         layout.prune(keep_also=(cur,))
         return {"from": cur, "to": v, "backup": str(bdir)}
     finally:
@@ -490,6 +574,16 @@ def update_now(data_dir: Path | None = None, extra: dict | None = None) -> dict:
 
 def _pending_path(data_dir: Path = DATA_DIR) -> Path:
     return data_dir / "update_pending.json"
+
+
+def write_pending(data_dir, info):
+    path = _pending_path(data_dir)
+    tmp = path.with_suffix(".tmp")
+    with tmp.open("w", encoding="utf-8") as out:
+        json.dump(info, out, ensure_ascii=False)
+        out.flush()
+        os.fsync(out.fileno())
+    os.replace(tmp, path)
 
 
 def read_pending(data_dir: Path = DATA_DIR) -> dict | None:
@@ -513,9 +607,23 @@ def _rollback(info: dict, msg: str, data_dir: Path, restored_note: str = "") -> 
     restored_note：数据库真的恢复了才接在后面说；备份不在就照实说没动数据。"""
     from ..platform import backup
     bdir = Path(info["backup"]) if info.get("backup") else None
+    if info.get("protected"):
+        from . import repair
+        if not (layout.VERSIONS / info["from"]).is_dir():
+            raise UpdateError("原版程序找不到，已暂停恢复。请保留资料并联系维护者。")
+        repair.validate_backup(info, data_dir)
+        # 失败现场另存，保留第三方扩展或外部程序在等待期间写入的内容。
+        if not info.get("restoring"):
+            rescue = backup.make("rescue", str(info["to"]), data_dir=data_dir)
+            if set(repair.fingerprint(rescue)) != set(info["inventory"]):
+                raise UpdateError("现场资料未能完整保存，请暂停操作并联系维护者。")
+            info["restoring"] = str(rescue)
+            write_pending(data_dir, info)
     restored = bool(bdir and bdir.is_dir() and backup.databases(bdir))
     if restored:
         backup.restore(bdir, data_dir)
+        if info.get("protected") and repair.fingerprint(data_dir) != info["inventory"]:
+            raise UpdateError("恢复后的资料与备份不一致，已暂停服务。请保留两份资料并联系维护者。")
     msg += restored_note if restored else NO_BACKUP
     old = str(info.get("from", ""))
     if old and (layout.VERSIONS / old).is_dir():
@@ -541,7 +649,7 @@ def rollback_if_failing(data_dir: Path = DATA_DIR) -> str | None:
         return None
     info["attempts"] = int(info.get("attempts", 0)) + 1
     if info["attempts"] < MAX_ATTEMPTS:
-        _pending_path(data_dir).write_text(json.dumps(info), encoding="utf-8")
+        write_pending(data_dir, info)
         return None
     old = str(info.get("from", ""))
     return _rollback(info, f"新版本 {info.get('to')} 连续 {MAX_ATTEMPTS} 次没能启动，已自动回到 {old}。", data_dir, "数据也恢复到了更新前。")
@@ -563,7 +671,7 @@ def request_rollback(reason: str, data_dir: Path = DATA_DIR) -> None:
     if info is None:
         return
     info["check_failed"] = reason[:300]
-    _pending_path(data_dir).write_text(json.dumps(info, ensure_ascii=False), encoding="utf-8")
+    write_pending(data_dir, info)
     try:
         from . import errlog
         errlog.mark_clean_exit()
@@ -587,6 +695,10 @@ def confirm_healthy(data_dir: Path = DATA_DIR) -> None:
 
 def restart(delay: float = 1.5) -> None:
     """让进程退出，由看门进程重新拉起（current 变了就是新版本）。延迟一下，好让页面先返回。"""
+    from . import repair
+    if repair._locks:  # 资料库已锁定，不再写扩展设置
+        threading.Timer(delay, _exit_for_restart).start()
+        return
     try:
         from . import extensions as _e
         _e.confirm_boot()      # 更新重启不是崩溃

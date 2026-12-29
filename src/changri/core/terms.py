@@ -13,7 +13,7 @@ import sqlite3
 import threading
 import time
 
-from .db import current_bot, get_conn, set_config
+from .db import workspace_key, get_conn, set_config
 
 # 默认词 → 带这个词的指令（换了叫法以后，把指令里的默认词换掉就是新指令）
 COMMANDS = {
@@ -50,7 +50,7 @@ def _rows() -> list:
 
 def custom() -> dict[str, str]:
     """{默认词: 现在的叫法}，只有改过的。"""
-    bot, now = current_bot(), time.monotonic()
+    bot, now = workspace_key(), time.monotonic()
     hit = _cache.get(bot)
     if hit and now - hit[0] < 1:
         return hit[1]

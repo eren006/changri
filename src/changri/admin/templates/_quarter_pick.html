@@ -1,0 +1,6 @@
+<!doctype html><html lang="zh-CN" data-theme="{{ admin_theme }}"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>选择季度</title>
+<style>body{background:#f5f5fa;color:#282941;font:16px/24px sans-serif;margin:16px}main{max-width:480px;margin:48px auto}h1{font-size:24px;line-height:32px}a{display:block;padding:16px 24px;background:white;color:#503d94;border-radius:20px;margin-top:12px;text-decoration:none;overflow-wrap:anywhere}[data-theme=poirot] a{border-radius:0}small{display:block;color:#59596b;font-size:14px}</style>
+<main><h1>选择季度</h1><p>{{ bot_label }} · 请选择要管理的季度。</p>
+{% for q in choices %}<a href="{{ q.root }}{{ '/m?selected=1' if mobile else '/' }}"><b>{{ q.name }}</b><small>{{ q.state }}</small></a>{% endfor %}</main>
+<script>if(location.hash==='#fix')document.querySelectorAll('a').forEach(function(a){a.hash='fix'})</script></html>

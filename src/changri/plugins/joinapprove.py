@@ -56,7 +56,7 @@ async def _on_request(bot: Bot, event: nonebot.internal.adapter.Event):
 @per_bot
 async def _poll():
     """补漏：断线期间的申请、没订阅上事件的机器人，都靠这里。"""
-    bot = nonebot.get_bots().get(current_bot()) if ja.enabled() else None
+    bot = nonebot.get_bots().get(current_bot()) if ja.any_enabled() else None
     if not bot:
         return
     for gid in ja.groups_to_poll(bot.self_id):

@@ -2,7 +2,7 @@
 import logging
 import re
 
-from flask import jsonify, make_response, redirect, render_template, request, session, url_for
+from flask import g, jsonify, make_response, redirect, render_template, request, session, url_for
 
 from werkzeug.exceptions import BadRequestKeyError
 
@@ -29,12 +29,12 @@ PAGES = [
               ("sighting_page", "目击"), ("bottles_page", "漂流瓶"), ("precall_admin", "前置电话"), ("pairpick_page", "双选"), ("wishes_admin", "心愿"), ("autoreply_page", "自定义回复"), ("alarm_page", "群体闹钟"), ("images_page", "图片管理")]),
     ("跑团", [("trpg_page", "角色库"), ("trpglog_page", "日志"), ("decks_page", "牌堆"), ("longterm_page", "长期群")]),
     ("群和管理员", [("backup_pool_page", "备用群池"), ("qqlink_page", "QQ 小号与群号组"), ("msgmon_page", "消息监听"), ("admins_page", "QQ 管理员"), ("god_page", "角色")]),
-    ("机器人和服务器", [("update_page", "更新"), ("bots_page", "机器人接入"), ("accounts_page", "账号"), ("app_page", "登录的手机"), ("https_page", "HTTPS"), ("remote_page", "远程访问"), ("settings", "外观"), ("manual_page", "使用手册")]),
+    ("机器人和服务器", [("runtime_page", "运行状态"), ("update_page", "更新"), ("bots_page", "机器人接入"), ("accounts_page", "账号"), ("app_page", "登录的手机"), ("https_page", "HTTPS"), ("remote_page", "远程访问"), ("settings", "外观"), ("manual_page", "使用手册")]),
 ]
 # 「全部」页上不铺开图标的几组，点了才弹出来：tile = 在「玩法」最后占一个图标，row = 最下面一行
 TUCKED = {"跑团": "tile", "群和管理员": "row", "机器人和服务器": "row"}
 SHORT = {"season_page": "季度", "relations_page": "关系线", "reviews_page": "复盘", "rpg_page": "物品商城", "rpg_attrs_page": "属性", "autoreply_page": "自动回复", "alarm_page": "闹钟", "images_page": "图片"}
-OWNER_ONLY = {"update_page", "setbackup_page", "https_page", "remote_page", "wizard"}
+OWNER_ONLY = {"runtime_page", "update_page", "setbackup_page", "https_page", "remote_page", "wizard"}
 
 
 def register(app, login_required):
@@ -86,7 +86,9 @@ def register(app, login_required):
         return jsonify(key=adminpush.public_key(), on=bool(mine), ring=bool(mine and mine["ring"]))
 
     def bots() -> list[dict]:
-        return [{"id": b["id"], "label": b["label"], "online": b["online"], "long": b["long"], "me": b["id"] == current_bot()} for b in appstatus._bots()]
+        from changri.core import quarter_access
+        return [{"id": b["id"], "label": b["label"], "online": b["online"], "long": b["long"], "me": b["id"] == current_bot()} for b in appstatus._bots()
+                if quarter_access.can_see(b["id"], session["uid"], session.get("owner"))]
 
     @app.route("/m")
     @login_required
@@ -438,7 +440,12 @@ def register(app, login_required):
         v, why = P.check(x, f["v"])
         if v is None:
             return False, why
-        P.store(x["key"], v)
+        if getattr(g, "multi", False) and x["key"] == "room_notify_max":
+            if not v.isdecimal() or len(v) > 9:
+                return False, "本季通知数量不合适，请填零或正整数。"
+            set_config("season_notify_max", str(int(v)))
+        else:
+            P.store(x["key"], v)
         x = P.field(x["key"])
         if not x:                                # 刚好被别人删掉的约会小类
             return False, "没有这一项"
@@ -460,7 +467,7 @@ def register(app, login_required):
                 from changri.platform import service
                 service.open_firewall_async()
         left = "" if on else leftovers.note(c["id"])
-        return True, f"关了。{left}" if left else ("打开" if on else "关") + "了，马上生效，只管这个机器人"
+        return True, f"关了。{left}" if left else ("打开" if on else "关") + "了，马上生效"
 
     def do_ext_restart(f):
         from changri.core import extensions
@@ -570,14 +577,15 @@ def register(app, login_required):
     def do_season_end(f):
         from changri.core.qqsend import make_send, make_send_image
         from changri.features.season.admin import _ending
-        fut = _ending.get(current_bot())
+        from changri.core.seasonwork import key as workspace_key
+        fut = _ending.get(workspace_key())
         if fut is not None and not fut.done():
             return True, "季度已经结束，季末报告还在发"
         try:
             ok, msg = loopbridge.run(season_core.end_and_report(make_send(), make_send_image()), timeout=20)
             return ok, msg.replace("⏹️ ", "").split("\n")[0]
         except loopbridge.StillRunning as e:
-            _ending[current_bot()] = e.future
+            _ending[workspace_key()] = e.future
             return True, "季度结束了，季末报告正在发，人多要几分钟"
 
     def do_season_wipe(f):
@@ -679,4 +687,7 @@ def register(app, login_required):
             ok, msg = False, "没做成"
             more = [guide("没做成，机器人那边出了错", "过一分钟再试一次", "还不行：看报错日志最上面那条", "看不懂就把那条截图，发给帮你装机器人的人", btn="看报错日志", href=url_for("dashboard") + "#errors")]
         appstatus.forget()
+        if ok and getattr(g, "multi", False) and request.form["act"] in ("set", "ext", "pool_name"):
+            from changri.admin.quarters import context
+            msg = "已保存到「" + context()["this_quarter"]["name"] + "」 · " + msg
         return jsonify(ok=bool(ok), msg=msg, **({"help": more[0]} if more and more[0] else {}))

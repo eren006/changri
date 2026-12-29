@@ -9,6 +9,7 @@
 """
 from __future__ import annotations
 
+from contextlib import contextmanager, nullcontext
 import hashlib
 import json
 import logging
@@ -133,6 +134,10 @@ def _put_settings(d: dict, same: bool) -> list[str]:
     from . import extensions as ext, storycal
     bad = []
     keys = d.get("keys") if isinstance(d.get("keys"), dict) else {}
+    from .seasonwork import current_key, extra_keys
+    if current_key() or extra_keys():
+        keys = keys.copy()
+        keys.pop("room_notify_max", None)
     for k, (label, default) in _fields().items():
         if k not in keys:
             continue
@@ -533,11 +538,24 @@ def _flat_groups(d: dict) -> dict:
 
 
 def _put_groups(d: dict, same: bool) -> list[str]:
+    from . import db
+    occupied = set()
+    notes = []
+    if hasattr(db, "workspace_key"):
+        from . import seasonstore
+        owner, active = current_bot(), db.workspace_key()
+        for target in [owner] + [f"{owner}:{key}" for key in seasonstore.list_keys()]:
+            if target != active:
+                with _target(target):
+                    occupied.update(_get_groups().values())
     for k in GROUP_KEYS:
         v = _s(d.get(k), 200)
         if v.startswith(current_bot() + "|"):                 # 群的记号跟着机器人走，换一个机器人就不认得了；现在另设了、备份里没有的不动
+            if v in occupied:
+                notes.append(f"{GROUP_KEYS[k]}已用于其他季度，保留了当前设置。请核对两个季度的群。")
+                continue
             set_config(k, v)
-    return []
+    return notes
 
 
 _GET = {"settings": _get_settings, "dice": _get_dice, "words": _get_words, "sms": _get_sms, "reply": _get_reply, "decks": _get_decks, "items": _get_items,
@@ -555,16 +573,65 @@ def collect(sections=None) -> dict:
     return {k: _GET[k]() for k, _l, _m in SECTIONS if sections is None or k in sections}
 
 
-def pack(bots: dict[str, list[str] | None] | None = None, now: float | None = None) -> dict:
-    """所有机器人的设置，一份普通的数据，没有任何密钥。bots：只要这几个机器人的这几块。"""
-    from . import botconf, errlog
+def original_scope():
+    """单季版本也能读老备份。整机操作不能继承收尾时所选的新增季度。"""
+    from . import db
+    if not hasattr(db, "workspace_key"):
+        return nullcontext()
+    from . import seasonstore
+    return seasonstore.original()
+
+
+@contextmanager
+def _target(target: str):
+    owner, _, key = target.partition(":")
+    with original_scope(), use_bot(owner):
+        if key:
+            from . import seasonstore
+            with seasonstore.use_store(key):
+                yield
+        else:
+            yield
+
+
+def targets() -> list[dict]:
+    """原库沿用旧编号。新增季度用官骰编号和稳定的目录编号定位，改名不影响恢复。"""
+    from . import botconf, db
     names = {a["app_id"]: a["note"] for a in botconf.list_accounts()}
     out = []
     for b in list_bot_ids(False):
-        if b and (bots is None or b in bots):
-            with use_bot(b):
-                out.append({"id": b, "name": names.get(b) or f"机器人 {b[-4:]}", "s": collect(None if bots is None else bots[b])})
-    return {"app": APP, "v": FORMAT, "made": int(now or time.time()), "version": errlog._version(), "machine": machine(), "bots": out}
+        if not b:
+            continue
+        name = names.get(b) or f"机器人 {b[-4:]}"
+        keys = []
+        if hasattr(db, "workspace_key"):
+            from . import seasonstore
+            with _target(b):
+                keys = seasonstore.list_keys()
+        for n, target in enumerate([b] + [f"{b}:{k}" for k in keys]):
+            label = name
+            if keys:
+                with _target(target), get_conn() as c:
+                    row = c.execute("SELECT name FROM seasons ORDER BY status='running' DESC, "
+                                    "status='ended' DESC, ended_ts DESC, id DESC LIMIT 1").fetchone()
+                label += " · " + (row[0] if row else f"季度 {n + 1}")
+            out.append({"id": target, "name": label})
+    return out
+
+
+def pack(bots: dict[str, list[str] | None] | None = None, now: float | None = None) -> dict:
+    """按季度收集；只开一季时保持原格式。"""
+    from . import errlog
+    out = []
+    for item in targets():
+        b = item["id"]
+        if bots is None or b in bots:
+            with _target(b):
+                out.append({**item, "s": collect(None if bots is None else bots[b])})
+    multi = any(":" in b["id"] for b in out)
+    if multi and len(out) > MAX_BOTS:
+        raise BadPack("季度太多，设置备份无法完整保存，请先做完整备份。")
+    return {"app": APP, "v": 2 if multi else FORMAT, "made": int(now or time.time()), "version": errlog._version(), "machine": machine(), "bots": out}
 
 
 def dump(p: dict) -> bytes:
@@ -586,14 +653,20 @@ def load(raw: bytes) -> dict:
         p = None
     if not isinstance(p, dict) or p.get("app") != APP or not isinstance(p.get("bots"), list):
         raise BadPack("这不是备份设置的文件，或者文件坏了。请选「存到自己电脑」下载的那个文件。")
-    if _int(p.get("v"), 0, 10**6, 0) > FORMAT:
+    version = _int(p.get("v"), 0, 10**6, 0)
+    if version > 2:
         raise BadPack("这份备份是更新的长日bot 存的，现在这个版本读不了。先把长日bot 更新到最新，再来恢复。")
+    pattern = r"\d{4,20}"
+    if version == 2:
+        pattern += r"(?::[a-f0-9]{32})?"
+        if len(p["bots"]) > MAX_BOTS:
+            raise BadPack("这份备份包含的季度太多，请改用完整备份。")
     bots = []
     for b in p["bots"][:MAX_BOTS]:
-        if isinstance(b, dict) and re.fullmatch(r"\d{4,20}", _s(b.get("id"))) and isinstance(b.get("s"), dict) and b["id"] not in [x["id"] for x in bots]:
+        if isinstance(b, dict) and re.fullmatch(pattern, _s(b.get("id"))) and isinstance(b.get("s"), dict) and b["id"] not in [x["id"] for x in bots]:
             s = {k: v for k, v in b["s"].items() if k in _GET and isinstance(v, dict if k in ("settings", "dice", "words", "sms", "items", "groups") else list)}
-            bots.append({"id": _s(b["id"]), "name": _s(b.get("name"), 30) or f"机器人 {_s(b['id'])[-4:]}", "s": s})
-    return {"app": APP, "v": FORMAT, "made": _int(p.get("made"), 0, 2**40, 0), "version": _s(p.get("version"), 20), "machine": _s(p.get("machine"), 20), "bots": bots}
+            bots.append({"id": _s(b["id"]), "name": _s(b.get("name"), 64 if version == 2 else 30) or f"机器人 {_s(b['id'])[-4:]}", "s": s})
+    return {"app": APP, "v": 2 if version == 2 else FORMAT, "made": _int(p.get("made"), 0, 2**40, 0), "version": _s(p.get("version"), 20), "machine": _s(p.get("machine"), 20), "bots": bots}
 
 
 # ---------- 对比、恢复 ----------
@@ -601,7 +674,7 @@ def load(raw: bytes) -> dict:
 def diff(bot_id: str, bot: dict) -> list[dict]:
     """备份里的跟现在的机器人哪里不一样，一块一行：[{id, label, mode, new, changed, only}]，都是给管理员看的名字。一样的、没东西的不列。"""
     out = []
-    with use_bot(bot_id):
+    with _target(bot_id):
         for k, label, mode in SECTIONS:
             if k not in bot["s"] or (k == "groups" and bot["id"] != bot_id):
                 continue
@@ -622,7 +695,7 @@ def apply(bot_id: str, bot: dict, sections: list[str], from_machine: str = "") -
     """恢复选中的几块。返回没恢复成的、要管理员自己动手的，一条一句。"""
     notes = []
     same = bool(from_machine) and from_machine == machine() and bot["id"] == bot_id
-    with use_bot(bot_id):
+    with _target(bot_id):
         for k, label, _m in SECTIONS:
             if k not in sections or k not in bot["s"] or (k == "groups" and bot["id"] != bot_id):
                 continue

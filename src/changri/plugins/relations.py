@@ -5,6 +5,7 @@ from nonebot.adapters.qq import Bot, GroupMessageCreateEvent
 from nonebot.matcher import current_bot
 from nonebot.params import CommandArg
 
+from changri.core import outbound
 from changri.core.qqsend import IMG, finish_usage, make_send, reply_buttons, reply_long, reply_parts, send_card  # noqa: E402
 from changri.core.buttons import Btn
 from changri.core import admins, charprofile, messaging, relations, roles, season, sendmsg
@@ -441,7 +442,7 @@ async def _tell_group(which: str, text: str, images: list[str] | None = None, mo
     got = await send_images_to_group(bot, a[1], pics)
     if got < len(pics):
         try:
-            await bot.send_to_group(group_openid=a[1], message=f"有 {len(pics) - got} 张图没发出来" + (f"，{more}" if more else "") + "。")
+            await outbound.official(bot, group_openid=a[1], message=f"有 {len(pics) - got} 张图没发出来" + (f"，{more}" if more else "") + "。")
         except Exception as e:  # noqa: BLE001
             logger.warning(f"[公知/二表] {which} 群补一句没发出去：{e}")
 

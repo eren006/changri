@@ -74,7 +74,11 @@ async def _take_over(bot: Bot, event: GroupMessageCreateEvent, gid: str, set_nam
 async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     if not _is_admin(bot, event):
         await set_backup.finish(NOT_ADMIN)
-    gid, set_name = _pool_args(args.extract_plain_text())
+    from changri.core import seasonroute
+    raw = args.extract_plain_text()
+    gid, set_name = _pool_args(seasonroute.named_args(raw)[0] if seasonroute.keys_for_bot() else raw)
+    if gid and not seasonroute.number_available(gid):
+        await set_backup.finish("这个群已在其他季度使用，请先核对群号。")
     if not gid:
         await set_backup.finish("用法：在要当备用群的这个群里发「设为备用群 本群群号」，比如「设为备用群 123456789」。群号一定不要写错，玩家靠它申请入群。想分组就在后面加组名。")
     await set_backup.finish(await _take_over(bot, event, gid, set_name))

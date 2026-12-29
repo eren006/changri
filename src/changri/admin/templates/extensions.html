@@ -36,7 +36,7 @@
 .ext dl{display:grid;grid-template-columns:auto 1fr;gap:4px 20px;margin:12px 0 0;font-size:14px}
 .ext dt{color:var(--mute)} .ext dd{margin:0}
 .acts{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 0}
-.setdlg{border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink);padding:16px 24px;width:min(680px,calc(100vw - 32px));max-height:86vh;overflow:auto}
+.setdlg{border:1px solid var(--line);border-radius:20px;background:var(--paper);color:var(--ink);padding:16px 24px;width:min(680px,calc(100vw - 32px));max-height:86vh;overflow:auto}
 .setlist{display:block}
 .srow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 20px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
 .srow:first-child{border-top:0}
@@ -236,6 +236,7 @@ function copyEx(b){var s=b.previousElementSibling;copyText(s.textContent,b,s);}
   {% if it.fields or (it.settings and owner) %}
   <dialog id="set-{{ it.id }}" class="setdlg">
     <form method="post" action="{{ url_for('settings_save', group=it.settings_group) if it.fields else url_for('extensions_settings', ext_id=it.id) }}">{{ csrf() }}
+      {% if quarters %}<span class="scopeTag">只改「{{ this_quarter.name }}」</span>{% endif %}
       <h3 style="margin:0 0 2px;font:700 20px/28px var(--serif)">{{ it.name }}的设置</h3>
       <p class="note" style="margin:0 0 8px">保存后机器人马上按新设置运行。{% if it.fields %}<a href="{{ url_for('manual_page') }}#c-{{ it.id }}">每一项是干嘛的？看手册</a>{% endif %}</p>
       {% if it.fields %}
@@ -257,11 +258,11 @@ function copyEx(b){var s=b.previousElementSibling;copyText(s.textContent,b,s);}
         <div class="srow pk"><div class="sl"><b>{{ f.label }}</b>{% if f.hint %}<div class="d">{{ f.hint }}</div>{% endif %}</div>
           <label class="sw"><input type="checkbox" id="{{ f.key }}" name="{{ f.key }}" value="1" {{ 'checked' if f.checked }} aria-label="{{ f.label }}"><input type="hidden" name="{{ f.key }}" value="0"><i></i></label>{{ star(f) }}</div>
         {% elif f.kind == 'choice' %}
-        <div class="srow pk"><label class="sl" for="{{ f.key }}"><b>{{ f.label }}</b>{% if f.hint %}<span class="d">{{ f.hint }}</span>{% endif %}</label>
+        <div class="srow pk"><label class="sl" for="{{ f.key }}"><b>{{ f.label }}</b>{% if scope_compare and f.key in scope_compare %}<small class="scopeCompare">{{ scope_compare[f.key] }}</small>{% endif %}{% if f.hint %}<span class="d">{{ f.hint }}</span>{% endif %}</label>
           <div class="sc"><select id="{{ f.key }}" name="{{ f.key }}">{% for v, n in f.options %}<option value="{{ v }}" {{ 'selected' if v == f.value }}>{{ n }}</option>{% endfor %}</select>
           {% if f.preview %}<button class="btn sm ghost" type="button" onclick="window.open('{{ url_for(f.preview) }}?skin='+encodeURIComponent(document.getElementById('{{ f.key }}').value),'_blank')">预览海报</button>{% endif %}</div>{{ star(f) }}</div>
         {% else %}
-        <div class="srow {{ 'pk' if f.kind == 'number' else 'stack' }}"><label class="sl" for="{{ f.key }}"><b>{{ f.label }}</b>{% if f.hint %}<span class="d">{{ f.hint }}</span>{% endif %}</label>
+        <div class="srow {{ 'pk' if f.kind == 'number' else 'stack' }}"><label class="sl" for="{{ f.key }}"><b>{{ f.label }}</b>{% if scope_compare and f.key in scope_compare %}<small class="scopeCompare">{{ scope_compare[f.key] }}</small>{% endif %}{% if f.hint %}<span class="d">{{ f.hint }}</span>{% endif %}</label>
           {% if f.kind == 'number' %}<div class="sc"><input id="{{ f.key }}" type="number" inputmode="numeric" step="1" name="{{ f.key }}" value="{{ f.value }}"{% if f.placeholder %} placeholder="{{ f.placeholder }}"{% endif %}>{% if f.unit %}<span class="unit">{{ f.unit }}</span>{% endif %}</div>{{ star(f) }}
           {% elif f.kind == 'lines' %}<div class="sc"><textarea id="{{ f.key }}" name="{{ f.key }}" rows="{{ f.rows }}" style="width:100%;box-sizing:border-box;resize:vertical;line-height:1.6">{{ f.value }}</textarea></div>
           {% else %}<div class="sc"><input id="{{ f.key }}" type="text" name="{{ f.key }}" value="{{ f.value }}"></div>{% endif %}</div>
@@ -291,8 +292,31 @@ function copyEx(b){var s=b.previousElementSibling;copyText(s.textContent,b,s);}
       {% endfor %}
       </div>
       {% endif %}
-      <div class="actions stick"><button class="btn" type="submit">保存</button><button class="btn ghost" type="button" onclick="this.closest('dialog').close()">取消</button></div>
+      {% if it.shared_notify %}
+      <div class="scopeBox">
+        <input type="hidden" name="_old_limit" value="{{ season_limit }}">
+        <label>本季半小时最多通知几个群<input name="season_notify_max" type="number" min="0" max="999999" value="{{ season_limit }}" required></label>
+        <small>只改「{{ this_quarter.name }}」。小号各季度合计最多通知 {{ shared_limit }} 个群，超过时改发个人群。</small>
+        {% if can_parallel %}<a href="{{ quarters[0].root }}/qqlink?view=settings#safe-limit">查看小号的总上限</a>{% endif %}
+      </div>{% endif %}
+      <div class="actions stick"><button class="btn" type="submit">保存{% if quarters %}到 {{ this_quarter.name }}{% endif %}</button><button class="btn ghost" type="button" onclick="this.closest('dialog').close()">取消</button></div>
     </form>
+    {% if it.diagnostics and can_parallel %}
+    <form class="scopeBox scopeShared" method="post" action="{{ url_for('shared_diagnostics') }}" data-shared="检修时使用的运行记录可能包含整套长日的运行情况。">{{ csrf() }}
+      <b>联系与检修 · 这个官骰共用</b>
+      <p>运行记录可能包含其他官骰的情况，请由主账号决定是否分享。</p>
+      {% for f in it.diagnostics %}
+      <label for="{{ f.key }}">{{ f.label }}</label>
+      {% if f.kind == 'bool' %}
+      <input type="hidden" name="old_{{ f.key }}" value="{{ '1' if f.checked else '0' }}">
+      <span class="sw"><input type="checkbox" id="{{ f.key }}" name="{{ f.key }}" value="1" {{ 'checked' if f.checked }}><i></i></span><input type="hidden" name="{{ f.key }}" value="0">
+      {% else %}
+      <input type="hidden" name="old_{{ f.key }}" value="{{ f.value }}">
+      <input type="text" name="{{ f.key }}" id="{{ f.key }}" value="{{ f.value }}">
+      {% endif %}<small>{{ f.hint }}</small>
+      {% endfor %}
+      <p><button class="scopeAction">核对共用设置</button></p>
+    </form>{% endif %}
   </dialog>
   {% endif %}
   <dl>

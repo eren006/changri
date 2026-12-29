@@ -17,7 +17,7 @@ import threading
 import time
 
 from . import limits
-from .db import current_bot, get_config, get_conn, set_config
+from .db import workspace_key, get_config, get_conn, set_config
 
 KEY = "sms_kinds"
 MAX = 6                          # 最多加几种
@@ -71,7 +71,7 @@ def forget() -> None:
 def state() -> dict:
     """现在的设置（只读，要改用 save）。"""
     import sqlite3
-    bot, now = current_bot(), time.monotonic()
+    bot, now = workspace_key(), time.monotonic()
     hit = _cache.get(bot)
     if hit and now - hit[0] < 1:
         return hit[1]
@@ -98,6 +98,11 @@ def items() -> list[dict]:
 
 def get(sub_id: int) -> dict | None:
     return next((x for x in items() if x["id"] == sub_id), None)
+
+
+def name(sub_id: int) -> str:
+    """这一种叫什么；默认的（0）和找不到的叫「短信」。"""
+    return (get(sub_id) or {}).get("name", "短信") if sub_id else "短信"
 
 
 def names(old: bool = True) -> list[str]:
@@ -191,10 +196,9 @@ def left(role_id: int) -> list[dict]:
 
 def used_up(role_id: int, sub_id: int, used: int, lim: int) -> str:
     """这一种今天发完了：顺便说别的种类还剩几条。"""
-    name = (get(sub_id) or {}).get("name", "短信") if sub_id else "短信"
     more = [f"{x['name']}" + (f" {x['left']} 条" if x["left"] is not None else "（不限条数）") for x in left(role_id)
             if x["id"] != sub_id and x["left"] != 0]
-    return f"今天的{name}次数用完了（{used}/{lim}），天数更新后再发。" + (f"\n今天还能发：{'、'.join(more)}。" if more else "")
+    return f"今天的{name(sub_id)}次数用完了（{used}/{lim}），天数更新后再发。" + (f"\n今天还能发：{'、'.join(more)}。" if more else "")
 
 
 # ---------- 管理员改 ----------

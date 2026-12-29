@@ -208,6 +208,14 @@ def _run() -> int:
         _log(msg)
     threading.Thread(target=_repair_win_task, name="win-task-repair", daemon=True).start()   # 放后台：schtasks 万一卡住也不耽误机器人启动
     threading.Thread(target=_watch_memory, args=(child, stopping), name="mem-watch", daemon=True).start()
+    interrupted = updater.read_pending() or {}
+    if interrupted.get("protected") and interrupted.get("restoring") and _already_running() is None:
+        try:
+            _log(updater.rollback_now())
+        except Exception:
+            _log("上次恢复没有完成。请保留备份，联系维护者检查资料。")
+            return 0
+        return RELAUNCH
     quick_crashes = 0
     while not stopping["flag"]:
         if (port := _already_running()) is not None:
@@ -235,7 +243,8 @@ def _run() -> int:
         # 正常由子进程跑完升级后检查再确认；新版本跑了这么久还没确认（检查卡住了），算成功。
         # 刚装完更新退出的是旧版本（current 已经变了），它跑得再久也不算：以前这里会把新版本的待确认记录直接删掉，回滚保护形同虚设
         if ran >= CONFIRM_FALLBACK and (not layout.INSTALLED or layout.read_current() == started_version):
-            updater.confirm_healthy()
+            if not (updater.read_pending() or {}).get("protected"):
+                updater.confirm_healthy()
         if layout.INSTALLED and layout.read_current() != started_version:
             _log(f"切换到版本 {layout.read_current()}……")
             return RELAUNCH

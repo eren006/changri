@@ -3,9 +3,10 @@
 发送函数 send(bot_id, group_openid, text) 由调用方传入（不同的群可能属于不同的机器人），这里不依赖 QQ。
 """
 import time
+import threading
 from typing import Awaitable, Callable
 
-from . import season
+from . import season, seasonroute
 from .db import get_conn, get_int
 from . import extra_accounts
 from .roles import list_groups
@@ -41,6 +42,13 @@ TOO_FAST = "发得太快了"      # 短信、送礼、回匿名还在冷却时�
 
 def too_fast(left: int) -> str:
     return f"{TOO_FAST}，{left} 秒后再试。"
+
+
+def too_long(what: str, text: str, lim: int, split: bool = False) -> str:
+    """写长了的提示，没超返回空串。what：发的是什么（短信 / 留言 / 礼物名……），只说这一样，别提无关的。split：能分几条发的才建议分。"""
+    if len(text) <= lim:
+        return ""
+    return f"{what}太长了，现在 {len(text)} 字，最多 {lim} 字。" + ("删短一点，或者分成几条发。" if split else "删短一点再发。")
 
 
 RECALL_WINDOW = 120   # 官方接口只允许撤回 2 分钟内的消息
@@ -80,6 +88,7 @@ def queue_message(kind: str, from_id: int, to_id: int, title: str, content: str,
             "INSERT INTO messages(kind, from_role_id, to_role_id, title, content, created_ts, day, sign, alias_id, photo, sub_id, sub) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
             (kind, from_id, to_id, title, content, int(time.time()), season.day_key(), sign, alias_id, int(photo), sub_id, sub),
         )
+        seasonroute.remember(conn, cur.lastrowid, notice=False)
         return cur.lastrowid
 
 
@@ -286,10 +295,40 @@ async def _maybe_broadcast(m, send: Send, shown_to: int = 0) -> None:
         logging.getLogger(__name__).warning("[礼物公开] 发不到群里：%s", e)
 
 
+_sending = set()
+_sending_lock = threading.Lock()
+
+
 async def deliver(msg_id: int, send: Send, shown_to: int = 0) -> bool:
+    return await _claim_send(msg_id, send, shown_to, retry=False)
+
+
+async def _claim_send(msg_id, send, shown_to, *, retry):
+    from . import db, timing
+    key = (getattr(db, "workspace_key", db.current_bot)(), msg_id)
+    with _sending_lock:
+        if key in _sending:
+            timing.record("duplicate")
+            return None if retry else False
+        _sending.add(key)
+    try:
+        if retry:
+            with get_conn() as conn:
+                row = conn.execute("SELECT status FROM messages WHERE id=?", (msg_id,)).fetchone()
+            if not row or row["status"] != "pending":
+                return None
+        return await _deliver(msg_id, send, shown_to)
+    finally:
+        with _sending_lock:
+            _sending.discard(key)
+
+
+async def _deliver(msg_id: int, send: Send, shown_to: int = 0) -> bool:
     """投递一条消息：发到个人群。返回是否送达。
     shown_to：礼物送错了人时，公开播报里照旧写原本想送的那个人（写真正收到的人等于把送错这件事说出去了）。"""
     with get_conn() as conn:
+        if not seasonroute.can_deliver(conn, msg_id, notice=False):
+            return False
         m = conn.execute(
             "SELECT m.*, f.name AS from_name FROM messages m JOIN roles f ON f.id=m.from_role_id WHERE m.id=?",
             (msg_id,),
@@ -349,14 +388,15 @@ async def deliver_late(msg_id: int, send: Send, on_delivered=None) -> bool:
     import logging
 
     from . import undelivered
-    from .db import current_bot
-    k = (current_bot(), msg_id)
+    k = (seasonroute.retry_scope(), msg_id)
     if k in _late:
         return False
     _late.add(k)
     others = getattr(send, "others", None) or send
     try:
-        ok = await deliver(msg_id, send)
+        ok = await _claim_send(msg_id, send, 0, retry=True)
+        if ok is None:
+            return False
         undelivered.note_try("msg", msg_id)
         with get_conn() as conn:
             r = conn.execute("SELECT error FROM messages WHERE id=?", (msg_id,)).fetchone()

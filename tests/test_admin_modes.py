@@ -104,7 +104,7 @@ class AdminModes(_Base):
 
     def test_default_mode_setting(self):
         html = self.page(B + "/settings")
-        for s in ("这个机器人", "全部机器人共用", "QQ 管理员", "机器人接入", "外观", "退出登录", "打开后台时默认是"):
+        for s in ("这个机器人", "整套长日共用", "QQ 管理员", "机器人接入", "外观", "退出登录", "打开后台时默认是"):
             self.assertIn(s, html)
         self.assertNotIn("哪些功能开着、冷却", html)                             # 「功能」挪到左侧菜单了，设置页不再放
         r = self.c.post(B + "/admin-mode/default", data={"mode": "trpg", "_csrf": self._csrf(B + "/settings")})

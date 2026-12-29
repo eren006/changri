@@ -62,7 +62,7 @@ def _small() -> list[dict]:
 
 def _view(d: dict, args) -> list[dict]:
     """对比页：备份里的每个机器人要恢复到哪、哪几块不一样。"""
-    mine, rows = _bots(), []
+    mine, rows = setbackup.targets(), []
     ids = {b["id"] for b in mine}
     back = {str(a.get("app_id")) for a in (d.get("private") or {}).get("bots") or []}
     for b in d["pack"]["bots"]:
@@ -211,7 +211,7 @@ def register(app, login_required):
         priv = d["private"] or {}
         have = {b["id"] for b in _bots()}
         small = {b: len(x.get("links") or []) for b, x in (priv.get("small") or {}).items()}
-        return render_template("setbackup_restore.html", t=t, d=d, rows=_view(d, request.args), mine=_bots(), kinds=KIND, small=small,
+        return render_template("setbackup_restore.html", t=t, d=d, rows=_view(d, request.args), mine=setbackup.targets(), kinds=KIND, small=small,
                                adding=[a for a in priv.get("bots") or [] if str(a.get("app_id")) not in have],
                                locked=any(c["id"] == d["copy"] and c["locked"] for c in d["copies"]), can_adopt=bool(d["code"]) and not cloudbackup.on())
 
@@ -229,9 +229,15 @@ def register(app, login_required):
             if names:
                 done.append(f"接回了机器人：{'、'.join(names)}")
         ids, todo = set(list_bot_ids(False)), []
+        available = {item["id"] for item in setbackup.targets()}
         for b in d["pack"]["bots"]:
             to, secs = f.get("to_" + b["id"], ""), [k for k in f.getlist("s_" + b["id"]) if k in setbackup.LABELS]
-            if secs and to in ids:
+            if secs and to in available:
+                if (":" in to or ":" in b["id"]) and to != b["id"] and "groups" in secs:
+                    secs.remove("groups")
+                    notes.append("季度不同，群设置已保留。请在对应季度里核对群。")
+                if not secs:
+                    continue
                 todo.append((to, b, secs))
             elif secs and to:
                 notes.append(f"「{b['name']}」的设置没有恢复：这台机器上还没有接这个机器人。先到「机器人接入」把它接好，再回来恢复一次。")

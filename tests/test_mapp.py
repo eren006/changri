@@ -54,6 +54,44 @@ class Mapp(unittest.TestCase):
         self.c.post("/login?m=1", data={"username": "boss", "password": PW, "_csrf": self.csrf})
         self.csrf = re.search(r'CSRF="([^"]+)"', self.c.get("/m").get_data(as_text=True)).group(1)
 
+    def test_runtime_controls(self):
+        from changri.core import maintenance
+        from changri.core.render import season_poster as poster
+        self.addCleanup(poster.clear_cache)
+        self.assertTrue(maintenance.enabled())
+        self.assertIn("运行状态", self.c.get("/settings").get_data(as_text=True))
+        listing = self.c.get("/m/all").get_json()
+        self.assertIn("/runtime", [i["href"] for g in listing["groups"] for i in g["items"]])
+        def send(action):
+            return self.c.post("/runtime", data={"_csrf":self.csrf, "action":action},
+                               follow_redirects=True).get_data(as_text=True)
+        self.assertIn("立即释放缓存", self.c.get("/runtime").get_data(as_text=True))
+        self.assertIn("自动释放已关闭", send("disable"))
+        self.assertFalse(maintenance.enabled())
+        self.assertTrue(poster.prefetch("rose"))
+        with mock.patch.object(poster, "_last_asset_use", -1000):
+            maintenance.auto_release(poster)
+        self.assertTrue(poster._img_cache)
+        with poster._render_slots:
+            self.assertIn("正在准备海报", send("release"))
+        self.assertTrue(poster._img_cache)
+        self.assertIn("已释放闲置", send("release"))
+        self.assertFalse(poster._img_cache)
+        self.assertIn("暂时没有需要释放", send("release"))
+        self.assertIn("已开启自动释放", send("enable"))
+        self.assertEqual(get_config("game_day"), "3")
+        self.assertTrue(roles.get_role_by_name("小满"))
+        self.c.post("/runtime", data={"action":"disable"})
+        self.assertTrue(maintenance.enabled())
+
+    def test_runtime_requires_owner(self):
+        with get_conn() as c:
+            c.execute("UPDATE web_users SET role='admin'")
+        self.assertEqual(self.c.get("/runtime").status_code, 403)
+        self.assertEqual(self.c.post("/runtime", data={"_csrf":self.csrf, "action":"release"}).status_code, 403)
+        pages = self.c.get("/m/all").get_json()["groups"]
+        self.assertNotIn("/runtime", [i["href"] for g in pages for i in g["items"]])
+
     def role(self, name, n):
         roles.create_role(name, "b", f"G{n}", f"M{n}")
         return roles.get_role_by_name(name)["id"]

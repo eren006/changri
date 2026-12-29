@@ -11,7 +11,7 @@
   --field:#80839b; /* 输入框、开关这类控件的边线：和底色对比 ≥3:1，看得出哪里能填 */
   /* shadcn/ui 风格：卡片 = 圆角 12px + gray-200 细边 + shadow-sm；控件圆角 8px */
   --card-line:#e5e7eb; --shadow-sm:0 1px 3px 0 rgb(0 0 0 / .08),0 1px 2px -1px rgb(0 0 0 / .08);
-  --r-card:12px; --r-ctl:8px;
+  --r-card:20px; --r-ctl:8px;
   --night:#1d1f33; --night-ink:#e6e7f2; --night-mute:#9396b3; --night-line:#34375a;
   --dusk:#bd355e; --dusk-ink:#fff; --ok:#1f7a66; --warn:#905a0f; --bad:#bb3228;
   --serif:"Noto Serif CJK SC","Source Han Serif SC","Songti SC","STSong","SimSun",serif;
@@ -192,7 +192,7 @@ tr:last-child td{border-bottom:0}
 @media (prefers-reduced-motion: reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
 
 /* iOS 风公共件：大标题、圆角卡片、分组列表、图标方块、行尾箭头（总览、小手机等页面共用，页面内容包在 .ios 里） */
-.ios{--r:12px;--rs:8px}
+.ios{--r:20px;--rs:12px}
 .ios .lt{font:800 32px/40px var(--sans);letter-spacing:-.02em;margin:0}
 .ios .lt-sub{margin:4px 0 32px;color:var(--mute);font-size:16px}
 .ios .lt-sub b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
@@ -324,6 +324,53 @@ tr:last-child td{border-bottom:0}
 }
 .ui table.mini td.zero{color:color-mix(in srgb,var(--mute) 60%,transparent)}
 .copy-fail{display:block;margin:4px 0 0;color:var(--bad);font-size:14px;line-height:24px}
+{% if request.endpoint in ('accounts_page','replace_official') %}
+.ui .guided{--field-gap:8px;--row-gap:20px;--block-gap:24px;--inside:24px;overflow-wrap:anywhere}
+.ui .form.guided,.ui .move>section.guided{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--row-gap);padding:16px var(--inside);border-radius:var(--r-card);width:100%;max-width:760px;margin:16px 0 24px;text-align:left}
+.ui .guided :is(p,h2,h3,form,.actions,.fields,label,details,progress,.tip,.part,.quarter-choices){margin:0}
+.ui .guided label{font-size:14px;line-height:24px}
+.ui .guided :is(input[type=text],input[type=password],input.receipt,input:not([type])){padding:12px 16px;min-height:48px;line-height:24px;font-size:16px}
+.ui .guided .fields>div,.ui .guided .quarter-choices,.ui .guided .part,.ui .guided .flow-fields,.ui .guided .flow-fields>div{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--field-gap)}
+.ui .guided .quarter-choices label{display:flex;align-items:center;gap:12px;min-height:48px;padding:12px 16px;background:var(--soft);border-radius:var(--r-ctl);border:1px solid var(--line);color:var(--ink);cursor:pointer}
+.ui .guided .quarter-choices label:has(:checked){border-color:var(--dusk);background:color-mix(in srgb,var(--dusk) 8%,var(--surface))}
+.ui .guided .quarter-choices input{margin:0;width:20px;height:20px;flex:none;accent-color:var(--dusk)}
+.ui .guided .quarter-choices .note{font-size:14px;line-height:24px}
+.ui .guided .quarter-choices .note:not(:first-of-type){margin-top:8px}
+.ui .guided .part{padding:var(--block-gap) 0 0;gap:12px}
+.ui .guided .part+.part{margin-top:4px}
+.ui .guided .part form:not(.acts-inline form){display:grid;gap:var(--field-gap)}
+.ui .guided .flow-fields{gap:var(--row-gap)}
+.ui .guided .part .cmd{font-size:16px;line-height:24px;letter-spacing:0}
+.ui .guided .part .bar:has(.cmd){padding:12px 16px;border-radius:var(--r-ctl);background:var(--soft);gap:8px}
+.ui .guided .part .bar .btn{min-height:44px;padding:0 12px}
+.ui .guided .acts-inline,.ui .guided .actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.ui .guided .actions{padding-top:16px;border-top:1px solid var(--line)}
+.ui .guided .acts-inline form{margin:0}
+.ui .guided .mini,.ui .guided .note{line-height:24px;font-size:14px}
+.ui .guided .btn{min-height:44px}
+.ui .guided .part .acts-inline .btn{padding:0 16px}
+.ui .guided #pending h3{margin-bottom:16px}
+.ui .guided #pending .part+h3{margin-top:24px}
+.ui .guided .guide details>summary{padding:8px 0;font-weight:bold}
+.ui .guided .guide details[open]>summary{margin-bottom:8px}
+.ui .guided .guide details ol+.mini{margin-top:8px}
+.ui .guided #pending .part+.part{margin-top:24px}
+.ui .guided .guide{display:grid;gap:8px;padding:12px 16px;border-radius:var(--r-ctl);background:var(--soft)}
+.ui .guided .guide ol{margin:0;padding-left:20px;display:grid;gap:8px}
+.ui .guided .part.bar{display:flex}
+.ui .guided .quarter-choices{margin:0}
+.ui .guided .quarter-choices input[type=checkbox]{margin:0}
+.ui .guided .flow-fields .btn{justify-self:start}
+.ui .guided .part:target{scroll-margin-top:64px}
+.ui .guided h3{font-size:16px;line-height:24px}
+@media(max-width:720px){
+  .ui .guided{--inside:16px}
+  .ui .guided .part .bar:has(.cmd){padding:12px;flex-wrap:wrap}
+  .ui .guided .part .bar .btn{padding:0 8px;font-size:14px;line-height:24px}
+  .ui .guided .part .acts-inline .btn{padding:0 12px}
+  .ui .guided .actions .btn:first-child{flex:1}
+}
+{% endif %}
 </style>
 <script>
 /* 复制到剪贴板（全后台共用）：copyText(文字, 按钮, 要选中的元素)，返回 Promise<是否真的复制了>。
@@ -419,7 +466,7 @@ button.ck-box:hover{border-color:var(--dusk);color:color-mix(in srgb,var(--dusk)
   .ckm svg{width:15px;height:15px}
   .ckf{left:auto;right:16px;top:auto;bottom:16px;max-width:calc(100vw - 32px)}
   .ckf[open]::before{content:"";position:fixed;inset:0;background:rgba(0,0,0,.45)}
-  .ckf-p{position:fixed;left:0;right:0;top:auto;bottom:0;width:auto;max-height:84vh;max-height:84dvh;border-radius:16px 16px 0 0;border-bottom:0;
+  .ckf-p{position:fixed;left:0;right:0;top:auto;bottom:0;width:auto;max-height:84vh;max-height:84dvh;border-radius:20px 20px 0 0;border-bottom:0;
     padding:16px 16px calc(20px + env(safe-area-inset-bottom));box-shadow:0 -12px 40px rgba(0,0,0,.35);animation:ckf-up .28s cubic-bezier(.32,.72,0,1)}
   .ckf-h{position:sticky;top:-16px;margin:-16px -16px 4px;padding:16px 16px 8px;background:var(--surface);z-index:1}
 }
@@ -489,9 +536,12 @@ button.ck-box:hover{border-color:var(--dusk);color:color-mix(in srgb,var(--dusk)
     </div>
     <div class="scrim" id="scrim" aria-hidden="true"></div>
     <div class="msheet" id="msheet" role="dialog" aria-label="导航菜单">
+    {% if quarters and request.endpoint == 'qqlink_page' %}<form class="botswitch" aria-label="切换季度"><select aria-label="当前季度" onchange="location=this.value">
+    {% for q in quarters %}<option value="{{ q.root }}/season" {{ 'selected' if q.selected }}>{{ q.name }}　{{ q.state }}</option>{% endfor %}
+    </select></form>{% endif %}
     {% if in_bot and bots|length > 1 %}
     <form class="botswitch" aria-label="切换机器人"><select onchange="location=this.value">
-      {% for bid, lbl in bots %}<option value="/b/{{ bid }}/" {{ 'selected' if bid == bot_id }}>{{ lbl }}</option>{% endfor %}
+      {% for bid, lbl in bots %}<option value="/b/{{ bid }}/?choose=1" {{ 'selected' if bid == bot_id }}>{{ lbl }}</option>{% endfor %}
     </select></form>
     {% elif in_bot %}<div class="botswitch"><span class="tag" style="color:var(--night-mute)">{{ bot_label }}</span></div>{% endif %}
     {% if checklist_float %}<button class="ckr" type="button" data-ckf aria-expanded="false" aria-controls="ckf" aria-label="开季前清单，做完 {{ checklist_float.done }} / {{ checklist_float.total }} 项，点开看"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>开季前清单 <b>{{ checklist_float.done }}/{{ checklist_float.total }}</b></button>{% endif %}
@@ -558,7 +608,8 @@ button.ck-box:hover{border-color:var(--dusk);color:color-mix(in srgb,var(--dusk)
     </div>
   </aside>
   <main>
-    {% if auto_note %}<form class="au-note{{ ' bad' if auto_note.kind == 'failed' }}" method="post" action="{{ root_url('update_auto_seen') }}" role="status">{{ csrf() }}
+    {% if quarters or (request.endpoint == 'phone_page' and bots|length > 1) %}{% include '_scope.html' %}{% endif %}
+    {% if auto_note %}<form class="au-note{{ ' bad' if auto_note.kind == 'failed' }}" method="post" action="{{ root_url('update_auto_seen') }}" role="status">{{ global_csrf() }}
       <input type="hidden" name="next" value="{{ (request.script_root ~ request.full_path) if request.method == 'GET' else '' }}">
       <p>{% if auto_note.kind == 'done' %}长日bot 已在 {{ auto_note.ts|datetimefmt }} 自动从 {{ auto_note.from }} 更新到 {{ auto_note.to }}，检查都通过了。{% else %}{{ auto_note.message }}{% endif %}
         <a href="{{ root_url('update_page') }}">{{ '看这次更新了什么' if auto_note.kind == 'done' else '去「更新」页看看' }}</a></p>
@@ -669,7 +720,7 @@ setInterval(tick,4000);document.addEventListener('visibilitychange',tick);})();
   <form method="dialog"><button class="btn" value="ok">知道了</button></form>
 </dialog>
 <style>
-.an-dlg{border:1px solid var(--card-line);border-radius:12px;background:var(--surface);color:var(--ink);padding:16px 24px;width:min(460px,calc(100vw - 32px));max-height:calc(100vh - 48px);overflow:auto;box-shadow:0 24px 60px -20px rgb(0 0 0 / .45)}
+.an-dlg{border:1px solid var(--card-line);border-radius:20px;background:var(--surface);color:var(--ink);padding:16px 24px;width:min(460px,calc(100vw - 32px));max-height:calc(100vh - 48px);overflow:auto;box-shadow:0 24px 60px -20px rgb(0 0 0 / .45)}
 .an-dlg::backdrop{background:rgb(10 10 25 / .45)}
 .an-k{margin:0 0 12px;color:var(--mute);font-size:14px;font-weight:600}
 .an-dlg .an-it{padding:0 0 12px;margin:0 0 12px;border:0;border-bottom:1px solid var(--line)}
@@ -702,7 +753,7 @@ setInterval(tick,4000);document.addEventListener('visibilitychange',tick);})();
   {% if autostart_need.admin or _local %}
   <p class="as-tip">{% if autostart_need.admin %}点「现在设好」就行，不用去服务器上操作；机器人不会停。{% else %}点「现在设好」后，服务器上会弹出「是否允许此应用对你的设备进行更改」，点「是」。机器人不会停。{% endif %}</p>
   <div class="as-act">
-    <form method="post" action="{{ root_url('autostart_install') }}">{{ csrf() }}<input type="hidden" name="next" value="{{ (request.script_root ~ request.full_path) if request.method == 'GET' else '' }}"><button class="btn" type="submit">现在设好</button></form>
+    <form method="post" action="{{ root_url('autostart_install') }}">{{ global_csrf() }}<input type="hidden" name="next" value="{{ (request.script_root ~ request.full_path) if request.method == 'GET' else '' }}"><button class="btn" type="submit">现在设好</button></form>
     <form method="dialog"><button class="btn ghost" value="later">以后再说</button></form>
   </div>
   {% else %}
@@ -711,7 +762,7 @@ setInterval(tick,4000);document.addEventListener('visibilitychange',tick);})();
   {% endif %}
 </dialog>
 <style>
-.as-dlg{border:1px solid var(--card-line);border-radius:12px;background:var(--surface);color:var(--ink);padding:16px 24px;width:min(460px,calc(100vw - 32px));max-height:calc(100vh - 48px);overflow:auto;box-shadow:0 24px 60px -20px rgb(0 0 0 / .45)}
+.as-dlg{border:1px solid var(--card-line);border-radius:20px;background:var(--surface);color:var(--ink);padding:16px 24px;width:min(460px,calc(100vw - 32px));max-height:calc(100vh - 48px);overflow:auto;box-shadow:0 24px 60px -20px rgb(0 0 0 / .45)}
 .as-dlg::backdrop{background:rgb(10 10 25 / .45)}
 .as-dlg p{margin:0;line-height:1.7;overflow-wrap:anywhere}
 .as-h{font:700 20px/28px var(--sans);margin:0 0 8px}

@@ -285,8 +285,8 @@ class Extras(unittest.TestCase):
 
         async def send(b, g, t):
             sent.append((b, g, t))
-        ok, bad = asyncio.run(roomnotify.notify(roomnotify.candidates(2, "idle"), "快回", "B", send, None))
-        self.assertEqual((ok, bad, sent), (1, [], [("B", "G9", "快回")]))
+        msg = asyncio.run(roomnotify.notify(roomnotify.candidates(2, "idle"), "快回", "B", send, None))
+        self.assertEqual((msg, sent), ("在 1 个房间群里说过了。", [("B", "G9", "快回")]))
 
     def test_craft(self):
         me = self.r["甲"]["id"]

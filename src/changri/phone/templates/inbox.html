@@ -2,7 +2,7 @@
 {% block title %}{{ skin.words.messages }} · {{ brand }}{% endblock %}
 {% block body %}
   <header class="bar tab-bar">
-    <div class="tab-head"><h1>{{ skin.words.messages }}</h1></div>
+    <div class="tab-head"><h1>{{ skin.words.messages }}</h1>{% if quarter_name %}<a href="/p?choose=1" style="max-width:48%;overflow-wrap:anywhere" aria-label="切换季度，当前是{{ quarter_name }}">{{ quarter_name }}　⌄</a>{% endif %}</div>
     <div class="tab-sub keep">{% include '_quota.html' %}</div>
   </header>
   <div class="scroll list" id="inbox">
@@ -52,7 +52,7 @@
     {% endfor %}
   </div>
   <style>
-    .updates-card{margin:8px 16px;padding:8px 8px 8px;border:1px solid var(--line);border-radius:16px}
+    .updates-card{margin:8px 16px;padding:8px 8px 8px;border:1px solid var(--line);border-radius:20px}
     .un-head{display:flex;justify-content:space-between;align-items:baseline;padding:0 8px 4px}
     .un-head h2{margin:0;font-size:16px}.un-head span{color:var(--muted);font-size:14px}
     .un-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px 0;margin:0;padding:0;list-style:none}

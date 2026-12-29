@@ -112,6 +112,20 @@ class SocialE2E(unittest.TestCase):
         self.gate_phase = "playing"
         self.assertNotIn("不能发送", self.say("短信 乙 你好")[0])
 
+    def test_too_long_only_talks_about_what_was_sent(self):
+        """写长了：发短信只说短信、送礼只说礼物名和留言，都写明现在几个字（以前发短信也冒出一句「礼物名最多 30 字」）。"""
+        from changri.core import bottle, smskinds
+        self.assertEqual(self.say("短信 乙 " + "长" * 263), ["短信太长了，现在 263 字，最多 200 字。删短一点，或者分成几条发。"])
+        self.assertEqual(self.say("送礼\n对象：乙\n礼物：花束\n留言：" + "长" * 201), ["留言太长了，现在 201 字，最多 200 字。删短一点再发。"])
+        self.assertEqual(self.say("送礼\n对象：乙\n礼物：" + "花" * 31 + "\n留言：1"), ["礼物名太长了，现在 31 字，最多 30 字。删短一点再发。"])
+        self.assertTrue(any("[GB]" in o for o in self.say("短信 乙 " + "长" * 200)))          # 刚好 200 字能发
+        set_config("allow_custom_sign", "1")
+        self.say("黑猫短信 乙 你猜我是谁")
+        self.assertEqual(self.say("短信 黑猫 " + "长" * 201, member="MB", group="GB"), ["短信太长了，现在 201 字，最多 200 字。删短一点，或者分成几条发。"])
+        self.assertIn("漂流瓶太长了，现在 201 字", bottle._precheck(roles.get_role_by_name("甲")["id"], "长" * 201))
+        self.assertEqual(smskinds.save([{"id": 0, "name": "小纸条", "n": "5", "use": 1}]), "")
+        self.assertIn("小纸条太长了，现在 201 字", self.say("小纸条 乙 " + "长" * 201)[0])
+
     def test_group_sms_works_when_phone_paused_or_off(self):
         """只停小手机、或者整个关掉小手机：群里的短信、礼物照常送到（作者 2026-12-25 定）。"""
         from changri.core import extensions, phonegate

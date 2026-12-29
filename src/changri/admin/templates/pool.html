@@ -1,6 +1,17 @@
 {% extends "base.html" %}
 {% block title %}备用群池（纯官方 · 单骰）{% endblock %}
 {% block body %}
+{% if quarters %}
+<form class="scopeBox form" id="room-rules" method="post" action="{{ url_for('season_room_rules') }}">{{ csrf() }}
+<b>{{ this_quarter.name }} · 备用群设置</b>
+<label>房间群名<select name="room_name">
+{% if room_name not in presets|map(attribute='first')|list %}<option value="{{ room_name }}">{{ '自动命名' if room_name == 'auto' else '沿用原来的名字' }}</option>{% endif %}
+{% for value,title in presets %}<option value="{{ value }}" {{ 'selected' if value == room_name }}>{{ title }}</option>{% endfor %}</select></label>
+<label>空闲时的群名<input name="free_name" maxlength="30" value="{{ free_name }}"></label>
+<label class="check"><span class="sw"><input type="checkbox" name="join_approve" value="1" {{ 'checked' if allow_join }}><i></i></span>自动通过本季备用群的入群申请</label>
+<button class="scopeAction">保存到 {{ this_quarter.name }}</button></form>
+{% endif %}
+
 {% import "_rpg_icons.html" as ic %}
 {% macro cancel() %}<button class="btn ghost" type="button" onclick="this.closest('details').open=false">取消</button>{% endmacro %}
 <style>
@@ -70,7 +81,7 @@ form.i{display:inline}
     <li><b>群名改成「{{ free_name }}」</b>（空闲群名，可以改）。官方机器人改不了群名，这个群以后会一直叫这个名字，所以别带房间信息。
       <details class="panel" style="margin:4px 0 2px"><summary class="btn sm ghost">改空闲群名</summary>
         <form class="form" method="post" action="{{ url_for('backup_pool_free_name') }}">{{ csrf() }}
-          <div class="fields"><div><label for="fn">空闲群名</label><input id="fn" name="free_name" value="{{ free_name }}" maxlength="30"></div></div>
+          <div class="fields"><div><label for="fn">{% if quarters %}只改「{{ this_quarter.name }}」 · {% endif %}空闲群名</label><input id="fn" name="free_name" value="{{ free_name }}" maxlength="30"></div></div>
           <p class="note">和「QQ 小号与群号组（双骰）」页的空闲群名是同一个：小号的群房间结束后，小号会把群名改回这个。可以用 {set} 代表组名，比如「{set}·长日备用」。改了以后，已经在用的官方备用群要群主自己改群名。</p>
           <div class="actions"><button class="btn" type="submit">保存</button>{{ cancel() }}</div>
         </form></details></li>

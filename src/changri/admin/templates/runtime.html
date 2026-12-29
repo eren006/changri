@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}运行状态{% endblock %}
+{% block head %}
+<style>
+.run-box{max-width:560px;margin:0 auto}
+.run-panel{background:var(--surface);border:1px solid var(--card-line);border-radius:20px;box-shadow:var(--shadow-sm);padding:20px}
+.run-panel h2{font-size:20px;line-height:28px;margin:0}
+.run-panel dl{margin:12px 0 0}
+.run-line{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;padding:8px 0}
+.run-line dt,.run-panel p{color:var(--mute);font-size:14px;line-height:24px;margin:0}
+.run-line dd{font-weight:bold;margin:0;font-variant-numeric:tabular-nums}
+.run-panel form{margin:0}
+.run-panel .run-switch{border:0;border-top:1px solid var(--line);width:100%;background:none;font:inherit;color:inherit;cursor:pointer;padding:16px 0 8px;margin-top:12px;text-align:left}
+.run-knob{width:44px;height:24px;border-radius:999px;background:var(--mute);padding:4px}
+.run-knob:before{content:"";display:block;width:16px;height:16px;border-radius:50%;background:var(--surface)}
+.run-switch[aria-checked=true] .run-knob{background:var(--dusk)}
+.run-switch[aria-checked=true] .run-knob:before{margin-left:20px}
+.run-panel .btn{width:100%;min-height:44px;margin:16px 0 8px}
+.run-panel .run-last{margin-top:12px}
+[data-theme="poirot"] .run-panel,[data-theme="poirot"] .run-panel .btn{border-radius:0}
+@media(max-width:600px){.run-panel{padding:16px}}
+</style>
+{% endblock %}
+{% block body %}
+{% macro memory(n) %}{{ n ~ ' 兆' if n is not none else '暂时无法读取' }}{% endmacro %}
+<div class="run-box">
+  <h1>运行状态</h1>
+  <p class="lede">这台机器上的所有官骰和季度共用以下设置。</p>
+  <div class="run-panel">
+    <h2>长日已运行 {{ uptime }}</h2>
+    <dl>
+      <div class="run-line"><dt>{{ '长日申请的专用内存' if windows else '长日使用的内存' }}</dt><dd>{{ memory(used) }}</dd></div>
+      <div class="run-line"><dt>服务器可用内存</dt><dd>{{ memory(available) }}</dd></div>
+    </dl>
+    <form method="post" action="{{ url_for('runtime_page') }}">{{ csrf() }}
+      <button type="submit" class="run-line run-switch" role="switch" aria-checked="{{ 'true' if auto else 'false' }}" name="action" value="{{ 'disable' if auto else 'enable' }}">
+        <b>自动释放闲置缓存</b><span class="run-knob" aria-hidden="true"></span>
+      </button>
+    </form>
+    <p>{% if auto %}海报图片闲置满 15 分钟后，长日会在下次检查时释放。每 5 分钟检查一次。{% else %}自动释放已关闭。你仍可以手动释放闲置的海报图片。{% endif %}</p>
+    <p class="run-last">上次自动释放　{{ last_auto }}</p>
+    <form method="post" action="{{ url_for('runtime_page') }}">{{ csrf() }}
+      <button class="btn" name="action" value="release">立即释放缓存</button>
+    </form>
+    <p>只释放内存里的海报图片。不会删除文件、角色、聊天记录或季度资料，也不会重启机器人。</p>
+  </div>
+</div>
+{% endblock %}

@@ -237,7 +237,8 @@ def scan_once() -> int:
         subs = subs_of(rid)
         if not subs:
             continue
-        payload = {"title": "长日小手机", "body": body_of(d), "url": "/p/me", "tag": "phone-msg"}
+        from . import seasonphone
+        payload = {"title": "长日小手机", "body": body_of(d), "url": seasonphone.prefix() + "/p/me", "tag": "phone-msg" + seasonphone.prefix()}
         if any([send(s, payload) for s in subs]):
             n += 1
     return n

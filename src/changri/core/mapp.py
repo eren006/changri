@@ -5,6 +5,7 @@ import json
 import threading
 import time
 
+from changri.core.seasonwork import key as workspace_key
 from .db import current_bot, get_config, get_conn, get_int, set_config
 
 ROOM_STUCK_H = 6           # 没设「最长弧长」时，等回超过几小时算卡住
@@ -49,7 +50,7 @@ def claim(key: str, now: float | None = None) -> bool:
     with _claim_lock:
         for k in [k for k, t in _claims.items() if now - t >= REMIND_GAP]:
             del _claims[k]
-        k = (current_bot(), key)
+        k = (workspace_key(), key)
         if k in _claims:
             return False
         _claims[k] = now
@@ -59,7 +60,7 @@ def claim(key: str, now: float | None = None) -> bool:
 def unclaim(key: str) -> None:
     """没发出去：放开，让人能再试。"""
     with _claim_lock:
-        _claims.pop((current_bot(), key), None)
+        _claims.pop((workspace_key(), key), None)
 
 
 # ---------- 房间 ----------

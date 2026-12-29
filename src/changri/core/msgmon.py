@@ -12,7 +12,8 @@ import itertools
 import threading
 import time
 
-from .db import current_bot, get_config
+from .seasonwork import key as workspace_key
+from .db import get_config
 
 KEEP = 500
 _buf: dict[str, collections.deque] = {}
@@ -30,18 +31,18 @@ def record(src: str, group: str, who: str, text: str, ts: int | None = None) -> 
         return
     item = {"id": next(_seq), "ts": int(ts or time.time()), "src": src, "group": group, "who": who, "text": (text or "")[:500]}
     with _lock:
-        _buf.setdefault(current_bot(), collections.deque(maxlen=KEEP)).append(item)
+        _buf.setdefault(workspace_key(), collections.deque(maxlen=KEEP)).append(item)
 
 
 def since(after: int = 0, limit: int = 200) -> list[dict]:
     with _lock:
-        items = [x for x in _buf.get(current_bot(), ()) if x["id"] > after]
+        items = [x for x in _buf.get(workspace_key(), ()) if x["id"] > after]
     return items[-limit:]
 
 
 def clear() -> None:
     with _lock:
-        _buf.pop(current_bot(), None)
+        _buf.pop(workspace_key(), None)
 
 
 # ---------- 给人看的群名、人名 ----------

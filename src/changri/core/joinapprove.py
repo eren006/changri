@@ -24,11 +24,29 @@ def enabled() -> bool:
     return v == "1" if v else any(r["enabled"] for r in qqpool.links())
 
 
+def any_enabled() -> bool:
+    """接收事件是官骰级的，真正审批前仍按群核对季度。"""
+    from . import seasonwork
+    for k in ["", *seasonwork.extra_keys()]:
+        with seasonwork.scope(k):
+            if enabled():
+                return True
+    return False
+
+
 def save(on: bool) -> None:
     set_config(KEY, "1" if on else "0")
 
 
 def allowed(bot_id: str, group_openid: str) -> bool:
+    from . import seasonwork, seasonroute
+    keys = seasonwork.extra_keys()
+    if keys and not group_openid.startswith(pool.QQ_PREFIX):
+        key = seasonroute.resolve(group_openid, "", keys)
+        if key is None:
+            return False
+        with seasonwork.scope(key):
+            return enabled() and pool.is_room_group(bot_id, group_openid)
     return enabled() and pool.is_room_group(bot_id, group_openid)
 
 
@@ -67,9 +85,17 @@ def skip_reason(req: dict) -> str:
 def groups_to_poll(bot_id: str) -> list[str]:
     """这一轮要拉申请列表的官方备用群：轮着来，歇着的跳过。"""
     now = time.time()
-    gs = [g["group_openid"] for g in pool.all_groups()
-          if g["bot_id"] == bot_id and not pool.is_qq_only(g) and pool.is_room_group(bot_id, g["group_openid"])
-          and _skip.get((bot_id, g["group_openid"]), 0) <= now]
+    from . import seasonwork
+    gs = []
+    for k in ["", *seasonwork.extra_keys()]:
+        with seasonwork.scope(k):
+            if k and not enabled():
+                continue
+            gs.extend(g["group_openid"] for g in pool.all_groups()
+                      if g["bot_id"] == bot_id and not pool.is_qq_only(g)
+                      and pool.is_room_group(bot_id, g["group_openid"])
+                      and _skip.get((bot_id, g["group_openid"]), 0) <= now)
+    gs = list(dict.fromkeys(gs))
     if len(gs) <= PER_ROUND:
         return gs
     at = _cursor.get(bot_id, 0) % len(gs)

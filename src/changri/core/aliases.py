@@ -164,9 +164,9 @@ def precheck(role, a, text: str, sub_id: int = 0) -> str:
     text = (text or "").strip()
     if not text:
         return "内容不能为空。"
-    lim_len = get_int("msg_max_len", 200)
-    if len(text) > lim_len:
-        return f"内容太长了，最多 {lim_len} 字。"
+    long = messaging.too_long(smskinds.name(sub_id), text, get_int("msg_max_len", 200), split=True)
+    if long:
+        return long
     lim, used = messaging.daily_limit("sms", sub_id), messaging.day_count(role["id"], "sms", sub_id)
     if lim > 0 and used >= lim:
         return smskinds.used_up(role["id"], sub_id, used, lim)

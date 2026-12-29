@@ -18,7 +18,7 @@ import time
 from http.cookies import SimpleCookie
 from urllib.parse import parse_qs
 
-from . import db as _db
+from . import db as _db, seasonphone
 from .db import GLOBAL_CONFIG_PREFIXES, get_config, list_bot_ids, set_config, use_bot
 
 _lock = threading.Lock()
@@ -52,13 +52,12 @@ def port() -> int:
         return int(v)
     legacy = DEFAULT_PORT
     for bid in phone_bots() or [b for b in list_bot_ids(False) if b]:
-        with use_bot(bid):
+        with seasonphone.scope(), use_bot(bid):
             p = get_config("phone_port", "")
         if p.isdigit():
             legacy = int(p)
             break
-    set_config(PORT_KEY, str(legacy))
-    _retarget_base_urls(legacy)
+    set_port(legacy)
     return legacy
 
 
@@ -66,22 +65,36 @@ def port_of(app_id: str = "") -> int:      # noqa: ARG001  兼容老调用：现
     return port()
 
 
-def set_port(p: int) -> None:
-    set_config(PORT_KEY, str(int(p)))
-    _retarget_base_urls(int(p))
-
-
-def _retarget_base_urls(p: int) -> None:
-    """各机器人发给玩家的网址：http://主机:端口 的，端口换成共用端口（https 的由 httpsproxy 管）。"""
+def retarget(base: str, p: int) -> str:
     import re
-    for bid in list_bot_ids(False):
-        if not bid:
-            continue
-        with use_bot(bid):
-            base = get_config("phone_base_url", "")
-            new = re.sub(r"^(http://[^/:]+)(:\d+)?(?=/|$)", rf"\g<1>:{p}", base)
-            if new != base:
-                set_config("phone_base_url", new)
+    return re.sub(r"^(http://[^/:]+)(:\d+)?(?=/|$)", rf"\g<1>:{p}", base)
+
+
+def set_port(p: int, *, expected=None) -> None:
+    """只修改直连网址。先打开所有目标库，任一写入报错时撤销未提交的修改。"""
+    from contextlib import ExitStack
+    from . import parallel
+    with _start_lock, parallel._lock, ExitStack() as stack:
+        shared = stack.enter_context(_db.get_global_conn())
+        shared.execute("BEGIN IMMEDIATE")
+        old = get_config(PORT_KEY, "")
+        if expected is not None and old != expected:
+            raise ValueError("小手机的连接设置刚刚变了，请刷新后再试。")
+        for bid in list_bot_ids(False):
+            if not bid:
+                continue
+            with seasonphone.scope(), use_bot(bid):
+                for key in ["", *seasonphone.keys()]:
+                    with seasonphone.scope(key):
+                        base = get_config("phone_base_url", "")
+                        new = retarget(base, p)
+                        if new == base:
+                            continue
+                        c = shared if _db.LEGACY_SINGLE else stack.enter_context(_db.get_conn())
+                        if not c.execute("UPDATE config SET value=? WHERE key='phone_base_url' AND value=?",
+                                         (new, base)).rowcount:
+                            raise ValueError("玩家网址刚刚变了，请刷新后再试。")
+        shared.execute("INSERT OR REPLACE INTO config(key,value) VALUES(?,?)", (PORT_KEY, str(int(p))))
 
 
 def _bindable(p: int) -> bool:
@@ -129,14 +142,17 @@ def phone_bots(fresh: bool = False) -> list[str]:
     now = time.monotonic()
     if not fresh and now - _bots_cache[0] < 3:
         return _bots_cache[1]
-    from . import extensions
+    from . import extensions, seasonphone
     out = []
     for bid in list_bot_ids(True):
         if not bid and not _db.LEGACY_SINGLE:          # 单库模式（测试）里机器人 ID 是空串
             continue
-        with use_bot(bid):
-            if get_config("phone_enabled", "0") == "1" and extensions.is_enabled("phone"):
-                out.append(bid)
+        with seasonphone.scope(), use_bot(bid):
+            for key in ["", *seasonphone.keys()]:
+                with seasonphone.scope(key):
+                    if get_config("phone_enabled", "0") == "1" and extensions.is_enabled("phone"):
+                        out.append(bid)
+                        break
     _bots_cache = (now, out)
     return out
 
@@ -144,11 +160,17 @@ def phone_bots(fresh: bool = False) -> list[str]:
 # ---------- 分发 ----------
 
 def _bot_app(app_id: str):
-    app = _apps.get(app_id)
+    from .seasonphone import prefix
+    key = app_id + prefix()
+    app = _apps.get(key)
     if app is None:
         from changri.admin import _secret_key
         from changri.phone.app import create_phone_app
-        app = _apps[app_id] = create_phone_app(_secret_key())
+        secret = _secret_key()
+        if prefix():
+            import hmac
+            secret = hmac.new(str(secret).encode(), key.encode(), "sha256").hexdigest()
+        app = _apps[key] = create_phone_app(secret)
     return app
 
 
@@ -206,12 +228,45 @@ def dispatch(environ, start_response):
     from .db import enter_bot, leave_bot
     bots = phone_bots()
     bid = pick_bot(environ, bots)
+    from . import seasonphone
+    key = ""
+    path = environ.get("PATH_INFO", "")
+    if path.startswith("/p/q/") or (path.startswith(("/v/", "/p/s/")) and hasattr(_db, "workspace_key")):
+        bid, key = seasonphone.select(path, bots, bid) or (None, "")
+    if path in ("/p", "/p/", "/p/me", "/p/me/poll") and bid and not key:
+        # 旧应用只认收件箱固定网址。只有唯一季度登录且没有原季登录时才沿用它。
+        with use_bot(bid):
+            keys = seasonphone.keys()
+            if keys:
+                jar = SimpleCookie()
+                try:
+                    jar.load(environ.get("HTTP_COOKIE", ""))
+                except Exception:
+                    jar = SimpleCookie()
+                if ("ChangriTeamApp/" in environ.get("HTTP_USER_AGENT", "")
+                        and environ.get("REQUEST_METHOD") == "GET"
+                        and not environ.get("QUERY_STRING")):
+                    active = [k for k in keys if f"q_{k}_phone_auth_{bid[-6:]}" in jar]
+                    if active and f"phone_auth_{bid[-6:]}" not in jar:
+                        if len(active) != 1:
+                            start_response("409 Conflict", [("Content-Type", "text/plain; charset=utf-8")])
+                            return ["有多个季度的登录记录，请从本季的专属链接进入。".encode()]
+                        key = active[0]
+                        if path != "/p/me/poll":
+                            start_response("302 Found", [("Location", "/p/q/" + key + path)])
+                            return [b""]
+                if not key and get_config("phone_enabled", "0") != "1":
+                    if path not in ("/p", "/p/"):
+                        start_response("302 Found", [("Location", "/p?choose=1")])
+                        return [b""]
+                    environ["changri.quarter_login"] = True
     if bid is None:
         start_response("404 Not Found", [("Content-Type", "text/plain; charset=utf-8")])
         return ["小手机还没开启".encode()]
     tok = enter_bot(bid)
     try:
-        return list(_bot_app(bid)(environ, start_response))
+        with seasonphone.scope(key):
+            return seasonphone.serve(_bot_app(bid), environ, start_response)
     finally:
         leave_bot(tok)
 
@@ -306,7 +361,8 @@ def player_url() -> str:
         base = netcheck.default_base_url().rstrip("/")
         if base:
             set_config("phone_base_url", base)
-    return f"{base}/p" if base else ""
+    from . import seasonphone
+    return f"{base}{seasonphone.prefix()}/p" if base else ""
 
 
 def _listening(server) -> bool:

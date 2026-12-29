@@ -9,6 +9,7 @@ import shutil
 import threading
 
 from ..paths import DATA_DIR
+from .timing import monitor_jobs
 
 DB_PATH = Path(os.getenv("CHANGRI_DB_PATH") or DATA_DIR / "changri.db")   # 全局库
 BOTS_DIR = DB_PATH.parent / "bots"                       # 每个机器人一个工作区：bots/<AppID>/changri.db
@@ -47,9 +48,11 @@ class _Conn(sqlite3.Connection):
             self.close()
 
 
-def _connect(path: Path) -> sqlite3.Connection:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(path, timeout=10, factory=_Conn)
+def _connect(path: Path, *, existing: bool = False) -> sqlite3.Connection:
+    if not existing:
+        path.parent.mkdir(parents=True, exist_ok=True)
+    source = path.resolve().as_uri() + "?mode=rw" if existing else path
+    conn = sqlite3.connect(source, uri=existing, timeout=10, factory=_Conn)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA foreign_keys=ON")
@@ -135,23 +138,16 @@ def for_each_bot():
             yield app_id
 
 
+@monitor_jobs
 def per_bot(fn):
     """定时任务专用：对每个启用的机器人各跑一遍（各自的工作区）；一个出错不影响其他的。
     任务属于某个扩展的，只在开着这个扩展的机器人上跑（扩展开关按机器人各存各的）。"""
     import functools
-    import logging
 
     @functools.wraps(fn)
     async def wrap(*a, **kw):
-        from .extensions import module_allowed
-        for app_id in list_bot_ids():
-            try:
-                with use_bot(app_id):
-                    if not module_allowed(fn.__module__):
-                        continue
-                    await fn(*a, **kw)
-            except Exception as e:  # noqa: BLE001
-                logging.getLogger("changri.db").warning(f"[{app_id}] 定时任务 {fn.__name__} 出错：{e}")
+        from .seasonwork import tick
+        await tick(fn, a, kw)
     return wrap
 
 
@@ -216,9 +212,33 @@ def get_global_conn() -> sqlite3.Connection:
     return _connect(DB_PATH)
 
 
+# 只有明确进入新增季度时才改变读写位置。原季度始终走原来的路径。
+_season_store: contextvars.ContextVar[tuple[str, Path] | None] = contextvars.ContextVar(
+    "changri_season_store", default=None
+)
+
+
+def workspace_key() -> str:
+    """短期缓存也必须分季度，不能改变对外发送时用的官骰编号。"""
+    store = _season_store.get()
+    if store is None:
+        return current_bot()
+    owner, path = store
+    if owner != current_bot():
+        raise RuntimeError("季度和官骰不匹配，请重新选择季度。")
+    return f"{owner}:{path.parent.name}"
+
+
 def get_conn() -> sqlite3.Connection:
     """当前机器人的库；没有机器人（刚装好还没接入）时用全局库。"""
     app_id = current_bot()
+    store = _season_store.get()
+    if store is not None:
+        owner, path = store
+        if owner != app_id:
+            raise RuntimeError("季度和官骰不匹配，请重新选择季度。")
+        # 只打开已有文件，丢失时不能创建空库或回退到原季度。
+        return _connect(path, existing=True)
     if not app_id or LEGACY_SINGLE:
         return _connect(DB_PATH)
     path = workspace_path(app_id)
@@ -375,9 +395,23 @@ def init_db() -> None:
     for app_id in list_bot_ids(only_enabled=False):     # 每个机器人的工作区建表/升级
         if app_id:
             _init_workspace(app_id, workspace_path(app_id))
+            from . import seasonstore
+            with use_bot(app_id):
+                for key in seasonstore.list_keys():
+                    migrate(seasonstore._path(key))
+    from . import quarter_access
+    quarter_access.bootstrap()
+
+
+# 沿用原官骰的联络和诊断选择，不因新季缺少设置就默认为同意。
+DIAGNOSTICS = frozenset({"error_report_url", "usage_report", "runlog_share", "contact_qq"})
 
 
 def _cfg_conn(key: str) -> sqlite3.Connection:
+    if key in DIAGNOSTICS or key in ("room_notify_max", "room_notify_sent"):
+        from .seasonwork import scope
+        with scope():
+            return get_conn()
     return get_global_conn() if key.startswith(GLOBAL_CONFIG_PREFIXES) else get_conn()
 
 

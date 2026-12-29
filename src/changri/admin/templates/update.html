@@ -6,9 +6,14 @@
 .chg-k{margin:8px 0 0;font-weight:600}
 .chg-d{margin-top:16px;padding-top:12px;border-top:1px solid var(--line, rgba(127,127,127,.25))}.chg-d.plain{margin-top:0;padding-top:0;border-top:0}.chg-d summary{cursor:pointer;font-weight:600;padding:4px 0}.chg-d summary .n{margin-left:12px;font-weight:400;font-size:14px;color:var(--mute)}
 .chg-acts{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:12px}.chg-acts form{margin:0}
+.repair-panel{background:var(--surface);border-radius:var(--r-card);padding:16px 24px;margin-top:16px}
+.repair-line{display:flex;gap:12px;justify-content:space-between;overflow-wrap:anywhere;padding:12px 0;border-bottom:1px solid var(--line)}
+.repair-line strong{flex:none}
+.repair-panel .chg-acts{justify-content:flex-end}
+@media(max-width:560px){.repair-panel{padding:12px 16px}.repair-panel .chg-acts{flex-direction:column-reverse;align-items:stretch;gap:8px}.repair-panel .btn{width:100%;min-height:44px}}
 </style>
 <h1>更新</h1>
-<p class="lede">从发布者的主页获取新版本。更新前会先备份当前代码和数据库，更新包要通过签名校验才会安装。你的数据、密钥和设置都不会被改动。</p>
+<p class="lede">更新前会先备份资料。普通更新会等所有季度收尾后再安装。</p>
 {% if beta %}
 <p class="note"><span class="dot ok"></span>这台服务器在作者的测试名单里：新版本会比其他人早几天送到这里，在空闲时段自动装上。用着发现不对劲，直接告诉作者就好。</p>
 {% endif %}
@@ -17,7 +22,7 @@
 <section>
   <h2>上次更新没有成功</h2>
   <p><span class="dot bad"></span>{{ failed }}</p>
-  <p class="note">已经自动回到更新前的版本，数据没有丢。可以稍后再试，或联系发布者。</p>
+  <p class="note">请先核对季度资料。发现不对请暂停操作，联系维护者。</p>
 </section>
 {% endif %}
 
@@ -50,6 +55,25 @@
   {% if info and info.newer %}
   <h2>有新版本 {{ info.version }}{% if info.beta %} <span class="chip">测试版</span>{% endif %}</h2>
   <p class="tabular">现在是 <b>{{ current }}</b>{% if info.size %}，更新包约 {{ (info.size / 1048576) | round(1) }} MB{% endif %}</p>
+  {% if confirm %}
+  <div class="repair-panel">
+  <h2>{{ '现在安装灰度版吗？' if info.gray else '现在安装紧急修复吗？' }}</h2>
+  {% if info.repair %}<p>{{ info.repair }}</p>{% endif %}
+  <p class="note" style="background:var(--soft);padding:12px 16px;border-radius:var(--r-ctl)"><strong>这台机器上的所有官骰都会暂时离线。</strong><br>请先通知玩家暂停操作。更新期间发出的指令可能收不到，恢复后请先核对结果再重试。</p>
+  <h3>这次会影响</h3>
+  {% for row in review %}
+  <div class="repair-line"><span>{{ row.label }}{% if row.name %} · {{ row.name }}{% endif %}</span><strong>{{ row.status }}</strong></div>
+  {% endfor %}
+  <p><strong>不用结束季度或收尾。</strong>长日会先等手头的操作完成，再备份资料。检查没通过就停止更新。</p>
+  <div class="chg-acts">
+    <a class="btn ghost" href="{{ url_for('dashboard') }}">暂不更新</a>
+    <form method="post" action="{{ url_for('update_apply') }}" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='正在准备更新，请稍候…'">
+      {{ csrf() }}<input type="hidden" name="repair" value="{{ confirm }}">
+      <button class="btn" type="submit">暂停并备份更新</button>
+    </form>
+  </div>
+  </div>
+  {% else %}
   <div class="chg-acts">
     <form method="post" action="{{ url_for('update_apply') }}" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='正在更新，请不要关闭页面……';">
       {{ csrf() }}
@@ -61,6 +85,7 @@
     <form method="post" action="{{ url_for('update_check') }}">{{ csrf() }}<button class="linkbtn" type="submit">再检查一次</button></form>
   </div>
   <p class="note">更新大约需要一分钟，完成后机器人会重启一次（约 20 秒），期间群里的消息可能晚几秒回复。{% if skipped == info.version %}这个版本你选了先不更新，所以菜单上不再亮小红点。{% else %}「这次先不更新」之后小红点会消失，出了更新的版本再亮。{% endif %}</p>
+  {% endif %}
   {% if info.features or info.fixes %}
   <details class="chg-d" open><summary>这次更新了什么<span class="n">{{ count(info.features, info.fixes) }}</span></summary>{{ changes(info.features, info.fixes) }}</details>
   {% elif info.notes %}<details class="chg-d" open><summary>这次更新了什么</summary><p style="white-space:pre-line">{{ info.notes }}</p></details>{% endif %}

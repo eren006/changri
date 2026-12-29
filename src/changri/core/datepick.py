@@ -173,11 +173,11 @@ def slot_card(kind: str, role_ids: list[int], names: str, label: str, place: str
     """最后一步：几点。role_ids 第一个是发起的人。head：没约成的原因，给了就放在最前面代替标题。给不了时间（不按钟点约）返回 None。
     点时间直接发出；一个时间都没有时只说凑不出，不说是谁没空。"""
     from . import rooms, season
-    from .db import current_bot
+    from .seasonwork import key as workspace_key
     word = word or tr(kind)
     day = season.current_day()
     cmd = fill_for(kind, names, place, word)
-    key = (current_bot(), role_ids[0], day, cmd)
+    key = (workspace_key(), role_ids[0], day, cmd)
     got = rooms.suggest_slots(role_ids, day, kind, sub, _last.get(key, ()))
     if got is None:
         return None

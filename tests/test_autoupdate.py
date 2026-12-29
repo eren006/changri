@@ -81,6 +81,10 @@ class DecideTests(Base):
         set_config("update_skip", "0.2.0")
         self.assertEqual(autoupdate.decide(i, data_dir=self.data), (True, "有重要更新，不等时段，半小时没人写戏就装"))
 
+    def test_pause_before_urgent(self):
+        with mock.patch.object(updater, "paused", return_value=True):
+            self.assertFalse(autoupdate.decide(dict(info(1), gray=True, pending=[{"urgent": True}]))[0])
+
     def test_beta_installs_without_waiting_behind(self):
         """测试名单里的机器：测试版不等落后几个版本，空闲时段里就装；主人点了「这次先不更新」照样尊重。"""
         i = dict(info(1), beta=True)
@@ -425,6 +429,20 @@ class PageTests(Base):
             self.assertIn("新功能一", html)
             self.assertNotIn("旧的", html)
         self.assertEqual(updater.installed_changes("8.0.0"), [])                     # 没存过这一版的说明：什么都不列
+
+    def test_midseason_review(self):
+        from changri.core import updateguard, repair
+        info = dict(newer=True, version="9.0.3", size=0, app=dict(sha256="a"*64), repair="修复短信")
+        rows = [dict(label="索罗", name="海边", busy=True, status="进行中")]
+        with mock.patch.object(updater, "check", return_value=info), mock.patch.object(updateguard, "review", return_value=rows):
+            page = self.c.get("/update?check=1").get_data(as_text=True)
+            self.assertIn("索罗 · 海边", page)
+            self.assertIn("暂停并备份更新", page)
+            self.assertIn(repair.ticket(info,rows),page)
+            self.assertNotIn("立即更新", page)
+            info.pop("repair")
+            self.assertNotIn("暂停并备份更新", self.c.get("/update?check=1").get_data(as_text=True))
+        set_config("update_latest","")
 
     def test_update_page_shows_and_saves_settings(self):
         html = self.c.get("/update").get_data(as_text=True)

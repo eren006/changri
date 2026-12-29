@@ -1,7 +1,7 @@
 """设置平台 · QQ 号监听。由 changri.admin.create_app 调用 register(app, login_required) 挂上路由（路由名不变，模板里的 url_for 照常用）。"""
 import logging
 
-from flask import flash, redirect, render_template, request, url_for
+from flask import flash, g, redirect, render_template, request, url_for
 from changri.core import loopbridge, qqmanager as qqmanager_core, qqpool as qqpool_core, roles as roles_core
 from changri.core.db import current_bot, get_config, get_int, set_config
 from changri.core.qqlink import QQLinkError
@@ -101,7 +101,24 @@ def register(app, login_required):
         if not g or g["state"] != "cleaning":
             flash(f"群 {gid} 现在不是「等人退群」，不用放回。", "error")
         else:
-            pool_core.release(g["id"], "free")
+            from changri.core import seasonpool
+            if seasonpool.active() and seasonpool.is_loan(gid):
+                from flask import session
+                if not session.get("owner"):
+                    flash("这个群由其他季度使用，请联系管理所有季度的管理员确认清场。", "error")
+                    return redirect(url_for("qqlink_page"))
+                key = seasonpool.assignments()[1].get(gid)
+                if not key:
+                    flash("群的使用情况有变化，请刷新后再确认。", "error")
+                    return redirect(url_for("qqlink_page"))
+                with seasonpool.seasonwork.scope(key):
+                    local = pool_core.is_pool_group(current_bot(), "qq:" + gid)
+                    if not local or local["state"] != "cleaning":
+                        flash("这个群还不能放回，请先核对使用情况。", "error")
+                        return redirect(url_for("qqlink_page"))
+                    pool_core.release(local["id"], "free")
+            else:
+                pool_core.release(g["id"], "free")
             flash(f"群 {gid} 已放回群号池，可以分给下一场了。")
         return redirect(url_for("qqlink_page"))
 
@@ -190,6 +207,13 @@ def register(app, login_required):
         flash("已保存")
         return redirect(url_for("qqlink_page"))
 
+    @app.get("/season/bindings")
+    @login_required
+    def season_bindings():
+        return render_template("season_bindings.html", binds=roles_core.qq_bindings(),
+                               role_names=[r["name"] for r in roles_core.list_all()],
+                               trpg_binds=qqpool_core.trpg_bindings())
+
     @app.post("/qqlink/bind")
     @login_required
     def qqlink_bind():
@@ -197,14 +221,14 @@ def register(app, login_required):
         role = roles_core.get_role_by_name(name)
         err = "没有叫这个名字的角色" if not role else roles_core.bind_qq(role["id"], qq, force=True)
         flash(err or f"已把 QQ {qq} 认到「{name}」名下", "error" if err else "message")
-        return redirect(url_for("qqlink_page"))
+        return redirect(url_for("season_bindings" if getattr(g, "multi", False) else "qqlink_page"))
 
     @app.post("/qqlink/unbind/<qq>")
     @login_required
     def qqlink_unbind(qq):
         done = roles_core.unbind_qq(qq) | qqpool_core.unbind_trpg(qq)
         flash("已解除绑定" if done else "没有这个绑定")
-        return redirect(url_for("qqlink_page"))
+        return redirect(url_for("season_bindings" if getattr(g, "multi", False) else "qqlink_page"))
 
     @app.post("/qqlink/rooms")
     @login_required

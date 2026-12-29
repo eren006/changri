@@ -53,11 +53,20 @@ create_role = _cmd("创建新角色")
 
 @create_role.handle()
 async def _(event: GroupMessageCreateEvent, args=CommandArg()):
-    parts = args.extract_plain_text().split()
+    from changri.core import seasonroute
+    raw = args.extract_plain_text()
+    if seasonroute.keys_for_bot():
+        raw, target = seasonroute.named_args(raw)
+        live = season.running()
+        if not live or not target or live["name"] != target:
+            await create_role.finish("没有创建角色。请在个人群里分两行发送，例如：\n创建新角色 小林\n季度：海边")
+    parts = raw.split()
     if len(parts) not in (1, 2):
         await create_role.finish("用法：创建新角色 名字 群号\n群号可以不写，只是给管理员看的标签。")
     if not season.running():           # 没有进行中的季度（筹备期也算进行中）就不能建角色
         await create_role.finish("现在没有进行中的季度，暂时不能创建新角色。等管理员开了季度（筹备期就可以）再来。")
+    if len(parts) == 2 and not seasonroute.number_available(parts[1]):
+        await create_role.finish("这个群号已在其他季度使用，请先核对群号。")
     ok, msg = roles.create_role(parts[0], _bid(), event.group_openid, _sender(event), parts[1] if len(parts) == 2 else "")
     if not ok:
         await create_role.finish(msg)

@@ -148,7 +148,7 @@
 .mq-sheet-body.mq-chat { padding-top: 12px; }
 .mq-h { margin: 16px 2px 8px; font-size:14px; color: var(--muted); letter-spacing: .08em; }
 .mq-h small { font-weight: 400; letter-spacing: 0; margin-left: 8px; }
-.mq-row { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; margin-bottom: 8px; background: var(--bg); }
+.mq-row { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 20px; margin-bottom: 8px; background: var(--bg); }
 .mq-row .mq-av { background: var(--theirs); }
 .mq-row .who { flex: 1; min-width: 0; }
 .mq-row .who b { display: block; font-size:16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -159,7 +159,7 @@
 .mq-dot { width: 8px; height: 8px; border-radius: 50%; background: #d64545; display: inline-block; margin-left: 8px; }
 .mq-empty { color: var(--muted); font-size:14px; padding: 4px 4px; }
 .mq-modal { position: fixed; z-index: 40; inset: 0; background: rgba(0,0,0,.45); display: grid; place-items: center; padding: 24px; }
-.mq-card { background: var(--bg); color: var(--text); border-radius: 12px; padding: 16px 24px; width: 100%; max-width: 340px; text-align: center; box-shadow: 0 10px 40px rgba(0,0,0,.3); }
+.mq-card { background: var(--bg); color: var(--text); border-radius: 20px; padding: 16px 24px; width: 100%; max-width: 340px; text-align: center; box-shadow: 0 10px 40px rgba(0,0,0,.3); }
 .mq-big { width: 64px; height: 64px; margin: 0 auto 12px; border-radius: 50%; background: var(--theirs); display: grid; place-items: center; font-size:32px;line-height:40px; font-weight: 600; }
 .mq-card p { font-size:16px; line-height:24px; }
 .mq-card-btns { display: flex; gap: 12px; margin-top: 16px; }
@@ -330,7 +330,7 @@
       b.appendChild(el('span', 'mq-n', o.mask)); b.appendChild(el('span', 'mq-d', o.desc));
       b.addEventListener('click', function () {
         grid.querySelectorAll('button').forEach(function (x) { x.disabled = true; });
-        post('/p/me/ball/mask', { mask: o.mask }).then(function (r) {
+        post('{{ request.script_root }}/p/me/ball/mask', { mask: o.mask }).then(function (r) {
           if (!r.ok) toast(r.msg || '没选上');
           poll();
         });
@@ -354,7 +354,7 @@
     f.appendChild(go);
     f.addEventListener('submit', function (e) {
       e.preventDefault(); go.disabled = true;
-      post('/p/me/ball/nick', { nick: inp.value }).then(function (r) {
+      post('{{ request.script_root }}/p/me/ball/nick', { nick: inp.value }).then(function (r) {
         go.disabled = false;
         if (!r.ok) { toast(r.msg || '这个昵称不行'); return; }
         poll();
@@ -418,7 +418,7 @@
     return row;
   }
   function sendReact(id, emoji) {
-    post('/p/me/ball/react', { id: id, emoji: emoji }).then(function (r) { if (!r.ok) toast(r.msg || '没回应成'); poll(); });
+    post('{{ request.script_root }}/p/me/ball/react', { id: id, emoji: emoji }).then(function (r) { if (!r.ok) toast(r.msg || '没回应成'); poll(); });
   }
   function msgNode(m) {
     if (m.kind === 'narr') return el('div', 'mq-narr', m.text);
@@ -519,7 +519,7 @@
       btn.disabled = !!busy[m.id] || st.invites_left <= 0 || !!why || !!st.muted;
       btn.addEventListener('click', function () {
         btn.disabled = true;
-        post('/p/me/ball/invite', { to: m.id }).then(function (r) {
+        post('{{ request.script_root }}/p/me/ball/invite', { to: m.id }).then(function (r) {
           toast(r.ok ? '邀请已送出，等对方回应' : (r.msg || '没发出去'));
           poll();
         });
@@ -581,8 +581,8 @@
       });
     });
   }
-  bindSend($('mqForm'), $('mqText'), $('mqSend'), function () { return '/p/me/ball/say'; });
-  bindSend($('mqDanceForm'), $('mqDanceText'), $('mqDanceSend'), function () { return '/p/me/ball/dance/' + openDance + '/say'; });
+  bindSend($('mqForm'), $('mqText'), $('mqSend'), function () { return '{{ request.script_root }}/p/me/ball/say'; });
+  bindSend($('mqDanceForm'), $('mqDanceText'), $('mqDanceSend'), function () { return '{{ request.script_root }}/p/me/ball/dance/' + openDance + '/say'; });
 
   /* ── 收到邀请 ── */
   var inviteShowing = 0;
@@ -597,7 +597,7 @@
     var id = inviteShowing;
     if (!id) return;
     $('mqInvite').hidden = true; inviteShowing = 0; asked[id] = true;
-    post('/p/me/ball/invite/' + id + '/answer', { accept: yes ? '1' : '0' }).then(function (r) {
+    post('{{ request.script_root }}/p/me/ball/invite/' + id + '/answer', { accept: yes ? '1' : '0' }).then(function (r) {
       if (!r.ok) toast(r.msg || '没处理成功');
       poll().then(function () { if (yes && r.ok) openDanceSheet(id); });
     });
@@ -636,7 +636,7 @@
   var poller = null;
   function poll() { return poller ? poller.now() : Promise.resolve(); }
   function ask(signal) {
-    return fetch('/p/me/ball/state', { credentials: 'same-origin', cache: 'no-store', signal: signal })
+    return fetch('{{ request.script_root }}/p/me/ball/state', { credentials: 'same-origin', cache: 'no-store', signal: signal })
       .then(function (r) { if (r.status >= 500) throw new Error('http ' + r.status); return r.json().then(function (j) { return { s: r.status, j: j }; }); })
       .then(function (x) {
         if (x.s === 401) { location.href = '/p'; return 'stop'; }

@@ -39,7 +39,7 @@
   .pc-chips button { border: 0; padding: 4px 16px; border-radius: 999px; background: var(--theirs); color: var(--theirs-text); font: inherit; font-size:14px; }
   .pc-chips button.on { background: var(--mine); color: var(--mine-text); }
   .pc-stage { position: relative; width: min(82vw, 330px); aspect-ratio: 3 / 4; margin: 16px auto 0; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
-  .pc-card { position: absolute; inset: 0; border-radius: 16px; overflow: hidden; background: var(--theirs); box-shadow: 0 10px 30px rgba(0,0,0,.18); will-change: transform; cursor: grab; transition: transform .28s cubic-bezier(.2,.8,.3,1), opacity .28s; }
+  .pc-card { position: absolute; inset: 0; border-radius: 20px; overflow: hidden; background: var(--theirs); box-shadow: 0 10px 30px rgba(0,0,0,.18); will-change: transform; cursor: grab; transition: transform .28s cubic-bezier(.2,.8,.3,1), opacity .28s; }
   .pc-card.drag { transition: none; cursor: grabbing; }
   .pc-card .ph { position: absolute; inset: 0; background-size: cover; background-position: center; }
   .pc-card .ph.none { display: flex; align-items: center; justify-content: center; padding: 24px; font-size:20px; line-height:28px; text-align: center;
@@ -65,14 +65,14 @@
   .pc-empty { margin: 64px 24px; text-align: center; color: var(--muted); font-size:16px; line-height:24px; }
   .pc-empty span { display: block; font-size:32px;line-height:40px; margin-bottom: 8px; }
   .pc-empty small { display: block; font-size:14px; opacity: .8; }
-  .pc-dialog { margin: auto; max-height: calc(100dvh - 40px); border: 0; border-radius: 16px; padding: 16px 24px; width: min(86vw, 320px); background: var(--bg); color: var(--text); box-shadow: 0 20px 60px rgba(0,0,0,.35); text-align: center; }
+  .pc-dialog { margin: auto; max-height: calc(100dvh - 40px); border: 0; border-radius: 20px; padding: 16px 24px; width: min(86vw, 320px); background: var(--bg); color: var(--text); box-shadow: 0 20px 60px rgba(0,0,0,.35); text-align: center; }
   .pc-dialog::backdrop { background: rgba(0,0,0,.4); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
   .pc-dialog h2 { margin: 0 0 8px; font-size:20px;line-height:28px; }
   .pc-dialog p { margin: 0 0 16px; font-size:14px; line-height:24px; color: var(--muted); }
   .pc-dlg-btns { display: flex; gap: 12px; }
   .pc-dlg-btns button, .pc-dlg-btns a { flex: 1; min-height: 44px; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 8px; font: inherit; font-size:16px; font-weight: 600; text-decoration: none; background: var(--theirs); color: var(--theirs-text); cursor: pointer; }
   .pc-dlg-btns .yes { background: var(--mine); color: var(--mine-text); }
-  .pc-list { list-style: none; margin: 12px 16px 0; padding: 0; border-radius: 16px; overflow: hidden; background: var(--bg); box-shadow: 0 0 0 .5px var(--line); }
+  .pc-list { list-style: none; margin: 12px 16px 0; padding: 0; border-radius: 20px; overflow: hidden; background: var(--bg); box-shadow: 0 0 0 .5px var(--line); }
   .pc-list li + li { border-top: .5px solid var(--line); }
   .pc-row { display: flex; align-items: center; gap: 12px; padding: 12px 16px; color: var(--text); text-decoration: none; }
   .pc-ava { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; font-weight: 700; color: var(--mine-ink); background: color-mix(in srgb, var(--mine) 16%, var(--bg)); }

@@ -14,7 +14,7 @@
 .ios .stat-dot.ok{background:var(--ok)}.ios .stat-dot.bad{background:var(--bad)}.ios .stat-dot.unknown{background:var(--field)}
 .ios .card .actions{margin:0;padding:4px 20px 20px}
 .ios .fpad .actions{padding:0;margin-top:20px}
-.ios .help{margin:0 20px 20px;padding:12px 16px;border-radius:12px;background:color-mix(in srgb,var(--warn) 9%,transparent);border:1px solid var(--warn)}
+.ios .help{margin:0 20px 20px;padding:12px 16px;border-radius:20px;background:color-mix(in srgb,var(--warn) 9%,transparent);border:1px solid var(--warn)}
 .ios .help summary{cursor:pointer;font-weight:600}
 .ios .help ul{margin:8px 0 0;padding-left:20px}
 .ios .codes .grow{flex-wrap:wrap}
@@ -27,6 +27,7 @@
 </style>
 {% endblock %}
 {% block body %}
+{% if quarters %}<p class="scopeBox">外观、用语和开放状态只改「{{ this_quarter.name }}」。连接端口由整套长日共用，修改前会再请你确认。</p>{% endif %}
 <div class="ios">
 <h1 class="lt">小手机</h1>
 <p class="lt-sub lt-long">玩家用激活码在网页上玩的手机，和机器人同一个程序、同一份数据。玩家在个人群里发「手机码」就能领到链接和激活码。</p>
@@ -38,7 +39,7 @@
     <div class="fpad">
       <p class="note" style="margin:0 0 20px">开启前先决定它用哪个端口：玩家要访问的网址就是「服务器 IP:端口」。端口是 1024–65535 之间的数字，不确定就用默认的 5092。所有机器人的小手机共用这一个端口，玩家用激活码登录时自动进到自己那个机器人。</p>
       <div class="fields" style="max-width:none">
-        <div><label for="pe-port">端口</label><input id="pe-port" type="text" name="phone_port" value="{{ port }}" inputmode="numeric" required></div>
+        <div>{% if quarters or bots|length > 1 %}<input type="hidden" name="_port_before" value="{{ saved_port }}">{% endif %}<label for="pe-port">整套长日共用 · 连接端口</label><input id="pe-port" type="text" name="phone_port" value="{{ port }}" {% if (quarters or bots|length > 1) and not is_owner %}readonly{% endif %} inputmode="numeric" required></div>
         <div class="wide"><label for="pe-base">玩家访问网址（留空就自动用这台服务器的公网 IP）</label><input id="pe-base" type="text" name="phone_base_url" value="{{ base }}" placeholder="{{ suggest or 'http://服务器IP:5092' }}"></div>
       </div>
       <div class="actions"><button class="btn" type="submit">开启小手机</button></div>
@@ -96,14 +97,14 @@
     </div>
     <div class="fgrid">
       <div><label for="ps-base">玩家访问网址</label><input id="ps-base" type="text" name="phone_base_url" value="{{ base }}" placeholder="{{ suggest or 'http://服务器IP:5092' }}"></div>
-      <div><label for="ps-port">端口</label><input id="ps-port" type="text" name="phone_port" value="{{ port }}" inputmode="numeric"></div>
+      <div>{% if quarters or bots|length > 1 %}<input type="hidden" name="_port_before" value="{{ saved_port }}">{% endif %}<label for="ps-port">整套长日共用 · 连接端口</label><input id="ps-port" type="text" name="phone_port" value="{{ port }}" {% if (quarters or bots|length > 1) and not is_owner %}readonly{% endif %} inputmode="numeric"></div>
       <div><label for="ps-visual">外观</label><select id="ps-visual" name="visual">{% for k, t in themes.items() %}<option value="{{ k }}" {{ 'selected' if theme.get('visual','modern') == k }}>{{ t.name }}</option>{% endfor %}</select></div>
       <div><label for="ps-copy">用语（「信息」「公开播报」这些词）</label><select id="ps-copy" name="copy">{% for k in copies %}<option value="{{ k }}" {{ 'selected' if theme.get('copy','modern') == k }}>{{ themes[k].name }}</option>{% endfor %}</select></div>
     </div>
     <div class="fpad" style="padding-top:8px">
       {% if suggest %}<p class="note" style="margin:0 0 12px">还没填网址。这台服务器的公网地址大概是 <b>{{ suggest }}</b>，复制进去保存，机器人发给玩家的消息里就会带上链接。</p>{% endif %}
       <p class="note" style="margin:0">玩家可以在手机「我的」页里换自己的外观，用语跟随这里。端口可以自己改（1024–65535），所有机器人共用，保存后立刻生效，不用重启；改了端口要到云服务商安全组放行新端口。{% if not base.startswith('https://') %}当前是 http，登录不用密码、只有激活码；想更安全可以以后配 HTTPS 域名。{% endif %}</p>
-      <div class="actions"><button class="btn" type="submit">保存</button></div>
+      <div class="actions"><button class="btn" type="submit">保存{% if quarters %}到 {{ this_quarter.name }}{% endif %}</button></div>
     </div>
   </form>
 </div>
@@ -123,7 +124,7 @@
     </div>
     <div class="fpad" style="padding-top:8px">
       <p class="note" style="margin:0">改了立刻生效，不用重启。管理页：{% if feats.moments %}<a href="{{ url_for('moments_page') }}">朋友圈</a>{% endif %}{% if feats.masquerade %}　<a href="{{ url_for('masq_admin_page') }}">匿名舞会</a>{% endif %}</p>
-      <div class="actions"><button class="btn" type="submit">保存</button></div>
+      <div class="actions"><button class="btn" type="submit">保存{% if quarters %}到 {{ this_quarter.name }}{% endif %}</button></div>
     </div>
   </form>
 </div>

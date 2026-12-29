@@ -31,7 +31,7 @@ SHORT = {
     "sms_cooldown_sec": "两条之间隔", "sms_daily_limit": "每人每天最多", "msg_max_len": "最多多少字", "sms_image_enabled": "可以带图片", "sms_image_max_mb": "单张图片最大", "allow_custom_sign": "可以自定义署名", "window_sms": "短信、礼物开放时段",
     "gift_image_enabled": "照片礼物", "gift_cooldown_sec": "两次之间隔", "gift_daily_limit": "每人每天最多", "gift_public_send": "公开播报", "gift_public_target": "播报到哪个群", "gift_public_chance": "播报的概率", "gift_hide_sender": "送礼人", "gift_hide_receiver": "收礼人",
     "window_date": "约会、电话、微信时段", "window_forum": "论坛开放时段", "min_minutes_约会": "约会最短", "min_minutes_电话": "电话最短", "room_redo_similarity": "重复发言的相似度", "arc_max_hours": "最长弧长", "arc_skip_rest": "睡觉时间不算弧长",
-    "limit_约会": "每天约会", "limit_电话": "每天电话", "limit_微信": "每天微信", "phone_open_cap": "同时进行的电话", "date_open_cap": "同时进行的约会和心愿", "room_expire_enabled": "到时间自动结束", "room_expire_hours": "结戏限时", "room_expire_warn_hours": "结束前多久提醒",
+    "limit_约会": "每天约会", "limit_电话": "每天电话", "limit_微信": "每天微信", "phone_open_cap": "同时进行的电话", "date_open_cap": "同时进行的约会和心愿", "room_expire_enabled": "到时间自动结束", "room_expire_hours": "结戏限时", "room_expire_warn_hours": "结束前多久提醒", "room_notify_max": "一键通知最多发几个群",
     "bind_nag": "催没绑 QQ 的玩家", "bind_nag_days": "最多催几天", "bind_nag_hm": "每天几点催", "pool_auto_free": "小号的群自动放回", "room_auto_review": "结束后自动发戏文",
     "lovemail_default_limit": "每人每天最多投", "lovemail_day_limits": "某几天单独的上限", "window_lovemail": "投稿时段", "lovemail_delivery_time": "每天派送", "lovemail_notice10": "派送前 10 分钟提醒玩家", "lovemail_notice5": "派送前 5 分钟发公告群",
     "lovemail_max_len": "一封最多多少字", "lovemail_image_enabled": "可以附一张图", "lovemail_expose": "随机曝光", "lovemail_expose_chance": "曝光的概率", "lovemail_expose_target": "曝光发到哪个群", "lovemail_hide_sender": "落款", "lovemail_hide_receiver": "收信人", "daily_tip": "派送后的小提示",
@@ -60,7 +60,7 @@ SECTS = {
     "social": [("次数和字数", "sms_daily_limit sms_cooldown_sec msg_max_len"), ("什么时候能发", "window_sms"), ("能发什么", "sms_image_enabled sms_image_max_mb allow_custom_sign"), ("公开掉落", "letter_public_send letter_public_target letter_public_chance letter_hide_sender letter_hide_receiver")],
     "gift": [("次数", "gift_daily_limit gift_cooldown_sec gift_image_enabled"), ("公开播报", "gift_public_send gift_public_target gift_public_chance gift_hide_sender gift_hide_receiver")],
     "play": [("每人每天最多", "limit_约会 limit_电话 limit_微信"), ("同时最多", "date_open_cap phone_open_cap"), ("时间", "min_minutes_约会 min_minutes_电话 window_date window_forum"), ("弧长", "arc_max_hours arc_skip_rest overdue_quiet"),
-             ("自动结束", "room_expire_enabled room_expire_hours room_expire_warn_hours"), ("复盘", "room_auto_review room_redo_similarity"), ("QQ 小号", "pool_auto_free bind_nag bind_nag_days bind_nag_hm")],
+             ("自动结束", "room_expire_enabled room_expire_hours room_expire_warn_hours"), ("复盘", "room_auto_review room_redo_similarity"), ("QQ 小号", "room_notify_max pool_auto_free bind_nag bind_nag_days bind_nag_hm")],
     "lovemail": [("投稿", "lovemail_default_limit lovemail_day_limits lovemail_max_len window_lovemail lovemail_image_enabled"), ("派送", "lovemail_delivery_time lovemail_notice10 lovemail_notice5 daily_tip"), ("曝光", "lovemail_expose lovemail_expose_chance lovemail_expose_target lovemail_hide_sender lovemail_hide_receiver")],
     "relations": [("公知和二表", "sheet_nag sheet_nag_hours"), ("关系线", "rel_confirm_nag rel_alert_hours rel_npc_free max_relationships_per_user max_relationships_total max_detail_count max_detail_chars max_rel_total_chars")],
     "wishes": [("次数", "wish_max_concurrent limit_挂心愿 limit_摘心愿"), ("时间", "window_wish"), ("发到群里", "wish_stage_send wish_public_send")],
@@ -77,7 +77,7 @@ NEEDS = {"gift_public_target": "gift_public_send", "gift_public_chance": "gift_p
          **{f"dinner_{g}_wait_min": f"dinner_{g}_auto" for g in ("ihave", "paranoia", "callnum")}}
 PCT = {"sighting_chance", "sighting_overlap_pct", "room_redo_similarity"}
 UNITS = {"sms_daily_limit": "条", "msg_max_len": "字", "sms_image_max_mb": "MB", "forum_image_total_mb": "MB", "gift_daily_limit": "次", "image_min_chars": "字", "block_undo_hours": "小时", "announce_frequency": "次", "arc_max_hours": "小时", "limit_约会": "次", "limit_电话": "次", "limit_微信": "次",
-         "phone_open_cap": "个", "date_open_cap": "个", "bind_nag_days": "天", "lovemail_default_limit": "封", "lovemail_max_len": "字", "rel_alert_hours": "小时", "max_detail_chars": "字", "max_detail_count": "段", "max_rel_total_chars": "字", "max_relationships_per_user": "条",
+         "phone_open_cap": "个", "room_notify_max": "个", "date_open_cap": "个", "bind_nag_days": "天", "lovemail_default_limit": "封", "lovemail_max_len": "字", "rel_alert_hours": "小时", "max_detail_chars": "字", "max_detail_count": "段", "max_rel_total_chars": "字", "max_relationships_per_user": "条",
          "max_relationships_total": "条", "limit_踩点": "次", "wechat_max_groups": "个", "wish_max_concurrent": "条", "limit_挂心愿": "条", "limit_摘心愿": "条", "gift_shop_refresh_hours": "小时", "gift_steal_min_owned": "件", "bottle_daily_limit": "次",
          "dinner_ihave_wait_min": "分钟", "dinner_paranoia_wait_min": "分钟", "dinner_callnum_wait_min": "分钟", "song_daily_limit": "首", "sighting_daily_limit": "次", "precall_max_picks": "人", "precall_msg_limit": "句", "wl_daily_limit": "封", "wl_reward": "个", "wl_min_chars": "字", "wl_wish_cost": "个", "wl_date_cost": "个"}
 PICK = {"sighting_seen_mode": ["匿名", "点名", "随机"], "dice_default_rule": ["coc", "dnd", "dg"]}
@@ -110,6 +110,14 @@ def field(key: str) -> dict | None:
     if key not in SETTINGS or key in HIDDEN_FIELDS:
         return None
     label, default = SETTINGS[key]
+    if key == "room_notify_max":
+        from changri.core import seasonwork
+        if seasonwork.extra_keys():
+            ceiling = get_config(key, default)
+            value = get_config("season_notify_max", ceiling)
+            return {"key":key, "kind":"number", "label":"本季半小时最多通知几个群", "value":value,
+                    "show":value+" 个", "blank":"", "frac":False, "neg":False, "default":ceiling, "unit":"个", "full":"本季半小时最多通知几个群",
+                    "hint":"只改本季。小号合计最多通知 "+ceiling+" 个群，超过时改发个人群。"}
     v = str(get_config(key, default))
     f = field_view(key, label, default, str(default))       # 哪一类按默认值认：存成小数、清空了也还是数字框
     if f["kind"] == "bool":
@@ -206,7 +214,12 @@ def row_of(f: dict, **more) -> dict:
 
 def cards() -> list[dict]:
     from changri.features.manual import admin as manual
-    return manual._cards()
+    from flask import g, has_request_context
+    from changri.core.db import DIAGNOSTICS
+    items = manual._cards()
+    if has_request_context() and getattr(g, "multi", False):
+        return [{**c, "fields": [f for f in c["fields"] if f["key"] not in DIAGNOSTICS]} for c in items]
+    return items
 
 
 def _all_cards() -> list[dict]:
@@ -293,9 +306,14 @@ def p_settings(arg: str) -> dict:
     rest = [row_of(field(k)) for k in keys if k not in used]
     if rest:
         gs.append({"t": "其他" if used else "", "rows": rest})
+    from flask import g as current_request
+    if arg == "base" and getattr(current_request, "multi", False) and session.get("owner"):
+        gs.append({"t":"各季度共用", "rows":[{"t":"联系与检修", "href":url_for("extensions_page", open="contact_qq")}]})
     links = {"lovemail": ("lovemail", "看信池、派送"), "relations": ("relations", "看谁交了没"), "season": ("season", "季度与出场")}
     if arg in links and c["on"]:
         gs.append({"t": "", "rows": [{"t": links[arg][1], "go": links[arg][0]}]})
+    if arg == "play" and getattr(current_request, "multi", False):
+        gs.append({"t":"本季备用群", "rows":[{"t":"群名和入群申请", "href":url_for("backup_pool_page", _anchor="room-rules")}]})
     return {"title": c["name"], "help": guide(arg), "groups": [g for g in gs if _full(g)], "dock": _restart_dock() if c["tab"] != "core" else None}
 
 

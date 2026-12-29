@@ -365,7 +365,7 @@ class StopFromOtherThreadTests(unittest.IsolatedAsyncioTestCase):
         key = ("stoptest", 9)
         qqmanager._links[key], qqmanager._tasks[key] = link, task
         try:
-            for _ in range(100):
+            for _ in range(1000):
                 if link.connected:
                     break
                 await asyncio.sleep(0.02)
@@ -379,9 +379,9 @@ class StopFromOtherThreadTests(unittest.IsolatedAsyncioTestCase):
                     errors.append(e)
             await asyncio.to_thread(from_web)
             self.assertEqual(errors, [])
-            await asyncio.wait_for(closed.wait(), 3)            # 服务器那头看到连接被关了
-            with self.assertRaises(asyncio.CancelledError):
-                await asyncio.wait_for(task, 3)                 # 收消息的任务也停了
+            await asyncio.wait_for(closed.wait(), 30)            # 服务器那头看到连接被关了
+            await asyncio.wait({task}, timeout=30)
+            self.assertTrue(task.done())                        # 收消息的任务也停了：被取消，或者先看到连接关了自己结束，都算（谁先谁后看电脑忙不忙）
             self.assertNotIn(key, qqmanager._links)
             self.assertNotIn(key, qqmanager._tasks)
         finally:

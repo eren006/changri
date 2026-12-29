@@ -16,14 +16,16 @@
 <p class="lede">每个机器人是一套独立的系统：自己的角色、季度、群和设置，互不影响。点进去管理它。</p>
 <div class="cards">
   {% for c in cards %}
-  <a class="card {{ 'off' if not c.enabled }}" href="/b/{{ c.id }}/">
+  <a class="card {{ 'off' if not c.enabled }}" href="/b/{{ c.id }}/{% if c.quarter_count %}?choose=1{% endif %}">
     <h2>{{ c.label }}</h2>
     <p class="id">AppID {{ c.id }}</p>
     <dl>
       <dt>状态</dt><dd>{% if not c.enabled %}<span class="dot bad"></span>已停用{% elif c.online %}<span class="dot ok"></span>在线{% else %}<span class="dot bad"></span>不在线{% endif %}</dd>
+      {% if c.quarter_count %}<dt>可管理的季度</dt><dd>{{ c.quarter_count }} 个 · {{ '选择季度' if c.quarter_count > 1 else '进入后台' }}</dd>{% else %}
       <dt>角色</dt><dd>{{ c.roles }} 个</dd>
       <dt>当前季度</dt><dd>{{ c.season or '没有进行中的季度' }}</dd>
       <dt>小手机</dt><dd>{% if c.phone_on %}已开启，端口 {{ c.phone_port }}{% else %}没开{% endif %}</dd>
+      {% endif %}
     </dl>
   </a>
   {% endfor %}

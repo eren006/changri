@@ -109,7 +109,7 @@ async def _(event: GroupMessageCreateEvent, args=CommandArg()):
     parts = _name_args(args)
     if not parts:
         await claim_admin.finish("用法：认管理员 6位管理员码（码在设置平台「管理员」页生成）")
-    _, msg = admins.claim(parts[0], _bid(), _sender(event))
+    _, msg = admins.claim(parts[0], _bid(), _sender(event), event.group_openid)
     await claim_admin.finish(msg)
 
 
@@ -186,7 +186,12 @@ set_backstage = _cmd("设为后台群", {"设后台群"})
 async def _(event: GroupMessageCreateEvent):
     if not admins.is_admin(_bid(), _sender(event)):
         await set_backstage.finish(_admin_only("设为后台群"))
+    from changri.core import seasonstaff
+    if seasonstaff.enabled() and announce_core.get_backstage() not in (None, (_bid(), event.group_openid)):
+        await set_backstage.finish("这个季度已经有后台群。要换群，请先在原后台群里取消。")
     announce_core.set_backstage(_bid(), event.group_openid)
+    if seasonstaff.enabled():
+        await set_backstage.finish(f"已把这里设为{seasonstaff.title()}的后台群。管理季度时请在这里发指令。")
     await set_backstage.finish("✅ 已把这个群设为后台群：QQ 号掉线等给管理组的提醒会发到这里（没设后台群时发公告群）。"
                                + _also(event, "后台群") + announce_core.PUSH_HINT)
 
@@ -198,6 +203,9 @@ unset_backstage = _cmd("取消后台群")
 async def _(event: GroupMessageCreateEvent):
     if not admins.is_admin(_bid(), _sender(event)):
         await unset_backstage.finish(_admin_only("取消后台群"))
+    from changri.core import seasonstaff
+    if not seasonstaff.allowed(_bid(), event.group_openid):
+        await unset_backstage.finish("这里不是这个季度的后台群，请到原后台群里取消。")
     announce_core.set_backstage("", "")
     await unset_backstage.finish("✅ 已取消后台群，给管理组的提醒改回发公告群。")
 

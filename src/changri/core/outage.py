@@ -133,13 +133,13 @@ def players() -> list[int]:
 
 def down_text(role_id: int) -> str:
     """掉线通知（发到每个玩家的个人群）。备案准备好了就带上小手机网址和这个人的激活码。"""
-    from . import phonecodes
+    from . import phonecodes, seasonphone
     head = "⚠️ 拉群用的 QQ 号掉线了，QQ 群里的发言现在记不进复盘，请先暂停在 QQ 群里回戏。"
     base = get_config("phone_base_url", "").rstrip("/")
     if not enabled() or not base:
         return head + "\n管理员正在处理，恢复后会再通知你。"
     code = phonecodes.code_for_role(role_id)
-    return (head + f"\n进行中的戏请到小手机上接着写，之前的发言都在里面：{base}/p"
+    return (head + f"\n进行中的戏请到小手机上接着写，之前的发言都在里面：{base}{seasonphone.prefix()}/p"
             f"\n你的激活码：{code}（只给你自己用，别发给别人）\nQQ 号恢复后会再通知你回 QQ 群。")
 
 

@@ -6,7 +6,8 @@ import re
 import time
 
 from . import blocks, limits, pool, rpg, season, windows
-from .db import current_bot, get_conn, get_config, get_int
+from .seasonwork import key as workspace_key
+from .db import get_conn, get_config, get_int
 from .textutil import hm_text, norm_time
 from changri.core.terms import room_kind, tr
 
@@ -136,7 +137,7 @@ _missed: dict[tuple[str, int], dict] = {}          # (机器人, 发起人)：�
 
 def pop_missed(creator_id: int) -> dict | None:
     """刚才没约成、是因为对方那个时间有安排：取出这次的情况（谁、哪天、几点、什么类型），好给对方留一句。取一次就没了。"""
-    return _missed.pop((current_bot(), creator_id), None)
+    return _missed.pop((workspace_key(), creator_id), None)
 
 
 def _overlap(a1: str, a2: str, b1: str, b2: str) -> bool:
@@ -492,7 +493,7 @@ def create(kind: str, creator_id: int, target_ids: list[int], time_text: str, pl
                 return False, short, 0
     else:
         hm = ("", "")
-    _missed.pop((current_bot(), creator_id), None)
+    _missed.pop((workspace_key(), creator_id), None)
     ids = list(dict.fromkeys(target_ids))
     if creator_id in ids:
         return False, "不能约自己。", 0
@@ -564,7 +565,7 @@ def create(kind: str, creator_id: int, target_ids: list[int], time_text: str, pl
             hit = conflict(rid, day, hm[0], hm[1], locks=not official, ignore_wish=wish_id, wishes=own)
             if hit:
                 if not own and not official and hit["id"]:       # 对方真的有一场安排（不是管理员锁的时间）：记下来，好给对方留一句
-                    _missed[(current_bot(), creator_id)] = {"role_id": rid, "kind": kind, "day": day, "start_hm": hm[0], "end_hm": hm[1], "sub": sub_name}
+                    _missed[(workspace_key(), creator_id)] = {"role_id": rid, "kind": kind, "day": day, "start_hm": hm[0], "end_hm": hm[1], "sub": sub_name}
                 if wish_id:                                                # 摘心愿：不能写出挂的人是谁（wishes.take 先查过，走到这里是正好同时撞上了）
                     from .wishes import stuck_text
                     return False, stuck_text(), 0
@@ -689,13 +690,40 @@ def note_official_speech(bot_id: str, group_openid: str, member_openid: str) -> 
     return _mark_here(room, [m["role_id"] for m in members(room["id"]) if m["role_id"] == r["id"]])
 
 
+def presence_targets(only_gid: str = "") -> list:
+    """一次筛出需要询问小号的房间。只取标识，不把连接带过网络等待。"""
+    prefix = pool.QQ_PREFIX
+    query = """
+        SELECT r.id, r.pool_id, g.group_openid
+        FROM rooms r JOIN pool_groups g ON g.id=r.pool_id
+        WHERE r.status='open' AND r.pool_id<>0 AND substr(g.group_openid,1,?)=?
+          AND EXISTS (
+              SELECT 1 FROM room_members m JOIN roles a ON a.id=m.role_id
+              WHERE m.room_id=r.id AND (m.entered_ts IS NULL OR m.entered_ts=0)
+          )"""
+    args = [len(prefix), prefix]
+    if only_gid:
+        query += " AND g.group_openid=?"
+        args.append(prefix + only_gid)
+    with get_conn() as c:
+        return c.execute(query + " ORDER BY r.id", args).fetchall()
+
+
 def note_presence(room, qqs: set[str]) -> dict | None:
-    """房间群的成员名单（QQ 号集合）：名单里认过角色的参与者都算到场，不用等他们发言。返回值同 note_qq_speech。"""
-    from . import roles
-    mine: set[int] = set()
-    for q in qqs:
-        mine.update(r["id"] for r in roles.roles_by_qq(q))
-    return _mark_here(room, [m["role_id"] for m in members(room["id"]) if m["role_id"] in mine])
+    """只查这个房间参与者绑定的号码，名单再大也不用逐个查库。"""
+    with get_conn() as c:
+        # 等小号回复期间可能已经结群或换群，过期名单不能记到新房间。
+        rows = c.execute("""
+            SELECT m.role_id, q.qq, g.group_openid
+            FROM rooms r JOIN pool_groups g ON g.id=r.pool_id
+            JOIN room_members m ON m.room_id=r.id
+            JOIN roles a ON a.id=m.role_id
+            JOIN person_qq q ON q.member_openid=a.member_openid
+            WHERE r.id=? AND r.status='open' AND r.pool_id=?
+            ORDER BY m.role_id""", (room["id"], room["pool_id"]))
+        expected = room["group_openid"] if "group_openid" in room.keys() else None
+        here = {rid for rid, qq, gid in rows if qq in qqs and (expected is None or gid == expected)}
+    return _mark_here(room, sorted(here)) if here else None
 
 
 def real_gid(room) -> str:
@@ -731,7 +759,8 @@ def end(room_id: int, status: str = "ended") -> dict | None:
         g = pool.get(r["pool_id"])
         if g is None:                                  # 群已经从池里删掉了
             return None
-        auto = pool.is_qq_only(g) and get_config("pool_auto_free", "1") == "1"
+        from . import seasonpool
+        auto = not seasonpool.active() and pool.is_qq_only(g) and get_config("pool_auto_free", "1") == "1"
         pool.release(r["pool_id"], "free" if auto else "cleaning")
         g = pool.get(r["pool_id"])
         return dict(g) if g else None
@@ -770,24 +799,42 @@ def expire_enabled() -> bool:
     return get_config("room_expire_enabled", "0") == "1" and get_int("room_expire_hours", 24) > 0
 
 
+def _expiry_settings(c) -> tuple[int, int]:
+    """每次从当前季度现读，不在不同房间任务之间缓存设置。"""
+    values = dict(c.execute("SELECT key,value FROM config WHERE key IN "
+                            "('room_expire_enabled','room_expire_hours','room_expire_warn_hours')"))
+    def number(key, default):
+        try:
+            return int(values.get(key, default))
+        except ValueError:
+            return default
+    hours = number("room_expire_hours", 24) if values.get("room_expire_enabled") == "1" else 0
+    return hours, number("room_expire_warn_hours", 4)
+
+
 def expired(now: int | None = None) -> list:
-    if not expire_enabled():
-        return []
-    now = int(now or time.time())
     with get_conn() as c:
-        return c.execute("SELECT * FROM rooms WHERE status='open' AND " + NOT_DEFERRED + " AND created_ts+extend_h*3600<?", (now - get_int("room_expire_hours", 24) * 3600,)).fetchall()
+        hours, _ = _expiry_settings(c)
+        if hours <= 0:
+            return []
+        now = int(now or time.time())
+        return c.execute("SELECT * FROM rooms WHERE status='open' AND " + NOT_DEFERRED + " AND created_ts+extend_h*3600<?", (now - hours * 3600,)).fetchall()
+
+
+def expiry_warnings(now: int | None = None) -> tuple[int, list]:
+    """提醒文字与房间筛选使用同一次读取的提前小时数。"""
+    with get_conn() as c:
+        hours, warn = _expiry_settings(c)
+        if hours <= 0 or warn <= 0:
+            return warn, []
+        now = int(now or time.time())
+        lead = max(hours - warn, 0) * 3600
+        return warn, c.execute("SELECT * FROM rooms WHERE status='open' AND " + NOT_DEFERRED + " AND expire_warned=0 AND created_ts+extend_h*3600<? AND created_ts+extend_h*3600>=?",
+                               (now - lead, now - hours * 3600)).fetchall()
 
 
 def expiring_soon(now: int | None = None) -> list:
-    """快到结戏限时、还没提醒过的房间（提前 room_expire_warn_hours 小时提醒一次）。"""
-    hours, warn = get_int("room_expire_hours", 24), get_int("room_expire_warn_hours", 4)
-    if not expire_enabled() or warn <= 0:
-        return []
-    now = int(now or time.time())
-    lead = max(hours - warn, 0) * 3600
-    with get_conn() as c:
-        return c.execute("SELECT * FROM rooms WHERE status='open' AND " + NOT_DEFERRED + " AND expire_warned=0 AND created_ts+extend_h*3600<? AND created_ts+extend_h*3600>=?",
-                         (now - lead, now - hours * 3600)).fetchall()
+    return expiry_warnings(now)[1]
 
 
 def mark_expire_warned(room_id: int) -> None:

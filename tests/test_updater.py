@@ -60,7 +60,11 @@ class UpdaterTests(unittest.TestCase):
         (self.data / "config.toml").write_text("port = 5091\n")
         for db in (self.data / "changri.db", self.data / "bots" / "123456" / "changri.db"):
             db.parent.mkdir(parents=True, exist_ok=True)
-            c = sqlite3.connect(db); c.execute("create table t(v)"); c.execute("insert into t values('before')"); c.commit(); c.close()
+            c = sqlite3.connect(db)
+            c.executescript("CREATE TABLE bot_accounts(app_id); CREATE TABLE seasons(status); CREATE TABLE config(key,value);")
+            if db.parent == self.data:
+                c.execute("INSERT INTO bot_accounts VALUES('123456')")
+            c.execute("create table t(v)"); c.execute("insert into t values('before')"); c.commit(); c.close()
         self.pub.mkdir()
         self.key, self.pubkey = keypair()
         self.patches = [
@@ -111,6 +115,124 @@ class UpdaterTests(unittest.TestCase):
         self.assertFalse((self.data / "update_pending.json").exists())
         self.assertEqual([p.name for p in (self.root / "versions").iterdir()], ["0.1.0"])
 
+    def prepare_gray(self):
+        from changri.core import gray
+        target = "a" * 16
+        (self.data / "install_id").write_text(target)
+        for p in (mock.patch.object(updater, "DATA_DIR", self.data),
+                  mock.patch.object(updater, "flag", side_effect=lambda name: name == "gray"),
+                  mock.patch.object(updater, "set_policy"),
+                  mock.patch.object(gray, "fresh_policy", return_value=dict(channel="gray", paused=False))):
+            p.start()
+            self.addCleanup(p.stop)
+        self.release("0.4.0")
+        digest = gray.stage(self.pub, target)
+        self.assertFalse((self.root / "gray").exists())
+        return gray, target, digest
+
+    def test_season_blocks_all_updates(self):
+        from changri.core import updateguard
+        gray, k, digest = self.prepare_gray()
+        q = self.data / "bots/123456/seasons" / ("a"*32) / "changri.db"
+        q.parent.mkdir(parents=True)
+        with self.assertRaises(updater.UpdateError):
+            updateguard.check(self.data)
+        self.assertFalse(q.exists())
+        with sqlite3.connect(q) as c:
+            c.executescript("CREATE TABLE seasons(status); CREATE TABLE config(key,value); INSERT INTO seasons VALUES('running');")
+        for auto in (True, False):
+            with self.assertRaisesRegex(updater.UpdateError, "收尾"):
+                updater.update_now(self.data, extra={"auto":auto})
+        with sqlite3.connect(q) as c:
+            c.executescript("UPDATE seasons SET status='ended'; INSERT INTO config VALUES('season_wiped','0');")
+        with self.assertRaisesRegex(updater.UpdateError, "收尾"):
+            gray.stage(self.pub, k, digest, bootstrap=True)
+        self.assert_untouched()
+        with sqlite3.connect(q) as c:
+            c.executescript("UPDATE config SET value='1'; INSERT INTO seasons VALUES('booked');")
+        updateguard.check(self.data)
+
+    def test_open_while_downloading(self):
+        self.release()
+        from changri.platform import backup
+        make = backup.make
+        def opening(*a, **kw):
+            with sqlite3.connect(self.data / "bots/123456/changri.db") as c:
+                c.execute("INSERT INTO seasons VALUES('running')")
+            return make(*a, **kw)
+        with mock.patch.object(backup, "make", opening), self.assertRaisesRegex(updater.UpdateError, "收尾"):
+            updater.update_now(self.data)
+        self.assertEqual(layout.read_current(), "0.1.0")
+        self.assertFalse(updater.read_pending(self.data))
+
+    def test_gray_bootstrap_rollback(self):
+        gray, k, digest = self.prepare_gray()
+        gray.stage(self.pub, k, digest, bootstrap=True)
+        self.assertEqual(layout.read_current(), "0.4.0")
+        with sqlite3.connect(self.data / "changri.db") as db:
+            db.execute("UPDATE t SET v='after'")
+        updater.rollback_now(self.data)
+        self.assertEqual(layout.read_current(), "0.1.0")
+        self.assertEqual(db_value(self.data / "changri.db"), "before")
+
+    def test_gray_identity_and_damage(self):
+        gray, k, digest = self.prepare_gray()
+        with self.assertRaises(updater.UpdateError):
+            gray.stage(self.pub, "b" * 16, digest)
+        (self.pub / "app-0.4.0.zip").write_bytes(b"broken")
+        with self.assertRaises(updater.UpdateError):
+            gray.stage(self.pub, k, digest)
+        self.assert_untouched()
+
+    def test_gray_backup_required(self):
+        gray, k, digest = self.prepare_gray()
+        with mock.patch("changri.platform.backup.make", return_value=self.tmp / "missing"):
+            with self.assertRaises(updater.UpdateError):
+                gray.stage(self.pub, k, digest, bootstrap=True)
+        self.assert_untouched()
+
+    def test_gray_install_and_withdraw(self):
+        gray, k, digest = self.prepare_gray()
+        gray.stage(self.pub, k, digest)
+        self.release()
+        self.assertTrue(updater.check()["gray"])
+        gray.fresh_policy.return_value = dict(channel="stable", paused=False)
+        with self.assertRaises(updater.UpdateError):
+            updater.update_now(self.data)
+        self.assert_untouched()
+        gray.fresh_policy.return_value = dict(channel="gray", paused=False)
+        self.assertEqual(updater.update_now(self.data)["to"], "0.4.0")
+
+    def test_gray_revoked_after_backup(self):
+        gray, k, digest = self.prepare_gray()
+        gray.stage(self.pub, k, digest)
+        self.release()
+        gray.fresh_policy.side_effect = [dict(channel="gray", paused=False), dict(channel="stable", paused=False)]
+        with self.assertRaises(updater.UpdateError):
+            updater.update_now(self.data)
+        self.assertEqual(layout.read_current(), "0.1.0")
+        self.assertFalse(updater.read_pending(self.data))
+        self.assertEqual(db_value(self.data / "changri.db"), "before")
+
+    def test_gray_pause_after_backup(self):
+        gray, k, digest = self.prepare_gray()
+        gray.stage(self.pub, k, digest)
+        self.release()
+        gray.fresh_policy.side_effect = [dict(channel="gray", paused=False), dict(channel="gray", paused=True)]
+        with self.assertRaises(updater.UpdateError):
+            updater.update_now(self.data, extra={"auto": True})
+        self.assertEqual(layout.read_current(), "0.1.0")
+        self.assertFalse(updater.read_pending(self.data))
+
+    def test_gray_selection(self):
+        self.release()
+        (self.pub / "latest-beta.json").write_text('{"version":"0.3.0"}')
+        with mock.patch.object(updater, "flag", return_value=True), mock.patch(
+                "changri.core.gray.candidate", return_value={"version": "0.4.0", "gray": True}) as gray:
+            self.assertTrue(updater.fetch_best()["gray"])
+            gray.return_value = {"version": "0.2.0", "gray": True}
+            self.assertFalse(updater.fetch_best().get("gray"))
+
     def test_beta_channel(self):
         """测试用户多看 latest-beta.json，比正式的新就用测试的；不是测试用户、测试清单拿不到、测试版比正式版旧，都照用正式的。"""
         self.release("0.3.0")
@@ -129,6 +251,26 @@ class UpdaterTests(unittest.TestCase):
             self.release("0.4.0")                                  # 转正后正式版追上来了
             self.assertFalse(updater.check()["beta"])
 
+    def test_repair_authorization(self):
+        import runpy
+        self.release()
+        path = self.pub / "latest.json"
+        m = json.loads(path.read_text())
+        m["changes"] = [{"version": m["version"], "urgent": True}]
+        path.write_text(json.dumps(m))
+        self.assertFalse(updater.fetch_manifest()["repair"])
+        reason = "修复无法结束约会的问题"
+        sig = self.sign(updater.repair_message(m["version"], m["runtime"], m["app"]["sha256"], reason))
+        m["repair"] = dict(reason=reason, signature=sig)
+        path.write_text(json.dumps(m))
+        self.assertEqual(updater.fetch_manifest()["repair"], reason)
+        for damaged in (dict(m, version="0.2.1"), dict(m, runtime=RT_NEW),
+                        dict(m, app=dict(m["app"], sha256="0"*64)),
+                        dict(m, repair=dict(m["repair"], reason="其他原因"))):
+            self.assertFalse(updater.verified_repair(damaged))
+        build = runpy.run_path(str(Path(__file__).resolve().parents[1] / "packaging" / "build.py"))
+        self.assertEqual(build["public_changes"]([dict(repair=reason, auto=True)]), [{"auto": False}])
+
     def test_beta_url(self):
         self.assertEqual(updater.beta_url("https://system.changri.work/latest.json"), "https://system.changri.work/latest-beta.json")
 
@@ -146,6 +288,34 @@ class UpdaterTests(unittest.TestCase):
         with mock.patch.object(layout, "INSTALLED", False):
             with self.assertRaisesRegex(updater.UpdateError, "开发环境"):
                 updater.update_now(self.data)
+
+    def test_wait_for_wipe_is_not_an_update_failure(self):
+        from changri.core import autoupdate, updateguard
+        with mock.patch.object(autoupdate, "enabled", return_value=True), mock.patch.object(
+                updater, "check", return_value={}), mock.patch.object(
+                autoupdate, "decide", return_value=(True, "")), mock.patch.object(
+                autoupdate, "pre_check", return_value=""), mock.patch.object(
+                updater, "update_now", side_effect=updateguard.SeasonBusy("等待收尾")):
+            self.assertEqual(autoupdate.maybe_update({}), "")
+        self.assert_untouched()
+
+    def test_regular_package_includes_guard(self):
+        """沿用原来的更新清单，不额外放工具或运行环境。"""
+        import runpy
+        build = runpy.run_path(str(Path(__file__).resolve().parents[1] / "packaging" / "build.py"))
+        files = build["app_files"](RT_OLD, self.pubkey)
+        version = files["changri/VERSION"].decode().strip()
+        self.release(version=version, files=files, with_runtime=False)
+        self.assertFalse(updater.check()["runtime_needed"])
+        result = updater.update_now(self.data)
+        dest = self.root / "versions" / version
+        for name in ("updateguard", "gray", "updater"):
+            path = f"changri/core/{name}.py"
+            self.assertEqual((dest / path).read_bytes(), files[path])
+        for path in ("changri.db", "bots/123456/changri.db"):
+            self.assertEqual(db_value(self.data / path), "before")
+            self.assertEqual(db_value(Path(result["backup"]) / path), "before")
+        self.assertEqual([d.name for d in (self.root / "runtime").iterdir()], [RT_OLD])
 
     def test_full_update_same_runtime(self):
         self.release()

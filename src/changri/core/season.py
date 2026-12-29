@@ -9,6 +9,7 @@ import datetime
 import re
 import time
 
+from .updateguard import protect_start
 from .db import get_config, get_conn, set_config
 from changri.core.terms import tr
 
@@ -352,6 +353,7 @@ def role_count() -> int:
         return conn.execute("SELECT COUNT(*) FROM roles").fetchone()[0]
 
 
+@protect_start
 def start(name: str = "", clear: bool = False, now: str | None = None) -> tuple[bool, str]:
     if running():
         return False, f"已经有进行中的季度「{running()['name']}」，要先「结束季度」。"
@@ -435,9 +437,10 @@ def end() -> tuple[bool, str]:
         return False, "现在没有进行中的季度。"
     with get_conn() as conn:
         conn.execute("UPDATE seasons SET status='ended', ended_ts=? WHERE id=?", (int(time.time()), s["id"]))
+        conn.execute("INSERT INTO config(key,value) VALUES('season_wiped','0') ON CONFLICT(key) DO UPDATE "
+                     "SET value='0', updated_at=datetime('now','localtime')")
     set_config("auto_day", "0")
     set_config("lovemail_enabled", "0")        # 手动结束季度也关心动信：不然每晚的截止预告、公告群提醒照发（档期到期自动结束时本来就会关）
-    set_config("season_wiped", "0")
     _archive(s["id"])
     try:
         from . import seasonshare, usage
@@ -573,7 +576,7 @@ def _clear_old_switches(wiping: bool = False) -> None:
 def wipe() -> None:
     """清空本季数据：角色（连带群位、属性、出场、认群码）、短信、拉黑、心动信、关系线、公开播报、舞会（先存档）、扩展的本季数据。管理员、设置、季度记录都保留。
     清空之前先给刚结束的那一季存一份档案（房间复盘、统计），之后还能在「季度」页回看。"""
-    from . import cloudbackup
+    from . import cloudbackup, seasonpool
     cloudbackup.before_wipe()                                                 # 叫法、小类、短信种类马上要清空：开了「备份设置」的先留一份
     last = latest_ended()
     if last and get_config("season_wiped", "1") == "0":
@@ -590,15 +593,19 @@ def wipe() -> None:
     for k in ("masq_on", "masq_open_at", "masq_close_at"):                   # 舞会关掉，定好的开场/打烊也取消
         set_config(k, "0")
     with get_conn() as conn:
+        conn.execute("DELETE FROM config WHERE key GLOB 'season_reserved:*' OR key GLOB 'season_identity:*'")
         for t in ("pair_picks", "pair_members", "pair_rounds", "tap_outbox", "item_taps", "letter_effects", "letters", "forum_notices", "votes", "replies", "forum_images", "posts", "wishes", "join_requests", "room_lines", "room_members", "rooms", "lovemails", "rel_details", "relations", "messages", "blocks", "entrance_images", "entrance", "bind_codes", "role_attrs", "role_groups", "roles",
                   "public_feed", "phone_reacts", "masq_reacts", "masq_dance_msgs", "masq_invites", "masq_msgs", "masq_sched", "masq_members"):
             conn.execute(f"DELETE FROM {t}")
         conn.execute("DELETE FROM sqlite_sequence WHERE name='rooms'")        # 新季度的 R 号从 1 重新开始
-        conn.execute("UPDATE pool_groups SET state='free', room_id=NULL")
+        if not seasonpool.active():
+            conn.execute("UPDATE pool_groups SET state='free', room_id=NULL")
         # 存在设置里、记着本季角色的小游戏和计划：上季没「结束晚餐」等的话，新季的入座表里还是上季的人
         conn.execute(f"DELETE FROM config WHERE key IN ({','.join('?' * len(SEASON_CONFIG_KEYS))})", SEASON_CONFIG_KEYS)
         conn.execute("DELETE FROM config WHERE key LIKE 'poke_at:%' OR key LIKE 'alarm_last:%'")
     from . import datekinds, milestone, smskinds, terms
+    if seasonpool.active():
+        seasonpool.finish()
     datekinds.reset()                                                         # 约会、电话的小类不带到下一季，只留默认的
     smskinds.reset()                                                          # 加的短信种类（小纸条）也一样
     terms.reset()                                                             # 叫法换季回到默认词（档案里存了这一季的）

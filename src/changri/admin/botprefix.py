@@ -15,4 +15,9 @@ class BotPrefix:
             environ["changri.bot"] = m.group(1)
             environ["SCRIPT_NAME"] = environ.get("SCRIPT_NAME", "") + f"/b/{m.group(1)}"
             environ["PATH_INFO"] = m.group(2) or "/"
+            quarter = re.match(r"^/q/([a-f0-9]{32})(/.*)?$", environ["PATH_INFO"])
+            if quarter:
+                environ["changri.quarter"] = quarter[1]
+                environ["SCRIPT_NAME"] += "/q/" + quarter[1]
+                environ["PATH_INFO"] = quarter[2] or "/"
         return self.app(environ, start_response)

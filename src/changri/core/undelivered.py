@@ -14,7 +14,8 @@ from __future__ import annotations
 import json
 import time
 
-from .db import current_bot, get_conn
+from .db import get_conn
+from . import seasonroute
 
 WINDOW = 24 * 3600
 FAST_TRIES = 3
@@ -24,17 +25,17 @@ _tried: dict[tuple, tuple[int, float]] = {}      # (机器人, 种类, 编号) �
 
 def due(kind: str, key: int, now: float | None = None) -> bool:
     """定时补送轮到它了没有：前几次每轮都试，之后隔 SLOW_GAP 试一次。"""
-    n, last = _tried.get((current_bot(), kind, key), (0, 0.0))
+    n, last = _tried.get((seasonroute.retry_scope(), kind, key), (0, 0.0))
     return n < FAST_TRIES or (time.time() if now is None else now) - last >= SLOW_GAP
 
 
 def note_try(kind: str, key: int, now: float | None = None) -> None:
-    k = (current_bot(), kind, key)
+    k = (seasonroute.retry_scope(), kind, key)
     _tried[k] = (_tried.get(k, (0, 0.0))[0] + 1, time.time() if now is None else now)
 
 
 def forget(kind: str, key: int) -> None:
-    _tried.pop((current_bot(), kind, key), None)
+    _tried.pop((seasonroute.retry_scope(), kind, key), None)
 
 
 # ---------- 通知 ----------
@@ -43,8 +44,9 @@ def save(role_id: int, text: str, ref: str = "", at: bool = True, buttons=None, 
     """ref：这条通知说的是什么，补送前用它看过没过时：room:房间号 / join:申请编号 / change:房间号:申请内容 / rel、d0（core/kickoff.py）/ pair:…（core/pairpick.py）/ collect:收集编号:第几轮（core/collectnotice.py）；别的一律照补。"""
     btns = {"per_row": getattr(buttons, "per_row", 3), "btns": [[b.label, b.cmd, b.enter, b.style] for b in buttons or []]}
     with get_conn() as c:
-        c.execute("INSERT INTO waiting_notices(role_id, ref, text, md, buttons, at_role, created_ts) VALUES(?,?,?,?,?,?,?)",
+        cur = c.execute("INSERT INTO waiting_notices(role_id, ref, text, md, buttons, at_role, created_ts) VALUES(?,?,?,?,?,?,?)",
                   (role_id, ref, text, md, json.dumps(btns, ensure_ascii=False), int(at), int(time.time())))
+        seasonroute.remember(c, cur.lastrowid, notice=True)
 
 
 def _still_true(c, ref: str, role_id: int) -> bool:
@@ -100,12 +102,14 @@ _sending: set[tuple] = set()                      # 正在补的：定时任务�
 async def _send_notice(r, send) -> bool:
     from . import messaging
     from .buttons import Btn, Rows
-    k = (current_bot(), r["id"])
+    k = (seasonroute.retry_scope(), r["id"])
     if k in _sending:
         return False
     _sending.add(k)
     try:
         with get_conn() as c:
+            if not seasonroute.can_deliver(c, r["id"], notice=True):
+                return False
             if not c.execute("SELECT 1 FROM waiting_notices WHERE id=?", (r["id"],)).fetchone():
                 return False
         saved = json.loads(r["buttons"])

@@ -540,7 +540,8 @@ def load_changelog() -> list[dict]:
 
 def public_changes(changes: list[dict]) -> list[dict]:
     """发给用户的更新说明：去掉 internal（上报频率、重构这类维护改动，用的人感觉不到，作者 2026-11-20 定的不写给用户看）。"""
-    return [{k: v for k, v in c.items() if k not in ("internal", "beta")} for c in changes]     # beta：哪天发到测试端的，只给作者看
+    return [{**{k: v for k, v in c.items() if k not in ("internal", "beta", "repair")},
+             **({"auto": False} if c.get("repair") else {})} for c in changes]     # beta：哪天发到测试端的，只给作者看
 
 
 def notes_from(entry: dict) -> str:
@@ -562,6 +563,7 @@ def main() -> None:
     ap.add_argument("--key", default=str(DEFAULT_KEY), help="签名私钥")
     ap.add_argument("--test-key", action="store_true", help="用临时密钥签名、并把临时公钥打进包里：只给本机测试，不能发布")
     ap.add_argument("--base-url", default=BASE_URL)
+    ap.add_argument("--patch-base", help="沿用正式版安装文件，只做在线更新包")
     ap.add_argument("--out", default=str(ROOT / "release_out"))
     ap.add_argument("--refresh-remote-media", action="store_true", help="重新生成按需下载文件（背景音乐）的清单后退出")
     a = ap.parse_args()
@@ -579,7 +581,14 @@ def main() -> None:
     key, pub = load_key(Path(a.key), a.test_key)
     out = Path(a.out) / (ver + ("-test" if a.test_key else ""))
     site = out / "site"
-    shutil.rmtree(out, ignore_errors=True)
+    if a.patch_base:
+        sys.path.insert(0, str(ROOT / "tools"))
+        import quickpatch
+        previous = json.loads(Path(a.patch_base).read_bytes())
+        quickpatch.validate(previous, ver, rid)
+        out.mkdir(parents=True, exist_ok=False)
+    else:
+        shutil.rmtree(out, ignore_errors=True)
     (site / "downloads").mkdir(parents=True)
     log(f"长日bot {ver}，运行环境 {rid}，平台：{', '.join(plats)}" + ("（测试密钥，不能发布）" if a.test_key else ""))
 
@@ -599,6 +608,23 @@ def main() -> None:
                 "app": {"url": f"downloads/{app_zip.name}", "sha256": app_sha, "signature": sign(key, updater.sign_message(ver, app_sha)),
                         "size": app_zip.stat().st_size},
                 "runtimes": {}, "full": {}}
+
+    if entry and "repair" in entry:
+        reason = entry["repair"]
+        if not isinstance(reason, str) or not 1 <= len(reason.strip()) <= 160:
+            sys.exit("紧急修复请写明原因，限 1 到 160 个字。")
+        permit = updater.repair_message(ver, rid, app_sha, reason)
+        manifest["repair"] = {"reason": reason, "signature": sign(key, permit)}
+        log("本次允许季度中途手动安装，原因是" + reason)
+
+    if a.patch_base:
+        manifest.update(patch=True, installer_version=previous.get("installer_version", previous["version"]),
+                        runtimes=previous["runtimes"], full=previous["full"])
+        for row in manifest["changes"]:
+            if row["version"] == ver:
+                row["patch"] = True
+        (site / "latest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+        return
 
     for plat in plats:
         log(f"\n[{plat}]")

@@ -6,7 +6,6 @@
       <td><form class="i" method="post" action="{{ url_for('room_end', rid=r.id) }}" onsubmit="return confirm('结束这个房间？网页上结束不会通知玩家。')">{{ csrf() }}<button class="linkbtn">结束</button></form></td></tr>
     {% else %}<tr><td colspan="6" class="empty">现在没有进行中的房间。</td></tr>{% endfor %}
   </table></div>
-  <p class="note">玩家在房间群里发「结束约会」、管理员发「强结约会 R号」可以结束并通知大家；这里的「结束」只改状态，不通知。</p>
 {% if live and live_rooms is defined %}
 <details class="panel" style="margin-top:12px"><summary class="btn ghost sm">一键通知</summary>
   <form class="form" method="post" action="{{ url_for('rooms_notify') }}">{{ csrf() }}
@@ -15,7 +14,10 @@
       <div><label for="nh">多少小时</label><input id="nh" type="number" min="0.5" step="0.5" name="hours" value="2" required></div>
       <div class="wide"><label for="nt">通知内容</label><input id="nt" name="text" maxlength="200" value="这个房间已经很久没有动静了，聊完请发「{{ tr('结束约会') }}」，还想继续就接着说吧。" required></div>
     </div>
-    <p class="note">在房间群里发出。QQ 号管着的群要靠监听的 QQ 号发话（并 @ 绑定了 QQ 的参与者），QQ 号没连上或群没绑好就发不了，会告诉你是哪几个。</p>
+    <p class="note">{% if notify_max %}要用 QQ 号发话的房间群，半小时内不超过 {{ notify_max }} 个时，在房间群里一个一个慢慢发，并 @ 绑定了 QQ 的参与者。超过 {{ notify_max }} 个就不让 QQ 号发，改由机器人在玩家的个人群提醒 TA 去看哪几个房间，一人一条。{% else %}要用 QQ 号发话的房间群，一律改由机器人在玩家的个人群提醒 TA 去看哪几个房间，一人一条。{% endif %}<a href="{{ url_for('extensions_page', open='room_notify_max') }}">改这个数</a></p>
     <div class="actions"><button class="btn" type="submit">发送通知</button></div>
   </form></details>
+{% endif %}
+{% if notify_now %}<p class="note" role="status">一键通知正在发，处理了 {{ notify_now[0] }} / {{ notify_now[1] }} 个房间。刷新这一页看进展。</p>
+{% elif notify_last %}<p class="note">上次一键通知（<span class="tabular">{{ notify_last.ts|ts }}</span>）：{{ notify_last.text }}</p>
 {% endif %}

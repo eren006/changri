@@ -1,7 +1,7 @@
 {# 时间线、数量、弧长、本场统计、我的待回共用的样子 #}
 <style>
   .tl-sec{padding:12px 20px}
-  .tl-list{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--bg)}
+  .tl-list{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:20px;overflow:hidden;background:var(--bg)}
   .tl-note{margin:8px 2px 0;font-size:12px;color:var(--mute);line-height:20px}
   /* 时间线：左边时间、中间一条竖线、右边写什么事 / 在哪 / 和谁；进行中的竖线和标签用主色，已结束的收成灰色 */
   .tl-days{padding-top:4px}
@@ -29,7 +29,7 @@
   .tl-num{display:flex;flex-wrap:wrap;gap:2px 16px;font-size:14px;font-variant-numeric:tabular-nums}
   .tl-num b{font-weight:600}
   /* 我的待回：每条下面一行放「没进群」的提醒和按钮 */
-  .td-box{margin:4px 0 2px;padding:8px 12px 2px;border-radius:12px;background:color-mix(in srgb,var(--text) 5%,transparent);font-size:14px;line-height:24px}
+  .td-box{margin:4px 0 2px;padding:8px 12px 2px;border-radius:20px;background:color-mix(in srgb,var(--text) 5%,transparent);font-size:14px;line-height:24px}
   .td-gid{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
   .td-gid b{font-size:16px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:.02em}
   .td-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
@@ -41,9 +41,9 @@
   .td-fold summary{display:flex;align-items:center;min-height:44px;color:var(--mute);font-size:14px;cursor:pointer}
   /* 本场统计、互动、弧长、数量：画面为主。--sb 是第二种颜色（对方、礼物），--sc 第三种（约会） */
   .tl-days{--sa:var(--mine-ink);--sb:color-mix(in srgb,var(--mine-ink) 45%,var(--bg));--sc:color-mix(in srgb,var(--text) 55%,var(--bg));--tint:color-mix(in srgb,var(--mine-ink) 11%,var(--bg))}
-  .st-card{display:block;border:1px solid var(--line);border-radius:16px;background:var(--bg);color:var(--text);text-decoration:none}
+  .st-card{display:block;border:1px solid var(--line);border-radius:20px;background:var(--bg);color:var(--text);text-decoration:none}
   .st-av.avatar{flex:none;width:36px;height:36px;font-size:16px}
-  .st-hero{margin:8px 0 12px;padding:12px 20px;border-radius:12px;background:var(--tint);text-align:center}
+  .st-hero{margin:8px 0 12px;padding:12px 20px;border-radius:20px;background:var(--tint);text-align:center}
   .st-hero h2{margin:2px 0 0;font-size:24px;font-weight:700;line-height:32px;overflow-wrap:anywhere}
   .st-hero p{margin:4px 0 0;font-size:14px;color:var(--mute)}
   .st-medals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
@@ -99,7 +99,7 @@
   .st-net small{overflow-wrap:anywhere}
   /* 数量 */
   .st-quota{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-  .st-q{display:flex;align-items:center;gap:12px;padding:12px;border:1px solid var(--line);border-radius:16px;background:var(--bg)}
+  .st-q{display:flex;align-items:center;gap:12px;padding:12px;border:1px solid var(--line);border-radius:20px;background:var(--bg)}
   .st-q svg{flex:none;width:52px;height:52px} .st-q circle{fill:none;stroke:color-mix(in srgb,var(--text) 9%,transparent);stroke-width:5} .st-q .on{stroke:var(--sa);stroke-linecap:round;transform:rotate(-90deg);transform-origin:center} .st-q.full .on{stroke:var(--tl-red)}
   .st-q.free circle{stroke:none;fill:var(--tint)}
   .st-q span{white-space:nowrap} @media (max-width:350px){.st-q{gap:8px;padding:8px 8px} .st-q svg{width:44px;height:44px}}

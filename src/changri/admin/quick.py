@@ -243,12 +243,15 @@ def pickable() -> dict[str, dict]:
     """「功能」设置框里能加进快速开关的项：开关、数字、选项（大段文字不行）。key → field_view 那一套 + card（在哪张卡片）。"""
     from .common import HIDDEN_FIELDS, SECTIONS, field_view, group_card
     out = {}
+    from changri.core.db import DIAGNOSTICS
+    from changri.core.seasonwork import extra_keys
+    multi = bool(extra_keys())
     for group, items in SECTIONS:
         card = group_card(group)
         if not card:
             continue
         for k, (lab, default) in items.items():
-            if k in HIDDEN_FIELDS:
+            if k in HIDDEN_FIELDS or (multi and (k in DIAGNOSTICS or k == "room_notify_max")):
                 continue
             f = field_view(k, lab, default, get_config(k, default))
             if f["kind"] in ("bool", "number", "choice"):

@@ -42,7 +42,7 @@ def count() -> int:
         return conn.execute("SELECT COUNT(*) FROM web_users").fetchone()[0]
 
 
-def create_user(username: str, password: str, role: str = "admin", note: str = "") -> tuple[bool, str]:
+def create_user(username: str, password: str, role: str = "admin", note: str = "", *, quarters=None) -> tuple[bool, str]:
     """role='owner' 只在首次安装时用；库里始终只有一个主账号。"""
     err = validate(username, password)
     if err:
@@ -56,10 +56,13 @@ def create_user(username: str, password: str, role: str = "admin", note: str = "
             return False, "主账号已经存在。"
         conn.execute("INSERT INTO web_users(username, password_hash, role, note, created_ts) VALUES(?,?,?,?,?)",
                      (username, hashed, role, note[:30], int(time.time())))
+        if quarters is not None:
+            from . import quarter_access
+            quarter_access.save(conn, conn.execute("SELECT last_insert_rowid()").fetchone()[0], quarters)
     return True, ""
 
 
-def generate_admin(note: str = "") -> tuple[str, str]:
+def generate_admin(note: str = "", *, quarters=None) -> tuple[str, str]:
     """主账号一键生成一个管理员账号：随机账号名和密码，只在生成这一刻能看到密码。"""
     with get_conn() as conn:
         while True:
@@ -67,7 +70,7 @@ def generate_admin(note: str = "") -> tuple[str, str]:
             if not conn.execute("SELECT 1 FROM web_users WHERE username=?", (username,)).fetchone():
                 break
     password = new_password()
-    ok, err = create_user(username, password, "admin", note)
+    ok, err = create_user(username, password, "admin", note, quarters=quarters)
     if not ok:
         raise RuntimeError(err)
     return username, password

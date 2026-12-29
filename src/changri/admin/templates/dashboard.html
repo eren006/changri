@@ -250,7 +250,7 @@ a.tile:active{transform:scale(.97)}
   </div>
 </details>
 
-<details class="card dcard" id="errors">
+{% if not quarters or can_parallel %}<details class="card dcard" id="errors">
   <summary><span class="ico {{ 'c-red' if err_serious else 'c-gray' }}" aria-hidden="true">{{ icon('bell') }}</span>
     <div class="tx"><b>报错日志</b><span>{% if err_serious %}{{ err_serious }} 条报错{% if err_notices %}，{{ err_notices }} 条提醒{% endif %}{% elif err_notices %}一切正常，{{ err_notices }} 条提醒{% else %}一切正常{% endif %}</span></div>
     <span class="badge{{ ' bad' if err_serious }}">{{ err_serious }}</span><i class="chev" aria-hidden="true"></i></summary>
@@ -275,7 +275,7 @@ a.tile:active{transform:scale(.97)}
   </div>
 </details>
 
-<details class="card dcard" id="notice" >
+{% endif %}<details class="card dcard" id="notice" >
   <summary><span class="ico c-blue" aria-hidden="true">{{ icon('users') }}</span>
     <div class="tx"><b>长日bot 交流群</b><span>QQ 群 {{ NOTICE_GROUP }} · 遇到问题来问，新版本、维护通知也发在这里</span></div>
     <i class="chev" aria-hidden="true"></i></summary>
@@ -305,7 +305,7 @@ a.tile:active{transform:scale(.97)}
   </form>
 </dialog>
 <style>
-.cq{border:1px solid var(--card-line);border-radius:12px;background:var(--surface);color:var(--ink);padding:16px 24px;width:min(440px,calc(100vw - 32px));box-shadow:0 24px 60px -20px rgb(0 0 0 / .45)}
+.cq{border:1px solid var(--card-line);border-radius:20px;background:var(--surface);color:var(--ink);padding:16px 24px;width:min(440px,calc(100vw - 32px));box-shadow:0 24px 60px -20px rgb(0 0 0 / .45)}
 .cq::backdrop{background:rgb(10 10 25 / .45)}
 .cq h2{font:700 20px/28px var(--sans);margin:0 0 8px}
 .cq p{margin:0 0 8px}

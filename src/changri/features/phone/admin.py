@@ -1,9 +1,9 @@
 """设置平台 · 小手机。由 changri.admin.create_app 调用 register(app, login_required) 挂上路由（路由名不变，模板里的 url_for 照常用）。"""
 import json
 import time
-from flask import flash, redirect, render_template, request, url_for
+from flask import abort, flash, session, redirect, render_template, request, url_for
 from changri.core import extensions as ext_core, netcheck, outage, phonecodes, roles as roles_core
-from changri.core import phonebgm as _bgm
+from changri.core import phonebgm as _bgm, seasonphone
 from changri.core.db import current_bot, get_config, set_config
 
 
@@ -11,6 +11,30 @@ def _sync_ext(on: bool) -> None:
     """「扩展」页的小手机卡片跟着这里变（两边是同一个开关：这个机器人的 phone_enabled）。"""
     if ext_core.is_enabled("phone") != on:
         ext_core.set_enabled("phone", on)
+
+
+def _apply_port(port, base):
+    from changri.core import phoneserver
+    from changri.core.db import list_bot_ids
+    old = get_config(phoneserver.PORT_KEY, "")
+    if old == str(int(port)):
+        return base
+    shared = bool(seasonphone.keys() or len(list_bot_ids(False)) > 1)
+    if shared:
+        if not session.get("owner") or request.form.get("_shared") != "yes":
+            abort(403)
+        if request.form.get("_port_before") != old:
+            flash("其他人刚改过连接设置，请刷新后再试。", "error")
+            return None
+    try:
+        if shared:
+            phoneserver.set_port(int(port), expected=old)
+        else:
+            phoneserver.set_port(int(port))
+    except Exception:
+        flash("有些季度的网址没能一起保存，请核对小手机连接设置后再试。", "error")
+        return None
+    return phoneserver.retarget(base, int(port)) if old else base
 
 
 def register(app, login_required):
@@ -29,7 +53,7 @@ def register(app, login_required):
             theme = json.loads(get_config("phone_theme_config", "") or "{}")
         except ValueError:
             theme = {}
-        return render_template("phone.html", port=port, admin_port=_config.admin_port(), lights=netcheck.lights(port, last), last=last, codes=phonecodes.listing(),
+        return render_template("phone.html", saved_port=get_config(phoneserver.PORT_KEY, ""), port=port, admin_port=_config.admin_port(), lights=netcheck.lights(port, last), last=last, codes=phonecodes.listing(),
                                base=get_config("phone_base_url", ""), enabled=get_config("phone_enabled", "0") == "1",
                                paused=get_config("phone_paused", "0") == "1",
                                stuck=bool(phoneserver.phone_bots()) and not phoneserver.running(),   # 开着却没在接人：页面最上面出红框 + 重新打开按钮
@@ -81,7 +105,7 @@ def register(app, login_required):
         phonecodes.code_for_role(role_id)
         tok = _sec.token_urlsafe(24)
         set_config(f"phone_as:{tok}", f"{role_id}|{int(_time.time()) + 60}")
-        return redirect(f"{base}/p/as/{tok}?b={current_bot()}")          # b=：共用端口时让小手机知道是哪个机器人
+        return redirect(f"{base}{seasonphone.prefix()}/p/as/{tok}?b={current_bot()}")          # b=：共用端口时让小手机知道是哪个机器人
 
     @app.post("/phone/open-admin")
     @login_required
@@ -95,7 +119,7 @@ def register(app, login_required):
             return redirect(url_for("phone_page"))
         tok = _sec.token_urlsafe(24)
         set_config(f"phone_admin:{tok}", str(int(_time.time()) + 60))
-        return redirect(f"{base}/p/admin/enter/{tok}?b={current_bot()}")
+        return redirect(f"{base}{seasonphone.prefix()}/p/admin/enter/{tok}?b={current_bot()}")
 
     @app.post("/phone/admin-link")
     @login_required
@@ -110,7 +134,7 @@ def register(app, login_required):
         tok = _sec.token_urlsafe(24)
         set_config(f"phone_admin:{tok}", str(int(_time.time()) + 600))
         flash("管理员链接（10 分钟内、只能用一次，别发给玩家）。复制到恋综专属 App 的「App 设置 → 管理员入口」：")
-        flash(f"{base}/p/admin/enter/{tok}?b={current_bot()}")
+        flash(f"{base}{seasonphone.prefix()}/p/admin/enter/{tok}?b={current_bot()}")
         return redirect(url_for("phone_page"))
 
     @app.post("/phone/enable")
@@ -126,7 +150,9 @@ def register(app, login_required):
         if base and not base.startswith(("http://", "https://")):
             flash("网址要以 http:// 或 https:// 开头", "error")
             return redirect(url_for("phone_page"))
-        phoneserver.set_port(int(port))
+        base = _apply_port(port, base)
+        if base is None:
+            return redirect(url_for("phone_page"))
         ip = netcheck.public_ip_cached()
         set_config("phone_base_url", base or (f"http://{ip}:{port}" if ip else ""))
         set_config("phone_https", "1" if base.startswith("https://") else "0")
@@ -161,7 +187,9 @@ def register(app, login_required):
             flash("网址要以 http:// 或 https:// 开头", "error")
             return redirect(url_for("phone_page"))
         old_port, old_on = str(phoneserver.port()), get_config("phone_enabled", "0")
-        phoneserver.set_port(int(port))          # 所有机器人共用这个端口
+        base = _apply_port(port, base)
+        if base is None:
+            return redirect(url_for("phone_page"))
         set_config("phone_base_url", base)
         on = "1" if f.get("phone_enabled") else "0"
         if on != old_on:                         # 只是改了别的设置、开关没动的，不算管理员自己开的

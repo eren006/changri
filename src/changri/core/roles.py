@@ -10,6 +10,7 @@ import secrets
 import sqlite3
 import time
 
+from . import seasonplayer
 from .db import get_conn, get_int
 
 NAME_MAX = 20
@@ -50,8 +51,11 @@ def _valid_name(name: str) -> bool:
 ROOM_GROUP_MSG = "这个群是约会用的备用群，不能当个人群。请自己另建一个群，把机器人拉进去再发。"
 
 
+@seasonplayer.serialized
 def create_role(name: str, bot_id: str, group_openid: str, member_openid: str, real_gid: str = "") -> tuple[bool, str]:
     """在某个群里创建角色，这个群自动成为主群（个人群）。real_gid 可不填，只是标签。"""
+    if seasonplayer.taken(member_openid):
+        return False, seasonplayer.BUSY
     why = name_problem(name)
     if why:
         return False, why
@@ -94,6 +98,7 @@ def create_role(name: str, bot_id: str, group_openid: str, member_openid: str, r
             "INSERT INTO role_groups(role_id, bot_id, group_openid, real_gid, member_openid, kind, created_ts) VALUES(?,?,?,?,?,'main',?)",
             (cur.lastrowid, bot_id, group_openid, real_gid, member_openid, now),
         )
+        seasonplayer.remember(conn, member_openid)
     return True, f"角色「{name}」创建好了，这个群就是你的个人群。"
 
 
@@ -134,6 +139,7 @@ def find_group_binding(bot_id: str, group_openid: str):
 QQ_TAKEN = "这个 QQ 号已经认在别人名下了。如果真是你的号（比如换了个人群、换了号认），请找管理员在后台「QQ 小号与群号组（双骰）」页里先解绑，再来绑。"
 
 
+@seasonplayer.serialized
 def bind_qq(role_id: int, qq: str, force: bool = False) -> str:
     """把一个真实 QQ 号认到这个角色的主人名下：按「人」认，之后这个人建的新角色也自动算他的；永久保存，后台可看可删。
     返回空串表示成功。"""
@@ -149,9 +155,12 @@ def bind_qq(role_id: int, qq: str, force: bool = False) -> str:
             return "没有这个角色"
         if not row["member_openid"]:
             return "这个角色还没有认群，先在它的个人群里发「认群 码」再绑 QQ"
+        if seasonplayer.taken(row["member_openid"], qq):
+            return seasonplayer.BUSY
         old = conn.execute("SELECT member_openid FROM person_qq WHERE qq=?", (qq,)).fetchone()
         if old and old["member_openid"] != row["member_openid"] and not force:     # force：管理员在后台改绑      # 不能把别人认过的号改到自己名下（以前会静默覆盖：对方说话就算成你的）
             return QQ_TAKEN
+        seasonplayer.reserve(conn, row["member_openid"], qq)
         conn.execute("INSERT INTO person_qq(qq, member_openid, created_ts) VALUES(?,?,?) "
                      "ON CONFLICT(qq) DO UPDATE SET member_openid=excluded.member_openid", (qq, row["member_openid"], int(time.time())))
     return ""
@@ -176,6 +185,10 @@ def qq_bindings() -> list[dict]:
 
 def unbind_qq(qq: str) -> bool:
     with get_conn() as conn:
+        if seasonplayer.keys() and conn.execute(
+                "SELECT 1 FROM person_qq q JOIN roles r ON r.member_openid=q.member_openid WHERE q.qq=? AND r.is_npc=0",
+                (qq,)).fetchone():
+            seasonplayer.reserve(conn, qq=qq)
         return conn.execute("DELETE FROM person_qq WHERE qq=?", (qq,)).rowcount > 0
 
 
@@ -310,6 +323,7 @@ def pending_code(role_id: int):
                             "ORDER BY expires_ts DESC LIMIT 1", (role_id, int(time.time()))).fetchone()
 
 
+@seasonplayer.serialized
 def consume_bind_code(code: str, bot_id: str, group_openid: str, member_openid: str) -> tuple[bool, str]:
     """在群里用认群码：把这个群的 openid 绑到对应角色的个人群上（已有就替换）。"""
     now = int(time.time())
@@ -323,6 +337,8 @@ def consume_bind_code(code: str, bot_id: str, group_openid: str, member_openid: 
         if not row:
             return False, "认群码不对或已过期。"
         role = conn.execute("SELECT name, is_npc FROM roles WHERE id=?", (row["role_id"],)).fetchone()
+        if not role["is_npc"] and seasonplayer.taken(member_openid):
+            return False, seasonplayer.BUSY
         if sp and not role["is_npc"]:                       # 公告群 / 后台群 / 水群 / 戏群：大家都在，不能当玩家的个人群（短信、手机码会发到这里）；
             return False, f"这个群是{sp}，不能当个人群。请自己另建一个群，把机器人拉进去再发。"   # NPC 照旧可以（工作人员常在后台群一起扮 NPC）
         here = conn.execute(
@@ -339,6 +355,8 @@ def consume_bind_code(code: str, bot_id: str, group_openid: str, member_openid: 
             if mine:      # 同一个人在同一个群里扮两个 NPC：群里发指令时分不清是哪一个在说话
                 return False, f"你在这个群里已经扮着「{mine['name']}」了。同一个人在同一个群里只能认一个 NPC，另一个请换个群认。"
         # 后台建的 NPC 本来没有主人：谁来认群，谁就是它的主人（绑 QQ、认人都按主人走）
+        if not role["is_npc"]:
+            seasonplayer.remember(conn, member_openid)
         conn.execute("UPDATE roles SET member_openid=? WHERE id=? AND member_openid=''", (member_openid, row["role_id"]))
         if row["slot_id"]:  # 后台登记的群位：补上 openid，换上登记的新群号
             conn.execute(
@@ -390,6 +408,14 @@ def delete_role(role_id: int) -> dict | None:
                     "DELETE FROM forum_images WHERE role_id=?",
                     "UPDATE wishes SET taker_id=NULL WHERE taker_id=?"):
             conn.execute(sql, (role_id,))
+        if not role["is_npc"] and seasonplayer.keys():
+            seasonplayer.reserve(conn, role["member_openid"])
+            for member, number in conn.execute(
+                    "SELECT member_openid,qq FROM person_qq WHERE member_openid=? "
+                    "UNION SELECT member_openid,qq FROM role_extra_accounts WHERE role_id=? "
+                    "UNION SELECT member_openid,'' FROM role_groups WHERE role_id=?",
+                    (role["member_openid"], role_id, role_id)):
+                seasonplayer.reserve(conn, member, number)
         conn.execute("DELETE FROM roles WHERE id=?", (role_id,))
         qqs = 0
         if role["member_openid"] and not conn.execute("SELECT 1 FROM roles WHERE member_openid=?", (role["member_openid"],)).fetchone():

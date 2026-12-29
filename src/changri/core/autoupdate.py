@@ -123,6 +123,8 @@ def decide(info: dict, now: float | None = None, data_dir: Path | None = None) -
     data_dir = data_dir or DATA_DIR
     if not enabled():
         return False, "主人关了自动更新"
+    if updater.paused():
+        return False, "已暂停自动更新"
     if not info.get("newer"):
         return False, "已经是最新版本"
     pend = info.get("pending") or []
@@ -135,6 +137,8 @@ def decide(info: dict, now: float | None = None, data_dir: Path | None = None) -
     from .db import get_config
     if get_config("update_skip", "") == info["version"]:
         return False, "主人选了这个版本先不更新"
+    if info.get("gray"):
+        return True, "空闲时安装灰度版"
     if info.get("beta"):
         return True, "这台机器在测试名单里，测试版在空闲时段自动装"
     if len(pend) >= behind_limit():
@@ -357,6 +361,9 @@ async def post_check(started: float, sleep=None) -> str:
     bad = [] if bots_ok(pending) or _qq_refused(started) else [f"机器人没全连上（更新前 {pending['bots_online']} 个在线）"]
     loop = asyncio.get_running_loop()
     bad += await loop.run_in_executor(None, check_once, pending, started)
+    if pending.get("protected"):
+        from . import repair
+        await loop.run_in_executor(None, repair.compare, DATA_DIR, pending)
     if bad:
         updater.request_rollback("；".join(bad))
         return "没通过：" + "；".join(bad)
@@ -464,7 +471,13 @@ def maybe_update(snap: dict, now: float | None = None) -> str:
     ok, _why = decide(info, now)
     if not ok or pre_check(info, now):
         return ""
-    res = updater.update_now(extra={**snap, "auto": True})
+    from .updateguard import SeasonBusy
+    try:
+        res = updater.update_now(extra={**snap, "auto": True})
+    except SeasonBusy:
+        return ""
+    if res.get("protected"):
+        return res["to"]
     from .db import set_config
     set_config("update_latest", "")
     (DATA_DIR / "update_failed.txt").unlink(missing_ok=True)

@@ -136,7 +136,7 @@
     var CSRF = {{ csrf()|tojson }};
     var supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
     var btn = document.getElementById('pushToggle'), test = document.getElementById('pushTest'), msg = document.getElementById('pushMsg');
-    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/p/sw.js', { scope: '/p/' }).catch(function () {});
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('{{ request.script_root }}/p/sw.js', { scope: '{{ request.script_root }}/p/' }).catch(function () {});
     var standalone = (window.navigator.standalone === true) || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
     var ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     function say(t) { msg.textContent = t; }
@@ -162,21 +162,21 @@
     btn.addEventListener('click', function () {
       btn.disabled = true;
       if (btn.dataset.on) {
-        current().then(function (sub) { if (!sub) return; var ep = sub.endpoint; return sub.unsubscribe().then(function () { return post('/p/push/unsubscribe', { endpoint: ep }); }); })
+        current().then(function (sub) { if (!sub) return; var ep = sub.endpoint; return sub.unsubscribe().then(function () { return post('{{ request.script_root }}/p/push/unsubscribe', { endpoint: ep }); }); })
           .then(function () { btn.disabled = false; refresh(); });
         return;
       }
       Notification.requestPermission().then(function (perm) {
         if (perm !== 'granted') { btn.disabled = false; refresh(); return; }
-        return fetch('/p/push/key', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (k) {
+        return fetch('{{ request.script_root }}/p/push/key', { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (k) {
           if (!k.ok) throw new Error(k.msg || '暂时开不了');
           return navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(k.key) }); });
-        }).then(function (sub) { var j = sub.toJSON(); return post('/p/push/subscribe', { endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth }); })
+        }).then(function (sub) { var j = sub.toJSON(); return post('{{ request.script_root }}/p/push/subscribe', { endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth }); })
           .then(function (r) { btn.disabled = false; refresh(); if (!r.ok) say('❌ ' + (r.msg || '开启失败')); })
           .catch(function (e) { btn.disabled = false; refresh(); say('❌ 开启失败：' + (e && e.message ? e.message : e)); });
       });
     });
-    test.addEventListener('click', function () { post('/p/push/test').then(function (r) { say((r.ok ? '✓ ' : '❌ ') + (r.msg || '')); }); });
+    test.addEventListener('click', function () { post('{{ request.script_root }}/p/push/test').then(function (r) { say((r.ok ? '✓ ' : '❌ ') + (r.msg || '')); }); });
     refresh();
   })();
 </script>

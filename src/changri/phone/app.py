@@ -70,12 +70,14 @@ def _serve_media_fallback(app: Flask) -> None:
 
 def create_phone_app(secret_key: str) -> Flask:
     app = Flask(__name__, template_folder=str(HERE / "templates"), static_folder=str(HERE / "static"), static_url_path="/p/static")
+    from changri.core import repair
+    repair.web(app, "/p/health")
     _serve_media_fallback(app)
     app.config["MAX_CONTENT_LENGTH"] = 16 * 1024 * 1024        # 短信带图片：上传大小的硬上限，单张具体上限在设置里（msgimages）
     app.secret_key = secret_key
     app.permanent_session_lifetime = timedelta(days=30)   # QQ 内置浏览器关掉页面就丢「会话 cookie」，放得久了再点会 CSRF 失败；存 30 天
     app.jinja_env.globals["csrf"] = lambda: _csrf()
-    app.jinja_env.globals["bot_tag"] = lambda: (_current_bot() or "")[-6:]   # 本机草稿的键：所有机器人共用一个网址，要分开
+    app.jinja_env.globals["bot_tag"] = lambda: request.script_root + (_current_bot() or "")[-6:]   # 本机草稿的键：所有机器人共用一个网址，要分开
     app.jinja_env.globals["phone_themes"] = PHONE_THEMES
     from changri.core.textutil import next_day_mark
     app.jinja_env.globals.update(tr=tr, kind_name=kind_name, chat_name=chat_name, shown_desc=specials.shown_desc)
@@ -163,6 +165,10 @@ def create_phone_app(secret_key: str) -> Flask:
         return make_send()
 
     def page(template: str, **ctx):
+        from changri.core import seasonphone, season
+        if template == "inbox.html" and seasonphone.keys():
+            live = season.running() or (season.latest_ended() if season.phase() == "ended" else None)
+            ctx["quarter_name"] = live["name"] if live else ""
         ctx.setdefault("skin", _skin())
         ctx.setdefault("comm_paused", phonegate.comm_paused())
         ctx.setdefault("msg_paused", phonegate.msg_paused())
@@ -248,7 +254,7 @@ def create_phone_app(secret_key: str) -> Flask:
         except Exception:  # noqa: BLE001 连外观都读不出来：退回一张最简单的页
             resp = make_response(f'<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
                                  f'<body style="font:17px/1.7 system-ui,sans-serif;padding:40px 24px;text-align:center">'
-                                 f'<p>{msg}</p><p><a href="/p" style="font-size:18px">返回小手机</a></p></body>')
+                                 f'<p>{msg}</p><p><a href="{request.script_root}/p" style="font-size:18px">返回小手机</a></p></body>')
         resp.status_code = code
         return resp
 
@@ -280,12 +286,13 @@ def create_phone_app(secret_key: str) -> Flask:
 
     @app.before_request
     def guard():
-        if get_config("phone_enabled", "0") != "1" and not request.path.startswith("/p/static"):
+        if (get_config("phone_enabled", "0") != "1" and not request.path.startswith("/p/static")
+                and not (request.endpoint == "entry" and request.environ.get("changri.quarter_login"))):
             abort(404)
         if (get_config("phone_https", "0") == "1" and request.scheme == "http" and _base_url().startswith("https://")
                 and request.path != "/p/health"):
             # 直接打开了 http 端口：跳到 https 网址（https 端口和 http 端口不是同一个，不能只换协议头）
-            return redirect(_base_url() + request.full_path.rstrip("?"), 302)
+            return redirect(_base_url() + request.script_root + request.full_path.rstrip("?"), 302)
         if request.method == "POST" and not secrets.compare_digest(request.form.get("_csrf", ""), session.get("csrf", "-")):
             abort(400)
         if request.method == "POST" and request.path.startswith(("/p/me", "/p/push", "/p/r/")) and readonly():
@@ -316,7 +323,8 @@ def create_phone_app(secret_key: str) -> Flask:
     @app.route("/p", methods=["GET", "POST"])
     @app.route("/p/", methods=["GET", "POST"])
     def entry():
-        if request.method == "GET" and current():
+        landing = request.environ.get("changri.quarter_login")
+        if request.method == "GET" and not landing and not request.args.get("choose") and current():
             return redirect(url_for("inbox"))
         error = ""
         if request.method == "POST":
@@ -326,6 +334,32 @@ def create_phone_app(secret_key: str) -> Flask:
                 error = f"输错太多次了，请 {int((until - time.time()) // 60) + 1} 分钟后再试"
             else:
                 code = request.form.get("code", "").strip().upper()
+                from changri.core import seasonphone, phoneserver
+                if not request.script_root and seasonphone.keys():
+                    # 通用入口沿用原登录校验和限次。只按唯一激活码进入，专属链接绝不改投。
+                    targets = seasonphone.code_targets(code, phoneserver.phone_bots())
+                    if len(targets) > 1:
+                        _fails[ip] = (n + 1, time.time() + LOCK_SECONDS)
+                        return page("entry.html", error="这个码对应多个季度，请从本季的专属链接进入。")
+                    if targets and targets[0][1]:
+                        from changri.core import db
+                        bid, key = targets[0]
+                        with db.use_bot(bid), seasonphone.scope(key):
+                            role = phonecodes.role_for_code(code)
+                            secure = get_config("phone_https", "0") == "1"
+                            if not role or (secure and request.scheme != "https"):
+                                return page("entry.html", error="请从本季的专属链接进入小手机。")
+                            ts = int(time.time())
+                            sig = _sign(phoneserver._bot_app(bid).secret_key, role["id"], code, ts)
+                            resp = redirect(seasonphone.prefix() + "/p/me")
+                            resp.set_cookie("q_" + key + "_" + _cookie(), f"{role['id']}.{code}.{ts}.{sig}",
+                                            max_age=MAX_AGE, path="/p", httponly=True, samesite="Lax", secure=secure)
+                            resp.delete_cookie("q_" + key + "_" + AS_COOKIE, path="/p")
+                            _fails.pop(ip, None)
+                            return resp
+                if landing:
+                    _fails[ip] = (n + 1, time.time() + LOCK_SECONDS)
+                    return page("entry.html", error="没找到这个季度的角色，请核对激活码，或用本季的专属链接进入。")
                 role = phonecodes.role_for_code(code)
                 if role:
                     _fails.pop(ip, None)
@@ -1557,12 +1591,12 @@ self.addEventListener('notificationclick', function (e) {
         subs = webpush.subs_of(role["id"])
         if not subs:
             return _mjson(False, "这台设备还没开启提醒")
-        ok = sum(1 for s in subs if webpush.send(s, {"title": _skin()["words"]["brand"], "body": "测试通知：能看到这条，说明提醒已经通了", "url": "/p/me", "tag": "phone-test"}))
+        ok = sum(1 for s in subs if webpush.send(s, {"title": _skin()["words"]["brand"], "body": "测试通知：能看到这条，说明提醒已经通了", "url": request.script_root + "/p/me", "tag": "phone-test"}))
         return _mjson(bool(ok), "已发出，几秒内应该会弹出" if ok else "发送失败，稍后再试")
 
     @app.route("/p/manifest.json")
     def manifest():
-        return jsonify({"name": _skin()["words"]["brand"], "short_name": "小手机", "start_url": "/p/me", "scope": "/p/", "display": "standalone",
+        return jsonify({"name": _skin()["words"]["brand"], "short_name": "小手机", "start_url": request.script_root + "/p/me", "scope": request.script_root + "/p/", "display": "standalone",
                         "background_color": "#ffffff", "theme_color": "#ffffff",
                         "icons": [{"src": "/p/icon-192.png", "sizes": "192x192", "type": "image/png"}, {"src": "/p/icon-512.png", "sizes": "512x512", "type": "image/png"}]})
 

@@ -41,6 +41,10 @@ def folder() -> Path:
     bid = _db.current_bot()
     if not bid or _db.LEGACY_SINGLE:
         return _shared_dir()
+    from . import seasonwork, seasonstore
+    key = seasonwork.current_key()
+    if key:
+        return seasonstore._path(key).parent / "ext_data"
     _split_shared()
     return _db.BOTS_DIR / bid / "ext_data"
 

@@ -1,0 +1,30 @@
+{% import "_rpg_icons.html" as ic %}
+{% macro cancel() %}<button class="btn ghost" type="button" onclick="this.closest('details').open=false">取消</button>{% endmacro %}
+<section id="binds">
+  <div class="sec-head keep"><h2>{% if quarters %}{{ this_quarter.name }} · {% endif %}已绑定的玩家<span class="n">{{ (binds|length) }} 个</span></h2>
+    <span class="btns"><details class="panel"><summary class="btn">{{ ic.plus() }}手动绑定</summary>
+      <form class="form" method="post" action="{{ url_for('qqlink_bind') }}">{{ csrf() }}
+        <div class="fields">
+          <div><label>角色</label><input type="text" name="role" list="rolenames" placeholder="角色名"></div>
+          <div><label>QQ 号</label><input type="text" name="qq" placeholder="5 到 10 位数字" inputmode="numeric"></div>
+        </div>
+        <datalist id="rolenames">{% for n in role_names %}<option value="{{ n }}">{% endfor %}</datalist>
+        <p class="note">请核对角色和本人的 QQ 号。绑定后，长日才能认出谁已到场、谁在房间群里发言。</p>
+        <div class="actions"><button class="btn" type="submit">绑定</button>{{ cancel() }}</div>
+      </form></details></span></div>
+  <p class="note">{% if quarters %}这里显示「{{ this_quarter.name }}」的玩家。绑定或解除前，请先核对季度、角色和 QQ 号。{% else %}绑定后，同一位玩家新建的角色和跑团卡也会算在本人名下。{% endif %}玩家也可以在自己的个人群里发送「绑定QQ 你的QQ号」。</p>
+  <div class="rowlist">
+    {% set seen = [] %}
+    {% for b in binds %}{% set _ = seen.append(b.qq) %}
+    <div class="row"><div class="nm"><b class="tabular">{{ b.qq }}</b>
+        <div class="muted">恋综：{{ b.roles|join('、') or '还没有角色' }} · 跑团：{% for t in trpg_binds if t.qq == b.qq %}{{ t.player }}{% if t.cards %}（{{ t.cards|join('、') }}）{% endif %}{% else %}—{% endfor %}</div></div>
+      <form method="post" action="{{ url_for('qqlink_unbind', qq=b.qq) }}" onsubmit="return confirm('确定要解除这个 QQ 号的绑定吗？')">{{ csrf() }}<button class="linkbtn">解除</button></form></div>
+    {% endfor %}
+    {% for t in trpg_binds if t.qq not in seen %}
+    <div class="row"><div class="nm"><b class="tabular">{{ t.qq }}</b>
+        <div class="muted">恋综：— · 跑团：{{ t.player }}{% if t.cards %}（{{ t.cards|join('、') }}）{% endif %}</div></div>
+      <form method="post" action="{{ url_for('qqlink_unbind', qq=t.qq) }}" onsubmit="return confirm('确定要解除这个 QQ 号的绑定吗？')">{{ csrf() }}<button class="linkbtn">解除</button></form></div>
+    {% endfor %}
+    {% if not binds and not trpg_binds %}<p class="empty">还没有人绑定。</p>{% endif %}
+  </div>
+</section>

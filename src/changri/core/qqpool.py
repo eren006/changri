@@ -29,12 +29,14 @@ def save_conf(url: str, token: str | None, on: bool) -> str:
 # ---------- QQ 号连接：一个机器人可以连多个 QQ 号 ----------
 
 def links() -> list[dict]:
-    with get_conn() as conn:
+    from . import seasonpool
+    with seasonpool.root(), get_conn() as conn:
         return [dict(r) for r in conn.execute("SELECT * FROM qq_links ORDER BY id")]
 
 
 def get_link(link_id: int) -> dict | None:
-    with get_conn() as conn:
+    from . import seasonpool
+    with seasonpool.root(), get_conn() as conn:
         r = conn.execute("SELECT * FROM qq_links WHERE id=?", (link_id,)).fetchone()
     return dict(r) if r else None
 
@@ -143,7 +145,8 @@ def _other_bots():
         if not b or b == me or not workspace_path(b).exists():
             continue
         name = ((botconf.get_account(b) or {}).get("note") or "").strip() or b
-        with use_bot(b):
+        from . import seasonpool
+        with seasonpool.root(), use_bot(b):
             yield name, {ln["id"] for ln in links() if ln["enabled"]}
 
 
@@ -279,6 +282,9 @@ def _try_link(bot: str, now: float) -> str:
 
 def note_heard(gid: str, text: str) -> str:
     """QQ 号听到池里某个群的一句话。这个群还没关联时记下来，试着配对。"""
+    from .seasonroute import keys_for_bot
+    if keys_for_bot():  # 多季不能凭相同聊天内容猜测群归属
+        return ""
     with get_conn() as conn:
         row = conn.execute("SELECT group_openid, kind FROM qq_groups WHERE gid=?", (str(gid),)).fetchone()
     if not row or row["group_openid"] or row["kind"] == "room" or not _squash(text):
@@ -291,7 +297,8 @@ def note_heard(gid: str, text: str) -> str:
 
 def note_official(group_openid: str, text: str) -> str:
     """官方机器人收到一条群消息。这个群还没对上池里的群时记下来，试着配对。"""
-    if not group_openid or not _squash(text):
+    from .seasonroute import keys_for_bot
+    if keys_for_bot() or not group_openid or not _squash(text):
         return ""
     with get_conn() as conn:
         if conn.execute("SELECT 1 FROM qq_groups WHERE group_openid=?", (group_openid,)).fetchone():
@@ -316,10 +323,16 @@ def save_skip(text: str) -> None:
 def add_rooms(bot_id: str, text: str, set_name: str = "", link_id: int = 0) -> tuple[int, list[str]]:
     """批量加「房间群」：一行一个群号（空格、逗号也行）。放进群池后，约会房间会随机领到其中一个，并自动改群名；官方机器人不进群，一言不发。
     返回 (加了几个, 没加成的原因)。"""
-    from . import pool
+    from . import pool, seasonpool
+    if seasonpool.active() and seasonpool.seasonwork.current_key():
+        with seasonpool.seasonwork.scope():
+            return add_rooms(bot_id, text, set_name, link_id)
     ok, bad = 0, []
     for gid in re.split(r"[\s,，、;；]+", text.strip()):
         if not gid:
+            continue
+        if seasonpool.is_loan(gid):
+            bad.append(f"{gid} 正在另一季使用，请等清场后再调整。")
             continue
         err = add_group(gid, "", "room", link_id)
         if err and err != ALREADY:
@@ -431,7 +444,11 @@ def _unmove(pool_id: int) -> None:
 
 def join_set(bot_id: str, gid: str, set_name: str, link_id: int = 0) -> str:
     """把一个群加进某个群号组（没有这个组就新建）。已经在别的组，就挪过来。返回空串表示成功，否则是原因。"""
-    from . import pool
+    from . import pool, seasonpool
+    if seasonpool.active():
+        row = pool.is_pool_group(bot_id, pool.QQ_PREFIX + gid)
+        if row and row["state"] != "free":
+            return "这个群正在使用或等待清场，请等清场完成后再调整。"
     set_name = set_name.strip()
     if not set_name or len(set_name) > 20:
         return "群号组名字要 1 到 20 个字"
@@ -498,6 +515,17 @@ def rename_set(bot_id: str, old: str, new: str) -> str:
         return ""
     if new in names:
         return f"已经有叫「{new}」的群号组了，名字不能重复"
+    from . import seasonpool
+    if seasonpool.active():
+        with seasonpool._locked() as (c, _):
+            if c.execute("SELECT 1 FROM pool_groups WHERE set_name=? AND state!='free'",(old,)).fetchone():
+                return "有群还没清场，请先等清场完成再改名。"
+            c.execute("UPDATE pool_groups SET set_name=? WHERE set_name=? AND group_openid LIKE 'qq:%'", (new, old))
+            pins = seasonpool._read(c, seasonpool.PINS)
+            if old in pins:
+                pins[new] = pins.pop(old)
+                seasonpool._write(c, seasonpool.PINS, pins)
+        return ""
     with get_conn() as conn:
         for g in pool.all_groups():
             if g["bot_id"] == bot_id and pool.is_qq_only(g) and g["set_name"] == old:

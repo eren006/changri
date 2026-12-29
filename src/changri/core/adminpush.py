@@ -116,6 +116,9 @@ def notes(seen: dict, st: dict, now: float) -> list[tuple[str, str]]:
         if k not in opened:
             told[k] = now
             fresh.append(i["text"])
+            if k.startswith("pool:") and k.count(":") == 2 and path == "/m":
+                _, bot, key = k.split(":")
+                path = f"/b/{bot}/" + ("m?selected=1" if key == "original" else f"q/{key}/m")
             if i["level"] == "bad":
                 kind, _, bot = k.partition(":")
                 path = (f"/b/{bot}" if bot.isdigit() else "") + "/m#fix"
@@ -144,7 +147,7 @@ def tick(now: float | None = None) -> int:
     from . import appstatus
     now = time.time() if now is None else now
     with get_global_conn() as c:
-        rows = [dict(r) for r in c.execute("SELECT p.* FROM app_push p JOIN web_users u ON u.id=p.user_id AND u.session_ver=p.ver WHERE u.disabled=0")]
+        rows = [dict(r) for r in c.execute("SELECT p.*, u.role AS role FROM app_push p JOIN web_users u ON u.id=p.user_id AND u.session_ver=p.ver WHERE u.disabled=0")]
     if not rows:
         return 0
     st, n, hour = appstatus.status(), 0, time.localtime(now).tm_hour
@@ -155,7 +158,7 @@ def tick(now: float | None = None) -> int:
             seen = {}
         before = json.dumps(seen, ensure_ascii=False)
         try:
-            for text, path in notes(seen, st, now):
+            for text, path in notes(seen, appstatus.for_user(st, {"id": r["user_id"], "role": r["role"]}), now):
                 post(r, text, path, bool(r["ring"]) and not 1 <= hour < 8)
                 n += 1
         except Gone:

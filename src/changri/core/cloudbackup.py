@@ -196,7 +196,8 @@ def _build(kind: str, now: float | None = None) -> tuple[dict, str]:
     p = setbackup.pack(now=now)
     data, locked, priv = gzip.compress(setbackup.dump(p), 9, mtime=0), b"", b""
     if st.get("secrets"):
-        d = _get_private()
+        with setbackup.original_scope():
+            d = _get_private()
         priv, locked = setbackup.dump(d), lock(key, d)
     if len(data) + len(locked) > MAX_UP:
         raise CloudError(WHY["big"], "big")
@@ -531,13 +532,15 @@ def undo_info() -> dict | None:
 
 
 def undo() -> list[str]:
-    from .db import list_bot_ids
     p = undo_info()
     if not p:
         return ["没有可以退回的了。"]
     notes = []
+    available = {item["id"] for item in setbackup.targets()}
+    if any(b["id"] not in available and ":" in b["id"] for b in p["bots"]):
+        return ["找不到原来的季度。请先恢复对应季度，再退回设置。"]
     for b in p["bots"]:
-        if b["id"] in list_bot_ids(False):
+        if b["id"] in available:
             notes += setbackup.apply(b["id"], b, list(b["s"]), p["machine"])
     (_dir() / "undo.json").unlink(missing_ok=True)
     return notes

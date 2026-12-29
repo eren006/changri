@@ -354,14 +354,17 @@ def _switch_urls(on: bool) -> None:
     for bid in list_bot_ids(True):
         if not bid:
             continue
-        with use_bot(bid):
-            if get_config("phone_enabled", "0") != "1":
-                continue
-            p = port_of(bid)
-            if on:
-                set_config("phone_base_url", f"https://{subj}:{phone_https_port(p)}")
-                set_config("phone_https", "1")
-            else:
-                if get_config("phone_base_url", "").startswith("https://"):
-                    set_config("phone_base_url", f"http://{ip}:{p}" if ip else "")
-                set_config("phone_https", "0")
+        from . import seasonphone
+        with seasonphone.scope(), use_bot(bid):
+            for key in ["", *seasonphone.keys()]:
+                with seasonphone.scope(key):
+                    if get_config("phone_enabled", "0") != "1":
+                        continue
+                    p = port_of(bid)
+                    if on:
+                        set_config("phone_base_url", f"https://{subj}:{phone_https_port(p)}")
+                        set_config("phone_https", "1")
+                    else:
+                        if get_config("phone_base_url", "").startswith("https://"):
+                            set_config("phone_base_url", f"http://{ip}:{p}" if ip else "")
+                        set_config("phone_https", "0")

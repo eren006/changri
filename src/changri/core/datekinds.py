@@ -20,7 +20,7 @@ import threading
 import time
 
 from . import limits
-from .db import current_bot, get_config, get_conn, set_config
+from .db import workspace_key, get_config, get_conn, set_config
 from .limits import day_ok, days_text, parse_days
 
 KEYS = {"约会": "date_kinds", "电话": "call_kinds"}      # 大类 → 存在哪个设置里
@@ -67,7 +67,7 @@ def forget() -> None:
 def state(kind: str = "约会") -> dict:
     """现在的设置（只读，要改用 save）。"""
     import sqlite3
-    bot, now = (current_bot(), kind), time.monotonic()
+    bot, now = (workspace_key(), kind), time.monotonic()
     hit = _cache.get(bot)
     if hit and now - hit[0] < 1:
         return hit[1]

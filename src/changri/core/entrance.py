@@ -243,8 +243,8 @@ async def advance_safe(send, announce_current: bool = False, send_image=None) ->
 
 
 async def advance(send, announce_current: bool = False, send_image=None) -> None:
-    from .db import current_bot
-    async with _locks.setdefault(current_bot(), asyncio.Lock()):
+    from .seasonwork import key as workspace_key
+    async with _locks.setdefault(workspace_key(), asyncio.Lock()):
         await _advance(send, announce_current, send_image)
 
 

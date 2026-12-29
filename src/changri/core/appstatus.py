@@ -115,19 +115,24 @@ def build(now: float | None = None) -> dict:
         who = f"「{b['label']}」" if many else ""
         if b["long"]:
             add(f"bot:{b['id']}", "bad", f"机器人{who}掉线了")
-        with use_bot(b["id"]):
-            b["season"] = _safe(_season, None)
+        from . import seasonwork
+        with seasonwork.scope(), use_bot(b["id"]):
+            keys = seasonwork.extra_keys()
+            b["season"] = None if keys else _safe(_season, None)
             n = _safe(lambda: _qq_down(b["id"]), 0)
             if n:
                 add(f"qq:{b['id']}", "bad", f"{who}的 {n} 个 QQ 小号掉线了" if who else f"{n} 个 QQ 小号掉线了")
-            if _safe(_pool_empty, False):
-                add(f"pool:{b['id']}", "warn", f"{who}没有空闲的房间群了，新的房间开不了")
+            for key in ["", *keys]:
+                with seasonwork.scope(key):
+                    if _safe(_pool_empty, False):
+                        target = b["id"] + (":" + (key or "original") if keys else "")
+                        add(f"pool:{target}", "warn", f"{who}没有空闲的房间群了，新的房间开不了")
     errs = [e for e in _safe(lambda: errlog.recent(errlog.KEEP), []) if e.get("kind") not in ("notice", "config") and now - (e.get("ts") or 0) < 86400]
     if errs:
         add("errors", "warn", f"最近一天有 {len(errs)} 条报错")
     return {"v": 1, "version": _safe(updater.current_version, ""), "latest": _safe(updater.update_badge, ""), "ts": int(now),
             "err_ts": int(max((e.get("ts") or 0 for e in errs), default=0)), "issues": issues,
-            "bots": [{"label": b["label"], "online": b["online"], "long": b["long"], "season": b["season"]} for b in bots]}
+            "bots": [{"id": b["id"], "label": b["label"], "online": b["online"], "long": b["long"], "season": b["season"]} for b in bots]}
 
 
 def status() -> dict:
@@ -141,3 +146,27 @@ def status() -> dict:
 def forget() -> None:
     with _lock:
         _cache["data"] = None
+
+
+def for_user(st, user):
+    """缓存只有一份。按接收人另取可见提醒，不回写共用缓存。"""
+    from . import parallel, seasonwork, quarter_access, db
+    owner = user["role"] == "owner"
+    visible_ids = set() if owner else {b for b in db.list_bot_ids(False) if quarter_access.can_see(b, user["id"], False)}
+    def visible(issue):
+        parts = issue["key"].split(":")
+        if not owner and len(parts) >= 2 and parts[0] in ("pool", "bot", "qq") and parts[1] not in visible_ids:
+            return False
+        if len(parts) != 3 or parts[0] != "pool":
+            return True
+        _, bot, key = parts
+        key = "" if key == "original" else key
+        with seasonwork.scope(), use_bot(bot):
+            keys = seasonwork.extra_keys()
+            return bool(keys and (not key or key in keys) and
+                        parallel.allowed(key, user["id"], user["role"] == "owner"))
+    result = {**st, "issues": [i for i in st["issues"] if visible(i)]}
+    if "bots" in st:
+        result["bots"] = [{k: v for k, v in b.items() if k != "id"} for b in st["bots"]
+                          if owner or b.get("id") in visible_ids]
+    return result

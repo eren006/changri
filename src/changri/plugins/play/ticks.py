@@ -9,6 +9,7 @@ from nonebot.adapters.qq import Bot, GroupMessageCreateEvent
 from changri.core import extra_accounts
 from changri.core import announce, messaging, pool, qqmanager, roles, rooms, storycal
 from changri.core.db import per_bot
+from changri.core.seasonwork import key as workspace_key
 from changri.core.overview import slot_text as _slot
 from changri.core.qqsend import make_send
 from changri.core.textutil import join_time_range
@@ -97,7 +98,7 @@ async def _tick_deferred() -> None:
     from changri.core.db import current_bot
     for r in rooms.deferred_due():
         if not rooms.activate(r["id"]):
-            key = (current_bot(), r["id"])
+            key = (workspace_key(), r["id"])
             staff = announce.get_backstage()
             if key not in _defer_waiting_told and staff:
                 _defer_waiting_told.add(key)
@@ -141,13 +142,9 @@ async def _check_presence(only_gid: str = "") -> None:
     有人进群时马上查那一个群（only_gid）；定时任务每 30 秒再把所有房间扫一遍兜底。"""
     from changri.core.db import current_bot
     bot_id = current_bot()
-    for room in rooms.open_rooms():
-        gi = rooms.group_info(room)
-        if not gi or not gi[1].startswith(pool.QQ_PREFIX) or all(m["entered_ts"] for m in rooms.members(room["id"])):
-            continue
-        if only_gid and gi[1] != pool.QQ_PREFIX + only_gid:
-            continue
-        present = await qqmanager.group_members(bot_id, gi[1][len(pool.QQ_PREFIX):])
+    for room in rooms.presence_targets(only_gid):
+        gid = room["group_openid"][len(pool.QQ_PREFIX):]
+        present = await qqmanager.group_members(bot_id, gid)
         res = rooms.note_presence(room, present) if present else None
         if res and res["complete"]:
             await _receipt_all_here(rooms.get(room["id"]))

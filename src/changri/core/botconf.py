@@ -75,6 +75,10 @@ def add_account(app_id: str, secret: str, note: str = "") -> tuple[bool, str]:
     if err := _check_id(app_id, secret):
         return False, err
     with get_conn() as conn:
+        from . import official_move
+        conn.execute("BEGIN IMMEDIATE")
+        if official_move.reserved(conn, app_id):
+            return False,"这个官骰有保留资料，请先核对更换记录。"
         if conn.execute("SELECT 1 FROM bot_accounts WHERE app_id=?", (app_id,)).fetchone():
             return False, "这个 AppID 已经接入过了。要换密钥请用它那一行的「改密钥」。"
         conn.execute("INSERT INTO bot_accounts(app_id, secret, note, created_ts) VALUES (?,?,?,?)",
@@ -117,9 +121,11 @@ def configured_bot_ids() -> list[str]:
 
 def qq_bots_config() -> list[dict]:
     """给 nonebot.init(qq_bots=...) 用的完整配置。"""
-    return [{"id": a["app_id"], "token": "", "secret": a["secret"],
+    from . import official_move
+    accounts = [(a["app_id"], a["secret"]) for a in list_accounts() if a["enabled"]]
+    return [{"id": bid, "token": "", "secret": secret,
              "intent": {"c2c_group_at_messages": True}, "use_websocket": True}
-            for a in list_accounts() if a["enabled"]]
+            for bid, secret in accounts + official_move.transport(bid for bid, _ in accounts)]
 
 
 # ---------- 测试连接 ----------

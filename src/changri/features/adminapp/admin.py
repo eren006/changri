@@ -88,10 +88,11 @@ def register(app, login_required):
     def app_status():
         """App 定时来问的。只认凭证，不认登录 cookie。"""
         auth = request.headers.get("Authorization", "")
-        if not appstatus.user_for(auth[7:] if auth.startswith("Bearer ") else ""):
+        user = appstatus.user_for(auth[7:] if auth.startswith("Bearer ") else "")
+        if not user:
             resp = jsonify(error="unauthorized")
             resp.status_code = 401
         else:
-            resp = jsonify(appstatus.status())
+            resp = jsonify(appstatus.for_user(appstatus.status(), user))
         resp.headers["Cache-Control"] = "no-store"
         return resp
