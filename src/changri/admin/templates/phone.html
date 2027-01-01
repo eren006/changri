@@ -23,7 +23,7 @@
 .ios .codes form{margin:0}
 .ios .gen{padding:12px 20px;border-bottom:1px solid var(--line)}
 @media (max-width:860px){.ios .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (max-width:720px){.ios .lt{font-size:32px;line-height:40px}.ios .tiles{gap:12px}.ios .fgrid{padding:16px 16px 4px}.ios .fpad{padding:12px 16px}.ios .codes .seen{margin-left:0;flex:1 1 100%}}
+@media (max-width:720px){.ios .lt{font-size:32px;line-height:40px}.ios .tiles{gap:12px}.ios .fgrid{padding:16px 16px 4px}.ios .fpad{padding:12px 16px}}
 </style>
 {% endblock %}
 {% block body %}
@@ -62,7 +62,6 @@
 </div>
 {% endif %}
 
-<p class="label">概况</p>
 {#- 端口、外观不放在这里：装的人用不上「端口」这个数，外观在下面「设置」里就能看到和改（作者 2026-12-04 定） -#}
 <div class="tiles t2">
   <div class="card tile"><span class="ico {{ 'c-orange' if paused else 'c-green' }}" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg></span><span class="v">{{ '已暂停' if paused else '开放中' }}</span><span class="n">小手机状态</span></div>
@@ -138,7 +137,7 @@
     <div class="group">
     {% for r in codes %}
       <div class="grow">
-        <span class="nm">{{ r.name }}</span>
+        <span class="nm">{{ r.name|npc }}</span>
         <code class="cd">{{ r.code or '（还没有）' }}</code>
         <span class="seen">{{ r.last_seen|datetimefmt if r.last_seen else '没用过' }}</span>
         {% if r.code and enabled %}<form method="post" action="{{ url_for('phone_open_as', role_id=r.id) }}" target="_blank">{{ csrf() }}<button class="linkbtn">以 TA 打开</button></form>{% endif %}

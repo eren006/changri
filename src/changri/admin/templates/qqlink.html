@@ -5,6 +5,8 @@
 <h1>QQ 小号与群号组（双骰）</h1>
 {% import "_guide_tabs.html" as gt %}
 {{ gt.tabs('qqlink_page', view, 'QQ 小号与群号组') }}
+{% if quarters and view != 'guide' %}<div class="callout" role="status" style="margin:0 0 12px"><b>「{{ this_quarter.name }}」现在空着、能用的群有 {{ my_free + shared_free }} 个</b>{% if my_sets and shared_free %}：自己专用的 {{ my_free }} 个（先用），各季共用的 {{ shared_free }} 个{% elif my_sets %}，都是自己专用的{% elif shared_free %}，都是各季共用的{% endif %}。
+这一页的小号和群号组由各个季度共用，在这里改，别的季度也会跟着变。</div>{% endif %}
 {% if view == 'guide' %}
 <p class="lede">官方机器人加一个 QQ 小号，两个一起干活。约会、电话这些房间用的群交给小号管：<b>小号负责改群名、查谁在群里、听发言记复盘</b>；官方机器人可以不进这些群，除非之后这些群也想转到官方名下。</p>
 <p class="note"><a href="https://system.changri.work/#/install#i-modes" target="_blank" rel="noopener">官网教程：选哪种模式、怎么设 →</a></p>
@@ -110,7 +112,7 @@
       <span class="n">{{ x.groups|length }} 个群{% if x.busy %}，{{ x.busy }} 个占用中{% endif %}</span></h3>
     <div class="acts">
       {% if quarters and x.name != '（未分组）' %}
-      <span class="kind">{{ (quarter_pins[x.name] ~ '专用') if x.name in quarter_pins else '各季共用' }}</span>
+      <span class="kind {{ 'ok' if x.name in my_sets }}">{{ (quarter_pins[x.name] ~ '专用') if x.name in quarter_pins else '各季共用' }}</span>
       {% if is_owner %}<details class="panel"><summary class="btn sm ghost">整组指定季度</summary>
       <form class="form" method="post" action="{{ url_for('pin_quarter') }}">{{ csrf() }}
       <input type="hidden" name="group" value="{{ x.name }}">

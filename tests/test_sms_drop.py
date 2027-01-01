@@ -98,6 +98,50 @@ class SmsDrop(unittest.TestCase):
         self.assertEqual(len(d), 1, sent)
         self.assertIn("发给 夜莺", d[0]); self.assertNotIn("发给 甲", d[0])
 
+    def test_dropped_cannot_recall(self):
+        """掉到群里的短信不能撤回，说清原因；没掉的照常能撤（作者 2026-12-07 定）。"""
+        from changri.core import messaging
+        set_config("letter_public_send", "1"); set_config("letter_public_chance", "100")
+        sent = Sent()
+        run(sendmsg.send(self.r["甲"], self.r["乙"], "sms", "", "掉了的", "", sent))
+        self.assertEqual(messaging.recallable(self.r["甲"]["id"]), [])
+        self.assertIn("撤不回来", messaging.dropped_block(self.r["甲"]["id"]))
+        self.assertIn("撤不回来", messaging.dropped_block(self.r["甲"]["id"], "乙"))
+        set_config("letter_public_chance", "0")
+        run(sendmsg.send(self.r["甲"], self.r["丙"], "sms", "", "没掉的", "", sent))
+        self.assertEqual([r["content"] for r in messaging.recallable(self.r["甲"]["id"])], ["没掉的"])
+        self.assertEqual(messaging.dropped_block(self.r["甲"]["id"]), "")            # 最近一条没掉，照常撤
+        self.assertIn("撤不回来", messaging.dropped_block(self.r["甲"]["id"], "乙"))   # 点名撤掉了的那条，还是说清原因
+        self.assertEqual(messaging.dropped_block(self.r["甲"]["id"], "丙"), "")
+
+    def test_public_latest_does_not_recall_previous(self):
+        from changri.core import messaging
+        sender = self.r["甲"]["id"]
+        run(sendmsg.send(self.r["甲"], self.r["乙"], "sms", "", "较早", "", Sent()))
+        old = messaging.last_recallable(sender)["id"]
+        set_config("letter_public_send", "1")
+        set_config("letter_public_chance", "100")
+        run(sendmsg.send(self.r["甲"], self.r["乙"], "sms", "", "最新", "", Sent()))
+        self.assertIsNone(messaging.last_recallable(sender))
+        self.assertTrue(messaging.dropped_block(sender))
+        self.assertFalse(messaging.dropped_block(sender, msg_id=old))
+        self.assertEqual([r["id"] for r in messaging.recallable(sender)], [old])
+
+    def test_drop_failed_still_recallable(self):
+        """群里没发出去（比如没开主动发言）：没掉成，照常能撤。"""
+        from changri.core import messaging
+        set_config("letter_public_send", "1"); set_config("letter_public_chance", "100")
+
+        class Half(Sent):
+            async def __call__(self, bot, gid, text, *a, **k):
+                if gid == "STAGE":
+                    raise RuntimeError("no permission")
+                return await super().__call__(bot, gid, text)
+        run(sendmsg.send(self.r["甲"], self.r["乙"], "sms", "", "测试", "", Half()))
+        self.assertEqual(len(messaging.recallable(self.r["甲"]["id"])), 1)
+
+
+        self.assertEqual(publicfeed.recent(), [])
 
     def test_hide_receiver(self):
         """后台开了「掉落时不写收信人」：只写「发给 某人」，寄信人照写；默认关着照旧写名字。"""

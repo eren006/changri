@@ -41,6 +41,32 @@ class Layout(unittest.TestCase):
             c.execute("INSERT INTO room_lines(room_id,role_id,name,qq,text,ts,is_rp,chars) VALUES(?,?,?,'',?,?,?,?)",
                       (self.rid, self.ids[name], name, text, self.n, rp, len(text)))
 
+    def test_review_speaker_rows(self):
+        from changri.core.render import forward_image as f
+        self.say("甲", "甲：开头\n\n乙\n时间：八点")
+        self.say("甲", "甲：继续")
+        self.say("乙", "乙：收到")
+        before = roomlog.stats(self.rid)
+        text = roomlog.review_text(self.rid)
+        self.assertTrue(text.endswith("甲\n开头\n\n乙\n时间：八点\n\n继续\n\n乙\n收到"))
+        for x in before:
+            self.assertIn(f"{x['name']}　{x['chars']:,} 字", text)
+        self.assertEqual(before, roomlog.stats(self.rid))
+        md = recapmd.render(recapmd.parts(self.rid)[0])
+        self.assertIn("**甲**  \n开头\n\n乙", md)
+        self.assertIn("**乙**  \n收到", md)
+        for msg in (text, qqsend._strip_img(qqsend.force_image(text))):
+            blocks = f._blocks([{"text": msg}])
+            self.assertEqual([v for kind,v in blocks if kind == "speaker"], ["甲", "乙"])
+            self.assertIn(("text", "乙"), blocks)
+            self.assertIn(("text", "时间：八点"), blocks)
+        self.assertNotIn(("speaker", "甲"), f._blocks([{"text": str(text)}]))
+
+    def test_speaker_moves_with_first_line(self):
+        from changri.core.render import forward_image as f
+        rows = [(48, ("text",)), (48, ("speaker",)), (48, ("text",))]
+        self.assertEqual(f._paginate(rows, 96), ([rows[:1], rows[1:]], False))
+
     def test_layout(self):
         self.say("甲", "甲：第一段")
         self.say("甲", "甲：第二段")
@@ -49,13 +75,76 @@ class Layout(unittest.TestCase):
         ps = recapmd.parts(self.rid)
         self.assertEqual(len(ps), 1)
         md = recapmd.render(ps[0])
-        self.assertTrue(md.startswith("## 甲、乙\n约会 R"))
+        self.assertTrue(md.startswith(f"## 约会复盘 · 咖啡厅\n第 1 天　22:00–23:00　房间 R{self.rid}"))
         self.assertEqual(md.count("**甲**"), 1)                        # 连着写的只写一次名字
         self.assertNotIn("闲聊", md)
         for bad in ("\n# ", "\n    ", "*不", "\n===", "\n>", "甲："):
             self.assertNotIn(bad, md)
         self.assertIn("\n\n空一行", md)
-        self.assertRegex(md, r"\*\*\*\n甲 \d+ 字　乙 \d+ 字$")
+        self.assertRegex(md, r"甲　\d+ 字  \n乙　\d+ 字\n\n\*\*\*")
+
+    def test_review_name_dot_does_not_change_body(self):
+        from changri.core.textutil import ReviewText
+        from changri.core.render import forward_image as f
+        msg = ReviewText("复盘\n甲・乙　3 字\n\n甲・乙\n甲・乙", (3,))
+        blocks = f._blocks([{"text": msg}])
+        self.assertIn(("speaker", "甲·乙"), blocks)
+        self.assertIn(("text", "甲・乙"), blocks)
+        self.assertEqual(msg.splitlines()[3], "甲・乙")
+
+    def test_midnight_header_with_story_and_no_place(self):
+        from unittest.mock import patch
+        from changri.core.render import forward_image as f
+        self.say("甲", "甲：等你")
+        with get_conn() as c:
+            c.execute("UPDATE rooms SET place='', start_hm='23:00', end_hm='01:00' WHERE id=?", (self.rid,))
+            c.execute("UPDATE room_lines SET chars=1349 WHERE room_id=?", (self.rid,))
+        with patch.object(roomlog.storycal, "label_for_slot", return_value="初雪"):
+            text = roomlog.review_text(self.rid)
+            md = recapmd.render(recapmd.parts(self.rid)[0])
+        self.assertEqual(f._blocks([{"text": text}])[0], ("title", "约会复盘"))
+        for out in (text, md):
+            self.assertIn(f"第 1 天（初雪）　23:00–次日01:00　房间 R{self.rid}", out)
+            self.assertIn("甲　1,349 字", out)
+
+    def test_long_review_batches_preserve_page_and_final_line(self):
+        from changri.core.render import forward_image as f
+        from changri.core.textutil import ReviewPageError, ReviewText
+        msg = ReviewText("约会复盘\n房间 R73\n\n甲\n" +
+                         "\n".join(f"行{i:03d}" for i in range(70)), (3,), 73)
+        self.assertEqual(recapmd.parse_arg("R73 图片 第 5 页"), ("R73", True, 5))
+        next_msg = qqsend._strip_img(qqsend.force_image(msg.from_page(5)))
+        self.assertEqual((next_msg.page, next_msg.room_id, next_msg.speakers), (5, 73, (3,)))
+        real = f.ImageDraw.ImageDraw.text
+        seen, footers = [], []
+
+        def draw(d, xy, text, *args, **kwargs):
+            if text.startswith("行"):
+                seen.append(text)
+            if text.startswith("第 "):
+                footers.append(text)
+            return real(d, xy, text, *args, **kwargs)
+
+        qqsend._render_cache.clear()
+        self.addCleanup(qqsend._render_cache.clear)
+        with mock.patch.object(f, "REVIEW_MAX_H", 800), mock.patch.object(f.ImageDraw.ImageDraw, "text", draw):
+            self.assertEqual(len(qqsend._render(msg)), 4)
+            self.assertIn("复盘 R73 图片 第 5 页", footers[-1])
+            self.assertTrue(qqsend._render(next_msg))
+            self.assertEqual(seen, [f"行{i:03d}" for i in range(70)])
+            self.assertNotIn("还有后文", footers[-1])
+            with self.assertRaises(ReviewPageError):
+                qqsend._render(msg.from_page(100))
+
+    def test_keep_a_short_speech_together(self):
+        from changri.core.render import forward_image as f
+        line = (48, ("text",))
+        gap = (20, None)
+        speaker = (48, ("speaker",))
+        rows = [line] * 8 + [gap, speaker, line, line]
+        pages, cut = f._paginate(rows, 520, review=True)
+        self.assertFalse(cut)
+        self.assertEqual(pages, [[line] * 8, [speaker, line, line]])
 
     def test_empty(self):
         self.say("乙", "闲聊", 0)

@@ -9,7 +9,7 @@ from typing import Awaitable, Callable
 from . import season, seasonroute
 from .db import get_conn, get_int
 from . import extra_accounts
-from .roles import list_groups
+from .roles import list_groups, shared_label
 
 Send = Callable[[str, str, str], Awaitable[object]]   # send(bot_id, group_openid, text)，可以返回发出去的那条消息的 id（撤回要用）
 
@@ -108,16 +108,25 @@ def set_original(msg_id: int, orig_to: int, orig_content: str | None) -> None:
 
 
 # 误投了也写原本发给的人；匿名对话里回给化名的，写化名（写真名就把化名背后是谁说出去了）
-_SENT_SQL = ("SELECT m.*, CASE WHEN a.id IS NOT NULL AND a.owner_id!=m.from_role_id THEN a.alias ELSE t.name END AS to_name FROM messages m "
+_SENT_FROM = ("CASE WHEN a.id IS NOT NULL AND a.owner_id!=m.from_role_id THEN a.alias ELSE t.name END AS to_name FROM messages m "
              "JOIN roles t ON t.id=COALESCE(NULLIF(m.orig_to, 0), m.to_role_id) LEFT JOIN phone_aliases a ON a.id=COALESCE(m.alias_id, NULLIF(m.orig_alias, 0)) ")
 
 
+_SENT_SQL = "SELECT m.*, " + _SENT_FROM
+_RECALL_SQL = ("SELECT m.*, EXISTS(SELECT 1 FROM config WHERE key='sms_drop:'||m.id "
+               "AND value=CAST(m.delivered_ts AS TEXT)) AS public_drop, " + _SENT_FROM)
+
+
 def recallable(role_id: int, msg_id: int = 0) -> list:
+    return [r for r in _recent_messages(role_id, msg_id) if not r["public_drop"]]
+
+
+def _recent_messages(role_id: int, msg_id: int = 0) -> list:
     """我发的、已送到对方群里、还在 2 分钟内、没撤回过的短信/礼物，新的在前。msg_id 给了就只找那一条（不是我的或过了时限就是空列表）。
     静默拉黑、路上丢了的也算（同 too_late）：发件人看到的是「已送达」，要是说没有可以撤回的，TA 就知道被拉黑了。"""
     with get_conn() as conn:
         return conn.execute(
-            _SENT_SQL +
+            _RECALL_SQL +
             "WHERE m.from_role_id=? AND ((m.status='sent' AND m.delivered_msg_id!='') OR (m.status='failed' AND m.error NOT IN (?, ?) AND NOT " + not_received_sql("m.") + ")) "
             "AND m.error!='已撤回' AND COALESCE(NULLIF(m.delivered_ts, 0), m.created_ts)>=? "
             + ("AND m.id=? " if msg_id else "") + "ORDER BY m.id DESC",
@@ -140,10 +149,44 @@ def too_late(role_id: int, msg_id: int = 0, to_name: str = ""):
     return next((r for r in rows if r["to_name"] == to_name or (who and r["to_name"] == who["name"])), None)
 
 
+DROPPED_NO_RECALL = "这条短信已经公开掉到群里了，大家都看到了，所以撤不回来了。"
+
+
+def mark_dropped(msg_id: int, public: bool = True) -> bool:
+    """只在本季记录撤回时限内的编号，保留旧版可读的库版本。"""
+    with get_conn() as conn:
+        if public:
+            conn.execute("DELETE FROM config WHERE key GLOB 'sms_drop:*' AND CAST(value AS INTEGER) < ?",
+                         (int(time.time()) - RECALL_WINDOW,))
+            return bool(conn.execute(
+                "INSERT OR REPLACE INTO config(key,value) SELECT 'sms_drop:'||id,delivered_ts FROM messages "
+                "WHERE id=? AND status='sent' AND error!='已撤回'", (msg_id,)).rowcount)
+        else:
+            conn.execute("DELETE FROM config WHERE key=?", (f"sms_drop:{msg_id}",))
+            return True
+
+
+def dropped_block(role_id: int, arg: str = "", msg_id: int = 0) -> str:
+    """同一份候选和化名规则，防止误撤更早的短信。"""
+    rows = _recent_messages(role_id, msg_id)
+    arg = (arg or "").strip()
+    if msg_id:
+        hit = next((r for r in rows if r["id"] == msg_id), None)
+    elif not arg:
+        hit = rows[0] if rows else None
+    elif arg.isdigit():
+        return ""
+    else:
+        from . import roles
+        who = roles.get_role_by_name(arg)                       # 写的可能是简称
+        hit = next((r for r in rows if r["to_name"] == arg or (who and r["to_name"] == who["name"])), None)
+    return DROPPED_NO_RECALL if hit and hit["public_drop"] else ""
+
+
 def last_recallable(role_id: int):
     """我最近发的、还能撤回的一条（没有就 None）。"""
-    rows = recallable(role_id)
-    return rows[0] if rows else None
+    rows = _recent_messages(role_id)
+    return rows[0] if rows and not rows[0]["public_drop"] else None
 
 
 def pick_recallable(role_id: int, arg: str) -> tuple[object, list]:
@@ -216,6 +259,7 @@ async def push_to_role_ex(role_id: int, text: str, send: Send, at: bool = True, 
     """把一段文字发到某角色：发到个人群。返回 (是否送达, 群 openid 或错误, 机器人 ID, 消息 id)。
     buttons：消息下面挂的按钮（core/buttons.Btn），只有支持按钮的 send（qqsend.make_send）才会带上，发不了自动退回纯文字。
     md：排好版的 Markdown（buttons.card），能发时代替 text。"""
+    from .textutil import ReviewText, keep_review
     errors = []
     with get_conn() as conn:
         r = conn.execute("SELECT name FROM roles WHERE id=?", (role_id,)).fetchone()
@@ -225,10 +269,18 @@ async def push_to_role_ex(role_id: int, text: str, send: Send, at: bool = True, 
             continue
         # 发给本人的通知（短信、礼物、邀请……）开头 @ 本人；认过群成员才能 @，文本已经带了 @ 的不重复加
         who = extra_accounts.at_openid(role_id, g["bot_id"], g["member_openid"]) if at else ""     # 默认 @ 主号，后台可改成 @ 额外账号
-        body = "{{AT:%s:%s}}%s" % (who, name, text) if at and who and name and not text.startswith("{{AT:") else text
+        body, card = text, md
+        label = shared_label(g)        # 几个 NPC 共用这个群：开头写清是给哪一个的
+        if label:
+            from .buttons import markdown
+            sep = "　" if isinstance(text, ReviewText) else "\n"       # 复盘按行号认角色名，不能多出一行
+            body = keep_review(text, label + sep + text)
+            card = f"{markdown(label)}\n\n{md}" if md else md
+        if at and who and name and not text.startswith("{{AT:"):
+            body = keep_review(text, "{{AT:%s:%s}}%s" % (who, name, body))
         try:
             if md and getattr(send, "buttons_ok", False):
-                mid = await send(g["bot_id"], g["group_openid"], body, buttons=buttons, md=md)
+                mid = await send(g["bot_id"], g["group_openid"], body, buttons=buttons, md=card)
             elif buttons and getattr(send, "buttons_ok", False):
                 mid = await send(g["bot_id"], g["group_openid"], body, buttons=buttons)
             else:
@@ -284,15 +336,9 @@ async def _maybe_broadcast(m, send: Send, shown_to: int = 0) -> None:
         to = conn.execute("SELECT name FROM roles WHERE id=?", (shown_to or m["to_role_id"],)).fetchone()
     who = "有人" if hide_sender("gift") else (m["sign"] or m["from_name"])
     target = "某人" if hide_receiver("gift") or not to else to["name"]
-    try:
-        line = f"🎁 {who} 送出了一份礼物「{m['title']}」给 {target}"
-        for bot_id, gid in targets:
-            await send(bot_id, gid, line)
-        from . import publicfeed
-        publicfeed.record("gift", line)
-    except Exception as e:  # noqa: BLE001  发不到群里（比如戏群没开「主动在群聊内发言」）不影响送达，但要留个记录方便查
-        import logging
-        logging.getLogger(__name__).warning("[礼物公开] 发不到群里：%s", e)
+    from . import publicfeed
+    line = f"🎁 {who} 送出了一份礼物「{m['title']}」给 {target}"
+    await publicfeed.broadcast("gift", line, targets, send)
 
 
 _sending = set()

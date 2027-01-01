@@ -266,7 +266,8 @@ def install() -> None:
             if event.get_type() == "message":
                 msg = event.get_message()
                 old = str(msg[0].data.get("text", "")) if msg and msg[0].is_text() else ""
-                new = to_base(old)
+                from .seasonroute import command_first_here
+                new = command_first_here(to_base(old))         # 「海边创建新角色 小林」：季度名写在前面也认
                 if new != old:
                     m2 = msg.copy()
                     m2[0] = type(msg[0]).text(new)

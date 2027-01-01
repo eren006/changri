@@ -1,51 +1,55 @@
 <style>
-.scopeBar,.scopeBox{box-sizing:border-box;background:var(--surface,#fff);border:1px solid var(--line,#dddfea);border-radius:20px;padding:12px 16px;margin:0 0 16px;overflow-wrap:anywhere}
-.scopeBar{position:sticky;top:0;z-index:9;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.scopeBar b,.scopeBox b{font-size:16px;line-height:24px}
-.scopeTabs{display:flex;gap:8px;flex-wrap:wrap;max-width:100%}
-.scopeTabs a,.scopeTag,.scopeAction{display:inline-flex;align-items:center;justify-content:center;padding:8px 12px;box-sizing:border-box;background:#eeeafe;color:#4d3986;border-radius:8px;font-size:14px;line-height:20px;font-weight:700;text-decoration:none;border:0;max-width:100%;overflow-wrap:anywhere}
-.scopeTabs a[aria-current],.scopeAction{background:#58499b;color:#fff}
-.scopeShared,.scopeShared .scopeTag{background:#fff1dc;color:#75400c}
-.scopeBox.scopeShared{margin-top:24px}
-.scopeShared .scopeAction{background:#82480f}
-.scopeBar small,.scopeBox small{display:block;font-size:14px;line-height:20px}
+/* 颜色全跟着外观走：电脑后台用 --dusk 这一套，手机后台（/m）用 --gold 这一套，不写死色值 */
+.scopeBar,.scopeBox,.scopeTag,.scopeAction,#scopeCheck{--sc-card:var(--surface,var(--card));--sc-edge:var(--card-line,var(--line));--sc-main:var(--dusk,var(--gold));--sc-on:var(--dusk-ink,var(--on));--sc-warn:var(--warn,var(--gold))}
+.scopeBar,.scopeBox{box-sizing:border-box;background:var(--sc-card);border:1px solid var(--sc-edge);border-radius:var(--r-card,20px);padding:12px 16px;margin:0 0 16px;overflow-wrap:anywhere}
+/* 不跟着页面滑：圆角外会露出后面的字 */
+.scopeBar{position:relative;z-index:9;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.scopeBox b{font-size:16px;line-height:24px}
+.scopeBar>b{font-size:14px;line-height:20px}
+.scopeTag,.scopeAction{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:8px 12px;box-sizing:border-box;border:1px solid transparent;border-radius:var(--r-ctl,8px);font-size:14px;line-height:20px;font-weight:700;text-decoration:none;max-width:100%;overflow-wrap:anywhere}
+.scopeTag{background:var(--soft);color:var(--ink)}
+.scopeAction{min-height:40px;background:var(--sc-main);color:var(--sc-on);font-family:inherit;cursor:pointer}
+.scopeAction.light{background:var(--sc-card);color:var(--ink);border-color:var(--sc-edge)}
+.scopeAction.light:hover{background:var(--soft)}
+.scopeAction:focus-visible,.scopeTabs a:focus-visible{outline:2px solid var(--sc-main);outline-offset:2px}
+.scopeBox.scopeShared{margin-top:24px;border-left:4px solid var(--sc-warn)}
+.scopeBox small{display:block;font-size:14px;line-height:20px}
 .scopeBox input{max-width:100%;margin:8px 0}
 .scopeBox p{margin:8px 0 12px}
-.scopeAction{cursor:pointer;font:inherit;font-weight:700}
-#scopeCheck{box-sizing:border-box;border:0;border-radius:20px;padding:16px 24px;width:min(440px,calc(100% - 32px));background:var(--surface,#fff);color:var(--ink,#282941);overflow-wrap:anywhere}
-#scopeCheck::backdrop{background:rgba(25,23,52,.44)}
+.scopeBox>.scopeAction{margin-top:12px}
+#scopeCheck{box-sizing:border-box;border:1px solid var(--sc-edge);border-radius:var(--r-card,20px);padding:16px 24px;width:min(440px,calc(100% - 32px));background:var(--sc-card);color:var(--ink);overflow-wrap:anywhere}
+#scopeCheck::backdrop{background:rgba(0,0,0,.44)}
 #scopeCheck p{white-space:pre-line;margin:12px 0}
 #scopeCheck div{display:flex;gap:8px;flex-wrap:wrap}
-[data-theme=poirot] :is(.scopeBar,.scopeBox,.scopeTag,.scopeAction,.scopeTabs a,#scopeCheck){border-radius:0}
-@media(max-width:800px){.scopeBar{top:56px;display:block;padding:8px 12px}.scopeTabs{margin-top:4px;flex-wrap:nowrap;overflow:auto}.scopeTabs a{flex:none;max-width:none;white-space:nowrap}.scopeTabs a,.scopeAction{min-height:44px}.scopeBar small{display:inline}}
-.scopeBar{display:flex;flex-wrap:nowrap;justify-content:space-between}
-.scopeBar>b{font-size:14px}
 .scopeChoice{max-width:68%;flex-shrink:0}
-.scopeChoice summary{cursor:pointer;list-style:none;font-size:14px;line-height:20px}
+.scopeChoice summary{list-style:none}
 .scopeChoice summary::-webkit-details-marker{display:none}
-.scopeChoice .scopeTabs{display:grid;position:absolute;right:0;top:100%;padding:12px;border-radius:20px;box-shadow:0 8px 24px #14132a22;background:var(--surface,#fff);max-height:48vh;overflow:auto;width:min(320px,100%);box-sizing:border-box;z-index:10}
+.scopeChoice summary::after{content:"";flex:none;width:8px;height:8px;margin:-4px 4px 0;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);box-sizing:border-box}
+.scopeChoice[open] summary::after{margin-top:4px;transform:rotate(225deg)}
+.scopeTabs{display:grid;gap:8px;position:absolute;right:0;top:100%;margin-top:4px;padding:12px;border:1px solid var(--sc-edge);border-radius:var(--r-card,20px);box-shadow:0 8px 24px rgba(0,0,0,.16);background:var(--sc-card);max-height:48vh;overflow:auto;width:min(320px,100%);box-sizing:border-box;z-index:10}
 .scopeChoice:not([open])>.scopeTabs{display:none}
-.scopeChoice .scopeTabs a{white-space:normal;justify-content:start;max-width:100%;min-height:44px}
-[data-theme=poirot] .scopeChoice .scopeTabs{border-radius:0}
-body.mobileScope .scopeBar{top:var(--st,0);max-width:528px;margin:var(--st,0) auto 8px;width:calc(100% - 32px);background:var(--bg,#fff)}
+.scopeTabs a{display:flex;align-items:center;min-height:44px;padding:8px 12px;box-sizing:border-box;border-radius:var(--r-ctl,8px);color:var(--ink);font-size:14px;line-height:20px;text-decoration:none;overflow-wrap:anywhere}
+.scopeTabs a:hover,.scopeTabs a[aria-current]{background:var(--soft)}
+.scopeTabs a[aria-current]{font-weight:700}
+@media(max-width:800px){.scopeBar{padding:8px 12px}.scopeAction{min-height:44px}}
+body.mobileScope .scopeBar{max-width:528px;margin:calc(var(--st,0px) + 8px) auto 8px;width:calc(100% - 32px)}
 body.mobileScope main#v{padding-top:0}
-.scopeCompare{display:block;font-size:14px;line-height:20px;color:var(--mute,#59596b);margin-top:4px}
+.scopeCompare{display:block;font-size:14px;line-height:20px;color:var(--mute);margin-top:4px}
 </style>
 {% if quarters %}
-<section class="scopeBar" aria-label="当前官骰和季度">
+<div class="scopeBar" role="region" aria-label="当前官骰和季度">
 <b>{{ bot_label }} · 官骰</b>
-{% if request.endpoint == 'qqlink_page' %}<span class="scopeTag scopeShared">小号连接与群号组共用</span>
-{% elif quarters|length == 1 %}<span class="scopeTag">当前季度 · {{ this_quarter.name }}</span>
+{% if quarters|length == 1 %}<span class="scopeTag">当前季度 · {{ this_quarter.name }}</span>
 {% else %}
-<details class="scopeChoice"><summary class="scopeAction">当前季度 · {{ this_quarter.name }}　⌄</summary>
+<details class="scopeChoice"><summary class="scopeAction light">当前季度 · {{ this_quarter.name }}</summary>
 <div class="scopeTabs" role="navigation" aria-label="切换季度">
 {% for q in quarters %}
-<a href="{{ q.root }}{{ '/m?selected=1' if mobile_scope else (request.path if request.endpoint in ('season_page','extensions_page','settings','phone_page','backup_pool_page','dashboard','god_page','season_bindings') else '/') }}" {% if q.selected %}aria-current="page"{% endif %}>{% if q.selected %}当前 · {% endif %}{{ q.name }} · {{ q.state }}</a>
+<a href="{{ q.root }}{{ '/m?selected=1' if mobile_scope else (request.path if request.endpoint in ('season_page','extensions_page','settings','phone_page','backup_pool_page','dashboard','god_page','season_bindings','qqlink_page') else '/') }}" {% if q.selected %}aria-current="page"{% endif %}>{% if q.selected %}当前 · {% endif %}{{ q.name }} · {{ q.state }}</a>
 {% endfor %}</div></details>{% endif %}
-</section>
+</div>
 {% endif %}
 <dialog id="scopeCheck" aria-labelledby="scopeTitle"><strong id="scopeTitle">确认修改范围</strong><p></p><div>
-<button class="scopeAction scopeShared" type="button">先不改</button><button class="scopeAction" type="button">确认修改</button>
+<button class="scopeAction light" type="button">先不改</button><button class="scopeAction" type="button">确认修改</button>
 </div></dialog>
 <script>
 (function(){

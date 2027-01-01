@@ -13,12 +13,14 @@ from changri.core import datekinds, smskinds, terms
 from changri.core.db import DIAGNOSTICS
 from changri.core import botconf, extensions as ext_core, loopbridge, netcheck, pool as pool_core, qqmanager as qqmanager_core, roles as roles_core, roomnotify as roomnotify_core, rooms as rooms_core, season as season_core, setupcode, updater, webusers
 from changri.core import notices as author_notices
+from changri.core import db as db_core
 from changri.core.db import LEGACY_SINGLE, DB_PATH, current_bot, enter_bot, get_config, get_conn, init_db, leave_bot, list_bot_ids, set_config, use_bot
 from changri.admin import checklist, owncolor  # noqa: E402
-from changri.admin.common import GLOBAL_ENDPOINTS, HIDDEN_FIELDS, card_groups, group_card, LOCK_AFTER, LOCK_SECONDS, SECTIONS, SETTINGS, _bot_cards, _bot_label, _bot_status, _csrf_token, _dashboard, _fails, _secret_key, combine_sentences, field_view, log
+from changri.admin.common import GLOBAL_ENDPOINTS, HIDDEN_FIELDS, card_groups, group_card, LOCK_AFTER, LOCK_SECONDS, SECTIONS, SETTINGS, _bot_cards, _bot_label, _bot_status, _csrf_token, _dashboard, _fails, _secret_key, combine_sentences, field_view, group_fields, log
 from changri.core.textutil import hm_text, next_day_mark
 
 THEME_COOKIE = "admin_theme"
+KEEP_ARGS = {"tab", "view", "cal", "round", "q", "st"}      # 网址里「正在看哪一块」的参数；「正在编辑哪一条」（edit、role…）不算，存完该收起来
 REMEMBER_DAYS = 30       # 手机 App 的登录页勾了「保持登录」：多少天没打开过才要重新登录。网页端的登录不受影响
 THEMES = {"starry", "lily", "ballet", "xmas", "sakura", "newyear", "catdiary", "poirot", owncolor.KEY}          # 样式在 templates/_themes.html（自选颜色那款在 owncolor.py 里算）；空 = 默认
 
@@ -47,12 +49,26 @@ def create_app() -> Flask:
     app.jinja_env.globals["csrf"] = lambda: Markup(f'<input type="hidden" name="_csrf" value="{quarters.token(_csrf_token())}">')
     app.jinja_env.globals["tr"] = terms.tr             # 后台一律显示默认词；只有填好要发给玩家的话才用
     app.jinja_env.globals["next_day"] = next_day_mark            # 跨午夜的约会在结束时间前显示「次日」
+    from changri.core import npc as _npc
+    app.jinja_env.filters["npc"] = _npc.jinja_filter("kind")     # 名单里 NPC 名字后面标「NPC」：{{ x.name|npc }}
     app.jinja_env.globals["NOTICE_GROUP"] = "120287262"       # 长日bot 通知群（作者的 QQ 群）；二维码在 static/notice-group-qr.png，换群要两个一起换
 
     from .botprefix import BotPrefix
     app.wsgi_app = BotPrefix(app.wsgi_app)
 
     loopbridge.install_flask_handler(app)            # 等机器人超时：提示「还在处理」，不出 500
+
+    @app.before_request
+    def config_snapshot():
+        """看页面时设置只读一遍（见 db._Snap）。保存、开关这些 POST 不用，照旧每次读最新的。"""
+        if request.method == "GET":
+            g._cfg_snap = db_core.snap_begin()
+
+    @app.teardown_request
+    def config_snapshot_end(_exc):
+        tok = g.pop("_cfg_snap", None)
+        if tok is not None:
+            db_core.snap_end(tok)
 
     @app.before_request
     def bot_context():
@@ -146,6 +162,21 @@ def create_app() -> Flask:
                 abort(403)
             return view(*args, **kwargs)
         return wrapper
+
+    @app.after_request
+    def keep_tab(resp):
+        """点完按钮回到同一页时，留在原来的标签、月份、搜索结果上：很多保存后的跳转只写了页名，会掉回第一个标签。"""
+        if request.method != "POST" or resp.status_code not in (302, 303):
+            return resp
+        from urllib.parse import parse_qsl, urlencode, urlparse
+        ref, to = urlparse(request.referrer or ""), urlparse(resp.headers.get("Location", ""))
+        if ref.netloc != request.host or (to.netloc and to.netloc != request.host) or to.path != ref.path:
+            return resp
+        have = parse_qsl(to.query, keep_blank_values=True)
+        more = [(k, v) for k, v in parse_qsl(ref.query) if k in KEEP_ARGS and k not in dict(have)]
+        if more:
+            resp.headers["Location"] = to._replace(query=urlencode(have + more)).geturl()
+        return resp
 
     quarters.register(app, owner_required)
     from . import official_move
@@ -579,8 +610,14 @@ def create_app() -> Flask:
 
     @app.after_request
     def app_skin(resp):
-        """手机 App 里打开的后台页面：末尾加一张皮肤样式表，再加一小段把开头大段说明收起来的脚本。只认 App 的 User-Agent，浏览器里的网页端一个字节都不变。"""
-        if "ChangriAdminApp/" in request.headers.get("User-Agent", "") and resp.mimetype == "text/html" and resp.status_code == 200 and not resp.direct_passthrough and not resp.is_streamed:
+        """手机 App 里打开的后台页面：末尾加一张皮肤样式表。浏览器里的网页端一个字节都不变。
+        认两种：原生 App 的 User-Agent；添加到主屏幕的网页 App（mapp.html 的 visit）在 iframe 里开的同源页面。
+        后者以前是页面画完后再由 visit 补皮肤，iPhone 上每点一个链接都会先闪一下网页端的旧配色、再变回金色（作者 2026-12-08 反馈）。"""
+        h = request.headers
+        framed = h.get("Sec-Fetch-Dest") == "iframe" and h.get("Sec-Fetch-Site") == "same-origin"
+        if "Sec-Fetch-Dest" not in h and request.cookies.get("changri_frame") == "1":      # http 打开的后台、旧 iPhone 不带上面两样：visit 打开这一层时放的记号
+            framed = True
+        if ("ChangriAdminApp/" in h.get("User-Agent", "") or framed) and resp.mimetype == "text/html" and resp.status_code == 200 and not resp.direct_passthrough and not resp.is_streamed:
             body = resp.get_data(as_text=True)
             if 'class="shell"' in body and "</head>" in body:
                 resp.set_data(body.replace("</head>", '<link rel="stylesheet" href="/static/app/skin.css?v=4"></head>', 1).replace("</body>", '<script src="/static/app/skin.js?v=1"></script></body>', 1))
@@ -1139,6 +1176,8 @@ def create_app() -> Flask:
                 it["diagnostics"] = [f for f in it["fields"] if f["key"] in DIAGNOSTICS]
                 it["fields"] = [f for f in it["fields"] if f["key"] != "room_notify_max" and f["key"] not in DIAGNOSTICS]
             it["fields"] = combine_sentences(it["fields"])     # 播报那几项合成一句话
+            it["fields"] = group_fields(it["id"], it["fields"])  # 项目多的分组，第一组打开、其余收着
+            it["grouped"] = any(f.get("grp") for f in it["fields"])
             it["load_error"] = it.get("error") or ext_core.load_error(it["id"])
             if it["kind"] == "user":
                 it["vals"] = {st["key"]: ext_core.get_setting(it["id"], st["key"]) for st in it.get("settings", [])}

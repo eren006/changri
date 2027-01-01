@@ -1,6 +1,28 @@
 import re
 
 
+class ReviewText(str):
+    """复盘的可读原文附带角色名的行号，画图时无需猜测玩家写的内容。"""
+    def __new__(cls, text, speakers=(), room_id=0, page=1):
+        obj = super().__new__(cls, text)
+        obj.speakers = tuple(speakers)
+        obj.room_id = room_id
+        obj.page = max(1, page)
+        return obj
+
+    def from_page(self, page):
+        return ReviewText(self, self.speakers, self.room_id, page)
+
+
+class ReviewPageError(ValueError):
+    """请求的页码超过长图总页数。"""
+
+
+def keep_review(original: str, changed: str) -> str:
+    """添加或去掉不占行的发送标记，保留复盘行号。"""
+    return ReviewText(changed, original.speakers, original.room_id, original.page) if isinstance(original, ReviewText) else changed
+
+
 CHUNK = 700  # 单条消息的字数上限，超过就拆成几条
 
 

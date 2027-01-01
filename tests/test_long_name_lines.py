@@ -175,7 +175,7 @@ class LongName(unittest.TestCase):
             c.execute("UPDATE roles SET name='小雨' WHERE id=?", (self.b,))
         self.fix()
         self.assertEqual(self.got(), [(LONG, f"{LONG}：在吗", 1, 2)])
-        self.assertTrue(roomlog.review_text(self.rid).endswith(f"{LONG}：在吗"))
+        self.assertTrue(roomlog.review_text(self.rid).endswith(f"{LONG}\n在吗"))
 
 
 if __name__ == "__main__":

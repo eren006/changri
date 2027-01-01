@@ -1,7 +1,7 @@
 """设置平台 · 双选：开始、催、截止、看谁选了谁、公布结果。规则在 core/pairpick.py，消息由 plugins/pairpick.py 的定时任务发。"""
 from flask import flash, redirect, render_template, request, url_for
 
-from changri.core import announce, pairpick
+from changri.core import announce, pairpick, seasonstaff
 
 
 def register(app, login_required):
@@ -10,7 +10,7 @@ def register(app, login_required):
     def pairpick_page():
         r = pairpick.current()
         rows = pairpick.board()
-        return render_template("pairpick.html", r=r, rows=rows, pairs=pairpick.pairs(), max_picks=pairpick.MAX_PICKS, backstage=announce.get_backstage() is not None,
+        return render_template("pairpick.html", season_tail=seasonstaff.suffix(), r=r, rows=rows, pairs=pairpick.pairs(), max_picks=pairpick.MAX_PICKS, backstage=announce.get_backstage() is not None,
                                done=sum(1 for x in rows if x["done"]), n_players=len(pairpick.players()), n_all=len(pairpick.players(True)))
 
     def back(msg: str, bad: bool = False):

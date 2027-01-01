@@ -1457,13 +1457,86 @@ class PlayE2E(unittest.TestCase):
             asyncio.run(play._warn_expiring())                                 # 第二次不再提醒
             self.assertEqual(len(said), 1)
             self.assertEqual(said[0][0], "100001")
-            self.assertIn("还有 4 小时", said[0][1])
+            self.assertIn("还有 3 小时", said[0][1])
             self.assertEqual(said[0][2], ["555555"])                           # @ 绑了 QQ 的参与者
             asyncio.run(play._finish_room(rid, "ended", "", timeout=True))
             self.assertIn("结戏限时已到~请及时离开！", said[-1][1])
             self.assertFalse(any(str(o).startswith("[ANN]") for o in SENT))      # 结束房间不往公告群发任何东西
         finally:
             qqmanager.room_say = old_say
+
+    def _expiring_rooms(self, n, hours):
+        from changri.core import qqpool
+        set_config("room_expire_enabled", "1")
+        ids = [roles.get_role_by_name(x)["id"] for x in "甲乙"]
+        with get_conn() as c:
+            for i in range(n):
+                qqpool.add_rooms("B1", f"20000{i}", "A组")
+        with get_conn() as c:
+            for i in range(n):
+                pid = c.execute("SELECT id FROM pool_groups WHERE group_openid=?", (f"qq:20000{i}",)).fetchone()[0]
+                rid = c.execute("INSERT INTO rooms(kind,creator_id,day,start_hm,end_hm,status,pool_id,created_ts,dkey) VALUES('约会',?,1,'1400','1500','open',?,?,'k')",
+                                (ids[0], pid, int(time.time()) - hours * 3600)).lastrowid
+                c.execute("UPDATE pool_groups SET state='occupied', room_id=? WHERE id=?", (rid, pid))
+                for x in ids:
+                    c.execute("INSERT INTO room_members(room_id, role_id) VALUES(?,?)", (rid, x))
+
+    def test_expire_official_failure_personal_once(self):
+        import asyncio
+        from unittest.mock import patch, AsyncMock
+        from changri.core import errlog, rooms
+        from changri.plugins.play import finish
+        self._expiring_rooms(1, 21)
+        with patch.object(rooms, "group_info", return_value=("B1", "ROOM")), \
+             patch.object(finish, "_to_group", AsyncMock(return_value=False)) as group, \
+             patch.object(finish, "_push", AsyncMock(side_effect=[True, False])) as push, \
+             patch.object(errlog, "note_setup") as note:
+            asyncio.run(finish._warn_expiring())
+            asyncio.run(finish._warn_expiring())
+            group.assert_awaited_once()
+            self.assertEqual(len({call.args[0] for call in push.await_args_list}), 2)
+            note.assert_called_once()
+
+    def test_expire_warns_one_group_per_tick(self):
+        """同时快到点：小号每轮只发一个群；超过上限就一个都不发，改到个人群，一人一条。"""
+        import asyncio
+        from unittest import mock
+        from changri.core import qqmanager
+        from changri.plugins import play
+        said = []
+
+        async def fake_say(app, gid, text, ats):
+            said.append(gid)
+            return ""
+        self._expiring_rooms(3, 21)
+        SENT.clear()
+        with mock.patch.object(qqmanager, "room_say", fake_say):
+            for want in (1, 2, 3, 3):
+                asyncio.run(play._warn_expiring())
+                self.assertEqual(len(said), want)
+            self.assertEqual(len(set(said)), 3)
+            self.assertEqual(SENT, [])
+            with get_conn() as c:
+                c.execute("UPDATE rooms SET expire_warned=0")                  # 半小时内再来 3 个：3+3 超过 5
+            asyncio.run(play._warn_expiring())
+            asyncio.run(play._warn_expiring())
+        self.assertEqual(len(said), 3)
+        self.assertEqual(len(SENT), 2)
+        self.assertIn("你有 3 个房间快到结戏限时了", str(SENT[0]))
+
+    def test_expire_ends_one_qq_group_per_tick(self):
+        import asyncio
+        from unittest import mock
+        from changri.core import qqmanager
+        from changri.plugins.play import ticks
+
+        async def ok(*a, **k):
+            return ""
+        self._expiring_rooms(3, 25)
+        with mock.patch.object(qqmanager, "room_say", ok), mock.patch.object(qqmanager, "room_rename", ok):
+            for left in (2, 1, 0):
+                asyncio.run(ticks._tick_expired())
+                self.assertEqual(len(rooms.expired()), left)
 
     def test_outage_fallback_retried_after_error(self):
         """掉线备案这一轮出错（小手机起不来之类）：下一轮接着做；做成以后不重复；恢复后关回去。"""
@@ -1618,7 +1691,7 @@ class PlayE2E(unittest.TestCase):
         self.assertEqual([ln["role_id"] for ln in ls], [jia, yi, yi, yi])
         self.assertEqual([(ln["is_rp"], ln["chars"]) for ln in ls], [(1, 4), (0, 0), (1, 7), (1, 2)])
         self.assertTrue(ls[0]["qq"].startswith(roomlog.OFFICIAL))
-        self.assertIn("甲：你来了啊", roomlog.review_text(rid)); self.assertNotIn("甲：甲：", roomlog.review_text(rid))   # 名字只出现一次
+        self.assertIn("甲\n你来了啊", roomlog.review_text(rid)); self.assertNotIn("甲：甲：", roomlog.review_text(rid))   # 名字只出现一次
         self.say("结束约会", group=grp)
         self.assertEqual(len(roomlog.lines(rid)), 4)                              # 「结束约会」不进复盘
         self.assertEqual({x["name"]: x["chars"] for x in roomlog.stats(rid) if x["rp"]}, {"甲": 4, "乙": 9})

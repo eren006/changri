@@ -148,8 +148,16 @@ def load(season_id: int) -> list[dict]:
     arc = seasonarchive.get(season_id)
     if not arc:
         return []
-    out = [_room_item(r) for r in arc["rooms"] if r["status"] == "ended" and (not r.get("pre") or _shown("precall"))]
-    out += [dict(e) for e in arc["summary"].get("events", []) if _shown(e["type"])]
+    # 只在本次加载内复用显示开关。不能按季度数字编号跨请求缓存，各库可能同号。
+    visibility = {}
+
+    def visible(kind):
+        if kind not in visibility:
+            visibility[kind] = _shown(kind)
+        return visibility[kind]
+
+    out = [_room_item(r) for r in arc["rooms"] if r["status"] == "ended" and (not r.get("pre") or visible("precall"))]
+    out += [dict(e) for e in arc["summary"].get("events", []) if visible(e["type"])]
     out.sort(key=lambda e: (e["day_num"], e["ts"]))
     return out
 

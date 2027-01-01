@@ -8,6 +8,22 @@ KINDS = {"gift": "礼物", "letter": "短信", "wish": "心愿", "lovemail": "�
 KEEP = 500          # 最多留多少条，旧的自动清掉
 
 
+async def broadcast(kind, text, targets, send):
+    """逐群发送，一处失败仍尝试其他群。至少一处成功才写入本季公开播报。"""
+    import logging
+    reached = []
+    for target in dict.fromkeys(targets):
+        try:
+            await send(*target, text)
+        except Exception:
+            logging.getLogger(__name__).warning("%s公开播报有群未收到，请检查群发言权限。", KINDS[kind])
+        else:
+            reached.append(target)
+    if reached:
+        record(kind, text)
+    return reached
+
+
 def record(kind: str, text: str) -> None:
     text = (text or "").strip()
     if not text:

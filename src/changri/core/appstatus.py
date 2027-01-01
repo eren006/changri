@@ -86,7 +86,7 @@ def _pool_empty() -> bool:
     from . import pool, season
     if season.phase() != "playing":
         return False
-    groups = [g for g in pool.all_groups() if g["in_pool"]]
+    groups = pool.usable_groups()
     return bool(groups) and not any(g["state"] == "free" for g in groups)
 
 
@@ -98,7 +98,7 @@ def _season() -> dict | None:
 
 def build(now: float | None = None) -> dict:
     """整份状态。issues 的 key 稳定：App 靠它认「这是不是新出的问题」，文字可以变。"""
-    from . import errlog, updater
+    from . import diskwatch, errlog, updater
     now = time.time() if now is None else now
     bots, issues = _safe(_bots, []), []
 
@@ -111,6 +111,10 @@ def build(now: float | None = None) -> dict:
         add("whitelist", "bad", "IP 白名单没加对，机器人回不了话")
     if _safe(errlog.memory_tight, False):
         add("mem", "warn", "服务器内存不够了，机器人和小手机可能会出错、打不开")
+    disk = _safe(diskwatch.state, "")
+    if disk:                                       # 快满、真满是两个 key：从快满变成真满时手机再提醒一次
+        add("diskfull" if disk == "full" else "disk", "bad" if disk == "full" else "warn",
+            diskwatch.title(disk) + ("，长日bot 存不进东西了" if disk == "full" else ""))
     for b in bots:
         who = f"「{b['label']}」" if many else ""
         if b["long"]:

@@ -123,14 +123,14 @@ def summary(rows: list[dict] | None = None) -> dict:
     return {"total": len(rows), "ok": sum(1 for r in rows if r["ok"]), "bad": bad, "unknown": unknown}
 
 
-async def probe(send, bot_id: str, gids: list[str]) -> tuple[int, int]:
+async def probe(send, bot_id: str, gids: list[str], text: str = "") -> tuple[int, int]:
     """给这些群各发一条测试消息，结果记下来。send 是 qqsend.make_send() 那种 send(bot_id, gid, text)。
     返回 (发出去的, 没开主动发言的)。别的原因没发出去（掉线、限频）不记，算还不知道。"""
     from .errlog import is_no_push_error
     ok = no = 0
     for gid in gids:
         try:
-            await send(bot_id, gid, PROBE_TEXT)
+            await send(bot_id, gid, text or PROBE_TEXT)
             note_push(gid, True)
             ok += 1
         except Exception as e:  # noqa: BLE001

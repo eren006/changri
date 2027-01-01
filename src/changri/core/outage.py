@@ -4,13 +4,14 @@
   通知所有玩家暂停在 QQ 群回戏、到小手机上接着写，附上各自的激活码（plugins/qqwatch.py 发）。
 - 掉线期间：这个号管的房间群在小手机上可以发言（平时只能看），写的内容进同一份复盘记录，接着原来的进度。
 - 恢复：所有掉线的号都回来了才算恢复；小手机是自动开的就关回去；通知大家回 QQ 群接着写。
+几个季度同时开着时：小号是共用的，所以开关、检查结果都看原季度那份；掉线记录、小手机开关、通知玩家各季各做各的。
 设置项 qqdown_phone_fallback（默认关，在「QQ 小号与群号组（双骰）」页打开）。要先在「小手机」页把端口、网址准备好，否则玩家打不开（ready() 会列出缺什么）。
 """
 from __future__ import annotations
 
 import json
 
-from . import pool, qqpool
+from . import pool, qqpool, seasonpool
 from .db import get_config, get_conn, set_config
 
 DOWN_KEY = "qqdown_links"            # 正在掉线、已经切到小手机的 QQ 号连接（JSON 列表）
@@ -18,7 +19,31 @@ AUTO_KEY = "qqdown_phone_auto"       # 1 = 小手机是因为掉线自动打开�
 
 
 def enabled() -> bool:
-    return get_config("qqdown_phone_fallback", "0") == "1"
+    """各季共用一个开关：「QQ 小号与群号组」页不管从哪个季度打开，都存在原季度那份里。"""
+    with seasonpool.root():
+        return get_config("qqdown_phone_fallback", "0") == "1"
+
+
+def _base_url() -> str:
+    """玩家用的小手机网址。这一季没单独填的（建季度时还没设好小手机），用原季度的：各季是同一个小手机。"""
+    own = get_config("phone_base_url", "").strip()
+    if not own:
+        with seasonpool.root():
+            own = get_config("phone_base_url", "").strip()
+    return own.rstrip("/")
+
+
+def _net_ok() -> bool:
+    """「检查玩家能不能打开」通过了没有。端口是共用的，在哪个季度的「小手机」页检查的都算。"""
+    def passed():
+        try:
+            return (json.loads(get_config("phone_net_last", "") or "null") or {}).get("state") == "ok"
+        except ValueError:
+            return False
+    if passed():
+        return True
+    with seasonpool.root():
+        return passed()
 
 
 def ready() -> list[str]:
@@ -26,13 +51,9 @@ def ready() -> list[str]:
     missing = []
     if not enabled():
         missing.append("上面的「掉线时自动切到小手机」关着")
-    if not get_config("phone_base_url", "").strip():
+    if not _base_url():
         missing.append("「小手机」页还没开过、没有玩家用的网址")
-    try:
-        last = json.loads(get_config("phone_net_last", "") or "null")
-    except ValueError:
-        last = None
-    if not last or last.get("state") != "ok":
+    if not _net_ok():
         missing.append("还没在「小手机」页点「检查玩家能不能打开」并通过（云服务器的安全组要放行小手机端口）")
     return missing
 
@@ -46,6 +67,16 @@ def down_links() -> list[int]:
 
 def active() -> bool:
     return bool(down_links())
+
+
+def any_active() -> bool:
+    """有没有哪个季度正切在小手机上（共用的「QQ 小号与群号组」页用）。"""
+    from . import seasonwork
+    for k in ["", *seasonwork.extra_keys()]:
+        with seasonwork.scope(k):
+            if active():
+                return True
+    return False
 
 
 def _save(links: list[int]) -> None:
@@ -135,7 +166,7 @@ def down_text(role_id: int) -> str:
     """掉线通知（发到每个玩家的个人群）。备案准备好了就带上小手机网址和这个人的激活码。"""
     from . import phonecodes, seasonphone
     head = "⚠️ 拉群用的 QQ 号掉线了，QQ 群里的发言现在记不进复盘，请先暂停在 QQ 群里回戏。"
-    base = get_config("phone_base_url", "").rstrip("/")
+    base = _base_url()
     if not enabled() or not base:
         return head + "\n管理员正在处理，恢复后会再通知你。"
     code = phonecodes.code_for_role(role_id)

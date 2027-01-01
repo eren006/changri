@@ -74,10 +74,9 @@ main{position:relative}
 .mod-help:hover{color:var(--dusk);border-color:var(--dusk)}
 .mod-help svg{width:16px;height:16px}
 h1{font:800 32px/40px var(--serif);letter-spacing:.01em;margin:0 0 12px;color:var(--ink)}
-.lede{margin:0 0 48px;color:var(--mute);font-size:16px;line-height:24px;max-width:62ch}
+.lede{margin:0 0 32px;color:var(--mute);font-size:16px;line-height:24px;max-width:62ch}
 h2{font:700 20px/28px var(--serif);letter-spacing:.01em;margin:0 0 16px}
-section{border-top:1px solid var(--line);padding:32px 0 48px}
-section:first-of-type{border-top:0;padding-top:0}
+section{padding:0 0 48px}      /* 两段之间靠留白分开，不画线 */
 .note{color:var(--mute);font-size:14px;line-height:24px;margin:8px 0 0;max-width:62ch}
 .flash{margin:0 0 32px;padding:12px 20px;border-left:3px solid var(--dusk);background:var(--soft);border-radius:0 8px 8px 0}
 .flash.bad{border:1px solid var(--bad);border-left-width:3px;background:color-mix(in srgb,var(--bad) 8%,var(--surface));color:var(--ink)}   /* 跟 .callout.bad 一个样子 */
@@ -96,6 +95,21 @@ input::placeholder{color:var(--mute);opacity:.7}
 .btn.ghost{background:var(--surface);color:var(--ink);border-color:var(--card-line);font-weight:500}
 .btn.ghost:hover{background:var(--soft);border-color:var(--field);filter:none;box-shadow:var(--shadow-sm)}
 .btn.sm{min-height:36px;padding:0 12px}
+/* 按钮三档：实心 = 这一页最要紧的那一个；浅色（soft）= 其他段落里的「新建」；白底（ghost）= 其余 */
+.btn.soft{background:color-mix(in srgb,var(--dusk) 10%,var(--surface));color:color-mix(in srgb,var(--dusk) 80%,var(--ink));border-color:color-mix(in srgb,var(--dusk) 28%,var(--surface));box-shadow:none}
+.btn.soft:hover{background:color-mix(in srgb,var(--dusk) 18%,var(--surface));filter:none;box-shadow:none}
+/* 点一下就提交的开关（要先问一句的那种），长得和 .sw 一样 */
+.swbtn{all:unset;box-sizing:border-box;position:relative;flex:none;width:38px;height:22px;border-radius:999px;background:var(--field);cursor:pointer;transition:background .15s}
+.swbtn::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .15s}
+.swbtn::before{content:"";position:absolute;inset:-11px -8px}      /* 能点的范围 44 高 */
+.swbtn[aria-checked=true]{background:var(--ok)}
+.swbtn[aria-checked=true]::after{transform:translateX(16px)}
+.swbtn:focus-visible{outline:2px solid var(--dusk);outline-offset:2px}
+/* 开头的说明太长时先露两行（手机三行），点「展开说明」看全 */
+.lede.long:not(.open){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.lede.long{margin-bottom:4px}
+.lede-more{display:inline-flex;align-items:center;min-height:36px;margin:0 0 24px;padding:0;border:0;background:none;color:var(--dusk);font:500 14px/24px var(--sans);cursor:pointer}
+@media (max-width:720px){.lede.long:not(.open){-webkit-line-clamp:3}.lede-more{min-height:44px;margin-bottom:16px}}
 .sw{position:relative;width:38px;height:22px;flex:none}
 .au-note{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:0 0 16px;padding:12px 16px;border:1px solid var(--card-line);border-left:4px solid var(--ok);border-radius:8px;background:var(--surface)}
 .au-note.bad{border-left-color:var(--bad, #c0392b)}.au-note p{margin:0;flex:1 1 260px;overflow-wrap:anywhere}
@@ -111,7 +125,9 @@ input::placeholder{color:var(--mute);opacity:.7}
 .numwrap{display:flex;align-items:center;gap:8px}
 .numwrap input{max-width:140px}
 .numwrap .unit{color:var(--mute);font-size:14px}
-.linkbtn{background:none;border:0;padding:0;font:inherit;color:var(--bad);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+/* 每行末尾的小操作（删除、移除、重置…）：平时是灰字，鼠标移上去才变红。一页有几十个，红的会盖过内容 */
+.linkbtn{background:none;border:0;padding:0;font:inherit;font-size:14px;line-height:24px;color:var(--mute);cursor:pointer;text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 40%,transparent);text-underline-offset:3px;transition:color .15s}
+.linkbtn:hover,.linkbtn:focus-visible{color:var(--bad)}
 .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:24px 24px;max-width:760px}
 .fields .wide{grid-column:1/-1}
 .actions{margin-top:24px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
@@ -165,6 +181,16 @@ tr:last-child td{border-bottom:0}
 .ui .kind.ok{color:var(--ok);border-color:var(--ok)}
 .ui .muted{color:var(--mute);font-size:14px;line-height:24px}
 .ui .m-only{display:none}
+/* 一段里的列表、表格放在一张白卡片上，和页面底色分开；已经在卡片、表单、弹窗里的不再套一层 */
+.ui .rowlist{background:var(--surface);border:1px solid var(--card-line);border-radius:var(--r-card);box-shadow:var(--shadow-sm);padding:0 24px}
+.ui :is(.card,.form,.ext,.callout,.fold,.rowlist,.grp,.stat,.nowcard,.pg,.body,dialog) .rowlist{background:none;border:0;border-radius:0;box-shadow:none;padding:0}
+.ui .rowlist .form{background:var(--paper);box-shadow:none;margin:12px 0}
+.ui section>.empty{background:var(--surface);border:1px solid var(--card-line);border-radius:var(--r-card);padding:16px 24px;margin:0}
+@media (min-width:721px){
+  .ui .tablewrap:has(>table){background:var(--surface);border:1px solid var(--card-line);border-radius:var(--r-card);box-shadow:var(--shadow-sm);padding:4px 24px}
+  .ui :is(.card,.form,.ext,.callout,.fold,.rowlist,.grp,.stat,.nowcard,.pg,.body,dialog) .tablewrap:has(>table){background:none;border:0;border-radius:0;box-shadow:none;padding:0}
+  .ui .tablewrap :is(th,td):last-child{padding-right:0}
+}
 .ui .rowlist>.row{display:flex;align-items:baseline;gap:16px;padding:16px 0;border-bottom:1px solid var(--line)}
 .ui .rowlist>.row:last-child{border-bottom:0}
 .ui .rowlist .nm{flex:1;min-width:0}
@@ -187,7 +213,47 @@ tr:last-child td{border-bottom:0}
 .ui .price span{font:400 14px/24px var(--sans);color:var(--mute);margin-left:4px}
 .ui .empty{color:var(--mute);margin:16px 0}
 .ui .sub-h{font:700 20px/28px var(--serif);margin:48px 0 8px}
-.ui .tabs{display:flex;gap:12px;flex-wrap:wrap;margin:0 0 24px}
+/* 标签页：换到哪一块内容，用下划线，不跟按钮混。手机上排不下就左右滑，不折成两行 */
+.ui .tabs{display:flex;gap:4px;margin:0 0 24px;overflow-x:auto;scrollbar-width:none;box-shadow:inset 0 -1px var(--line)}
+.ui .tabs::-webkit-scrollbar{display:none}
+.ui .tabs>a{flex:none;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-bottom:2px solid transparent;color:var(--mute);font-size:14px;line-height:24px;text-decoration:none;white-space:nowrap;transition:color .15s}
+.ui .tabs>a:hover{color:var(--ink)}
+.ui .tabs>a:is(.on,[aria-current=page]){color:var(--dusk);border-bottom-color:var(--dusk);font-weight:600}
+.ui .tabs>a:focus-visible{outline-offset:-2px}
+.ui .tabs .n{font-size:12px;line-height:20px;color:var(--mute);font-weight:400}
+/* 一段里面再筛一下（约会 / 短信）：小一号的分段块 */
+.ui .seg{display:inline-flex;gap:4px;padding:4px;border-radius:12px;background:var(--soft);margin:0 0 16px}
+.ui .seg a{display:inline-flex;align-items:center;min-height:36px;padding:0 16px;border-radius:8px;color:var(--mute);font-size:14px;line-height:24px;text-decoration:none}
+.ui .seg a[aria-current=page]{background:var(--surface);color:var(--ink);font-weight:600;box-shadow:var(--shadow-sm)}
+/* 折叠块：标题一直露着，点开看里面 */
+.ui .fold{border:1px solid var(--card-line);box-shadow:var(--shadow-sm);background:var(--surface);border-radius:var(--r-card);margin:0 0 16px}
+.ui details.fold>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 20px;min-height:52px}
+.ui details.fold>summary::-webkit-details-marker{display:none}
+.ui details.fold>summary::after{content:"";margin-left:auto;width:9px;height:9px;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:rotate(45deg) translateY(-2px);transition:transform .15s}
+.ui details.fold[open]>summary::after{transform:rotate(-135deg)}
+.ui details.fold>summary>:is(h2,b):only-child{flex:1;min-width:0}
+.ui details.fold>summary h2{margin:0;font-size:20px;line-height:28px}
+.ui .fold>.body{padding:12px 20px 16px}.ui details.fold>.body{padding-top:4px;border-top:1px solid var(--line)}
+/* 放在表单、弹窗里的折叠块：不要再套一层卡片，只画一条线 */
+.ui details.sub{border-top:1px solid var(--line)}
+.ui details.sub>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:12px;padding:12px 0;min-height:48px}
+.ui details.sub>summary::-webkit-details-marker{display:none}
+.ui details.sub>summary::after{content:"";flex:none;width:8px;height:8px;margin:0 4px 0 auto;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:rotate(45deg) translateY(-2px);transition:transform .15s}
+.ui details.sub[open]>summary::after{transform:rotate(-135deg)}
+.ui details.sub>summary .tx{min-width:0}
+.ui details.sub>summary b{display:block;font-weight:600;font-size:16px;line-height:24px}
+.ui details.sub>summary .muted{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ui details.sub[open]>summary .muted{display:none}
+.ui details.sub>.in{padding:0 0 16px}
+/* 开关清单：左边写是什么，右边开关 */
+.ui .swlist{background:var(--surface);border:1px solid var(--card-line);border-radius:var(--r-card);box-shadow:var(--shadow-sm);padding:0 24px;margin:0 0 16px}
+.ui .swlist>*{display:flex;align-items:center;gap:16px;margin:0;padding:16px 0;border-bottom:1px solid var(--line)}
+.ui .swlist>:last-child{border-bottom:0}
+.ui .swlist .tx{flex:1;min-width:0}
+.ui .swlist b{display:block;font-weight:600}
+.ui .swlist .muted{display:block}
+.ui .sec-head>.n:first-child{margin-left:0}      /* 页面标题已经说清楚的，不再写小标题，只留数量 */
+@media (max-width:720px){.ui .rowlist,.ui .swlist{padding:0 16px}.ui section>.empty{padding:12px 16px}.ui .seg a{min-height:44px}}
 
 @media (prefers-reduced-motion: reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
 
@@ -197,7 +263,8 @@ tr:last-child td{border-bottom:0}
 .ios .lt-sub{margin:4px 0 32px;color:var(--mute);font-size:16px}
 .ios .lt-sub b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
 .ios .card{background:var(--surface);border:1px solid var(--card-line);border-radius:var(--r);box-shadow:var(--shadow-sm);min-width:0}
-.ios .label{font:600 14px/1 var(--sans);color:var(--mute);letter-spacing:.04em;margin:0 0 12px 8px}
+.ios .label{font:700 20px/28px var(--sans);color:var(--ink);margin:0 0 12px}
+.ios .card .label{font-size:14px;line-height:24px;font-weight:600;color:var(--mute);margin-bottom:4px}      /* 卡片里面再分的小组 */
 .ios .ico{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:8px;color:#fff}
 .ios .ico svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .c-pink{background:#e0527c}.c-blue{background:#3b82f6}.c-green{background:#2f9e7e}.c-orange{background:#d9822b}.c-purple{background:#7c5cd6}.c-red{background:#d6453d}.c-teal{background:#2f93a8}.c-gray{background:#7b7e96}
@@ -235,6 +302,7 @@ tr:last-child td{border-bottom:0}
   .mtitle.mt2{display:flex;overflow:hidden;flex-direction:column;align-items:center;justify-content:center;min-height:44px;padding:0 4px;border:0;background:none;color:inherit;font:inherit;cursor:pointer;line-height:1.25}
   .mtitle.mt2 span{display:block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .mtitle .mt-p{font-weight:600;font-size:16px}
+  .mtitle.dup{visibility:hidden}.mtitle .mt-p.dup{display:none}
   .mtitle .mt-b{font-weight:400;font-size:12px;line-height:20px;color:var(--night-mute)}
   .menubtn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border:1px solid var(--night-line);border-radius:999px;background:var(--rail-hover,rgba(255,255,255,.08));
     color:var(--night-ink);font:500 14px/24px var(--sans);cursor:pointer;transition:background-color .15s ease}
@@ -259,7 +327,8 @@ tr:last-child td{border-bottom:0}
 @media (max-width:860px) and (prefers-reduced-motion: reduce){.msheet,.rail.open .msheet{transition:none}.scrim{transition:none}}
 /* 手机：点得到、点得准——按钮和菜单至少 44px 高，输入框 16px 字号（iOS 不会自动放大页面）；表格变成一张张卡片 */
 @media (max-width:720px){
-  main{padding:32px 16px 88px}
+  main{padding:24px 16px 88px}
+  section{padding-bottom:32px}
   h1{font-size:32px;line-height:40px}
   h2{font-size:20px;line-height:28px}
   .rail details.more summary{padding:12px 16px;margin:0}
@@ -279,9 +348,15 @@ tr:last-child td{border-bottom:0}
   .ui .sec-head h2{flex:1 1 100%}
   .ui .sec-head.keep{align-items:center}
   .ui .sec-head.keep h2{flex:1 1 0;min-width:0}
+  .ui .sec-head>.n:first-child{flex:1 1 100%}
   .ui .btns{flex:1 1 100%;justify-content:stretch}
   .ui .btns details.panel:not([open]){flex:1 1 140px;min-width:0}
   .ui details.panel:not([open])>summary{display:flex;justify-content:center;width:100%;min-height:46px;white-space:nowrap;padding-left:12px;padding-right:12px}
+  /* 标题旁边只有一个按钮：跟标题排在同一行，不拉成整行宽；放不下才换行 */
+  .ui .sec-head:not(:has(details[open],.btns>:nth-child(2))){align-items:center}
+  .ui .sec-head:not(:has(details[open],.btns>:nth-child(2)))>:is(h2,.n:first-child){flex:1 1 6em;min-width:0}
+  .ui .sec-head:not(:has(details[open],.btns>:nth-child(2)))>.btns{flex:0 0 auto}
+  .ui .btns:not(:has(>:nth-child(2)))>details.panel:not([open]){flex:0 0 auto}
   .ui .form{padding:12px 16px}
   .ui .fields{grid-template-columns:1fr}
   .fields>*{min-width:0}
@@ -292,7 +367,7 @@ tr:last-child td{border-bottom:0}
   .ui :is(.tab,.pill,.wd-chip,.linkbtn),.ui .cloudpick label,.pick button,.themes button,.ui .kr :is(select,input.nm,.tags span,.tags .ad,.tags span button,.pl button,.pl span),.ui .acts details.panel:not([open])>summary.sm,.ui table.cards td.act .btn{min-height:44px!important}
   .ui .check .sw{transform:scale(1.15);transform-origin:left center}
   .ui .rowlist>.row{flex-wrap:wrap;gap:8px 16px}
-  .ui .rowlist .nm{flex:1 1 100%}
+  .ui .rowlist .nm{flex:1 1 45%}      /* 右边的「下架」「编辑」放得下就跟名字同一行 */
   .ui .rowlist .row form{margin-left:auto}
   /* 表格 → 卡片（table.mini 除外：只有几个数字的小表，手机上还是一人一行）。table.cards：卡片里不要列名（物品库这种，第一格就是标题）；table.rt：每格前面带上列名 */
   .ui .tablewrap{overflow:visible}
@@ -304,8 +379,8 @@ tr:last-child td{border-bottom:0}
   .ui table.rt:not(.mini) tr:has(>th){display:none}
   .ui table.rt:not(.mini) td:empty,.ui table.cards td.kc,.ui table.cards td.none{display:none}
   .ui .m-only{display:inline-block;margin-left:8px;font-weight:400;vertical-align:1px}
-  .ui table.cards td.nm{padding-right:84px}
-  .ui table.cards tr:has(td.act .btn ~ form,td.act .btn ~ .btn) td.nm{padding-right:148px}      /* 右上角有两个按钮（编辑、删除） */
+  .ui table.cards td.nm>b:first-child{display:flex;align-items:center;flex-wrap:wrap;min-height:36px;padding-right:84px}      /* 只有名字那一行给右上角按钮让位，说明用满整行 */
+  .ui table.cards tr:has(td.act .btn ~ form,td.act .btn ~ .btn) td.nm>b:first-child{padding-right:148px}      /* 右上角有两个按钮（编辑、删除） */
   .ui table.cards td.act,.ui table.rt:not(.mini) td.act{position:absolute;top:8px;right:10px;padding:0;text-align:left}
   .ui table.cards td.act .btn{width:auto;min-height:40px;padding:4px 16px}
   /* 第一格当标题，不用再写「谁」「群」；卡片收紧一点 */
@@ -373,6 +448,9 @@ tr:last-child td{border-bottom:0}
 {% endif %}
 </style>
 <script>
+/* 点完按钮又回到这一页：先不画，等滚回刚才的位置（见页尾「提交表单后」）再画，免得先闪一下页首。最多等 1.5 秒 */
+(function(){try{var d=JSON.parse(sessionStorage.getItem('changri-keep')||'null'),r=document.documentElement;
+  if(d&&d.p===location.pathname&&Date.now()-d.t<60000&&d.y>0){r.style.visibility='hidden';setTimeout(function(){r.style.visibility=''},1500)}}catch(e){}})();
 /* 复制到剪贴板（全后台共用）：copyText(文字, 按钮, 要选中的元素)，返回 Promise<是否真的复制了>。
    后台常常是 http://公网IP:5091 打开的，这时浏览器不给 navigator.clipboard，退回老办法：临时文本框 + execCommand('copy')。
    成功才在按钮上写「已复制」；复制不了就在按钮旁边说一声，并把能看到的那段文字选中，方便长按复制 */
@@ -508,6 +586,15 @@ button.ck-box:hover{border-color:var(--dusk);color:color-mix(in srgb,var(--dusk)
 @media print{.corner{display:none}}
 </style>
 {% block head %}{% endblock %}
+<script>
+/* 收起来的块里有东西要给人看时自动打开：填错了的格子、地址里 #锚点 指到的地方 */
+function openUp(e){for(;e;e=e.parentElement)if(e.tagName==='DETAILS')e.open=true}
+(function(){document.addEventListener('invalid',function(e){openUp(e.target)},true);
+  function go(){var i=location.hash.slice(1),e=null;try{e=i&&document.getElementById(decodeURIComponent(i))}catch(x){}
+    var d=e&&e.parentElement&&e.parentElement.closest('details:not([open])');if(d){openUp(e);e.scrollIntoView({block:'center'})}
+    var f=e&&e.querySelector(':scope>details.fold:not([open])');if(f)f.open=true}
+  document.addEventListener('DOMContentLoaded',go);addEventListener('hashchange',go)})();
+</script>
 </head>
 <body>
 <div class="shell">
@@ -526,19 +613,15 @@ button.ck-box:hover{border-color:var(--dusk);color:color-mix(in srgb,var(--dusk)
           <span class="ml"><i>设置</i></span></a>
       </div>
       <script>
-      /* 模式圆钮：点了先往上滚一格（旧图标滑走、新的滑进来），再跳过去 */
+      /* 模式圆钮：点了马上跳，等新页面的时候图标往上滚一格 */
       (function(){var b=document.getElementById('modebtn');if(!b)return;b.addEventListener('click',function(e){
-        if(e.metaKey||e.ctrlKey||e.shiftKey||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
-        e.preventDefault();b.classList.add('rolling');setTimeout(function(){location.href=b.href},300);});
+        if(!e.metaKey&&!e.ctrlKey&&!e.shiftKey)b.classList.add('rolling')});
         addEventListener('pageshow',function(){b.classList.remove('rolling')});})();
       </script>{% endif %}
       <button class="menubtn" id="menubtn" type="button" aria-expanded="false" aria-controls="msheet"><i aria-hidden="true"></i><span class="mt">菜单</span>{% if update_dot %}<span class="reddot" aria-label="有新版本"></span>{% endif %}</button>
     </div>
     <div class="scrim" id="scrim" aria-hidden="true"></div>
     <div class="msheet" id="msheet" role="dialog" aria-label="导航菜单">
-    {% if quarters and request.endpoint == 'qqlink_page' %}<form class="botswitch" aria-label="切换季度"><select aria-label="当前季度" onchange="location=this.value">
-    {% for q in quarters %}<option value="{{ q.root }}/season" {{ 'selected' if q.selected }}>{{ q.name }}　{{ q.state }}</option>{% endfor %}
-    </select></form>{% endif %}
     {% if in_bot and bots|length > 1 %}
     <form class="botswitch" aria-label="切换机器人"><select onchange="location=this.value">
       {% for bid, lbl in bots %}<option value="/b/{{ bid }}/?choose=1" {{ 'selected' if bid == bot_id }}>{{ lbl }}</option>{% endfor %}
@@ -599,7 +682,13 @@ button.ck-box:hover{border-color:var(--dusk);color:color-mix(in srgb,var(--dusk)
     (function(){var K='nav-fold:';document.querySelectorAll('.rail details.grp').forEach(function(d){
       var k=K+d.dataset.k;try{if(localStorage.getItem(k)==='0'&&!d.querySelector('[aria-current]'))d.open=false;}catch(e){}
       d.addEventListener('toggle',function(){try{d.open?localStorage.removeItem(k):localStorage.setItem(k,'0');}catch(e){}});
-    });})();
+    });
+    /* 菜单往下滑过的，换一页以后还停在那里，不跳回最上面；当前这一项看不见时才挪过去 */
+    var r=document.getElementById('rail'),K2='changri-rail';
+    try{r.scrollTop=+sessionStorage.getItem(K2)||0}catch(e){}
+    var c=r.querySelector('nav [aria-current=page]');
+    if(c&&r.scrollHeight>r.clientHeight){var a=c.getBoundingClientRect(),b=r.getBoundingClientRect();if(a.height&&(a.top<b.top||a.bottom>b.bottom))r.scrollTop+=a.top-b.top-r.clientHeight/2}
+    addEventListener('pagehide',function(){try{sessionStorage.setItem(K2,r.scrollTop)}catch(e){}});})();
     </script>
     {% if not mode %}{# 机器人页面上，外观和退出收进齿轮「设置」页 #}
     {{ th.theme_picker(admin_theme) }}
@@ -642,7 +731,8 @@ window.matchMedia('(min-width:861px)').addEventListener('change',function(m){if(
 </script>
 <script>
 /* 提交表单后：
-   1) 回到原来的滚动位置（保存、开关、删除都不再跳回页首；地址里带 #锚点 时听锚点的）；
+   1) 回到原来的滚动位置（保存、开关、删除都不再跳回页首；地址里带 #锚点 时，那一块本来就看得见就不挪，看不见才挪过去），
+      刚才展开着的折叠块也接着展开；
    2) 保存没成功（页面上有红色提示）时，把刚才填的内容填回同一个表单里还空着的格子，重新打开它所在的折叠面板，
       在表单上面再放一份出错提示，滚到那里。
    只在同一个网址路径（含 /b/机器人/ 前缀，换了机器人不会串）、一分钟以内有效，用一次就清掉。
@@ -661,11 +751,14 @@ function stash(form){
       else d.f.push([el.name,el.value])});
     d.o=[].map.call(document.querySelectorAll('details'),function(x){return x.open?1:0});
   }
+  d.w=folds().filter(function(z){return z[1].open&&!(z[1].contains(form)&&z[1].matches('.panel,.edit,.ed,.lt-add'))}).map(function(z){return z[0]});     /* 刚填完的那张「添加 / 编辑」面板存好就收起来，别的照旧 */
   try{sessionStorage.setItem(K,JSON.stringify(d))}catch(e){}}
+function folds(){var n={};return [].map.call(document.querySelectorAll('main details'),function(x){var s=x.querySelector('summary'),p=x.closest('[id]'),k=(p?p.id:'')+'|'+(s?s.textContent.replace(/[\d\s]+/g,''):'');n[k]=(n[k]||0)+1;return [k+'|'+n[k],x]})}     /* 每个折叠块的名字：标题去掉数字（「已设 3 项」存完会变成 4），同名的再排个号 */
 document.addEventListener('submit',function(e){if(!e.defaultPrevented)stash(e.target)});   /* 冒泡阶段：onsubmit="return confirm()" 取消了就不记 */
 var sub=HTMLFormElement.prototype.submit;HTMLFormElement.prototype.submit=function(){stash(this);return sub.apply(this,arguments)};
 var d=null;try{d=JSON.parse(sessionStorage.getItem(K)||'null');sessionStorage.removeItem(K)}catch(e){d=null}
-if(!d||d.p!==location.pathname||!(Date.now()-d.t<TTL))return;
+function show(){document.documentElement.style.visibility=''}
+if(!d||d.p!==location.pathname||!(Date.now()-d.t<TTL)){show();return}
 var err=document.querySelector('main > .flash.bad'),form=null;
 if(err&&d.f){
   form=document.forms[d.i];
@@ -684,13 +777,18 @@ if(form){
   var ds=document.querySelectorAll('details');
   if(d.o&&d.o.length===ds.length)[].forEach.call(ds,function(x,i){if(d.o[i]&&!x.classList.contains('more'))x.open=true});
   var near=err.cloneNode(true);near.classList.add('near');near.removeAttribute('role');form.parentNode.insertBefore(near,form);   /* 顶上那条已经 role=alert 读过了 */
-  if(!location.hash)setTimeout(function(){near.scrollIntoView({block:'start'});window.scrollBy(0,-72)},0);
+  show();if(!location.hash)setTimeout(function(){near.scrollIntoView({block:'start'});window.scrollBy(0,-72)},0);
   return}
-if(err||location.hash)return;   /* 出错但找不到原表单：留在页首看提示；有锚点：听锚点的 */
+if(err){show();return}   /* 出错但找不到原表单：留在页首看提示 */
+if(d.w&&d.w.length)folds().forEach(function(z){if(d.w.indexOf(z[0])>=0)z[1].open=true});
 var y=Math.max(0,(d.y||0)-(d.fh||0)+flashH());   /* 顶上的提示条多了 / 少了，跟着挪，内容停在原处 */
 if('scrollRestoration' in history)history.scrollRestoration='manual';
 var at=0;function go(){window.scrollTo(0,y);at=window.scrollY}
-go();window.addEventListener('load',function(){if(Math.abs(window.scrollY-at)<4)go()});   /* 图片加载完页面变长了再对一次；人已经自己滑走了就不动 */
+go();show();
+var an=null;try{an=location.hash.length>1&&document.getElementById(decodeURIComponent(location.hash.slice(1)))}catch(e){}
+if(an){var ar=an.getBoundingClientRect();if(ar.bottom<72||ar.top>innerHeight*.9){an.scrollIntoView();return}
+  if(!/^(DETAILS|DIALOG)$/.test(an.tagName))history.replaceState(history.state,'',location.pathname+location.search)}     /* 看得见：去掉锚点，浏览器就不会再挪一次 */
+window.addEventListener('load',function(){if(Math.abs(window.scrollY-at)<4)go()});   /* 图片加载完页面变长了再对一次；人已经自己滑走了就不动 */
 var ok=document.querySelector('main > .flash');if(ok&&y>ok.getBoundingClientRect().bottom+window.scrollY){var t=document.createElement('div');t.className='flash-float';t.setAttribute('aria-hidden','true');t.textContent=ok.textContent;document.body.appendChild(t);setTimeout(function(){t.classList.add('out')},3200);setTimeout(function(){t.remove()},3800)}   /* 停在原处时顶上的「已保存」看不见：在下面再飘一条，几秒后消失 */
 })();
 </script>
@@ -784,6 +882,19 @@ setInterval(tick,4000);document.addEventListener('visibilitychange',tick);})();
 })();
 </script>
 {% endif %}
+<script>
+/* 开头的说明超过两行（手机三行）先收起来，点了再展开；收起时少于一行就不折腾 */
+/* 手机顶栏的页名和下面的大标题一样时，先不写，往下滑到看不见大标题了再出现 */
+(function(){var h=document.querySelector('main h1'),m=document.querySelector('.mtitle .mt-p')||document.querySelector('.mtitle');
+  if(!h||!m||!window.IntersectionObserver||h.textContent.trim()!==m.textContent.trim())return;
+  new IntersectionObserver(function(e){m.classList.toggle('dup',e[0].isIntersecting)},{rootMargin:'-56px 0px 0px'}).observe(h)})();
+(function(){var p=document.querySelector('main .ui>.lede');if(!p)return;var full=p.offsetHeight;p.classList.add('long');
+  if(full-p.offsetHeight<40){p.classList.remove('long');return}
+  var b=document.createElement('button');b.type='button';b.className='lede-more';p.id=p.id||'lede';b.setAttribute('aria-controls',p.id);
+  function set(on){p.classList.toggle('open',on);b.textContent=on?'收起说明':'展开说明';b.setAttribute('aria-expanded',on?'true':'false')}
+  b.addEventListener('click',function(){set(!p.classList.contains('open'))});p.addEventListener('focusin',function(){set(true)});
+  set(false);p.after(b)})();
+</script>
 {{ th.theme_js(admin_theme) }}
 {% if checklist_float %}{% import "_checklist.html" as ckl with context %}
 <details class="ckf" id="ckf">

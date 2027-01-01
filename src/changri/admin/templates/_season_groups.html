@@ -1,0 +1,33 @@
+{# 每个季度的公告群、后台群、戏群、水群设的是哪个群（core/announce.overview） #}
+<section id="groups">
+  <style>
+  .ui .gboard{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px;max-width:920px}
+  .ui .gcard{box-sizing:border-box;border:1px solid var(--card-line);background:var(--surface);border-radius:var(--r-card);box-shadow:var(--shadow-sm);padding:16px 24px;min-width:0}
+  .ui .gcard h3{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 8px;font-size:16px;line-height:24px;overflow-wrap:anywhere}
+  .ui .grow{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+  .ui .grow>div{flex:1;min-width:0}
+  .ui .grow .gk{display:block;color:var(--mute);font-size:14px;line-height:20px}
+  .ui .grow b{display:block;font-size:16px;line-height:24px;overflow-wrap:anywhere}
+  .ui .grow small{display:block;color:var(--mute);font-size:12px;line-height:20px}
+  .ui .grow form{margin:0;flex:none}
+  @media (max-width:720px){.ui .gcard{padding:4px 16px}.ui .grow:first-child{border-top:0}.ui .grow .btn.sm{min-height:44px}.ui .grow .gk,.ui .grow b{display:inline}.ui .grow .gk{margin-right:8px}}
+  </style>
+  <div class="sec-head keep"><h2>公告群这些设在哪</h2></div>
+  <p class="note" style="margin:0 0 16px">QQ 不告诉机器人群名，没登记过群号的只能显示代号，代号一样就是同一个群。认不出是哪个群，就点「在群里说一句」，再到 QQ 里看是哪个群收到了。</p>
+  <div class="gboard">
+    {% for q in group_board %}
+    <div class="gcard">
+      {% if q.name %}<h3>{{ q.name }}{% if q.selected and group_board|length > 1 %}<span class="kind">正在看</span>{% endif %}</h3>{% endif %}
+      {% for r in q.groups %}
+      <div class="grow">
+        <div><span class="gk">{{ r.label }}</span>
+          {% if r.set %}<b class="tabular">{{ '群号 ' ~ r.number if r.number else '代号 ' ~ r.code }}</b><small>{{ r.at ~ ' 设的' if r.at else '早些时候设的' }}</small>
+          {% else %}<b>还没设</b><small>到要用的群里发：设为{{ r.label }}{{ ' ' ~ q.name if group_board|length > 1 }}</small>{% endif %}</div>
+        {% if r.set and q.selected %}<form method="post" action="{{ url_for('season_group_say') }}" onsubmit="return confirm('机器人会在{{ r.label }}里发一句话，群里的人都能看到。现在发吗？')">{{ csrf() }}<input type="hidden" name="kind" value="{{ r.key }}"><button class="btn sm ghost" type="submit">在群里说一句</button></form>{% endif %}
+      </div>
+      {% endfor %}
+      {% if not q.selected %}<p class="note"><a href="{{ q.root }}/season#groups">切换到「{{ q.name }}」</a></p>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+</section>

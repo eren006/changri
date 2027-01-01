@@ -82,6 +82,8 @@ def create_phone_app(secret_key: str) -> Flask:
     from changri.core.textutil import next_day_mark
     app.jinja_env.globals.update(tr=tr, kind_name=kind_name, chat_name=chat_name, shown_desc=specials.shown_desc)
     app.jinja_env.globals["next_day"] = next_day_mark            # 跨午夜的约会在结束时间前显示「次日」
+    from changri.core import npc as _npc
+    app.jinja_env.filters["npc"] = _npc.jinja_filter("npc-tag")  # 名单里 NPC 名字后面标「NPC」
 
     def _csrf() -> str:
         if "csrf" not in session:
@@ -917,6 +919,10 @@ def create_phone_app(secret_key: str) -> Flask:
         rows = messaging.recallable(role["id"], int(mid)) if mid.isdigit() else messaging.recallable(role["id"])[:1]
         m = rows[0] if rows else None                 # 点了哪条撤哪条；没带编号（菜单里的「撤回刚发的一条」）就撤最近一条
         back = redirect(request.referrer or url_for("inbox"))
+        why = messaging.dropped_block(role["id"], msg_id=int(mid) if mid.isdigit() else 0)
+        if why:
+            flash(why)
+            return back
         if not m:
             late = messaging.too_late(role["id"], int(mid) if mid.isdigit() else 0)
             flash(sendmsg.too_late_text(late) if late else "这条撤回不了：只能撤回自己 2 分钟内发出的短信/礼物。")

@@ -3,6 +3,7 @@
 {% block body %}
 <style>
 .chg{margin:12px 0 4px}.chg ul{margin:2px 0 8px;padding-left:24px}.chg li{margin:4px 0}
+.ver-now{font-size:24px;line-height:32px}
 .chg-k{margin:8px 0 0;font-weight:600}
 .chg-d{margin-top:16px;padding-top:12px;border-top:1px solid var(--line, rgba(127,127,127,.25))}.chg-d.plain{margin-top:0;padding-top:0;border-top:0}.chg-d summary{cursor:pointer;font-weight:600;padding:4px 0}.chg-d summary .n{margin-left:12px;font-weight:400;font-size:14px;color:var(--mute)}
 .chg-acts{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:12px}.chg-acts form{margin:0}
@@ -90,8 +91,7 @@
   <details class="chg-d" open><summary>这次更新了什么<span class="n">{{ count(info.features, info.fixes) }}</span></summary>{{ changes(info.features, info.fixes) }}</details>
   {% elif info.notes %}<details class="chg-d" open><summary>这次更新了什么</summary><p style="white-space:pre-line">{{ info.notes }}</p></details>{% endif %}
   {% else %}
-  <h2>{% if info %}已经是最新版本{% else %}当前版本{% endif %}</h2>
-  <p class="tabular"><b>{{ current }}</b></p>
+  <p class="tabular"><b class="ver-now">{{ current }}</b> <span class="muted">{{ '已经是最新版本' if info else '现在的版本' }}</span></p>
   {% if info and info.version != current %}<p>发布者目前的最新版本是 {{ info.version }}。</p>{% endif %}
   <form method="post" action="{{ url_for('update_check') }}">{{ csrf() }}<button class="btn" type="submit">检查更新</button></form>
   {% endif %}
@@ -105,15 +105,15 @@
   {% if not auto.installed %}<p class="note">现在是直接从源码运行的（开发环境），不会自动更新。</p>{% endif %}
   <form method="post" action="{{ url_for('update_auto_save') }}" class="au-f">{{ csrf() }}
     <div class="au-row"><label class="sw"><input type="checkbox" name="on" value="1" {{ 'checked' if auto.enabled }} aria-label="自动更新"><i></i></label><span>落后太多时自动更新</span></div>
-    <div class="row">
+    <div class="fields">
       <div><label for="au-b">落后几个版本就更新</label><input id="au-b" type="number" name="auto_update_behind" min="1" max="50" value="{{ auto.behind }}" inputmode="numeric"></div>
       <div><label for="au-d">或者最早没装的版本发布满几天</label><input id="au-d" type="number" name="auto_update_days" min="1" max="365" value="{{ auto.days }}" inputmode="numeric"></div>
-      <div><label for="au-w">只在这个时段更新：从</label><input id="au-w" type="time" name="win_from" value="{{ auto.window.split('-')[0] }}" required></div>
-      <div><label for="au-w2">到</label><input id="au-w2" type="time" name="win_to" value="{{ auto.window.split('-')[1] }}" required></div>
+      <div><label for="au-w">只在这个时段更新，从</label><input id="au-w" type="time" name="win_from" value="{{ auto.window.split('-')[0] }}" required></div>
+      <div><label for="au-w2">到几点</label><input id="au-w2" type="time" name="win_to" value="{{ auto.window.split('-')[1] }}" required></div>
     </div>
     <details class="plain"><summary>什么时候更新、怎么检查</summary>
       <ul class="note"><li>半小时内有人在写戏，或者正好在心动信派送前后半小时，会等到下一次。</li><li>标了「重要」的版本不看落后几个、也不看时段，半小时没人写戏就更新。</li><li>标了「要手动更新」的，和点过「这次先不更新」的，不会自动装。</li><li>更新前后都会查：设置平台和小手机能不能打开、数据能不能读、机器人有没有连上、定时的事还在不在、有没有突然冒出很多报错。</li></ul></details>
-    <button class="btn" type="submit">保存</button>
+    <div class="actions"><button class="btn {{ '' if info and not info.newer else 'soft' }}" type="submit">保存</button></div>
   </form>
 </section>
 {% set mf = mine|map(attribute="features")|sum(start=[]) %}{% set mx = mine|map(attribute="fixes")|sum(start=[]) %}
@@ -122,6 +122,6 @@
   <details class="chg-d plain"><summary>{% if since %}从 {{ since }} 更新到 {{ current }}，这几版更新了什么{% else %}这一版更新了什么{% endif %}<span class="n">{{ count(mf, mx) }}</span></summary>{{ changes(mf, mx) }}</details>
 </section>
 {% endif %}
-<style>.au-row{display:flex;gap:12px;align-items:center;margin:4px 0 12px}.au-f .row input{width:100%}</style>
+<style>.au-row{display:flex;gap:12px;align-items:center;margin:4px 0 12px}.au-f details{margin-top:16px}</style>
 {% endif %}
 {% endblock %}

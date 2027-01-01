@@ -35,7 +35,8 @@
 .own-l .any i{background:conic-gradient(#f3a6b8,#f2cf7a,#8fd0a8,#7fb2e5,#b79ae0,#f3a6b8)}
 .own-l .any input{position:absolute;inset:0;width:100%!important;height:100%;min-height:0!important;padding:0!important;opacity:0;cursor:pointer}
 .own-l .any:focus-within{outline:2px solid var(--dusk);outline-offset:2px}
-@media (max-width:720px){.own{padding:8px 12px}.own-h{padding:0 8px}.hub{grid-template-columns:1fr}}
+@media (max-width:720px){.own{padding:8px 12px}.own-h{padding:0 8px}.hub{grid-template-columns:1fr;gap:0;margin-bottom:32px;border:1px solid var(--card-line);border-radius:var(--r-card);background:var(--surface);box-shadow:var(--shadow-sm);overflow:hidden}
+  .hub a{align-items:center;padding:8px 16px;border:0;border-radius:0;background:none;box-shadow:none}.hub a:hover{transform:none;background:var(--soft)}.hub li+li{border-top:1px solid var(--line)}.hub small{margin-top:0}}
 @media (prefers-reduced-motion: reduce){.hub a{transition:none}.hub a:hover{transform:none}}
 </style>
 {% endblock %}
@@ -121,7 +122,6 @@
                 ("catdiary", "猫咪日记", "conic-gradient(#3d4456 0 30%, #b07a45 0 58%, #7d8ba3 0 82%, #e9849a 0)"),
                 ("poirot", "波洛侦探", "conic-gradient(#2b1f15 0 40%, #7a2420 0 60%, #e3c88f 0)"),
                 ("own", "自选颜色", "conic-gradient(#f3a6b8,#f2cf7a,#8fd0a8,#7fb2e5,#b79ae0,#f3a6b8)" if admin_theme != "own" else own_color)] %}
-<p class="note">只影响你在这台设备上看到的后台，不会改变玩家的小手机。</p>
 <form class="pick" method="post" action="{{ url_for('theme_set') }}" aria-label="换外观">{{ csrf() }}<input type="hidden" name="at" value="look">
   {% for key, name, sw in opts %}<button type="submit" name="theme" value="{{ key }}" aria-pressed="{{ 'true' if admin_theme == key else 'false' }}"><span class="dot" style="--sw:{{ sw }}" aria-hidden="true"></span>{{ name }}</button>{% endfor %}
 </form>
@@ -156,8 +156,7 @@
 })();
 </script>
 {% endif %}
-<p class="note" style="margin:0 0 48px">只换这台设备（这个浏览器）上看到的样子。{% if admin_theme != 'own' %}想用自己喜欢的颜色，点「自选颜色」。手机上的后台只有「自选颜色」会跟着变。{% endif %}</p>
+<p class="note" style="margin:0 0 48px">只换这台设备（这个浏览器）上看到的后台，玩家的小手机不变。{% if admin_theme != 'own' %}想用自己喜欢的颜色，点「自选颜色」。手机上的后台只有「自选颜色」会跟着变。{% endif %}</p>
 
-<h2 class="hs">登录</h2>
 <form class="bye" method="post" action="{{ url_for('logout') }}">{{ csrf() }}<span>现在登录的是 <b>{{ me }}</b></span><button class="btn ghost" type="submit">退出登录</button></form>
 {% endblock %}

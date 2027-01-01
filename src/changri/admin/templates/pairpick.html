@@ -9,7 +9,7 @@
     <div><b>NPC 也参加</b><div class="d">关着时，NPC 不用选，别人也选不到 NPC。{% if n_all > n_players %}打开的话，有个人群的 {{ n_all - n_players }} 个 NPC 会一起参加。{% endif %}</div></div></div>
   <div class="setrow"><label class="sw"><input type="checkbox" name="auto" value="1"{% if r and r.auto_tell %} checked{% endif %} aria-label="所有人选完自动公布"><i></i></label>
     <div><b>所有人选完自动公布</b><div class="d">打开：最后一个人选完就截止，不能再改，每个人的个人群马上收到自己的结果。<br>关着：都选完了{{ '只提醒后台群' if backstage else '也不公布' }}，大家还能改，等你点「截止并公布」才出结果。</div></div></div>
-  {% if not backstage %}<p class="note"><span class="dot warn"></span>还没有后台群，结果发不出去，只能在这一页看。在管理员的群里发「设为后台群」就有了。</p>{% endif %}
+  {% if not backstage %}<p class="note"><span class="dot warn"></span>还没有后台群，结果发不出去，只能在这一页看。在管理员的群里发「设为后台群{{ season_tail }}」就有了。</p>{% endif %}
   <p style="margin:16px 0 8px"><button class="btn" type="submit"{% if n_players < 2 and n_all < 2 %} disabled{% endif %}>{{ '再来一次' if again else '开始双选' }}</button></p>
   <p class="muted" style="margin:0">{% if n_players < 2 %}现在玩家不到两个，没法双选。先让玩家建好角色。{% else %}现在有 {{ n_players }} 个玩家。点了以后，机器人往每个人的个人群发一条，请 TA 选人。{% endif %}</p>
 </form>
@@ -36,13 +36,13 @@
       <form method="post" action="{{ url_for('pairpick_close') }}" onsubmit="return confirm('现在就截止，先不公布？截止以后不能再选，也不能重新打开。没选完的人，已经点过的都算。')">{{ csrf() }}<button class="btn ghost" type="submit">只截止</button></form>
       <form method="post" action="{{ url_for('pairpick_tell') }}" onsubmit="return confirm('{{ '' if done == rows|length else '还有 %d 个人没选好，已经点过的都算。'|format(rows|length - done) }}现在就截止并公布？每个人的个人群会收到自己的结果，发出去收不回来，也不能再选。')">{{ csrf() }}<button class="btn" type="submit">截止并公布</button></form></span></div>
   <p class="muted" style="margin:0">{{ '每人选 1 个' if r.picks == 1 else '每人选前 %d 名'|format(r.picks) }}，NPC {{ '也参加' if r.with_npc else '不参加' }}。{% if r.auto_tell %}所有人选完会自动截止、公布。{% else %}公布以前，玩家不知道自己配没配成，都能重新选。{% endif %}</p>
-  {% if not backstage %}<p class="note"><span class="dot warn"></span>还没有后台群，结果发不出去，只能在这一页看。在管理员的群里发「设为后台群」就有了。</p>{% endif %}
+  {% if not backstage %}<p class="note"><span class="dot warn"></span>还没有后台群，结果发不出去，只能在这一页看。在管理员的群里发「设为后台群{{ season_tail }}」就有了。</p>{% endif %}
   {% else %}
   <div class="sec-head keep"><h2>已经截止<span class="n">{{ done }} / {{ rows|length }} 人选好了</span></h2>
     <span class="btns">
       {% if r.posted == -1 %}<form method="post" action="{{ url_for('pairpick_post') }}">{{ csrf() }}<button class="btn ghost" type="submit">发到后台群</button></form>{% endif %}
       {% if not r.told %}<form method="post" action="{{ url_for('pairpick_tell') }}" onsubmit="return confirm('现在就公布？配成的会知道是谁，没配成的只会收到「这次没有配成」。发出去收不回来。')">{{ csrf() }}<button class="btn" type="submit">公布结果</button></form>{% endif %}</span></div>
-  <p class="muted" style="margin:0">{% if r.posted == 1 %}结果已经发到后台群。{% elif r.posted == 0 %}结果正在发到后台群。{% elif backstage %}结果没发到后台群。先看看那个群里，群主有没有打开「机器人主动在群聊内发言」，再点「发到后台群」。{% else %}还没有后台群，结果没发出去。在管理员的群里发「设为后台群」，再点「发到后台群」。{% endif %}
+  <p class="muted" style="margin:0">{% if r.posted == 1 %}结果已经发到后台群。{% elif r.posted == 0 %}结果正在发到后台群。{% elif backstage %}结果没发到后台群。先看看那个群里，群主有没有打开「机器人主动在群聊内发言」，再点「发到后台群」。{% else %}还没有后台群，结果没发出去。在管理员的群里发「设为后台群{{ season_tail }}」，再点「发到后台群」。{% endif %}
     {{ '已经公布，每个人的个人群会收到自己的结果。' if r.told else '玩家还不知道结果，点「公布结果」才会发。' }}</p>
   {% endif %}
 </section>

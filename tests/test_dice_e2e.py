@@ -427,7 +427,8 @@ class StatusLineE2E(unittest.TestCase):
 
     def test_single_rolls_have_status(self):
         self.card(st="生命8 理智52 侦查60")
-        head = "[MD]*林晚　HP 8　SAN 52/99*\n\n### "
+        set_config("dice_status_color", "1")
+        head = "[MD]$\\textcolor{#D9480F}{\\text{林晚 | HP 8 | SAN 52/99}}$\n\n### "
         for cmd in ("/ra 侦查", "/rb 侦查", "/rp 侦查", "/rd 2d6", "/rt 20 10", "/en 侦查 50"):
             out = self.say(cmd)
             self.assertTrue(out[0].startswith(head), (cmd, out))
@@ -438,15 +439,25 @@ class StatusLineE2E(unittest.TestCase):
             out = self.say(cmd)
             self.assertTrue(out[0].startswith(head), (cmd, out))
 
+    def test_color_off_or_odd_names(self):
+        self.card(st="生命8 侦查60")
+        self.assertTrue(self.say("/ra 侦查")[0].startswith("[MD]**林晚 | HP 8**\n\n### "))
+        from changri.core.dicecard import with_status
+        self.assertTrue(with_status("x", "小猫🐱", "HP 8", True).startswith("**小猫🐱 | HP 8**"))          # 表情放不进公式，改加粗
+        line = with_status("x", r"a$b{c}\d%#&^_", "HP 8", True).split("\n")[0]                         # 名字里的符号不会弄坏公式
+        self.assertEqual(line, r"$\textcolor{#D9480F}{\text{a＄b｛c｝＼d％＃＆＾＿ | HP 8}}$")
+
     def test_sanity_shows_new_value(self):
         self.card(st="理智60")
-        self.assertTrue(self.say("/sc 5/5")[0].startswith("[MD]*林晚　SAN 55/99*"))
+        set_config("dice_status_color", "1")
+        self.assertTrue(self.say("/sc 5/5")[0].startswith("[MD]$\\textcolor{#D9480F}{\\text{林晚 | SAN 55/99}}$"))
 
     def test_proxy_shows_the_mentioned_player(self):
         self.card("M1", "林晚", st="生命8 侦查60")
         self.card("M2", "阿北", st="生命5 侦查40")
-        self.assertTrue(self.say("/ra 侦查", at="M2")[0].startswith("[MD]*阿北　HP 5*"))
-        self.assertTrue(self.say("/rd 2d6", at="M2")[0].startswith("[MD]*林晚　HP 8*"))  # rd 不认代骰，写的是发指令的人
+        set_config("dice_status_color", "1")
+        self.assertTrue(self.say("/ra 侦查", at="M2")[0].startswith("[MD]$\\textcolor{#D9480F}{\\text{阿北 | HP 5}}$"))
+        self.assertTrue(self.say("/rd 2d6", at="M2")[0].startswith("[MD]$\\textcolor{#D9480F}{\\text{林晚 | HP 8}}$"))  # rd 不认代骰，写的是发指令的人
         self.assertTrue(self.say("/ra 侦查 50", at="M3")[0].startswith("[MD]### "))      # 被 @ 的人没有卡：不拿自己的顶上
 
     def test_not_on_multi_or_hidden(self):
@@ -481,7 +492,8 @@ class StatusLineE2E(unittest.TestCase):
 
     def test_name_is_escaped(self):
         self.card(name="a*b", st="生命8 侦查60")
-        self.assertTrue(self.say("/ra 侦查")[0].startswith("[MD]*a＊b　HP 8*"))
+        set_config("dice_status_color", "1")
+        self.assertTrue(self.say("/ra 侦查")[0].startswith("[MD]$\\textcolor{#D9480F}{\\text{a＊b | HP 8}}$"))
 
     def test_rejected_falls_back_to_plain_text(self):
         self.card(st="生命8 侦查60")
@@ -735,6 +747,24 @@ class TrpgE2E(unittest.TestCase):
             self.assertIn("小手机没开", self.say("log get 外网")[0])
         finally:
             nonebot.get_bots().pop("B1", None)
+
+    def test_big_card(self):
+        """一张卡能记过百项属性：一条里全录、看卡都发得出去（长了画成图），log 只记一次；超过上限整条不记。"""
+        from changri.core import trpg, trpglog
+        from changri.core.attrs import MAX_ATTRS
+        names = ["技能" + chr(0x4e00 + i) for i in range(MAX_ATTRS + 1)]
+        self.say("log new 大卡")
+        self.assertEqual(set(self.say("st " + " ".join(f"{n}50" for n in names[:150]))), {"<图>"})
+        log = [l for l in trpglog.lines(trpglog.current("G1")["id"]) if l["kind"] == "bot"]
+        self.assertEqual(len(log), 1)
+        self.say("log end")
+        self.assertEqual(set(self.say("st")), {"<图>"})
+        card = trpg.active_card("G1", trpg.player_for("M1"))
+        self.assertGreaterEqual(len(trpg.list_attrs(card["id"])), 150)
+        self.assertIn("……等 ", self.say("ra 没有这项")[0])                  # 提示里不把上百个名字全列出来
+        n = len(trpg.list_attrs(card["id"]))
+        self.assertIn(f"最多记 {MAX_ATTRS} 项", self.say("st " + " ".join(f"{x}50" for x in names))[0])
+        self.assertEqual(len(trpg.list_attrs(card["id"])), n)
 
     def test_flow(self):
         from changri.core import trpglog

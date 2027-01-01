@@ -67,6 +67,7 @@ if(PAGE==='hub'){
   var k=new URLSearchParams(location.search).get('open'),el=k&&/^[a-z0-9_]+$/.test(k)&&document.getElementById(k),star=el&&el.closest('.srow')&&el.closest('.srow').querySelector('.fav');
   if(!star){var d=document.querySelector('dialog.setdlg[open]')||[].filter.call(document.querySelectorAll('dialog.setdlg'),function(x){return x.querySelector('.fav')})[0];
     if(d&&!d.open)d.showModal();star=d&&d.querySelector('.fav')}
+  if(star)openUp(star);
   if(!star){ss(STEP,null);return}
   var row=star.closest('.srow'),name=(row.querySelector('.sl b')||{}).textContent||'这一项';
   function step2b(){ss(STEP,'done');ss(KEY,star.value);

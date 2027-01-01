@@ -87,7 +87,7 @@ def _trpg_lookup(event: GroupMessageCreateEvent, proxy: str | None, name: str):
 def _card_lookup(card: dict, name: str):
     got = trpg.skill_value(card["id"], name)
     if got is None:
-        have = "、".join(n for n, _ in trpg.list_attrs(card["id"])) or "（没有）"
+        have = attrs.names_text([n for n, _ in trpg.list_attrs(card["id"])]) or "（没有）"
         return f"角色「{card['name']}」还没有「{name}」这个属性。现有：{have}\n用 /st {name}60 记一个。"
     val, is_default = got
     if card["rule"] == "dg" and trpg.canon(name) in dice.DG_STATS:          # 绿色三角洲属性检定 = 属性×5
@@ -110,7 +110,7 @@ def _lt_lookup(event: GroupMessageCreateEvent, proxy: str | None, name: str):
         return ("被 @ 的这位还没在长期群注册，数值取不到。" if proxy else "你还没注册：发「/注册 名字」。") + "或者直接写数值。"
     val = longterm.get_attr(m["id"], name)
     if val is None:
-        have = "、".join(n for n, _ in longterm.list_attrs(m["id"])) or "（没有）"
+        have = attrs.names_text([n for n, _ in longterm.list_attrs(m["id"])]) or "（没有）"
         return f"「{m['name']}」没有「{name}」这个属性。现有：{have}"
     return m["name"], val
 
@@ -135,7 +135,7 @@ def _lookup_of(event: MessageEvent, proxy: str | None):
                     else NEED_ROLE + "或者直接写数值。")
         val = attrs.get_attr(role["id"], name)
         if val is None:
-            have = "、".join(n for n, _ in attrs.list_attrs(role["id"])) or "（没有）"
+            have = attrs.names_text([n for n, _ in attrs.list_attrs(role["id"])]) or "（没有）"
             return f"角色「{role['name']}」还没有「{name}」这个属性。现有：{have}\n用 /录属性 {name}60 记一个。"
         return role["name"], val
     return lookup
@@ -177,7 +177,7 @@ def _with_status(card: str, event: MessageEvent, proxy: bool) -> str:
             return card
         who = _trpg_card(event, _proxy_openid(event) if proxy else None)
         status = trpg.status_text(who) if who else ""
-        out = dicecard.with_status(card, who["name"], status) if status else card
+        out = dicecard.with_status(card, who["name"], status, trpg.status_color()) if status else card
         return out if len(out) <= MD_MAX_CHARS else card
     except Exception as e:  # noqa: BLE001
         logger.warning(f"[骰子] 状态栏出错，这次不加：{e}")
@@ -915,7 +915,7 @@ async def _(event: MessageEvent, args=CommandArg()):
     ok, err = attrs.set_attrs(role["id"], pairs)
     if not ok:
         await set_attr_cmd.finish(err)
-    await set_attr_cmd.finish(f"已记下「{role['name']}」的属性：" + "、".join(f"{n}{v}" for n, v in pairs))
+    await reply_long(set_attr_cmd, f"已记下「{role['name']}」的属性：" + "、".join(f"{n}{v}" for n, v in pairs))
 
 
 @show_attr_cmd.handle()

@@ -236,18 +236,18 @@ async def _public_drop(m, shown_from: str, chaos: dict | None, send_fn) -> None:
         shown_from = "有人"
     body = (m["content"] or "").strip() or ("（一张图片）" if msgimages.blobs(m["id"]) else "")
     line = f"📩 {m['sub'] or '有一条短信'}掉了出来……\n{shown_from} 发给 {to}：\n「{body}」"
-    for bot_id, gid in targets:
-        try:
-            await send_fn(bot_id, gid, line)
-        except Exception as e:  # noqa: BLE001
-            import logging
-            logging.getLogger(__name__).warning("[短信掉落] 发不到群里：%s", e)
-    publicfeed.record("letter", line)
+    # 等待群回复时也要拦住另一端的撤回。全部失败才解除。
+    if not messaging.mark_dropped(m["id"]):
+        return
+    if not await publicfeed.broadcast("letter", line, targets, send_fn):
+        messaging.mark_dropped(m["id"], False)
 
 
 async def recall(m) -> None:
     """撤回 messaging.last_recallable 找到的那一条：先撤文字（失败就抛出去，调用方告诉玩家），再撤跟着发的图片（撤不掉不影响）。
     对方根本没收到的（静默拉黑、路上丢了）群里没有消息可撤，只记成已撤回，发件人看到的跟平常一样。"""
+    if messaging.dropped_block(m["from_role_id"], msg_id=m["id"]):
+        raise RuntimeError(messaging.DROPPED_NO_RECALL)
     if m["status"] != "sent":
         messaging.mark_recalled(m["id"])
         return

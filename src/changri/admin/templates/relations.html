@@ -3,13 +3,9 @@
 {% block body %}
 {% import "_rpg_icons.html" as ic %}
 <style>
-.ui details.fold{border:1px solid var(--card-line);box-shadow:var(--shadow-sm);background:var(--surface);border-radius:var(--r-card);margin:0 0 16px}
-.ui details.fold>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 20px;min-height:52px}
-.ui details.fold>summary::-webkit-details-marker{display:none}
-.ui details.fold>summary::after{content:"";margin-left:auto;width:9px;height:9px;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:rotate(45deg) translateY(-2px);transition:transform .15s}
-.ui details.fold[open]>summary::after{transform:rotate(-135deg)}
-.ui details.fold>summary h2{margin:0;font-size:20px;line-height:28px}
-.ui details.fold>.body{padding:2px 20px 16px;border-top:1px solid var(--line)}
+.ui .fold .swlist{background:none;border:0;border-radius:0;box-shadow:none;padding:0;margin:0 0 12px;border-bottom:1px solid var(--line)}
+.ui .fold .swlist>*{padding:12px 0}
+.ui .sheet-acts{margin:0 0 16px}
 .ui .rl{border-bottom:1px solid var(--line)} .ui .rl:last-child{border-bottom:0}
 .ui .rl>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:12px;padding:12px 0;min-height:46px}
 .ui .rl>summary::-webkit-details-marker{display:none}
@@ -47,11 +43,6 @@
   <a class="tab{{ ' on' if view == 'sheets' }}" href="{{ url_for('relations_page', view='sheets') }}">公知与二表</a>
   <a class="tab{{ ' on' if view == 'relations' }}" href="{{ url_for('relations_page', view='relations') }}">关系线{% if late %} <span class="kind bad">{{ late|length }}</span>{% endif %}</a>
 </nav>
-<style>
-.ui .tab{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 20px;border:1px solid var(--card-line);border-radius:999px;background:var(--surface);color:var(--ink);text-decoration:none;font-size:14px}
-.ui .tab.on{background:var(--ink);border-color:var(--ink);color:var(--paper)}
-.ui .tabs{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 16px}
-</style>
 
 {% macro deadline_panel(which, name, effect) %}{% set d = dl[which] %}
 <details class="panel"><summary class="btn sm ghost">{{ ic.sliders() }}{% if d.at %}{{ name }}截止：{{ d.at[5:] }}{{ '（已截止）' if d.passed }}{% else %}{{ name }}截止：未设{% endif %}</summary>
@@ -68,51 +59,54 @@
   <button class="btn sm ghost" type="submit"><span class="dot {{ 'ok' if d.reopened else 'bad' }}"></span>{{ '重新关闭' if d.reopened else '重新开放' }}{{ name }}</button></form>
 {% endif %}
 {% endmacro %}
-{% macro sw_btn(which, name) %}{% set on = sw[which] %}
+{% macro sw_row(which, name) %}{% set on = sw[which] %}
 <form method="post" action="{{ url_for('sheets_switch', which=which) }}"{% if on %} onsubmit="return confirm('关掉{{ name }}？{{ '玩家就不能拉新线、也不能接着写了' if which == 'rel' else ('以后和 NPC 新拉的线也算进名额' if which == 'npc_free' else '玩家就不能再交、改了') }}{{ '' if which == 'npc_free' else '，已有的照样能看' }}。随时能再打开。')"{% endif %}>{{ csrf() }}<input type="hidden" name="on" value="{{ 0 if on else 1 }}">
-  <button class="btn sm ghost" type="submit"><span class="dot {{ 'ok' if on else 'bad' }}"></span>{{ name }}：{{ '开' if on else '关' }}</button></form>
+  <b class="tx">{{ name }}</b><button class="swbtn" type="submit" role="switch" aria-checked="{{ 'true' if on else 'false' }}" aria-label="{{ name }}"></button></form>
 {% endmacro %}
 
 {% if view == 'sheets' %}
-<details class="fold" open>
-  <summary><h2>公知与二表</h2><span class="chip">公知 {{ n_gz }}/{{ sheets|length }} · 二表 {{ n_eb }}/{{ sheets|length }}</span></summary>
+<div class="fold">
   <div class="body">
-    <div class="sec-head keep" style="margin-top:12px"><span class="muted">玩家在群里发「提交公知」「提交二表」（文字和图片都行，重复提交会覆盖）。</span>
-      {{ sw_btn('gongzhi', '收公知') }}{{ sw_btn('erbiao', '收二表') }}
+    <p style="margin:0"><span class="chip">公知 {{ n_gz }}/{{ sheets|length }} · 二表 {{ n_eb }}/{{ sheets|length }}</span></p>
+    <p class="note" style="margin:8px 0 0">玩家在群里发「提交公知」「提交二表」（文字和图片都行，重复提交会覆盖）。</p>
+    <div class="swlist">
+      {{ sw_row('gongzhi', '收公知') }}{{ sw_row('erbiao', '收二表') }}
       <form method="post" action="{{ url_for('sheets_public') }}">{{ csrf() }}<input type="hidden" name="on" value="{{ 0 if sheets_public else 1 }}">
-        <button class="btn sm ghost" type="submit"><span class="dot {{ 'ok' if sheets_public else 'bad' }}"></span>展示公知：{{ '开' if sheets_public else '关' }}</button></form>
+        <b class="tx">展示公知</b><button class="swbtn" type="submit" role="switch" aria-checked="{{ 'true' if sheets_public else 'false' }}" aria-label="展示公知"></button></form>
+    </div>
+    <div class="acts sheet-acts">
       {{ deadline_panel('gongzhi', '公知', '到点后：自动对所有人展示（不用再开「展示公知」），公告群播一句「公知已截止，可以互相查看了」，玩家不能再交或修改，后台还能改文字。想提前给大家看，直接打开「展示公知」；想延后，改这里的时间。截止前会在个人群催没交的人。') }}
       {{ deadline_panel('erbiao', '二表', '到点后：玩家不能再交或修改。二表不展示、不播报。截止前会在个人群催没交的人。') }}
       {% for k, name in (('gongzhi', '公知'), ('erbiao', '二表')) if nag[k].n and not nag[k].locked and sw[k] %}
       <form method="post" action="{{ url_for('sheets_nag', which=k) }}" onsubmit="return confirm('在个人群 @ 还没交{{ name }}的 {{ nag[k].n }} 位玩家？只发给本人，不发公告群。')">{{ csrf() }}
         <button class="btn sm ghost" type="submit"{% if nag[k].wait %} disabled{% endif %}>催交{{ name }}（{{ nag[k].n }} 人{% if nag[k].wait %}，{{ nag[k].wait }} 分钟后可再催{% endif %}）</button></form>
       {% endfor %}</div>
-    {% if not sw.gongzhi or not sw.erbiao %}<div class="callout bad" style="margin:0 0 8px"><b>{{ '公知和二表' if not sw.gongzhi and not sw.erbiao else ('公知' if not sw.gongzhi else '二表') }}现在关着。</b>玩家发「提交…」会收到「现在关着，暂时不能提交或修改」，也不会催交。已经交的照样能看。要打开，点上面的「收…：关」。</div>{% endif %}
+    {% if not sw.gongzhi or not sw.erbiao %}<div class="callout bad" style="margin:0 0 8px"><b>{{ '公知和二表' if not sw.gongzhi and not sw.erbiao else ('公知' if not sw.gongzhi else '二表') }}现在关着。</b>玩家发「提交…」会收到「现在关着，暂时不能提交或修改」，也不会催交。已经交的照样能看。要打开，点上面的开关。</div>{% endif %}
     {% if dl.gongzhi.passed and not sheets_public %}<p class="note" style="margin:0 0 4px">公知已过截止时间，现在已经自动对所有人展示。要收回，先取消截止时间。二表只有本人和管理员能看。</p>
-    {% elif sheets_public %}<p class="note" style="margin:0 0 4px">公知正在展示：玩家发「查看公知」看到所有人的，「查看公知 角色名」只看这一个人。要收回，点上面的「展示公知：开」关掉。二表只有本人和管理员能看。</p>
+    {% elif sheets_public %}<p class="note" style="margin:0 0 4px">公知正在展示：玩家发「查看公知」看到所有人的，「查看公知 角色名」只看这一个人。要收回，把上面的「展示公知」关掉。二表只有本人和管理员能看。</p>
     {% else %}<div class="callout gz-closed">
       <p style="margin:0 0 8px"><b>公知现在没有对玩家展示。</b>玩家发「查看公知」只能看到自己的，看别人的会收到「公知暂未开放展示」。</p>
-      <p style="margin:0 0 12px">想让大家互相看：点下面的按钮（或上面的「展示公知：关」）打开；也可以点「公知截止」设一个时间，到点自动展示。二表一直只有本人和管理员能看。</p>
+      <p style="margin:0 0 12px">想让大家互相看：点下面的按钮（或打开上面的「展示公知」）；也可以点「公知截止」设一个时间，到点自动展示。二表一直只有本人和管理员能看。</p>
       <form method="post" action="{{ url_for('sheets_public') }}">{{ csrf() }}<input type="hidden" name="on" value="1">
         <button class="btn sm" type="submit">现在展示公知</button></form>
     </div>{% endif %}
     <div class="shl">
       {% for x in sheets %}
-      <div class="sr"><b>{{ x.name }}</b>
+      <div class="sr"><b>{{ x.name|npc }}</b>
         {% if x.gongzhi %}<button class="pill on" type="button" data-sheet="gongzhi/{{ x.id }}"><span class="ck">✓</span>公知</button>{% else %}<span class="pill off">公知未交</span>{% endif %}
         {% if x.erbiao %}<button class="pill on" type="button" data-sheet="erbiao/{{ x.id }}"><span class="ck">✓</span>二表</button>{% else %}<span class="pill off">二表未交</span>{% endif %}</div>
       {% else %}<p class="empty">还没有角色。</p>{% endfor %}
     </div>
     {% if sheets %}<p class="note" style="margin:8px 0 0">点「✓ 公知」「✓ 二表」查看内容。</p>{% endif %}
   </div>
-</details>
+</div>
 {% else %}
-<details class="fold" open>
-  <summary><h2>关系线</h2><span class="chip">{{ rels|length }} 条</span>{% if late %}<span class="kind bad">{{ late|length }} 条超时没回</span>{% endif %}</summary>
+<div class="fold">
   <div class="body">
-    <div class="sec-head keep" style="margin-top:12px"><span class="muted">每个角色发起了几条、收到几条；点名字展开看是和谁的线。</span>
-      {{ sw_btn('rel', '关系线') }}
-      {{ sw_btn('npc_free', '和 NPC 的线不占名额') }}
+    <p style="margin:0"><span class="chip">{{ rels|length }} 条</span>{% if late %}<span class="kind bad">{{ late|length }} 条超时没回</span>{% endif %}</p>
+    <p class="note" style="margin:8px 0 0">每个角色发起了几条、收到几条；点名字展开看是和谁的线。</p>
+    <div class="swlist">{{ sw_row('rel', '关系线') }}{{ sw_row('npc_free', '和 NPC 的线不占名额') }}</div>
+    <div class="acts sheet-acts">
       <details class="panel"><summary class="btn sm ghost">{{ ic.sliders() }}{{ ('超过 ' ~ ('%g' % limit) ~ ' 小时提醒') if limit else '提醒已关闭' }}</summary>
         <form class="form" method="post" action="{{ url_for('relations_alert') }}">{{ csrf() }}
           <div class="fields"><div><label for="rh">超过多少小时没人回就提醒（0 = 不提醒）</label><input id="rh" name="hours" value="{{ '%g' % limit }}" inputmode="decimal"></div></div>
@@ -128,16 +122,16 @@
           <p class="note">这条不占两个人的名额，名额满了也能加。加好以后两个人的群里都会收到消息，可以接着往下写。</p>
           <div class="actions"><button class="btn" type="submit">加上</button><button class="btn ghost" type="button" onclick="this.closest('details').open=false">取消</button></div>
         </form></details>{% endif %}</div>
-    {% if not sw.rel %}<div class="callout bad" style="margin-top:8px"><b>关系线现在关着。</b>玩家不能拉新线，也不能接着写、改、撤回或确认，群里和小手机都一样；已有的照样能看。要打开，点上面的「关系线：关」。</div>{% endif %}
+    {% if not sw.rel %}<div class="callout bad" style="margin-top:8px"><b>关系线现在关着。</b>玩家不能拉新线，也不能接着写、改、撤回或确认，群里和小手机都一样；已有的照样能看。要打开，点上面的开关。</div>{% endif %}
     {% if late %}<div class="callout bad" style="margin-top:8px"><b>{{ late|length }} 条超时没回复</b>
-      {% for w in late %}<div class="muted">{{ w.a_name }} ⇄ {{ w.b_name }} · 在等 {{ w.waiting_on }} · 已等 {{ '%.0f' % w.hours }} 小时</div>{% endfor %}</div>{% endif %}
+      {% for w in late %}<div class="muted">{{ w.a_name|npc }} ⇄ {{ w.b_name|npc }} · 在等 {{ w.waiting_on }} · 已等 {{ '%.0f' % w.hours }} 小时</div>{% endfor %}</div>{% endif %}
     {% for p in people %}
     <details class="rl">
-      <summary><b style="white-space:nowrap">{{ p.name }}</b><span class="muted">发起 {{ p.sent }} 条{{ '（满了）' if p.sent >= max_rel }} · 收到 {{ p.got }} 条{% if p.free %} · 不占名额 {{ p.free }} 条{% endif %}</span></summary>
+      <summary><b style="white-space:nowrap">{{ p.name|npc }}</b><span class="muted">发起 {{ p.sent }} 条{{ '（满了）' if p.sent >= max_rel }} · 收到 {{ p.got }} 条{% if p.free %} · 不占名额 {{ p.free }} 条{% endif %}</span></summary>
       <div class="sub">
         {% for l in p.lines %}
         <div class="ln">
-          <div class="t">{% if not l.extra %}<span class="muted">{{ '发给' if l.sent else '收自' }}</span> {% endif %}<b>{{ l.other }}</b>{% if l.free %} <span class="kind">{{ '管理员加的' if l.extra else 'NPC' }} · 不占名额</span>{% endif %}</div>
+          <div class="t">{% if not l.extra %}<span class="muted">{{ '发给' if l.sent else '收自' }}</span> {% endif %}<b>{{ l.other|npc }}</b>{% if l.free %} <span class="kind">{{ '管理员加的 · ' if l.extra }}不占名额</span>{% endif %}</div>
           <span class="kind {{ 'ok' if l.confirmed }}">{{ '已确认' if l.confirmed else '进行中' }}</span>
           <div class="w muted tabular">{% if l.n %}{{ l.n }} 段 / {{ l.chars }} 字{% else %}还没人写{% endif %}{% if l.wait %} · 等 {{ l.wait.waiting_on }} · {{ '%.0f' % l.wait.hours }} 小时{% endif %}</div>
           <div class="a"><button class="pill" type="button" data-rel="{{ l.id }}">查看</button>
@@ -147,7 +141,7 @@
     </details>
     {% else %}<p class="empty">还没有关系线。</p>{% endfor %}
   </div>
-</details>
+</div>
 {% endif %}
 
 <dialog class="dlg" id="dlg"><div class="dh"><h3 id="dt"></h3><span class="muted" id="ds"></span><button class="btn sm ghost" type="button" onclick="document.getElementById('dlg').close()">关闭</button></div><div id="db"></div>

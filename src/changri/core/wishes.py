@@ -86,13 +86,7 @@ async def broadcast(w, send) -> None:
     if not targets:
         return
     text = broadcast_text(w)
-    for bot_id, gid in targets:
-        try:
-            await send(bot_id, gid, text)
-        except Exception as e:  # noqa: BLE001
-            from nonebot import logger
-            logger.warning("心愿播报失败：{}", e)
-    publicfeed.record("wish", text)
+    await publicfeed.broadcast("wish", text, targets, send)
 
 
 def parse_id(text: str) -> int | None:

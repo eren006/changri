@@ -16,6 +16,20 @@ def extra_keys():
     return seasonstore.list_keys()
 
 
+def live_keys():
+    """新增季度里还没收尾的（预订、进行、结束待收尾）。已经收尾的不再替它发消息、跑扩展的定时任务。"""
+    out = []
+    for k in extra_keys():
+        try:
+            with scope(k), db.get_conn() as c:
+                if c.execute("SELECT 1 FROM seasons WHERE status IN ('running','booked') UNION ALL "
+                             "SELECT 1 FROM config WHERE key='season_wiped' AND value='0' LIMIT 1").fetchone():
+                    out.append(k)
+        except Exception:
+            logging.getLogger(__name__).exception("季度状态没读出来 %s", k)
+    return out
+
+
 def scope(k=""):
     if not hasattr(db, "workspace_key"):
         if k:
@@ -31,6 +45,7 @@ def current_key():
 
 async def tick(fn, args, kwargs):
     from .extensions import module_allowed
+    # 小号各季共用，掉线只能查一次；qqwatch._tick 查完自己再逐季提醒、逐季切小手机
     shared = fn.__module__.endswith(".qqwatch") and fn.__name__ == "_tick"
     for bot in db.list_bot_ids():
         with scope(), db.use_bot(bot):

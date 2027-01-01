@@ -64,6 +64,29 @@ class ParallelPool(unittest.TestCase):
         self.assertEqual(self.pool.assignments()[0], {})
         self.assertEqual(pool.get(1)["state"],"cleaning")
 
+    def test_each_season_counts_the_groups_it_can_use(self):
+        """小号的群登记在原季度，新季度也能领：显示的数要跟真能领到的一样。"""
+        self.assertEqual(qqpool.add_rooms("111111", "123457 123458", "山顶"), (2, []))
+        def seen(k):
+            with self.scope(k):
+                return pool.counts()["free"], pool.counts()["occupied"], pool.counts()["cleaning"]
+        self.assertEqual((seen(""), seen(self.key)), ((3, 0, 0), (3, 0, 0)))
+        self.pool.pin("湖边", self.key)
+        self.assertEqual((seen(""), seen(self.key)), ((2, 0, 0), (3, 0, 0)))
+        self.pool.pin("山顶", "")
+        self.assertEqual((seen(""), seen(self.key)), ((2, 0, 0), (1, 0, 0)))
+        with self.scope(self.key):
+            taken = pool.allocate(1)
+        self.assertEqual((seen(""), seen(self.key)), ((2, 0, 0), (0, 1, 0)))
+        with self.scope(self.key):
+            rooms.end(1)
+        self.assertEqual((seen(""), seen(self.key)), ((2, 0, 0), (0, 0, 1)))
+        with self.scope(self.key):
+            pool.release(taken["id"], "free")
+        self.assertEqual((seen(""), seen(self.key)), ((2, 0, 0), (1, 0, 0)))
+        qqpool.set_enabled("111111", "湖边", False)
+        self.assertEqual(seen(self.key), (0, 0, 0))
+
     def test_only_one_winner(self):
         def take(k):
             with self.scope(k):

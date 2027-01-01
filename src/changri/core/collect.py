@@ -169,7 +169,7 @@ def missing(cid: int, k: int) -> list[str]:
 def export_text(col, k: int) -> str:
     rows = items(col["id"], k)
     head = f"{col['title']}" + (f"（第 {k + 1} 天）" if col["repeat_days"] > 1 else "")
-    return head + "\n\n" + "\n\n".join(f"【{r['role_name']}】{time.strftime('%m-%d %H:%M', time.localtime(r['ts']))}\n{r['content']}" for r in rows)
+    return head + "\n\n" + "\n\n".join(f"【{r['role_name']}{'（NPC）' if r['is_npc'] else ''}】{time.strftime('%m-%d %H:%M', time.localtime(r['ts']))}\n{r['content']}" for r in rows)
 
 
 # ---------- 大家都能看的 ----------

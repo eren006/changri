@@ -9,13 +9,13 @@ import re
 import time
 
 from . import dice
+from .attrs import MAX_ATTRS, TOO_MANY
 from .db import get_config, get_conn, set_config
 
 MODES = {"romance": "恋综", "trpg": "跑团", "longterm": "长期群"}
 MODE_ALIASES = {"恋综": "romance", "romance": "romance", "跑团": "trpg", "trpg": "trpg", "coc": "trpg",
                 "长期群": "longterm", "长期": "longterm", "longterm": "longterm"}
 MAX_CARDS = 20
-MAX_ATTRS = 80
 MAX_NAME = 12
 MAX_VALUE = 999
 SOURCE_ST = "st"
@@ -313,7 +313,7 @@ def apply_st(card_id: int, items: list[tuple[str, str]], source: str = SOURCE_ST
     with get_conn() as c:
         have = {r["name"] for r in c.execute("SELECT name FROM trpg_card_attrs WHERE card_id=?", (card_id,))}
         if len(have | {n for n, _ in items}) > MAX_ATTRS:
-            return False, [f"属性最多 {MAX_ATTRS} 项。"]
+            return False, [TOO_MANY]
         rule = _rule_of(c, card_id)
         capped = CAPPED_BY_RULE.get(rule, ())
         items = sorted(items, key=lambda it: it[0] in capped)      # 有上限的放最后，同一条里先录的属性能用上
@@ -525,6 +525,10 @@ def status_text(card: dict) -> str:
 
 def status_on() -> bool:
     return get_config("dice_status", "0") == "1"
+
+
+def status_color() -> bool:
+    return get_config("dice_status_color", "0") == "1"
 
 
 def format_card(card: dict, with_derived: bool = True) -> str:

@@ -17,11 +17,11 @@ import re
 import time
 from datetime import date, datetime, timedelta
 
+from .attrs import MAX_ATTRS, TOO_MANY, names_text
 from .db import get_config, get_conn, set_config
 
 MODE = "longterm"
 MAX_NAME = 16
-MAX_ATTRS = 60
 MAX_VALUE = 9999
 MAX_ITEM = 20
 MAX_QTY = 999999
@@ -830,7 +830,7 @@ def set_attr_def(gid: int, name: str, default=0, min_value=None, max_value=None)
     name = _norm_attr(name)
     with get_conn() as c:
         if len(attr_defs(gid)) >= MAX_ATTRS and not c.execute("SELECT 1 FROM lt_attr_defs WHERE group_id=? AND name=?", (gid, name)).fetchone():
-            return False, f"属性最多 {MAX_ATTRS} 项。"
+            return False, TOO_MANY
         c.execute("INSERT INTO lt_attr_defs(group_id, name, default_value, min_value, max_value) VALUES (?,?,?,?,?) "
                   "ON CONFLICT(group_id, name) DO UPDATE SET default_value=excluded.default_value, min_value=excluded.min_value, max_value=excluded.max_value",
                   (gid, name, dv, lo, hi))
@@ -904,7 +904,7 @@ def set_attrs(mid: int, pairs: list[tuple[str, int]], only_defined: bool = False
         for name, value in pairs:
             key = next((n for n in _def_names(gid, name) if n in defs or n in have), _norm_attr(name))
             if only_defined and key not in defs:
-                return False, f"没有「{name}」这个属性。能改的：" + ("、".join(defs) or "（后台还没设属性）")
+                return False, f"没有「{name}」这个属性。能改的：" + (names_text(list(defs)) or "（后台还没设属性）")
             d = defs.get(key)
             if d:
                 if d["min_value"] is not None:
@@ -913,7 +913,7 @@ def set_attrs(mid: int, pairs: list[tuple[str, int]], only_defined: bool = False
                     value = min(value, d["max_value"])
             resolved.append((key, max(-MAX_VALUE, min(MAX_VALUE, value))))
         if len(have | {k for k, _ in resolved}) > MAX_ATTRS:
-            return False, f"属性最多 {MAX_ATTRS} 项。"
+            return False, TOO_MANY
         for key, value in resolved:
             c.execute("INSERT INTO lt_attrs(member_id, name, value) VALUES (?,?,?) "
                       "ON CONFLICT(member_id, name) DO UPDATE SET value=excluded.value", (mid, key, value))

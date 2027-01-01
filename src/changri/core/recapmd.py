@@ -1,16 +1,17 @@
 """复盘排成 Markdown 文字（能选中、能复制）。只排版，不依赖 nonebot；发送在 core/qqsend.py 的 reply_parts / push_parts。
 
-    ## 甲、乙
-    约会 R12　D1 22:00-23:00　@咖啡厅
+    ## 约会复盘 · 咖啡厅
+    第 1 天　22:00–23:00　房间 R12
+    甲　320 字
+    乙　411 字
+
+    ***
 
     **甲**
     正文……
 
     **乙**
     正文……
-
-    ***
-    甲 320 字　乙 411 字
 
 一条放不下就发多条（PART 字一条，官方文档没写上限），**一个人的一段不拆开**（作者 2026-11-29）：放不下就整段挪到下一条，单独一段超过 PART 也整段发。
 只有 QQ 拒收、又不能再按段拆了，才把那一段切开（split），后半截名字后面写「（接上条）」。
@@ -20,7 +21,6 @@ import re
 
 from . import roomlog, rooms
 from .dicecard import md_escape
-from changri.core.terms import room_kind, tr
 
 PART = 4000
 PART_SMALL = 1800          # 比这还短的被拒，就不是长度的问题了，不再拆
@@ -109,17 +109,14 @@ def parts(room_id: int) -> list[list[Seg]]:
     rp = [x for x in roomlog.lines(room_id) if x["is_rp"]]
     if not room or not rp:
         return []
-    from .overview import slot_text
-    who = "、".join(m["name"] for m in rooms.members(room_id))
-    meta = f"{room_kind(room)} R{room_id}" + ("" if room["kind"] in rooms.NO_TIMELINE else f"　{slot_text(room)}")
-    segs = [("", f"## {md_escape(who)}\n{md_escape(meta)}")]
+    title, *details = map(md_escape, roomlog.review_header(room))
+    segs = [("", f"## {title}\n" + "  \n".join(details) + "\n\n***")]
     segs += [(x["name"], b) for x in rp if (b := _body(roomlog.body_of(x["name"], x["text"])))]
-    st = "　".join(f"{md_escape(s['name'])} {s['chars'] or 0} 字" for s in roomlog.stats(room_id) if s["rp"])
-    return pack(segs + [("", f"***\n{st}")])
+    return pack(segs)
 
 
 _IMG = re.compile(r"\s*(?:图片|长图)\s*")
-_PAGE = re.compile(r"\s*第\s*([0-9]{1,3})\s*页\s*")
+_PAGE = re.compile(r"\s*第\s*([0-9]{1,8})\s*页\s*")
 
 
 def parse_arg(text: str) -> tuple[str, bool, int]:

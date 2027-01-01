@@ -86,6 +86,8 @@ def book(name, start, end, supp="", inherit=False, staff=()):
             settings = setbackup.collect(["settings","words","sms","items","places","gifts","gacha","rewards","dice","decks"])
             rules = {k:db.get_config(k) for k in ("join_approve", "season_notify_max", "qqlink_room_name", "qqlink_free_name")}
         shared = {k:db.get_config(k) for k in ("phone_base_url","phone_https","phone_enabled","ext:phone")}
+        if db.get_config("qqdown_phone_auto", "0") == "1":
+            shared["phone_enabled"] = "0"                # 小手机是掉线时临时打开的，不能让新季度一直开着；新季度自己会再切
         key = uuid.uuid4().hex
         dest = seasonstore._path(key).parent
         stage = dest.with_name(".creating-" + key)

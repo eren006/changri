@@ -48,7 +48,7 @@ def items(url_for) -> list[dict]:
     ann, back = get_announce(), get_backstage()
     with get_conn() as c:
         n_admins = c.execute("SELECT COUNT(*) FROM admins").fetchone()[0]
-    in_pool = [g for g in pool_core.all_groups() if g["in_pool"]]
+    in_pool = pool_core.usable_groups()
     n_pool = len(in_pool)
     qq = qq_needed()
     perm_all_ok, perm_hint = _perm()
@@ -73,9 +73,10 @@ def items(url_for) -> list[dict]:
          "hint": "", "href": url_for("season_page"), "go": "去建"},
     ]
     if qq:                                               # 连了 QQ 小号才要绑；没用小号时不列这项
+        from .common import binds_url
         nb = bindnag.unbound()
         out.append({"key": "bind", "title": "玩家都绑了 QQ", "done": not nb,
-                    "hint": bindnag.admin_hint(nb), "href": url_for("qqlink_page", view="settings") + "#binds", "go": "去看"})
+                    "hint": bindnag.admin_hint(nb), "href": binds_url(url_for), "go": "去看"})
     out.append({"key": "settings", "title": "对一遍所有设置", "manual": True, "done": bool(t.get("settings")),
                 "hint": "确保所有需要打开和关上的无误。", "href": url_for("manual_page") + "#all", "go": "打开全部设置"})
     return out

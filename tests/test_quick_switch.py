@@ -126,7 +126,7 @@ class Switches(unittest.TestCase):
         c.post("/quick/gongzhi", data={"_csrf": tok("/"), "on": "1"})
         self.assertEqual(get_config("gongzhi_public"), "1")
         self.assertTrue(sheets.public())
-        self.assertIn("展示公知：开", c.get("/relations?view=sheets").get_data(as_text=True))
+        self.assertIn('aria-checked="true" aria-label="展示公知"', c.get("/relations?view=sheets").get_data(as_text=True))
         c.post("/sheets/public", data={"_csrf": tok("/relations?view=sheets"), "on": "0"})   # 原页面关掉
         self.assertFalse(quick.get_switch("gongzhi"))
         c.post("/quick/gongzhi", data={"_csrf": tok("/")})                              # 复选框没勾 = 关

@@ -472,16 +472,46 @@ def export_text(room_id: int) -> str:
     return "\n".join(head + (body or ["这一场没有记到戏文。"]))
 
 
+def review_header(room) -> list[str]:
+    """自动、查询和长图共用。保持名字和地点各自只占一行。"""
+    place = " ".join((room["place"] or "").split())
+    title = f"{room_kind(room)}复盘" + (f" · {place}" if place else "")
+    info = []
+    if room["kind"] not in rooms.NO_TIMELINE:
+        story = storycal.label_for_slot(room["day"], room["start_hm"])
+        info.append(f"第 {room['day']} 天" + (f"（{story}）" if story else ""))
+        info.append(hm_text(room["start_hm"], room["end_hm"]).replace("-", "–", 1))
+    info.append(f"房间 R{room['id']}")
+    rows = [title, "　".join(info)]
+    for x in stats(room["id"]):
+        if x["rp"]:
+            name = " ".join(x["name"].split())
+            rows.append(f"{name}　{x['chars'] or 0:,} 字")
+    return rows
+
+
 def review_text(room_id: int) -> str:
     """结束后自动发给参与者的复盘：只放戏文（闲聊不放），带每个人的戏文字数。没有戏文返回空串。"""
     room = rooms.get(room_id)
     rp = [x for x in lines(room_id) if x["is_rp"]]
     if not room or not rp:
         return ""
-    from .overview import slot_text
-    st = stats(room_id)
-    head = f"📖 R{room['id']} {room_kind(room)} 复盘\n{slot_text(room)}\n" + "　".join(f"{x['name']} {x['chars'] or 0}字" for x in st if x["rp"])
-    return head + "\n\n" + "\n".join(f"{x['name']}：{body_of(x['name'], x['text'])}" for x in rp)
+    from .textutil import ReviewText
+    rows = review_header(room)
+    speakers = []
+    last = None
+    for x in rp:
+        name = x["name"]
+        body = body_of(name, x["text"]).replace("\r\n", "\n").replace("\r", "\n")
+        if not body.strip():
+            continue
+        rows.append("")
+        if name and name != last:
+            speakers.append(len(rows))
+            rows.append(name)
+        rows.extend(body.split("\n"))
+        last = name
+    return ReviewText("\n".join(rows), speakers, room_id)
 
 
 def archive_all() -> list[dict]:

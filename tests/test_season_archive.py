@@ -164,7 +164,7 @@ class ArchiveTests(unittest.TestCase):
         c.post("/login", data={"username": "boss", "password": "longenough1", "_csrf": token(c, "/login")})
         html = c.get("/season").get_data(as_text=True)
         self.assertIn("季末报告", html)
-        self.assertIn("全部打包下载", html)                                        # 进行中的季度有互动：能下载
+        self.assertIn("打包下载这一季的海报", html)                                        # 进行中的季度有互动：能下载
         c.post("/season/report", data={"on": "1", "_csrf": token(c)})
         c.post("/season/report", data={"skin": "rose", "_csrf": token(c)})
         from changri.core import seasonreport

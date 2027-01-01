@@ -39,6 +39,53 @@ class Admin(unittest.TestCase):
         html = self.client.get(path).get_data(as_text=True)
         return re.search(r'name="_csrf" value="([^"]+)"',html)[1]
 
+    def test_groups_of_every_quarter_side_by_side(self):
+        import re
+        from changri.core import announce, entrance, grpperm
+        from changri.core.qqsend import make_send  # noqa: F401
+        announce.set_announce("111111", "AAAA1111xxxx")
+        page = self.client.get(self.base + "/season").get_data(as_text=True)
+        self.assertIn("代号 AAAA1111", page)
+        self.assertNotIn("设为戏群 春日", page)                     # 只有一个季度时不用写季度名
+        key, msg = parallel.book("夏日", "2026-02-01", "2026-02-12")
+        self.assertTrue(key, msg)
+        from changri.core import seasonwork
+        with seasonwork.scope(key):
+            entrance.set_stage("111111", "BBBB2222xxxx")
+            with db.get_conn() as c:
+                c.execute("INSERT INTO qq_groups(gid,group_openid,created_ts) VALUES('123456789','BBBB2222xxxx',1)")
+        page = self.client.get(self.base + "/season").get_data(as_text=True)
+        self.assertIn("代号 AAAA1111", page)
+        self.assertIn("群号 123456789", page)
+        self.assertIn("设为公告群 夏日", page)
+        self.assertEqual(page.count("在群里说一句</button>"), 1)      # 别的季度要先切换过去
+        sent = []
+
+        async def probe(send, bot, gids, text=""):
+            sent.append((gids, text))
+            return 1, 0
+        with patch.object(grpperm, "probe", probe), patch("changri.core.loopbridge.run", lambda co, **k: __import__("asyncio").run(co)):
+            token = re.search(r'name="_csrf" value="([^"]+)"', page)[1]
+            for kind in ("announce_group", "stage_group", "别的"):
+                self.client.post(self.base + "/season/groups/say", data={"_csrf": token, "kind": kind})
+        self.assertEqual([g for g, _ in sent], [["AAAA1111xxxx"]])
+        self.assertIn("「春日」的公告群", sent[0][1])
+        announce.set_announce("", "")
+        self.assertEqual(db.get_config("announce_group_at", ""), "")
+
+    def test_new_season_shows_shared_small_groups(self):
+        key, msg = parallel.book("夏日", "2026-01-02", "2026-01-12")
+        self.assertTrue(key, msg)
+        self.assertEqual(qqpool.add_rooms("111111", "123456 123457", "湖边"), (2, []))
+        extra = self.base + "/q/" + key
+        html = self.client.get(extra + "/backup-pool").get_data(as_text=True)
+        self.assertIn("QQ 小号的群不列在这一页", html)
+        self.assertIn("现在能用小号的群 2 个，其中空闲 2 个", html)
+        self.assertIn("空闲 <b>2</b>", html)
+        self.assertIn("现在能用小号的群 2 个", self.client.get(self.base + "/backup-pool").get_data(as_text=True))
+        phone = self.client.get(extra + "/m/page/pool").get_data(as_text=True)
+        self.assertIn("2 个，空闲 2 个", phone.encode().decode("unicode_escape") if "\\u" in phone else phone)
+
     def test_upgrade_scopes_access_on_desktop_phone_and_alerts(self):
         from changri.core import appstatus, quarter_access, seasonwork, official_move, roles
         webusers.create_user("earlier", "longenough1")
@@ -145,8 +192,35 @@ class Admin(unittest.TestCase):
         self.assertEqual(seasonpool.assignments()[0],{"晚风":extra.split("/")[-1]})
         self.assertIn("海边专用",self.client.get(self.base+"/qqlink?view=settings").get_data(as_text=True))
         self.assertEqual(self.client.get(extra+"/season").status_code,200)
-        self.assertEqual(self.client.get(extra+"/qqlink").location, self.base+"/qqlink")
-        self.assertEqual(self.client.post(extra+"/qqlink/sets/add",data={"_csrf":second}).status_code,403)
+        page = self.client.get(extra+"/qqlink?view=settings")              # 留在选好的季度，不跳回原季度
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("当前季度 · 海边", page.get_data(as_text=True))
+        self.assertIn(f'href="{extra}/season"', page.get_data(as_text=True))
+        self.assertNotIn(f'href="{self.base}/admins"', page.get_data(as_text=True))
+        # 在这一季的页面上改的是各季共用的那一份，改完还回到这一季
+        tok = self.csrf(extra+"/qqlink?view=settings")
+        moved = self.client.post(extra+"/qqlink/sets/rename",data={"old":"晚风","new":"海风","_csrf":tok})
+        self.assertEqual(moved.location, extra+"/qqlink")
+        self.assertEqual([x["name"] for x in qqpool.sets("111111")], ["海风"])
+        self.assertEqual(seasonpool.assignments()[0],{"海风":extra.split("/")[-1]})
+        self.client.post(extra+"/qqlink/rooms",data={"gids":"234567 234568","set_name":"共用组","_csrf":tok})
+        self.client.post(extra+"/qqlink/rooms",data={"gids":"345678","set_name":"春组","_csrf":tok})
+        self.client.post(extra+"/season/pin",data={"group":"春组","quarter":"","_csrf":tok})
+        with seasonwork.scope(extra.split("/")[-1]):
+            self.assertEqual(qqpool.sets("111111"), [])
+        def order(root):
+            html = self.client.get(root+"/qqlink?view=settings").get_data(as_text=True)
+            return sorted(("海风","共用组","春组"), key=lambda n: html.index(f">{n} <span")), html
+        names, html = order(extra)
+        self.assertEqual(names, ["海风","共用组","春组"])
+        self.assertIn("「海边」现在空着、能用的群有 3 个", html)
+        self.assertIn("自己专用的 1 个（先用），各季共用的 2 个", html)
+        self.assertIn("春日专用", html)
+        self.assertEqual(order(self.base)[0], ["春组","共用组","海风"])
+        # 群名、自动通过入群每季各设各的，不能从共用页改；外来的校验码也不收
+        self.assertEqual(self.client.post(extra+"/qqlink/roomname",data={"preset":"auto","_csrf":tok}).status_code,403)
+        self.client.post(extra+"/qqlink/sets/rename",data={"old":"海风","new":"坏","_csrf":self.csrf(self.base+"/season")})
+        self.assertIn("海风", [x["name"] for x in qqpool.sets("111111")])
 
     def test_inherit_no_players(self):
         from changri.core import roles, seasonwork

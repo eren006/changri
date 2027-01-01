@@ -165,6 +165,12 @@ async def _usage_report(only_if_more_online: bool = False) -> None:
         logger.debug(f"[使用情况] 上报失败：{e}")
 
 
+@scheduler.scheduled_job("interval", seconds=30, id="runlog_check", max_instances=1, coalesce=True)
+async def _runlog_check():
+    from changri.core import runlog
+    await asyncio.to_thread(runlog.request_check.tick)
+
+
 @scheduler.scheduled_job("interval", hours=1, id="usage_report", next_run_time=datetime.datetime.now() + datetime.timedelta(minutes=2))
 async def _usage_report_job():
     await _usage_report()

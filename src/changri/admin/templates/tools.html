@@ -11,7 +11,10 @@
 .ui .pp.sel{outline:2px solid var(--dusk)}
 .ui .pp .npc{color:var(--mute);font-size:12px;line-height:20px}
 .ui .none{color:var(--mute);font-size:14px;margin:0}
+.ui :is(.moverow,.tagbox,.drawrow)>:is(input,select){width:auto;flex:0 1 240px}
 .ui .moverow{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:8px 0 12px}
+.ui :is(.moverow,.tagbox,.btn)[hidden]{display:none}
+.ui .tagbox .anpc{display:flex;min-height:44px;margin:0}
 .ui .drawrow{display:flex;gap:12px;flex-wrap:wrap;align-items:end}
 .ui .drawrow label{display:block;font-size:14px;margin-bottom:4px}
 .ui .drawrow input[type=number]{width:90px}
@@ -36,7 +39,7 @@
   <div class="moverow" id="mover" hidden>
     <span class="tag">已选 <b id="selcnt">0</b> 人 →</span>
     <select id="target" aria-label="移入哪个分组"></select>
-    <button class="btn" type="button" id="move">移入</button>
+    <button class="btn soft" type="button" id="move">移入</button>
     <button class="btn ghost" type="button" id="unsel">取消选择</button>
   </div>
   <div id="groups"></div>
@@ -48,14 +51,14 @@
   <div class="tagbox">
     <div><label for="catname">标签类别</label><input id="catname" maxlength="10" placeholder="例如 性别"></div>
     <div><label for="catvals">有哪几种（用逗号隔开）</label><input id="catvals" maxlength="60" placeholder="例如 男,女"></div>
-    <button class="btn" type="button" id="catadd">添加类别</button>
+    <button class="btn soft" type="button" id="catadd">添加类别</button>
   </div>
   <div id="cats"></div>
   <div class="tagbox" id="tagbar" hidden>
     <span class="tag">给已勾选的 <b id="tagcnt">0</b> 人打标签：</span>
     <select id="tagcat" aria-label="标签类别"></select>
     <select id="tagval" aria-label="标签值"></select>
-    <button class="btn" type="button" id="tagapply">打上</button>
+    <button class="btn soft" type="button" id="tagapply">打上</button>
     <button class="btn ghost" type="button" id="tagclear">清除这个类别的标签</button>
   </div>
 </section>
@@ -67,8 +70,8 @@
     <div><label for="acat">按哪个标签避开同类</label><select id="acat"></select></div>
     <div><label for="aK">分成几组</label><input id="aK" type="number" min="1" value="5" style="width:90px"></div>
     <div><label for="aM">每组同标签最多</label><input id="aM" type="number" min="1" value="1" style="width:90px"></div>
-    <div><label><input id="anpc" type="checkbox"> 也包含 NPC</label></div>
-    <button class="btn" type="button" id="apair">随机分组</button>
+    <label class="check anpc"><span class="sw"><input id="anpc" type="checkbox"><i></i></span>也包含 NPC</label>
+    <button class="btn soft" type="button" id="apair">随机分组</button>
     <button class="btn ghost" type="button" id="ainner">组内再两两配对</button>
   </div>
   <p class="note" id="ahint" aria-live="polite"></p>
@@ -81,7 +84,7 @@
     <div><label for="mode">方式</label>
       <select id="mode"><option value="per">每组抽几人</option><option value="groups">抽几个组</option></select></div>
     <div><label for="num" id="numlbl">每组抽</label><input id="num" type="number" min="1" value="1"></div>
-    <button class="btn" type="button" id="draw">抽取</button>
+    <button class="btn soft" type="button" id="draw">抽取</button>
     <button class="btn ghost" type="button" id="copy" hidden>复制结果</button>
   </div>
   <p class="note" id="hint"></p>

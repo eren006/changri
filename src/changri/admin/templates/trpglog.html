@@ -9,7 +9,7 @@
   <form method="post" action="{{ url_for('trpglog_rules') }}">{{ csrf() }}
     <div class="setrow wide"><label class="sw"><input type="checkbox" name="brackets" value="1" {{ 'checked' if rules.brackets }}><i></i></label><div><b>括号开头的话不记</b><div class="d">（场外话）(场外话)【…】[…] 开头的整条都不记，中英文括号都算。</div></div></div>
     <div class="setrow wide"><label class="sw"><input type="checkbox" name="cmds" value="1" {{ 'checked' if rules.cmds }}><i></i></label><div><b>指令文字不记，只记骰点结果</b><div class="d">关闭时，「/ra 侦查 50」这句指令和它的结果会一起记下来。</div></div></div>
-    <label style="display:block;margin-top:8px">这些开头的话不记（一行一个）<textarea name="prefixes" rows="3" style="width:100%;max-width:320px">{{ prefixes }}</textarea></label>
+    <label for="lg-px" style="margin-top:16px">这些开头的话不记（一行一个）</label><textarea id="lg-px" name="prefixes" rows="3" style="display:block;max-width:320px;margin-bottom:16px">{{ prefixes }}</textarea>
     <p><button class="btn">保存</button></p>
   </form>
 </section>

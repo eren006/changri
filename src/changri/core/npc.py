@@ -4,7 +4,7 @@
 import time
 from changri.core.terms import tr
 
-from . import seasonplayer
+from . import seasonplayer, seasonstaff
 from .db import get_conn
 from .roles import name_problem
 
@@ -46,6 +46,30 @@ def universal_by_openid(bot_id: str, member_openid: str) -> bool:
 def names() -> list[str]:
     with get_conn() as c:
         return [r["name"] for r in c.execute("SELECT name FROM roles WHERE is_npc=1 ORDER BY id")]
+
+
+def name_set() -> set[str]:
+    """所有 NPC 的名字（列名单时用来标「NPC」）。"""
+    return set(names())
+
+
+def jinja_filter(css: str):
+    """页面模板用的 `{{ 名字|npc }}`：NPC 后面加一个小标签。一个页面只查一次库（存在 flask.g 里）。"""
+    from flask import g
+    from markupsafe import Markup, escape
+
+    def f(name):
+        from .seasonwork import key
+        scope = key()
+        if getattr(g, "_npc_scope", None) != scope or not hasattr(g, "_npc_names"):
+            g._npc_scope = scope
+            try:
+                g._npc_names = name_set()
+            except Exception:  # noqa: BLE001  —— 还没建库的页面（首次设置）照常显示名字
+                g._npc_names = set()
+        tag = Markup(f' <span class="{css}">NPC</span>') if name in g._npc_names else ""
+        return escape(name) + tag
+    return f
 
 
 def listing() -> list[dict]:
@@ -102,7 +126,7 @@ def create(name: str, universal: bool = False) -> tuple[bool, str]:
     from .roles import npc_bind_code
     code = npc_bind_code(rid)
     return True, (f"第 1 步完成：已创建{'万能 ' if universal else ' '}NPC「{name}」。\n"
-                  f"第 2 步：把机器人拉进给它用的群，扮它的人在那个群里发「认群 {code}」（24 小时内有效；过期了在后台「角色 → {name} → 换绑群号」再生成）。\n"
+                  f"第 2 步：把机器人拉进给它用的群，扮它的人在那个群里发「认群 {code}」（24 小时内有效；过期了在后台「角色 → {name} → 换绑群号」再生成）。几个 NPC 可以共用一个群，各发各的码就行。\n"
                   f"之后机器人会带着绑 QQ、发回执，NPC 在那个群里发指令跟玩家一样。"
                   + (f"\n第 3 步：把扮它的 QQ 号拉进{tr('约会')}、{tr('电话')}要用的备用群，它在哪个群都能直接开口。" if universal else ""))
 
@@ -117,8 +141,8 @@ def delete(name: str, confirmed: bool) -> tuple[bool, str]:
         return False, f"「{r['name']}」不是 NPC。玩家角色请在后台「角色」页删除。"
     if not confirmed:
         return False, (f"要彻底删除 NPC「{r['name']}」吗？会删掉它的个人群绑定、短信、关系线、背包、时间线，"
-                       f"它发起的{tr('约会')}/{tr('电话')}整场删除。不能撤销。\n确认请发：删除NPC {r['name']} 确认")
+                       f"它发起的{tr('约会')}/{tr('电话')}整场删除。不能撤销。\n确认请发：删除NPC {r['name']} 确认{seasonstaff.suffix()}")
     res = delete_role(r["id"])
     if not res:
         return False, "这个 NPC 已经不在了。"
-    return True, f"已彻底删除 NPC「{res['name']}」。要重来就再发「创建NPC {res['name']}」，拿新的认群码去认群。"
+    return True, f"已彻底删除 NPC「{res['name']}」。要重来就再发「创建NPC {res['name']}{seasonstaff.suffix()}」，拿新的认群码去认群。"

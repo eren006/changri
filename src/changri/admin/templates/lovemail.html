@@ -6,7 +6,6 @@
 <p class="lede">玩家投的信先放在信池里，到了派送时间统一发给收信人。</p>
 
 <section>
-  <h2>信箱</h2>
   <form method="post" action="{{ url_for('lovemail_open') }}" class="setrow">{{ csrf() }}
     <label class="sw"><input type="checkbox" name="on" value="1" {{ 'checked' if open_ }} onchange="this.form.submit()" aria-label="信箱开放"><i></i></label>
     <div><b>信箱开放，玩家可以投信</b><div class="d">季度开始会自动打开、结束会自动关闭；也可以在这里手动开关。</div></div>

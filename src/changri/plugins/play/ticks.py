@@ -7,7 +7,7 @@ from nonebot import logger
 from nonebot.adapters.qq import Bot, GroupMessageCreateEvent
 
 from changri.core import extra_accounts
-from changri.core import announce, messaging, pool, qqmanager, roles, rooms, storycal
+from changri.core import announce, messaging, pool, qqmanager, roles, roomnotify, rooms, storycal
 from changri.core.db import per_bot
 from changri.core.seasonwork import key as workspace_key
 from changri.core.overview import slot_text as _slot
@@ -27,14 +27,23 @@ from changri.core.terms import to_base, room_kind, tr
 # ================= 定时：过期结束、给还没分到群的房间补群 =================
 
 @scheduler.scheduled_job("interval", seconds=30, id="rooms_tick", max_instances=1, coalesce=True)
-@per_bot
 async def _tick():
+    await _tick_each(set(), set())
+
+
+@per_bot
+async def _tick_each(warned, closed):
     if not nonebot.get_bots():
         return
     # 每一步单独接住错误：一步出错（比如某个群查成员时连接断了）不能让后面补群、查到场整轮都跳过
     for step in (_tick_outbox, _warn_expiring, _tick_expired, _sweep_cleaning, _tick_deferred, _tick_assign, _check_presence, _tick_pool_alert):
         try:
-            await step()
+            if step is _warn_expiring:
+                await step(warned)
+            elif step is _tick_expired:
+                await step(closed)
+            else:
+                await step()
         except Exception as e:  # noqa: BLE001
             logger.warning(f"[房间] 定时任务 {step.__name__} 出错：{e}")
 
@@ -61,8 +70,14 @@ async def _tick_outbox() -> None:
         await messaging.push_to_role(row["owner_id"], row["text"], make_send())
 
 
-async def _tick_expired() -> None:
+async def _tick_expired(closed=None) -> None:
+    """到时间强制结群。QQ 小号的群要改群名、说一句请退群，每轮（30 秒）只结束一个，免得很多房间同时到点时小号连着发。"""
+    closed = set() if closed is None else closed
     for r in rooms.expired():
+        gi = rooms.group_info(r)
+        if gi and gi[1].startswith(pool.QQ_PREFIX):
+            if not roomnotify.claim_tick(closed):
+                continue
         await _finish_room(r["id"], "ended", "", timeout=True)
 
 

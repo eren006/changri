@@ -5,30 +5,17 @@
 <p class="lede">大家把想抽的内容照模板写好交给你，你在这里贴进去或上传文件，保存后全群就能抽：群里发「抽卡 牌堆名 张数」（张数可以不写），只发「抽卡」列出全部牌堆；内置的塔罗、扑克、随机遭遇也能这样抽。海豹（SealDice）的 json / toml 牌堆可以直接用。</p>
 
 <section>
-  <div class="sec-head keep"><h2>模板和写法</h2>
-    <span class="btns"><a class="btn ghost" href="{{ url_for('decks_template') }}">下载模板</a><button class="btn ghost" type="button" id="dkCopy">复制模板</button></span></div>
-  <div class="card">
-    <ul style="margin:0 0 12px;padding-left:20px;line-height:1.9">
-      <li><b>【牌堆名】</b>开始一个牌堆，下面<b>一行一张牌</b>。空行不算，<code>#</code> 开头的行是说明，机器人不读。</li>
-      <li>行首写 <code>3*</code>：这张被抽中的机会是普通牌的 3 倍（不写就是 1，最大 100）。</li>
-      <li><code>{牌堆名}</code>：先从那个牌堆抽一张填进来，别的文件里的牌堆也能用。</li>
-      <li><code>[1d6]</code>、<code>[2d10+3]</code>：掷骰，换成掷出来的数。</li>
-      <li>名字以 <code>_</code> 开头的牌堆只给别的牌堆用：不能直接抽，也不出现在列表里。</li>
-      <li>一行里想换行写 <code>\n</code>。牌堆名最多 20 个字，全群不能重名。文件要存成 UTF-8 编码的 .txt。</li>
-    </ul>
-    <pre id="dkTpl" style="margin:0;padding:12px;border-radius:8px;background:var(--soft);white-space:pre-wrap;font-size:14px;line-height:24px">{{ tpl_text }}</pre>
-  </div>
-</section>
-
-<section>
-  <div class="sec-head keep"><h2>让 AI 帮忙写</h2>
-    <span class="btns"><button class="btn ghost" type="button" id="dkAiCopy">复制 AI 提示词</button></span></div>
-  <div class="card">
-    <p style="margin:0 0 8px">把下面这段发给玩家：贴给 ChatGPT、豆包、Kimi 这类 AI，把第一行括号里换成想要的内容，AI 写出来的就能直接贴进下面「添加牌堆」。格式规则和上限都写在里面了。</p>
-    <details><summary>看提示词全文</summary>
-    <pre id="dkAi" style="margin:8px 0 0;padding:12px;border-radius:8px;background:var(--soft);white-space:pre-wrap;font-size:14px;line-height:24px;max-height:360px;overflow:auto">{{ ai_prompt }}</pre>
-    </details>
-  </div>
+  <div class="sec-head keep"><h2>全部<span class="n">{{ files|length }} 份</span></h2></div>
+  {% for f in files %}
+  <details class="panel" style="margin-bottom:8px">
+    <summary><b>{{ f.title }}</b>　<span class="muted">{{ f.updated_ts|ts }} · {% for d in f.decks %}{{ d.name }}（{{ d.n }}）{% if not loop.last %}、{% endif %}{% endfor %}</span></summary>
+    <pre style="margin:8px 0;padding:12px;border-radius:8px;background:var(--soft);white-space:pre-wrap;max-height:360px;overflow:auto;font-size:14px">{{ f.raw }}</pre>
+    <div style="display:flex;gap:12px;align-items:center">
+      <a class="btn ghost sm" href="{{ url_for('decks_page', edit=f.id) }}">改</a>
+      <form method="post" action="{{ url_for('decks_delete', fid=f.id) }}" data-q="删掉「{{ f.title }}」？里面的牌堆都会没有。" onsubmit="return confirm(this.dataset.q)" style="margin:0">{{ csrf() }}<button class="btn ghost sm" type="submit">删除</button></form>
+    </div>
+  </details>
+  {% else %}<p class="empty">还没有牌堆。下载模板照着写一份，或者先在下面点「把模板填进来」保存试试。</p>{% endfor %}
 </section>
 
 <section>
@@ -49,23 +36,36 @@
   <div class="sec-head keep"><h2>试抽</h2></div>
   <form class="form" method="get" action="{{ url_for('decks_page') }}">
     <div class="fields"><div><label for="dkTry">牌堆名（后面可以跟张数）</label><input id="dkTry" name="try" value="{{ try_name }}" placeholder="今晚吃什么 3"></div></div>
-    <div class="actions"><button class="btn" type="submit">抽一下</button></div>
+    <div class="actions"><button class="btn soft" type="submit">抽一下</button></div>
   </form>
   {% if try_text %}<div class="card" role="status" style="white-space:pre-wrap;margin-top:8px">{{ try_text }}</div>{% endif %}
 </section>
 
 <section>
-  <div class="sec-head keep"><h2>全部<span class="n">{{ files|length }} 份</span></h2></div>
-  {% for f in files %}
-  <details class="panel" style="margin-bottom:8px">
-    <summary><b>{{ f.title }}</b>　<span class="muted">{{ f.updated_ts|ts }} · {% for d in f.decks %}{{ d.name }}（{{ d.n }}）{% if not loop.last %}、{% endif %}{% endfor %}</span></summary>
-    <pre style="margin:8px 0;padding:12px;border-radius:8px;background:var(--soft);white-space:pre-wrap;max-height:360px;overflow:auto;font-size:14px">{{ f.raw }}</pre>
-    <div style="display:flex;gap:12px;align-items:center">
-      <a class="btn ghost sm" href="{{ url_for('decks_page', edit=f.id) }}">改</a>
-      <form method="post" action="{{ url_for('decks_delete', fid=f.id) }}" data-q="删掉「{{ f.title }}」？里面的牌堆都会没有。" onsubmit="return confirm(this.dataset.q)" style="margin:0">{{ csrf() }}<button class="btn ghost sm" type="submit">删除</button></form>
-    </div>
-  </details>
-  {% else %}<p class="muted">还没有牌堆。下载模板照着写一份，或者先点「把模板填进来」保存试试。</p>{% endfor %}
+  <div class="sec-head keep"><h2>模板</h2>
+    <span class="btns"><a class="btn ghost" href="{{ url_for('decks_template') }}">下载模板</a><button class="btn ghost" type="button" id="dkCopy">复制模板</button></span></div>
+  <details class="fold"><summary><b>写法和例子</b></summary><div class="body">
+    <ul style="margin:12px 0;padding-left:20px;line-height:24px">
+      <li><b>【牌堆名】</b>开始一个牌堆，下面<b>一行一张牌</b>。空行不算，<code>#</code> 开头的行是说明，机器人不读。</li>
+      <li>行首写 <code>3*</code>：这张被抽中的机会是普通牌的 3 倍（不写就是 1，最大 100）。</li>
+      <li><code>{牌堆名}</code>：先从那个牌堆抽一张填进来，别的文件里的牌堆也能用。</li>
+      <li><code>[1d6]</code>、<code>[2d10+3]</code>：掷骰，换成掷出来的数。</li>
+      <li>名字以 <code>_</code> 开头的牌堆只给别的牌堆用：不能直接抽，也不出现在列表里。</li>
+      <li>一行里想换行写 <code>\n</code>。牌堆名最多 20 个字，全群不能重名。文件要存成 UTF-8 编码的 .txt。</li>
+    </ul>
+    <pre id="dkTpl" style="margin:0;padding:12px;border-radius:8px;background:var(--soft);white-space:pre-wrap;font-size:14px;line-height:24px">{{ tpl_text }}</pre>
+  </div></details>
+</section>
+
+<section>
+  <div class="sec-head keep"><h2>让 AI 帮忙写</h2>
+    <span class="btns"><button class="btn ghost" type="button" id="dkAiCopy">复制 AI 提示词</button></span></div>
+  <div class="card">
+    <p style="margin:0 0 8px">把下面这段发给玩家：贴给 ChatGPT、豆包、Kimi 这类 AI，把第一行括号里换成想要的内容，AI 写出来的就能直接贴进上面「添加牌堆」。格式规则和上限都写在里面了。</p>
+    <details><summary>看提示词全文</summary>
+    <pre id="dkAi" style="margin:8px 0 0;padding:12px;border-radius:8px;background:var(--soft);white-space:pre-wrap;font-size:14px;line-height:24px;max-height:360px;overflow:auto">{{ ai_prompt }}</pre>
+    </details>
+  </div>
 </section>
 
 <script>

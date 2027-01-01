@@ -5,6 +5,7 @@
 服务器自己关机、断网时发不出来：这一种只有安卓 App 能发现。"""
 import json
 import logging
+import sqlite3
 import time
 import urllib.error
 import urllib.request
@@ -17,6 +18,7 @@ log = logging.getLogger("changri.adminpush")
 VAPID = "https_admin_vapid"            # 全部机器人共用一把（https_ 开头的设置不跟机器人走）；换了所有人都要重新打开
 MAX_PER_USER = 5
 GAP, ERR_GAP = 3600, 1800
+_unsaved: dict[int, str] = {}         # 发过了、但硬盘满了没存进去的 seen：先记在内存里，不然每 2 分钟重发一次
 
 
 class Gone(Exception):
@@ -153,10 +155,10 @@ def tick(now: float | None = None) -> int:
     st, n, hour = appstatus.status(), 0, time.localtime(now).tm_hour
     for r in rows:
         try:
-            seen = json.loads(r["seen"])
+            seen = json.loads(_unsaved.get(r["id"]) or r["seen"])
         except ValueError:
             seen = {}
-        before = json.dumps(seen, ensure_ascii=False)
+        before = "" if r["id"] in _unsaved else json.dumps(seen, ensure_ascii=False)
         try:
             for text, path in notes(seen, appstatus.for_user(st, {"id": r["user_id"], "role": r["role"]}), now):
                 post(r, text, path, bool(r["ring"]) and not 1 <= hour < 8)
@@ -170,6 +172,10 @@ def tick(now: float | None = None) -> int:
             continue                                        # seen 不存：下一轮（2 分钟后）重新比、重新发
         after = json.dumps(seen, ensure_ascii=False)
         if after != before:
-            with get_global_conn() as c:
-                c.execute("UPDATE app_push SET seen=? WHERE id=?", (after, r["id"]))
+            try:
+                with get_global_conn() as c:
+                    c.execute("UPDATE app_push SET seen=? WHERE id=?", (after, r["id"]))
+                _unsaved.pop(r["id"], None)
+            except sqlite3.OperationalError:
+                _unsaved[r["id"]] = after
     return n

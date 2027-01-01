@@ -30,6 +30,8 @@ form.i{display:inline}
 {% import "_guide_tabs.html" as gt %}
 <p class="callout" style="margin:0 0 12px"><b>注意：这个模式下无法改群名（腾讯限制）。</b>QQ 官方机器人没有改群名的权限，房间开始、结束时群名都不会变；也查不了群里有谁。需要自动改群名，请用<a href="{{ url_for('qqlink_page') }}">QQ 小号与群号组（双骰）</a>。</p>
 {{ gt.tabs('backup_pool_page', view, '备用群池') }}
+{% if qq_pool.total %}<div class="callout" role="status" style="margin:0 0 12px"><b>QQ 小号的群不列在这一页。</b>{% if quarters %}「{{ this_quarter.name }}」{% endif %}现在能用小号的群 {{ qq_pool.total }} 个，其中空闲 {{ qq_pool.free }} 个，开约会、电话时会自动领。{% if quarters %}小号由各个季度共用，不用重新连。{% endif %}
+{% if not quarters or is_owner %}要看是哪些群、加群{% if quarters %}，或者把一组群只留给一个季度{% endif %}，去<a href="{{ url_for('qqlink_page', view='settings') }}#sets">「QQ 小号与群号组」</a>。{% else %}要加群或调整，请找主账号。{% endif %}</div>{% endif %}
 {% macro grow(g) %}
 <div class="row">
   <div class="nm">{% if g.real_gid %}<b class="tabular">{{ g.real_gid }}</b>{% else %}<b style="color:var(--mute)">还没填群号</b>{% endif %}
@@ -98,7 +100,7 @@ form.i{display:inline}
 {{ gt.to_guide('backup_pool_page', '第一次设备用群，或者群加进来了却显示「暂停使用」？') }}
 <section>
   <h2>现在的情况</h2>
-  <p>空闲 <b>{{ counts.free }}</b> · 占用 <b>{{ counts.occupied }}</b> · 等人退群 <b>{{ counts.cleaning }}</b>
+  <p>空闲 <b>{{ counts.free }}</b> · 占用 <b>{{ counts.occupied }}</b> · 等人退群 <b>{{ counts.cleaning }}</b>{% if qq_pool.total %}（小号的群也算在内）{% endif %}
   {% if not counts.free %}<span style="color:var(--bad)">　没有空闲的群了，新的约会、电话会开不成（不排队）。多拉几个空群进来，或者把等人退群的放回池。</span>{% endif %}</p>
   {% if cleaning %}
   <div class="callout" style="margin-top:8px">
@@ -110,7 +112,7 @@ form.i{display:inline}
 </section>
 
 <section>
-  <div class="sec-head keep"><h2>备用群<span class="n">{{ total }} 个</span></h2></div>
+  <div class="sec-head keep"><h2>{{ "官方机器人的备用群" if qq_pool.total else "备用群" }}<span class="n">{{ total }} 个</span></h2></div>
   <p class="note">「暂停使用」的群不会再分给新房间，已经在用的不受影响。点「成为可用备用群」就能再用；整组也可以一起操作。</p>
 {% for set_name, gs in sets.items() %}
   <div class="sec-head keep" style="margin-top:20px"><h3 style="margin:0;font:600 16px/24px var(--sans)">{{ set_name }} <span class="n">{{ gs|length }} 个群</span></h3>
@@ -120,7 +122,7 @@ form.i{display:inline}
     </div>{% endif %}</div>
   <div class="rowlist">{% for g in gs %}{{ grow(g) }}{% endfor %}</div>
 {% else %}
-  <p class="empty">还没有群。按<a href="{{ url_for('backup_pool_page') }}?view=guide">「教程」</a>里「每个备用群要这样设一次」做，在群里发「设为备用群 本群群号」，群就会出现在这里。</p>
+  <p class="empty">{{ "还没有交给官方机器人的群。只用小号的群，这里空着就行。想加的话，按" if qq_pool.total else "还没有群。按" }}<a href="{{ url_for('backup_pool_page') }}?view=guide">「教程」</a>里「每个备用群要这样设一次」做，在群里发「设为备用群 本群群号」，群就会出现在这里。</p>
 {% endfor %}
 </section>
 

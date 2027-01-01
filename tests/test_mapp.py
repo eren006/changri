@@ -54,6 +54,18 @@ class Mapp(unittest.TestCase):
         self.c.post("/login?m=1", data={"username": "boss", "password": PW, "_csrf": self.csrf})
         self.csrf = re.search(r'CSRF="([^"]+)"', self.c.get("/m").get_data(as_text=True)).group(1)
 
+    def test_runtime_route_summary(self):
+        from changri.core import timing
+        from unittest.mock import patch
+        with patch.object(timing, "_minutes", timing.deque(maxlen=60)):
+            self.assertIn("近一小时还没有核对过", self.c.get("/runtime").text)
+            timing.record("route", .004)
+            timing.record("route", .012, True)
+            page = self.c.get("/runtime").text
+            for word in ("核对群所属季度", "2 次", "8 毫秒", "12 毫秒", "1 次", "请检查季度资料"):
+                self.assertIn(word, page)
+            self.assertNotIn("近一小时还没有核对过", page)
+
     def test_runtime_controls(self):
         from changri.core import maintenance
         from changri.core.render import season_poster as poster
@@ -283,6 +295,21 @@ class Mapp(unittest.TestCase):
         k = next(t for t in mapp.todos(mapp.rooms_open()) if t["act"] == "remind")["key"]
         self.do("snooze", key=k)
         self.assertNotIn(k, [t["key"] for t in mapp.todos(mapp.rooms_open())])
+
+    def test_long_settings_page_folds(self):
+        """设置多的页只露前几组，后面收成一行；项目一个不少。"""
+        gs = self.c.get("/m/page/settings/base").get_json()["groups"]
+        self.assertFalse(any(g.get("fold") for g in gs[:4]))
+        self.assertTrue(all(g.get("fold") for g in gs[4:] if g["t"]))
+        self.assertIn("哪些要播报", [g["t"] for g in gs if g.get("fold")])
+        self.assertFalse(any(g.get("fold") for g in self.c.get("/m/page/settings/gift").get_json()["groups"]))
+
+    def test_one_solid_button_on_today(self):
+        """「今天」只有第一张待办是实心按钮；一行一件的也能改成明天再说。"""
+        page = self.c.get("/m").get_data(as_text=True)
+        self.assertIn("function todoRow(", page)
+        self.assertIn("tsee:function", page)
+        self.assertNotIn("h+='<h3>今天</h3>", page)
 
     def test_extend_moves_the_limit(self):
         set_config("room_expire_enabled", "1")
@@ -792,3 +819,17 @@ class Mapp(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FramedSkin(unittest.TestCase):
+    """添加到主屏幕的网页 App 在 iframe 里开后台页面：皮肤要随页面一起下发，不能等画完再补（iPhone 上会先闪旧配色）。"""
+    setUp = Mapp.setUp
+    role = Mapp.role
+
+    def test_skin_in_frame_only(self):
+        sk = "/static/app/skin.css"
+        framed = {"Sec-Fetch-Dest": "iframe", "Sec-Fetch-Site": "same-origin"}
+        self.assertIn(sk, self.c.get("/", headers=framed).get_data(as_text=True))
+        self.assertNotIn(sk, self.c.get("/", headers={"Sec-Fetch-Dest": "document", "Sec-Fetch-Site": "same-origin"}).get_data(as_text=True))
+        self.assertNotIn(sk, self.c.get("/", headers={"Sec-Fetch-Dest": "iframe", "Sec-Fetch-Site": "cross-site"}).get_data(as_text=True))
+        self.assertNotIn(sk, self.c.get("/").get_data(as_text=True))

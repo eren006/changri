@@ -33,13 +33,31 @@ def original_season_id() -> int | None:
         return last["id"]
 
 
-def _path(key: str) -> Path:
+def _checked_owner() -> str:
     owner = db.current_bot()
     if db.LEGACY_SINGLE or not owner or owner not in db.list_bot_ids(False):
         raise ValueError("找不到对应的官骰，请先检查官骰设置。")
+    return owner
+
+
+def _path(key: str) -> Path:
+    return _season_path(_checked_owner(), key)
+
+
+def _season_path(owner: str, key: str) -> Path:
     if not re.fullmatch(r"[0-9a-f]{32}", key):
         raise ValueError("找不到这个季度，请重新选择。")
     return db.workspace_path(owner).parent / "seasons" / key / "changri.db"
+
+
+def routing_paths(keys: list[str]) -> list[tuple[str, Path]]:
+    """一条消息只核对一次官骰名单。原库和全部新增季度都必须存在。"""
+    owner = _checked_owner()
+    paths = [("", db.workspace_path(owner))]
+    paths.extend((key, _season_path(owner, key)) for key in keys)
+    if any(not path.is_file() for _, path in paths):
+        raise FileNotFoundError("找不到季度数据，请先检查备份。")
+    return paths
 
 
 def create_store() -> str:

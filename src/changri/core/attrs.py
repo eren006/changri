@@ -3,8 +3,10 @@ import re
 
 from .db import get_conn
 
-MAX_ATTRS = 60
+MAX_ATTRS = 300          # 只防刷屏式乱录；跑团整张人物卡常常过百项。跑团卡、长期群用的也是这个数
 MAX_NAME = 12
+TOO_MANY = f"没有记下：属性最多记 {MAX_ATTRS} 项，加上这些就超过了。先删掉几项不用的，再重新加。"
+SHOW_NAMES = 40
 _PAIR = re.compile(r"([A-Za-z一-鿿_]{1,%d}?)\s*[:：=＝]?\s*(\d{1,3})(?!\d)" % MAX_NAME)
 _FULL = str.maketrans("０１２３４５６７８９：＝", "0123456789:=")
 
@@ -25,11 +27,17 @@ def parse_pairs(text: str) -> list[tuple[str, int]]:
     return list(out.items())
 
 
+def names_text(names: list[str]) -> str:
+    """提示里「现有：…」那一串名字：太多就只列前面的，免得一条消息全是属性名。"""
+    more = f"……等 {len(names)} 项" if len(names) > SHOW_NAMES else ""
+    return "、".join(names[:SHOW_NAMES]) + more
+
+
 def set_attrs(role_id: int, pairs: list[tuple[str, int]]) -> tuple[bool, str]:
     with get_conn() as conn:
         have = {r["name"] for r in conn.execute("SELECT name FROM role_attrs WHERE role_id=?", (role_id,))}
         if len(have | {n for n, _ in pairs}) > MAX_ATTRS:
-            return False, f"属性最多 {MAX_ATTRS} 项。"
+            return False, TOO_MANY
         for name, value in pairs:
             bounds = conn.execute("SELECT min_value,max_value FROM rpg_attr_defs WHERE name=?", (name,)).fetchone()
             if bounds:

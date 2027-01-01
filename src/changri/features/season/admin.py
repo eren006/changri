@@ -1,7 +1,7 @@
 """设置平台 · 季度、出场与 NPC。由 changri.admin.create_app 调用 register(app, login_required) 挂上路由（路由名不变，模板里的 url_for 照常用）。"""
 from flask import Response, abort, flash, redirect, render_template, request, url_for
 from changri.core.seasonwork import key as workspace_key
-from changri.core import loopbridge, npc as npc_core, season as season_core, seasonarchive
+from changri.core import loopbridge, npc as npc_core, season as season_core, seasonarchive, seasonstaff
 from changri.core.db import current_bot, get_config, set_config
 
 ENDING_TEXT = "季度已经结束，季末报告还在往玩家那里发（每人一张海报，人多要几分钟）。过一会儿刷新这一页，就能看到发了多少。"
@@ -58,10 +58,36 @@ def register(app, login_required):
     def season_page():
         from changri.core import entrance as entrance_core, extensions
         _ending_note()
-        return render_template("season.html", running=season_core.running(), phase=season_core.phase(), day=season_core.day_label(),
+        from changri.admin import quarters
+        return render_template("season.html", season_tail=seasonstaff.suffix(), group_board=quarters.group_board(), running=season_core.running(), phase=season_core.phase(), day=season_core.day_label(),
                                auto=get_config("auto_day") == "1", booked=season_core.booked(), past=[x for x in season_core.all_seasons() if x["status"] == "ended"], archived=seasonarchive.archived_ids(), cal=season_core.month_grid(request.args.get("cal", "")), cal_line=season_core.upcoming_line(), report=_report_ctx(),
                                preview=season_core.wipe_preview(), stage=entrance_core.get_stage(), queue=entrance_core.queue(),
                                ent_on=extensions.is_enabled("entrance"), ent_state=entrance_core.state(), ent_cur=entrance_core.current(), npcs=npc_core.listing())
+
+    @app.post("/season/groups/say")
+    @login_required
+    def season_group_say():
+        """不知道设的是哪个群时：让机器人在那个群里说一句，管理员去 QQ 里看是哪个群响了。"""
+        from changri.core import announce, grpperm, seasonstaff
+        from changri.core.db import current_bot
+        from changri.core.qqsend import make_send
+        back = redirect(url_for("season_page") + "#groups")
+        kinds = {r["key"]: r["label"] for r in announce.overview() if r["set"]}
+        key = request.form.get("kind", "")
+        if key not in kinds:
+            flash("这个群还没设，或者刚刚被取消了。请刷新页面再看。", "error")
+            return back
+        label, (_, gid) = kinds[key], announce._get(key)
+        name = seasonstaff.title()
+        text = f"（这个群现在是{name + '的' if name else ''}{label}。这句是管理员在后台点出来核对的，不用回复。）"
+        ok, no = loopbridge.run(grpperm.probe(make_send(), current_bot(), [gid], text), timeout=60)
+        if ok:
+            flash(f"已经在{label}里说了一句。打开 QQ，看是哪个群收到了。")
+        elif no:
+            flash(f"没发出去：{label}还没打开「机器人主动在群聊内发言」。请群主到群设置 → 群机器人 → 管理里打开，再点一次。", "error")
+        else:
+            flash("没发出去：机器人可能不在线，或者太忙。过一会儿再点一次。", "error")
+        return back
 
     @app.post("/season/entrance/<act>")
     @login_required
@@ -205,7 +231,7 @@ def register(app, login_required):
         elif act == "send":
             staff = announce.get_backstage()
             if not staff:
-                flash("还没设后台群：在后台群里发「设为后台群」。", "error")
+                flash(f"还没设后台群：在后台群里发「设为后台群{seasonstaff.suffix()}」。", "error")
             elif not seasonview.url(season_id):
                 flash(seasonview.why_no_url() or "先打开复盘网页。")
             else:

@@ -50,7 +50,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 {% endif %}
 
 <section>
-  <div class="sec-head keep"><h2>账号<span class="n">{{ users|length }} 个</span></h2>
+  <div class="sec-head keep"><span class="n">{{ users|length }} 个账号</span>
     <span class="btns"><details class="panel"><summary class="btn">{{ ic.plus() }}生成管理员账号</summary>
       <form class="form guided" method="post" action="{{ url_for('accounts_generate') }}">{{ csrf() }}
         <div class="fields"><div><label for="gn">备注（选填，比如给谁用的）</label><input id="gn" type="text" name="note" maxlength="30"></div></div>

@@ -5,9 +5,6 @@
   <a class="tab{{ ' on' if view == 'guide' }}" href="{{ url_for(endpoint) }}?view=guide" {% if view == 'guide' %}aria-current="page"{% endif %}>教程</a>
 </nav>
 <style>
-.ui .tab{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 20px;border:1px solid var(--card-line);border-radius:999px;background:var(--surface);color:var(--ink);text-decoration:none;font-size:14px}
-.ui .tab.on{background:var(--ink);border-color:var(--ink);color:var(--paper)}
-.ui .tabs{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 16px}
 .ui section.gd{margin-top:32px}
 .ui .ps-steps{margin:0 0 4px;padding-left:1.4em;line-height:1.8}
 .ui .ps-steps>li{margin:0 0 8px}

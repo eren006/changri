@@ -14,7 +14,7 @@
 {% endif %}
 
 <section>
-  <div class="sec-head"><h2>已登记<span class="n">{{ admins|length }} 人</span></h2>
+  <div class="sec-head"><span class="n">已登记 {{ admins|length }} 人</span>
     <span class="btns"><details class="panel"><summary class="btn">{{ ic.plus() }}添加管理员</summary>
       <form class="form" method="post" action="{{ url_for('admins_code') }}">{{ csrf() }}
         <div class="fields"><div><label for="note">备注（选填）</label><input id="note" type="text" name="note" maxlength="30"></div></div>

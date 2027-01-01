@@ -282,8 +282,13 @@ def _render_one(sh: dict, kind: str) -> bytes:
     from changri.core.render import sheet_image
     imgs = [b for b in (sheets.image_bytes(n) for n in sh["images"]) if b]
     label = sheets.KINDS[kind]
-    return sheet_image.render(f"{sh['name']} 的{label}", f"更新于 {_t.strftime('%m-%d %H:%M', _t.localtime(sh['updated_ts']))}",
+    return sheet_image.render(f"{_who(sh)} 的{label}", f"更新于 {_t.strftime('%m-%d %H:%M', _t.localtime(sh['updated_ts']))}",
                               sh["text"], [b[0] for b in imgs])
+
+
+def _who(sh: dict) -> str:
+    """表上写的名字：NPC 后面标「（NPC）」，列一串人时分得出谁是 NPC（作者 2026-12-08 要的）。"""
+    return f"{sh['name']}（NPC）" if "is_npc" in sh.keys() and sh["is_npc"] else sh["name"]     # sh 可能是 dict，也可能是库里的一行
 
 
 PER_PAGE = MAX_SENDS - 1   # 一页发 4 张图，第 5 次留给「发『查看公知 第2页』看下一页」
@@ -359,7 +364,7 @@ async def _show(matcher, sh: dict | list, kind: str, page: int = 1, again: str =
             await matcher.send(f"第 {page} 页。还有，发「{again} 第{page + 1}页」接着看。")
     except Exception as e:  # noqa: BLE001
         logger.warning(f"[{label}] 画图或发图失败，改发文字：{e}")
-        await matcher.send("\n\n".join(f"【{x['name']} 的{label}】\n{x['text'] or '（只有图片，图片没发出来）'}" for x in many))
+        await matcher.send("\n\n".join(f"【{_who(x)} 的{label}】\n{x['text'] or '（只有图片，图片没发出来）'}" for x in many))
 
 
 def _segs(sh: dict, kind: str, others: bool = False) -> list[tuple[str, str]]:
@@ -369,7 +374,7 @@ def _segs(sh: dict, kind: str, others: bool = False) -> list[tuple[str, str]]:
     label = sheets.KINDS[kind]
     body = recapmd.body_md(sh["text"]) if sh["text"] else "（只有图片）"
     note = f"\n\n🖼 {len(sh['images'])} 张图：查看{label} {md_escape(sh['name'])}" if others and sh["images"] else ""
-    title = md_escape(sh["name"]) + ("" if others else f" · {label}")
+    title = md_escape(_who(sh)) + ("" if others else f" · {label}")
     return [("", f"## {title}\n\n{body}{note}")]       # 一个人的是一段，不拆开
 
 
@@ -472,7 +477,8 @@ def _make_submit(kind: str):
         if not ok:
             await finish_usage(cmd, f"❌ {info}\n用法：提交{label} 你的内容" + ("（只收文字，图片不收）" if text_only else "（可以同时发图片）") + "。重复提交会覆盖上一次。", f"提交{label} ")
         if first or kind == "gongzhi":            # 第一次交「已经上交」，公知再交「修改了公知」；二表重交不发
-            head = f"📮 {me['name']} 已经上交{label}" if first else f"✏️ {me['name']} 修改了{label}"
+            who = _who(me)
+            head = f"📮 {who} 已经上交{label}" if first else f"✏️ {who} 修改了{label}"
             await _tell_group("announce", head)                       # 公告群：只发这一句
             saved = (sheets.get(me["id"], kind) or {}).get("images") or []
             await _tell_group("backstage", head + (f"\n\n{text}" if text else "") +

@@ -16,6 +16,20 @@ from changri.phone.app import create_phone_app  # noqa: E402
 
 
 class SeasonView(unittest.TestCase):
+    def test_visibility_is_scoped_to_one_load(self):
+        from unittest.mock import patch
+        events = [{"type": kind, "day_num": 1, "ts": i}
+                  for i, kind in enumerate(["sms", "gift", "lovemail"] * 100)]
+        archive = {"rooms": [], "summary": {"events": events}}
+        with patch.object(seasonarchive, "get", return_value=archive), \
+                patch.object(seasonview, "_shown", wraps=seasonview._shown) as read:
+            set_config("season_view_sms", "0")
+            self.assertEqual(seasonview.load(1), [e for e in events if e["type"] != "sms"])
+            self.assertEqual(read.call_count, 3)
+            set_config("season_view_sms", "1")
+            self.assertEqual(seasonview.load(1), events)
+            self.assertEqual(read.call_count, 6)
+
     def setUp(self):
         init_db()
         with get_conn() as c:

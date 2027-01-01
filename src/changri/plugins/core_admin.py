@@ -117,6 +117,35 @@ def _admin_only(matcher_name: str):
     return f"❌ 这条指令只有管理员能用。"
 
 
+def _whose() -> str:
+    """几个季度并行时写明设的是哪一季的，免得设错了看不出来；平时是空串。"""
+    from changri.core import seasonstaff
+    name = seasonstaff.title()
+    return f"{name}的" if name else ""
+
+
+def _replaced(event, old, label: str) -> str:
+    """几个季度并行时，顶掉了这一季原来的群要说一声：多半是忘了写季度名、设错了季度。"""
+    if not _whose() or old in (None, (_bid(), event.group_openid)):
+        return ""
+    name = _whose()[1:-2]
+    return f"\n\n注意：「{name}」原来的{label}已经换成这里，那边不再收播报。如果设错了，请到原来的{label}里发「设为{label} {name}」改回去。"
+
+
+def _cancel_why(command: str, args) -> str:
+    """有好几个季度没收尾时，取消也要写季度名（作者 2026-12-31 定）。返回不能取消的原因，可以就是空串。"""
+    from changri.core import seasonstaff
+    return seasonstaff.check(command, args.extract_plain_text(), seasonstaff.names(), exact=seasonstaff.enabled())[1]
+
+
+def _missing(label: str) -> str:
+    """几个季度并行时，取消以后提醒那一季现在没有这个群了。"""
+    if not _whose():
+        return ""
+    name = _whose()[1:-2]
+    return f"「{name}」现在没有{label}了，请到它自己的群里发「设为{label} {name}」。"
+
+
 set_announce = _cmd("设为公告群")
 
 
@@ -124,22 +153,26 @@ set_announce = _cmd("设为公告群")
 async def _(event: GroupMessageCreateEvent):
     if not admins.is_admin(_bid(), _sender(event)):
         await set_announce.finish(_admin_only("设为公告群"))
+    from changri.core import seasonstaff
     if announce_core.get_stage() == (_bid(), event.group_openid):   # 戏群和公告群不能是同一个群（作者 2026-12-02 定）
         await set_announce.finish("❌ 这个群已经是戏群了，戏群和公告群不能是同一个群。\n"
-                                  "请到全员大群里发「设为公告群」。如果就是想把这个群改成公告群，先在这里发「取消戏群」，再到别的群发「设为戏群」。")
+                                  "请到全员大群里发「设为公告群{0}」。如果就是想把这个群改成公告群，先在这里发「取消戏群{0}」，再到别的群发「设为戏群{0}」。".format(seasonstaff.suffix()))
+    old = announce_core.get_announce()
     announce_core.set_announce(_bid(), event.group_openid)
-    await set_announce.finish("✅ 已把这个群设为公告群：心动信的提醒、曝光、派送播报都会发到这里。" + announce_core.PUSH_HINT)
+    await set_announce.finish(f"✅ 已把这个群设为{_whose()}公告群：心动信的提醒、曝光、派送播报都会发到这里。" + _replaced(event, old, "公告群") + announce_core.PUSH_HINT)
 
 
 unset_announce = _cmd("取消公告群")
 
 
 @unset_announce.handle()
-async def _(event: GroupMessageCreateEvent):
+async def _(event: GroupMessageCreateEvent, args=CommandArg()):
     if not admins.is_admin(_bid(), _sender(event)):
         await unset_announce.finish(_admin_only("取消公告群"))
+    if why := _cancel_why("取消公告群", args):
+        await unset_announce.finish(why)
     announce_core.set_announce("", "")
-    await unset_announce.finish("✅ 已取消公告群。")
+    await unset_announce.finish(f"✅ 已取消{_whose()}公告群。" + _missing("公告群"))
 
 
 set_stage = _cmd("设为戏群")
@@ -150,27 +183,31 @@ async def _(event: GroupMessageCreateEvent):
     """以前放在「出场」扩展里，出场关着时这条指令一声不吭（2026-12-20 有团碰到）。戏群论坛、点歌、掉落、心愿都用，挪到这里。"""
     if not admins.is_admin(_bid(), _sender(event)):
         await set_stage.finish(_admin_only("设为戏群"))
+    from changri.core import seasonstaff
     if "公告群" in announce_core.roles_of(_bid(), event.group_openid):     # 戏群和公告群不能是同一个群（作者 2026-12-02 定）
         await set_stage.finish("❌ 这个群已经是公告群了，戏群和公告群不能是同一个群。\n"
-                               "请到真正演戏的那个群里发「设为戏群」。如果就是想把这个群改成戏群，先在这里发「取消公告群」，再到别的群发「设为公告群」。")
+                               "请到真正演戏的那个群里发「设为戏群{0}」。如果就是想把这个群改成戏群，先在这里发「取消公告群{0}」，再到别的群发「设为公告群{0}」。".format(seasonstaff.suffix()))
     from changri.core import entrance
+    old = announce_core.get_stage()
     entrance.set_stage(_bid(), event.group_openid)
     also = announce_core.roles_of(_bid(), event.group_openid)
     note = f"\n\n注意：这个群同时也是{'、'.join(also)}。" if also else ""
-    await set_stage.finish("✅ 已把这个群设为戏群：出场、论坛新帖、点歌，还有礼物、短信、心动信的公开掉落，都会发到这里。"
-                           + note + announce_core.PUSH_HINT)
+    await set_stage.finish(f"✅ 已把这个群设为{_whose()}戏群：出场、论坛新帖、点歌，还有礼物、短信、心动信的公开掉落，都会发到这里。"
+                           + note + _replaced(event, old, "戏群") + announce_core.PUSH_HINT)
 
 
 unset_stage = _cmd("取消戏群")
 
 
 @unset_stage.handle()
-async def _(event: GroupMessageCreateEvent):
+async def _(event: GroupMessageCreateEvent, args=CommandArg()):
     if not admins.is_admin(_bid(), _sender(event)):
         await unset_stage.finish(_admin_only("取消戏群"))
+    if why := _cancel_why("取消戏群", args):
+        await unset_stage.finish(why)
     from changri.core import entrance
     entrance.set_stage("", "")
-    await unset_stage.finish("✅ 已取消戏群。")
+    await unset_stage.finish(f"✅ 已取消{_whose()}戏群。" + _missing("戏群"))
 
 
 def _also(event, label: str) -> str:
@@ -188,7 +225,7 @@ async def _(event: GroupMessageCreateEvent):
         await set_backstage.finish(_admin_only("设为后台群"))
     from changri.core import seasonstaff
     if seasonstaff.enabled() and announce_core.get_backstage() not in (None, (_bid(), event.group_openid)):
-        await set_backstage.finish("这个季度已经有后台群。要换群，请先在原后台群里取消。")
+        await set_backstage.finish(f"这个季度已经有后台群。要换群，请先到原来的后台群里发「取消后台群{seasonstaff.suffix()}」。")
     announce_core.set_backstage(_bid(), event.group_openid)
     if seasonstaff.enabled():
         await set_backstage.finish(f"已把这里设为{seasonstaff.title()}的后台群。管理季度时请在这里发指令。")
@@ -200,9 +237,11 @@ unset_backstage = _cmd("取消后台群")
 
 
 @unset_backstage.handle()
-async def _(event: GroupMessageCreateEvent):
+async def _(event: GroupMessageCreateEvent, args=CommandArg()):
     if not admins.is_admin(_bid(), _sender(event)):
         await unset_backstage.finish(_admin_only("取消后台群"))
+    if why := _cancel_why("取消后台群", args):
+        await unset_backstage.finish(why)
     from changri.core import seasonstaff
     if not seasonstaff.allowed(_bid(), event.group_openid):
         await unset_backstage.finish("这里不是这个季度的后台群，请到原后台群里取消。")
@@ -217,19 +256,22 @@ set_water = _cmd("设为水群", {"设水群"})
 async def _(event: GroupMessageCreateEvent):
     if not admins.is_admin(_bid(), _sender(event)):
         await set_water.finish(_admin_only("设为水群"))
+    old = announce_core.get_water()
     announce_core.set_water(_bid(), event.group_openid)
-    await set_water.finish(f"✅ 已把这个群设为水群：这个群不会被放进群池当{tr('约会')}房间。" + _also(event, "水群") + announce_core.PUSH_HINT)
+    await set_water.finish(f"✅ 已把这个群设为{_whose()}水群：这个群不会被放进群池当{tr('约会')}房间。" + _also(event, "水群") + _replaced(event, old, "水群") + announce_core.PUSH_HINT)
 
 
 unset_water = _cmd("取消水群")
 
 
 @unset_water.handle()
-async def _(event: GroupMessageCreateEvent):
+async def _(event: GroupMessageCreateEvent, args=CommandArg()):
     if not admins.is_admin(_bid(), _sender(event)):
         await unset_water.finish(_admin_only("取消水群"))
+    if why := _cancel_why("取消水群", args):
+        await unset_water.finish(why)
     announce_core.set_water("", "")
-    await unset_water.finish("✅ 已取消水群。")
+    await unset_water.finish(f"✅ 已取消{_whose()}水群。")
 
 
 # ================= 设置状态 =================

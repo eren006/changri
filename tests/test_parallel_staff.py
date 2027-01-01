@@ -70,7 +70,7 @@ class Staff(unittest.TestCase):
         self.assertIn("已结束",self.say("结束季度 海边","海边后台"))
         self.say("收尾 春日 确认")
         self.assertEqual(season.phase(),"ended")
-        self.assertIn("收尾 春日 确认",self.say("收尾"))
+        self.assertIn("收尾 确认 春日",self.say("收尾"))
         self.say("收尾 春日 确认",who="乙")
         self.say("收尾 海边 确认","海边后台")
         self.assertEqual(season.phase(),"ended")
@@ -79,7 +79,7 @@ class Staff(unittest.TestCase):
             self.say("收尾 春日 确认")
         self.assertEqual(season.phase(),"ended")
         self.say("收尾")
-        self.assertIn("已收尾",self.say("收尾 春日 确认"))
+        self.assertIn("已收尾",self.say("收尾 确认 春日"))
         self.assertEqual(season.phase(),"none")
         self.assertNotIn("已收尾",self.say("收尾 春日 确认"))
         with seasonstore.use_store(self.key):

@@ -208,7 +208,7 @@ async def _st_other(event: GroupMessageCreateEvent, text: str, others: list[str]
         trpglog.add_member(log_id, pid, card["id"])
     out = f"「{card['name']}」（管理员修改）\n" + "\n".join(lines)
     tap_reply(st_cmd, out)
-    await st_cmd.finish(out + _status_tail(card))            # 状态栏只给群里看，不进 log
+    await reply_long(st_cmd, out + _status_tail(card), tap=False)            # 状态栏只给群里看，不进 log
 
 
 @st_cmd.handle()
@@ -252,7 +252,7 @@ async def _(event: GroupMessageCreateEvent, args=CommandArg()):
     if ok:
         tap_reply(st_cmd, text_out)                       # 开着 log 时，属性变化也记进去
         text_out += _status_tail(card)                    # 状态栏只给群里看，放在记 log 之后
-    await st_cmd.finish(text_out)
+    await reply_long(st_cmd, text_out, tap=False)         # 一次录整张卡会很长：发不下就画成图
 
 
 pc_cmd = _cmd("pc")

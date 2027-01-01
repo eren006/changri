@@ -27,12 +27,19 @@
 .sw button:disabled{opacity:.5;cursor:not-allowed}
 .sw button:focus-visible{outline:2px solid var(--dusk);outline-offset:2px}
 .ext{scroll-margin-top:24px;border:1px solid var(--card-line);box-shadow:var(--shadow-sm);border-radius:var(--r-card);background:var(--surface);padding:16px 24px;margin:0 0 16px}
+.exts{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.exts .ext{margin:0}
+@media (min-width:1100px){.exts{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .ext:target{border-color:var(--dusk);box-shadow:0 0 0 2px var(--dusk)}   /* 从左边菜单「更多（未开启）」点过来的那一张 */
 .ext .head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .ext .head h3{margin:0;font-size:16px}
 .ext .ver{color:var(--mute);font-size:14px}
 .tag{font-size:12px;line-height:20px;border:1px solid var(--line);border-radius:4px;padding:1px 8px;color:var(--mute)}
 .tag.dk-season{color:var(--warn);border-color:currentColor}.tag.dk-player{color:var(--ok, var(--ink));border-color:currentColor}
+.ext .desc{margin:4px 0 0;color:var(--mute);font-size:14px;line-height:24px}
+.ext .acts{align-items:center}
+.ext .more{margin-left:auto;padding:4px 0 4px 8px;color:var(--mute);font-size:14px;line-height:24px;text-underline-offset:3px}
+.ext .more:hover{color:var(--ink)}
 .ext dl{display:grid;grid-template-columns:auto 1fr;gap:4px 20px;margin:12px 0 0;font-size:14px}
 .ext dt{color:var(--mute)} .ext dd{margin:0}
 .acts{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 0}
@@ -40,6 +47,13 @@
 .setlist{display:block}
 .srow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 20px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
 .srow:first-child{border-top:0}
+.setlist>details.sub:first-child{border-top:0}
+.srow.hit{background:color-mix(in srgb,var(--dusk) 10%,transparent);border-radius:8px;box-shadow:0 0 0 8px color-mix(in srgb,var(--dusk) 10%,transparent)}
+.ext .hits{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0 0;font-size:14px;line-height:24px;color:var(--mute)}
+.ext .hits button{min-height:36px;padding:0 12px;border:1px solid color-mix(in srgb,var(--dusk) 40%,transparent);border-radius:8px;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+/* 介绍先露两行，全文点「这是干嘛的？」 */
+.ext .desc.cut{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+@media (max-width:720px){.ext .hits button{min-height:44px}.ext{padding:12px 16px}.exts{gap:12px}.ext .more{padding:12px 0 12px 8px;margin-block:-8px}}
 .srow .sl{display:block;margin:0;color:var(--ink);cursor:pointer}
 .srow .sl b{display:block;font-weight:600;font-size:14px;line-height:24px}
 .srow .sl .d{display:block;margin-top:4px;font-size:14px;color:var(--mute);font-weight:400;line-height:24px}
@@ -70,20 +84,24 @@
 .setdlg .actions.stick{position:sticky;bottom:-16px;margin:8px -24px -16px;padding:16px 24px;background:var(--paper);border-top:1px solid var(--line)}
 @media(max-width:720px){.setdlg{width:calc(100vw - 16px);max-height:90vh;padding:12px 16px}.setdlg .actions.stick{bottom:-12px;margin:8px -16px -12px;padding:12px 16px}.srow .sc input[type=number]{width:96px}}
 .setdlg::backdrop{background:rgba(20,20,40,.45)}
-.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:0 0 16px}
-.tabs a{padding:12px 20px;text-decoration:none;color:var(--ink);border-bottom:2px solid transparent;margin-bottom:-1px}
-.tabs a[aria-current="page"]{color:var(--dusk);border-bottom-color:var(--dusk)}
 .bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:0 0 16px}
-.bar input[type=search]{padding:4px 12px;border:1px solid var(--field);border-radius:8px;background:var(--surface);color:var(--ink);min-width:180px}
+.ui .bar input[type=search]{max-width:420px}
 .warnbox{border:1px solid var(--warn);border-radius:8px;padding:12px 16px;margin:0 0 16px;background:color-mix(in srgb,var(--warn) 10%,transparent)}
 .field{margin:12px 0}.field label{display:block;font-weight:600;margin-bottom:4px}.field .d{color:var(--mute);font-size:14px;margin:0 0 4px}
 .field input[type=text],.field input[type=number],.field textarea,.field select{width:100%;max-width:560px;padding:4px 12px;border:1px solid var(--field);border-radius:8px;background:var(--paper);color:var(--ink);font:inherit}
 </style>
 
 <h1>功能</h1>
-<p class="lede">每个功能一张卡片：核心功能一直开着，官方扩展和你自己的扩展有开关。点「进入设置」改这个功能的设置，点「打开管理页」看这个功能的数据。你自己的扩展放进 <code>extensions/</code> 文件夹，或在这里上传。</p>
+<p class="lede">点「进入设置」改这个功能的设置，点「打开管理页」看这个功能的数据。</p>
 
-<div class="ui"><div class="btns" style="margin:0 0 16px">
+<div class="btns" style="margin:0 0 16px">
+  {% if owner and cur == 'aux' and tab == 'aux' %}<details class="panel"><summary class="btn ghost">{{ ic.plus() }}上传扩展</summary>
+    <form class="form" method="post" action="{{ url_for('extensions_upload') }}" enctype="multipart/form-data">{{ csrf() }}
+      <div class="fields"><div><label for="ext-f">扩展压缩包（.zip）</label><input id="ext-f" type="file" name="file" accept=".zip" required></div>
+        <div><label class="check"><span class="sw"><input type="checkbox" name="replace" value="1"><i></i></span>覆盖已有的同名扩展</label></div></div>
+      <p class="note"><b style="color:var(--warn)">注意：</b>扩展装上就和主程序有同样的权限，包括能读到机器人的密钥。只安装你信得过的人写的。上传的扩展默认是关闭的，要自己打开开关。不想上传，也可以把扩展放进 <code>extensions/</code> 文件夹。</p>
+      <div class="actions"><button class="btn" type="submit">上传扩展</button><button class="btn ghost" type="button" onclick="this.closest('details').open=false">取消</button></div>
+    </form></details>{% endif %}
   <details class="panel"><summary class="btn ghost">{{ ic.sliders() }}一键初始化</summary>
     <div class="form">
       <p class="note" style="margin-top:0">基础内容：每个机器人一直有 <b>HP</b>（0–100，可以改）和 <b>金币</b> 货币。下面两个按钮都会把缺的基础内容补上。</p>
@@ -94,7 +112,7 @@
       </div>
       <p class="note">「补齐」只填没设过的，不动你改过的；「恢复默认」会覆盖。角色、群、物品、地点等数据都不会删。</p>
     </div>
-  </details></div></div>
+  </details></div>
 
 {% if restarting %}
 <div class="warnbox" id="wait">正在重启，大约 20 秒后自动刷新……</div>
@@ -194,22 +212,15 @@ function copyEx(b){var s=b.previousElementSibling;copyText(s.textContent,b,s);}
   <a class="btn ghost" href="{{ url_for('extensions_skeleton') }}">下载骨架 zip</a></div>
 <textarea id="aip" readonly style="width:100%;height:420px;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:14px/24px ui-monospace,Menlo,monospace">{{ ai_prompt }}</textarea>
 {% else %}
-{% if tab == 'aux' %}<p class="note" style="margin:0 0 12px">辅助功能可以开关：官方扩展和你自己装的扩展。关着的功能，对应的指令和后台页面都不会出现。<a href="{{ url_for('features_help') }}#g-aux">看每个功能是干嘛的</a></p>
+{% if tab == 'aux' %}<p class="note" style="margin:0 0 12px">关着的功能，对应的指令和后台页面都不会出现。<a href="{{ url_for('features_help') }}#g-aux">看每个功能是干嘛的</a></p>
 {% elif tab == 'custom' %}<p class="note" style="margin:0 0 12px">个性化模块是别人点名要的、非常小的定制功能，平时用不上。<b>每个都默认关着</b>，点「全部恢复默认设置」时也会全部关回去；要用哪个自己打开开关，马上生效。<a href="{{ url_for('modules_help') }}">看每个模块是干嘛的</a></p>
-{% else %}<p class="note" style="margin:0 0 12px">核心功能一直开着，不能关；点「进入设置」调这个功能的设置。<a href="{{ url_for('features_help') }}#g-core">看每个功能是干嘛的</a></p>{% endif %}
+{% else %}<p class="note" style="margin:0 0 12px">核心功能一直开着，不能关。<a href="{{ url_for('features_help') }}#g-core">看每个功能是干嘛的</a></p>{% endif %}
 <div class="bar">
-  {% if owner and cur == 'aux' %}
-  <form method="post" action="{{ url_for('extensions_upload') }}" enctype="multipart/form-data" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">{{ csrf() }}
-    <input type="file" name="file" accept=".zip" aria-label="选择扩展压缩包" required>
-    <label style="font-size:14px"><input type="checkbox" name="replace" value="1"> 覆盖已有的同名扩展</label>
-    <button class="btn" type="submit">上传扩展</button>
-  </form>
-  {% endif %}
   {% if cur == 'custom' and not items|selectattr('group','equalto','custom')|list %}<p class="note">还没有个性化模块。有人点名要小功能时，会加在这里。</p>{% endif %}
-  <input type="search" id="q" placeholder="搜索扩展" aria-label="搜索扩展" oninput="filterExt()">
+  <input type="search" id="q" placeholder="搜功能或设置，比如 冷却、播报" aria-label="搜功能或设置" oninput="filterExt()">
 </div>
-{% if owner %}<p class="note" style="margin:-8px 0 16px"><b style="color:var(--warn)">注意：</b>扩展是 Python 代码，装上就和主程序有同样的权限（包括能读到机器人的 AppSecret）。只安装你信得过的人写的扩展。上传的扩展默认是关闭的，要自己打开开关。</p>{% endif %}
 
+<div class="exts">
 {% for it in items if it.group == cur %}
 <article class="ext" id="x-{{ it.id }}" data-search="{{ it.name }} {{ it.description }} {{ it.author }}{% for f in it.fields or [] %} {{ f.label }}{% for p in f.parts or [] if p is not string %} {{ p.label }}{% endfor %}{% endfor %}{% for st in it.settings or [] %} {{ st.label or st.key }}{% endfor %}">
   <div class="head">
@@ -218,20 +229,21 @@ function copyEx(b){var s=b.previousElementSibling;copyText(s.textContent,b,s);}
         <input type="hidden" name="id" value="{{ it.id }}"><input type="hidden" name="on" value="{{ 0 if it.enabled else 1 }}">
         <button type="submit" aria-label="{{ '关闭' if it.enabled else '打开' }}{{ it.name }}" {% if it.kind == 'user' and not owner %}disabled{% endif %}></button></form>
     </span>{% endif %}
-    <h3>{{ it.name }}</h3><span class="ver">{{ it.version }}</span>
-    <span class="tag">{{ {'core': '核心', 'official': '官方'}.get(it.kind, '自己的') }}</span>{% for dk in it.data_kinds or [] %}<span class="tag dk-{{ dk.key }}" title="看代码里用了哪种存数据的接口自动标的">{{ dk.text }}</span>{% endfor %}
+    <h3>{{ it.name }}</h3>{% if it.kind == 'user' %}<span class="ver">{{ it.version }}</span>
+    <span class="tag">自己的</span>{% endif %}{% for dk in it.data_kinds or [] %}<span class="tag dk-{{ dk.key }}" title="看代码里用了哪种存数据的接口自动标的">{{ dk.text }}</span>{% endfor %}
     {% if it.load_error %}<span class="dot bad"></span><span style="color:var(--bad)">{{ it.load_error }}</span>{% endif %}
     {% if it.warnings %}<details style="flex-basis:100%"><summary style="color:var(--warn);cursor:pointer">代码里有 {{ it.warnings|length }} 处要留意</summary><ul style="margin:4px 0 0;padding-left:20px;font-size:14px">{% for w in it.warnings %}<li>{{ w }}</li>{% endfor %}</ul></details>{% endif %}
     {% if it.kind == 'user' and not owner %}<span class="note">自己上传的扩展，只有主账号能开关和改设置。请主账号来操作。</span>{% endif %}
+    {% if it.id in help_ids %}<a class="more" href="{{ url_for('modules_help') if it.group == 'custom' else url_for('features_help') }}#{{ 'm' if it.group == 'custom' else 'f' }}-{{ it.id }}">这是干嘛的？</a>{% endif %}
     {% if it.kind == 'user' and owner %}
     <form method="post" action="{{ url_for('extensions_delete', ext_id=it.id) }}" style="margin-left:auto" onsubmit="return confirm('删除扩展「{{ it.name }}」的文件？它的设置数据会保留。')">{{ csrf() }}<button class="linkbtn">删除</button></form>
     {% endif %}
   </div>
+  {% if it.description %}<p class="desc{{ ' cut' if it.id in help_ids }}" title="点一下看全部" onclick="this.classList.remove('cut')">{{ it.description }}</p>{% endif %}
   {% if it.left %}<p class="note" style="margin:8px 0 8px;color:var(--warn)">{{ it.left }}</p>{% endif %}
   <div class="acts">
-    {% if it.fields or (it.settings and owner) %}<button class="btn sm" type="button" onclick="document.getElementById('set-{{ it.id }}').showModal()">进入设置</button>{% endif %}
+    {% if it.fields or (it.settings and owner) %}<button class="btn sm ghost" type="button" onclick="document.getElementById('set-{{ it.id }}').showModal()">进入设置</button>{% endif %}
     {% for ep, label in it.links %}{% if it.enabled or (it.nav and ep not in disabled_nav) %}<a class="btn sm ghost" href="{{ url_for(ep) }}">{{ label }}</a>{% endif %}{% endfor %}
-    {% if it.id in help_ids %}<a class="btn sm ghost" href="{{ url_for('modules_help') if it.group == 'custom' else url_for('features_help') }}#{{ 'm' if it.group == 'custom' else 'f' }}-{{ it.id }}">这是干嘛的？</a>{% endif %}
   </div>
   {% if it.fields or (it.settings and owner) %}
   <dialog id="set-{{ it.id }}" class="setdlg">
@@ -244,7 +256,8 @@ function copyEx(b){var s=b.previousElementSibling;copyText(s.textContent,b,s);}
       <input type="hidden" name="_was" value="{{ was|tojson|forceescape }}">
       <div class="setlist">
         {% for f in it.fields %}
-        {% if f.sub %}<h4 style="margin:12px 0 2px;font-size:14px;color:var(--mute)">{{ f.sub }}</h4>{% endif %}
+        {% if f.grp %}{% if not loop.first %}</div></details>{% endif %}<details class="sub"{{ ' open' if loop.first }}><summary><span class="tx"><b>{{ f.grp }}</b><span class="muted">{{ f.grp_has }}</span></span></summary><div class="in">{% endif %}
+        {% if f.sub and not f.grp %}<h4 style="margin:12px 0 2px;font-size:14px;color:var(--mute)">{{ f.sub }}</h4>{% endif %}
         {% if f.advanced and not (loop.previtem and loop.previtem.advanced) %}<details class="adv" style="margin:-4px 0 4px;padding:2px 0 2px 12px;border-left:2px solid var(--line)"><summary style="cursor:pointer;color:var(--mute);font-size:14px;padding:4px 0">{{ f.advanced }}</summary>{% endif %}
         {% if f.kind == 'sentence' %}
         <div class="srow pk sent"><div class="sl"><b>{{ f.label }}</b><div class="sline">{{ sentence(f) }}</div></div>
@@ -269,6 +282,7 @@ function copyEx(b){var s=b.previousElementSibling;copyText(s.textContent,b,s);}
         {% endif %}
         {% if f.advanced and not (loop.nextitem and loop.nextitem.advanced) %}</details>
         {% if f.key.startswith('announce_frequency_') %}<p class="note" style="margin:0 0 8px;font-size:14px">公告里的数字数错了？<a href="{{ url_for('record_counts_page') }}">看看、改改现在数到第几次</a></p>{% endif %}{% endif %}
+        {% if loop.last and it.grouped %}</div></details>{% endif %}
         {% endfor %}
       </div>
       {% else %}
@@ -297,7 +311,7 @@ function copyEx(b){var s=b.previousElementSibling;copyText(s.textContent,b,s);}
         <input type="hidden" name="_old_limit" value="{{ season_limit }}">
         <label>本季半小时最多通知几个群<input name="season_notify_max" type="number" min="0" max="999999" value="{{ season_limit }}" required></label>
         <small>只改「{{ this_quarter.name }}」。小号各季度合计最多通知 {{ shared_limit }} 个群，超过时改发个人群。</small>
-        {% if can_parallel %}<a href="{{ quarters[0].root }}/qqlink?view=settings#safe-limit">查看小号的总上限</a>{% endif %}
+        {% if can_parallel %}<a href="{{ url_for('qqlink_page', view='settings') }}#safe-limit">查看小号的总上限</a>{% endif %}
       </div>{% endif %}
       <div class="actions stick"><button class="btn" type="submit">保存{% if quarters %}到 {{ this_quarter.name }}{% endif %}</button><button class="btn ghost" type="button" onclick="this.closest('dialog').close()">取消</button></div>
     </form>
@@ -319,20 +333,25 @@ function copyEx(b){var s=b.previousElementSibling;copyText(s.textContent,b,s);}
     </form>{% endif %}
   </dialog>
   {% endif %}
-  <dl>
+  {% if it.kind == 'user' %}<dl>
     <dt>作者</dt><dd>{{ it.author or '—' }}</dd>
-    <dt>介绍</dt><dd>{{ it.description or '—' }}</dd>
-    {% if it.kind == 'user' %}
     <dt>主页</dt><dd>{{ it.homepage or '—' }}</dd>
     <dt>许可协议</dt><dd>{{ it.license or '—' }}</dd>
     <dt>安装时间</dt><dd class="tabular">{{ it.installed_ts | datetimefmt }}</dd>
     <dt>更新时间</dt><dd class="tabular">{{ it.updated_ts | datetimefmt }}</dd>
-    {% endif %}
-  </dl>
+  </dl>{% endif %}
 </article>
 {% endfor %}
+</div>
 <script>
-function filterExt(){var q=document.getElementById("q").value.trim().toLowerCase();document.querySelectorAll("article.ext").forEach(function(a){a.style.display=(!q||a.dataset.search.toLowerCase().indexOf(q)>=0)?"":"none";});}
+/* 搜到的是设置框里的某一项：卡片上直接列出来，点一下打开设置框、滚到那一行 */
+function goRow(row){var d=row.closest("dialog");if(!d.open)d.showModal();openUp(row);row.scrollIntoView({block:"center"});row.classList.add("hit");setTimeout(function(){row.classList.remove("hit")},2400);var c=row.querySelector("input:not([type=hidden]),select,textarea");if(c)c.focus({preventScroll:true})}
+function filterExt(){var q=document.getElementById("q").value.trim().toLowerCase();document.querySelectorAll("article.ext").forEach(function(a){
+  a.style.display=(!q||a.dataset.search.toLowerCase().indexOf(q)>=0)?"":"none";var old=a.querySelector(".hits");if(old)old.remove();if(!q)return;
+  var rows=[].filter.call(a.querySelectorAll(".setdlg .srow"),function(r){var b=r.querySelector(".sl b");return b&&(b.textContent+[].map.call(r.querySelectorAll(".sline [aria-label]"),function(x){return x.getAttribute("aria-label")}).join()).toLowerCase().indexOf(q)>=0});
+  if(!rows.length)return;var p=document.createElement("div");p.className="hits";p.append("里面的设置：");
+  rows.slice(0,6).forEach(function(r){var b=document.createElement("button"),t=r.querySelector(".sl b").textContent;b.type="button";b.textContent=t.length>24?t.slice(0,24)+"…":t;b.onclick=function(){goRow(r)};p.append(b)});
+  if(rows.length>6)p.append("还有 "+(rows.length-6)+" 项");a.append(p)})}
 /* 开着设置框时网址带上 #set-卡片：刷新以后还是这个框开着（作者 2026-12-12 要的：刷新不要回到别处）。关掉框就去掉 */
 (function(){var ds=document.querySelectorAll("dialog.setdlg");if(!ds.length||!history.replaceState)return;
 function put(h){history.replaceState(history.state,"",location.pathname+location.search+h)}
@@ -347,7 +366,7 @@ document.addEventListener('click',function(ev){var b=ev.target.closest&&ev.targe
       if(on){b.classList.add('pop');setTimeout(function(){b.classList.remove('pop')},180)}}
     say(j.msg||'没加上，刷新一下再试');if(j.ok)document.dispatchEvent(new CustomEvent('qt:fav',{detail:{key:b.value,on:on}}))}).catch(function(){say('没加上：连不上后台，刷新一下再试')}).then(function(){delete b.dataset.busy})});})();
 /* ?open=设置项 key（比如 contact_qq）：直接打开那张卡片的设置框，滚到那一项。别的页面要指到某个设置就用这个链接 */
-(function(){var k=new URLSearchParams(location.search).get("open");if(!k||!/^[a-z0-9_]+$/.test(k))return;var el=document.getElementById(k);var d=el&&el.closest("dialog");if(!d)return;d.showModal();var row=el.closest(".srow")||el;row.scrollIntoView({block:"center"});el.focus({preventScroll:true});})();
+(function(){var k=new URLSearchParams(location.search).get("open");if(!k||!/^[a-z0-9_]+$/.test(k))return;var el=document.getElementById(k);var d=el&&el.closest("dialog");if(!d)return;d.showModal();openUp(el);var row=el.closest(".srow")||el;row.scrollIntoView({block:"center"});el.focus({preventScroll:true});})();
 </script>
 {% with qt_page='ext' %}{% include "_quick_tour.html" %}{% endwith %}
 

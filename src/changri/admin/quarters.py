@@ -56,9 +56,14 @@ def enter():
     if not key and request.path.startswith("/qqlink") and not binding and not owner:
         abort(403)
     if key and not binding and (request.path == "/qqlink" or request.path.startswith("/qqlink/")):
-        if user["role"] != "owner" or request.method != "GET":
+        # 小号连接和群号组存在原季度那份数据里、各季共用。网址留在选好的季度，菜单和标题才不会换成别的季度：
+        # 看页面照常进这一季，页面自己去共用那份取数（qqlink_page）；改东西只碰共用那份，不进这一季。
+        if not owner or request.form.get("back") == "pool":
             abort(403)
-        return redirect(f"/b/{db.current_bot()}{request.full_path.rstrip('?')}")
+        if request.method == "POST":
+            with seasonwork.scope(key):
+                g.scope_tag = seasonwork.tag()       # 校验码跟页面上的一样，按这一季算
+            return
     if not key:
         return
     context = seasonwork.scope(key)
@@ -139,10 +144,28 @@ def context():
                    allow_join=joinapprove.enabled())
     if request.endpoint == "qqlink_page" and rows:
         from changri.core import seasonpool
+        from changri.core import pool
         pins, _ = seasonpool.assignments()
+        me = this["key"] if this else ""
+        small = [x for x in pool.usable_groups() if pool.is_qq_only(x) and x["state"] == "free"]
+        own = sum(1 for x in small if pins.get(x["set_name"]) == me)
+        out.update(my_sets=[n for n, k in pins.items() if k == me], my_free=own, shared_free=len(small) - own)
         out["quarter_pins"] = {name: next((r["name"] for r in rows if r["key"] == k), "其他季度")
                                for name, k in pins.items()}
     return out
+
+
+def group_board():
+    """每个能看的季度各设了哪些群，并排给「季度与出场」页看，设错季度一眼能看出来。"""
+    from changri.core import announce, seasonwork
+    rows = context().get("quarters") or []
+    if not rows:
+        return [{"name": "", "selected": True, "groups": announce.overview()}]
+    out = []
+    for row in rows:
+        with seasonwork.scope(row["key"]):
+            out.append({"name": row["name"], "selected": row["selected"], "root": row["root"], "groups": announce.overview()})
+    return sorted(out, key=lambda r: not r["selected"])
 
 
 def register(app, owner_required):

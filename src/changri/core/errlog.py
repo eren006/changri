@@ -77,7 +77,16 @@ def _trim(rows: list[dict]) -> list[dict]:
 def _write(rows: list[dict]) -> None:
     p = _path()
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+    text = "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows)
+    tmp = p.with_name(p.name + ".tmp")             # 先写到旁边再换上去：硬盘满了写到一半，原来的日志还在
+    try:
+        tmp.write_text(text, encoding="utf-8")
+        try:
+            os.replace(tmp, p)
+        except PermissionError:                    # Windows 上正好有人在读，换不了：写得下，直接写
+            p.write_text(text, encoding="utf-8")
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def record(kind: str, source: str, message: str, trace: str = "", now: float | None = None) -> None:
@@ -634,6 +643,37 @@ def note_low_memory(now: float | None = None) -> bool:
     return True
 
 
+# ---------- 硬盘满了：只在本机提醒 ----------
+# 数据库、文件写不进去。跟内存一样是装的人的机器问题，不是哪一行写错了：记成「配置」，不发给作者。
+# 快满和真满各记各的，6 小时内各一条；还没出错时 core/diskwatch.py 提前提醒。
+DISK_SOURCES = {"low": "硬盘快满了", "full": "硬盘满了"}
+_DISK_FULL = re.compile(r"database or disk is full|No space left on device|\[Errno 28\]|\[WinError 112\]")
+
+
+def is_disk_full(text: str = "", trace: str = "") -> bool:
+    last = next((ln.strip() for ln in reversed((trace or "").strip().splitlines()) if ln.strip()), "")
+    if _DISK_FULL.search(last or text or ""):
+        return True
+    if "disk I/O error" in (last or text or ""):   # 硬盘满了数据库也常报这个；空间够的话是硬盘本身有毛病，照常记
+        from . import diskwatch
+        return bool(diskwatch.state())
+    return False
+
+
+def note_disk(st: str = "full", text: str = "", trace: str = "", now: float | None = None) -> bool:
+    """记一条「硬盘快满了 / 满了」（只存本机）。同一档 6 小时内记过就不再记。"""
+    from . import diskwatch
+    now, source = now or time.time(), DISK_SOURCES[st]
+    if any(r.get("source") == source and r.get("ts", 0) > now - MEM_QUIET for r in read_all()):
+        return False
+    head = diskwatch.title(st) if diskwatch.state() == st else f"{diskwatch.where()}刚才满过，有东西没存进去，请再清理出一些空间"
+    msg = f"{head}。{diskwatch.status_text()}{diskwatch.what(st)}{diskwatch.how()}"
+    if st == "full":
+        msg += "腾好以后看一下复盘，那段时间的话缺了就补录。"
+    record("config", source, msg, (_TAG.sub("", text or "").strip() + "\n" + (trace or "")).strip(), now=now)
+    return True
+
+
 # ---------- 短暂的毛病：一律不记 ----------
 # 和 QQ 服务器的连接偶尔会断（网络抖一下、QQ 那边重启连接），QQ 适配器会自己重连，但它把这些都记成 ERROR；
 # 发消息、调接口时偶尔超时、对方断开，也是一样：过一会儿自己就好了，装的人和作者看到都做不了什么。
@@ -764,6 +804,9 @@ def _loguru_sink(message) -> None:
     if is_memory_error(trace, exc.value if exc else None):
         note_memory(text, trace)                   # 服务器内存用光了：装的人的机器问题，只在本机提醒（见 is_memory_error）
         return
+    if is_disk_full(text, trace):
+        note_disk("full", text, trace)             # 硬盘满了：装的人的机器问题，只在本机提醒（见 is_disk_full）
+        return
     if is_transient(text, trace):
         return                                     # 短暂的毛病：一会儿自己就好，不记（见 is_transient）
     if level >= 40:
@@ -831,6 +874,8 @@ def install() -> None:
         trace = "".join(traceback.format_exception(t, v, tb))
         if isinstance(v, MemoryError):
             note_memory(f"{t.__name__}: {v}", trace)        # 服务器内存用光了：只在本机提醒（见 note_memory）
+        elif is_disk_full("", trace):
+            note_disk("full", "", trace)
         else:
             record("error", "未捕获的异常", f"{t.__name__}: {v}", trace)
         old_hook(t, v, tb)
@@ -840,6 +885,8 @@ def install() -> None:
         trace = "".join(traceback.format_exception(a.exc_type, a.exc_value, a.exc_traceback))
         if isinstance(a.exc_value, MemoryError):
             note_memory(f"{a.exc_type.__name__}: {a.exc_value}", trace)
+        elif is_disk_full("", trace):
+            note_disk("full", "", trace)
         else:
             record("error", f"线程 {a.thread.name if a.thread else ''}", f"{a.exc_type.__name__}: {a.exc_value}", trace)
     threading.excepthook = thread_hook

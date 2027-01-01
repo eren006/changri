@@ -144,9 +144,9 @@ def image_bytes(name: str) -> tuple[bytes, str] | None:
 def overview() -> list[dict]:
     """后台表格：所有角色，各自有没有交公知、二表。"""
     with get_conn() as c:
-        roles = c.execute("SELECT id, name FROM roles ORDER BY id").fetchall()
+        roles = c.execute("SELECT id, name, is_npc FROM roles ORDER BY id").fetchall()
         have = {(r["role_id"], r["kind"]): r["updated_ts"] for r in c.execute("SELECT role_id, kind, updated_ts FROM sheets")}
-    return [{"id": r["id"], "name": r["name"], "gongzhi": have.get((r["id"], "gongzhi")), "erbiao": have.get((r["id"], "erbiao"))} for r in roles]
+    return [{"id": r["id"], "name": r["name"], "is_npc": bool(r["is_npc"]), "gongzhi": have.get((r["id"], "gongzhi")), "erbiao": have.get((r["id"], "erbiao"))} for r in roles]
 
 
 def set_text(role_id: int, kind: str, text: str) -> bool:

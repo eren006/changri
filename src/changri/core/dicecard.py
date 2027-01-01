@@ -76,9 +76,22 @@ def check_card(label: str, roll: int, target: int, verdict: str, remark: str, *,
     return "\n".join(out)
 
 
-def with_status(card: str, who: str, status: str) -> str:
-    """卡片最上面加一行状态栏：*林晚　HP 8/11　SAN 52/99*"""
-    return f"*{md_escape(who)}　{md_escape(status)}*\n\n{card}"
+STATUS_COLOR = "#D9480F"          # 橙红：QQ 浅色、深色背景上都看得清
+_FORMULA_FW = str.maketrans({"$": "＄", "{": "｛", "}": "｝", "%": "％", "#": "＃", "&": "＆", "^": "＾"})
+
+
+def _colored(text: str) -> str:
+    """彩色的一行字。QQ 的 Markdown 没有字色，只能借数学公式的写法（海豹骰的名片也有人这么用；它自带的 <font> 写法，有人反馈手机 QQ 会把标签直接显示出来）。
+    公式里有特殊含义的符号换成全角；表情等公式里不一定画得出来的字，返回空串，由调用方改用加粗。"""
+    if any(ord(ch) > 0xFFFF or 0x2600 <= ord(ch) <= 0x27BF or ch in "\u200d\ufe0f" for ch in text):
+        return ""
+    return f"$\\textcolor{{{STATUS_COLOR}}}{{\\text{{{md_escape(text).translate(_FORMULA_FW)}}}}}$"
+
+
+def with_status(card: str, who: str, status: str, color: bool = False) -> str:
+    """卡片最上面单独一行状态栏：林晚 | HP 8/11 | SAN 52/99。color 用彩色字，否则加粗。"""
+    line = " | ".join([" ".join(who.split()), *status.split("　")])
+    return f"{(_colored(line) if color else '') or f'**{md_escape(line)}**'}\n\n{card}"
 
 
 # ── 其余检定类指令：同一套版式（标题 / 数字行 / 小斜体说明 / 台词引用块）─────────────────

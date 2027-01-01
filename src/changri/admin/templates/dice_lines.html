@@ -17,9 +17,9 @@
 </section>
 <p class="note">下面是台词。每一档可以写好几句，<b>一行一句</b>，掷的时候随机挑一句。框里已经填好了默认台词，直接在上面改就行；整档清空保存，会自动填回默认台词。</p>
 {% for title, rows in line_groups %}
-<section>
-  <div class="sec-head keep"><h2>{{ title }}</h2></div>
-  <div class="lines">
+{% set mine = rows|selectattr('custom')|list|length %}
+<details class="sub"><summary><span class="tx"><b>{{ title }}{% if mine %} <span class="tag">改过 {{ mine }} 档</span>{% endif %}</b><span class="muted">{{ rows|map(attribute='label')|join('、') }}</span></span></summary>
+  <div class="in lines">
   {% for r in rows %}
     <div class="lineslot" id="{{ r.k }}">
       <label for="t-{{ r.k }}">{{ r.label }}{% if r.custom %} <span class="tag">已改</span>{% endif %}<span class="muted"> · {{ r.lines|length }} 句</span></label>
@@ -28,7 +28,7 @@
     </div>
   {% endfor %}
   </div>
-</section>
+</details>
 {% endfor %}
 <p class="note">每句 {{ line_max }} 字以内，每档最多 {{ lines_max }} 句。</p>
 <div class="actions"><button class="btn" type="submit">保存全部</button></div>

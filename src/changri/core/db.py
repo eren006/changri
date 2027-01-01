@@ -43,9 +43,18 @@ class _Conn(sqlite3.Connection):
 
     def __exit__(self, exc_type, exc, tb):
         try:
+            if self.total_changes:
+                _snap_drop()           # 看页面途中改过库：读过的设置作废，重新读
             return super().__exit__(exc_type, exc, tb)
         finally:
             self.close()
+
+
+def read_existing(path: Path) -> sqlite3.Connection:
+    """查群专用短连接。只读已有库，不创建文件、不更改日志模式。"""
+    # 每条查询在本连接中只用一次，不保留已编译的语句。
+    return sqlite3.connect(path.absolute().as_uri() + "?mode=ro", uri=True, timeout=10,
+                           cached_statements=0, factory=_Conn)
 
 
 def _connect(path: Path, *, existing: bool = False) -> sqlite3.Connection:
@@ -415,7 +424,53 @@ def _cfg_conn(key: str) -> sqlite3.Connection:
     return get_global_conn() if key.startswith(GLOBAL_CONFIG_PREFIXES) else get_conn()
 
 
+class _Snap:
+    """一次「看页面」里读过的设置。只给后台的 GET 请求用：一页要读几百个设置，每个都重新打开一次数据库，页面就要多等半秒。"""
+    def __init__(self):
+        self.live = True
+        self.data: dict = {}
+
+
+_snap: contextvars.ContextVar[_Snap | None] = contextvars.ContextVar("changri_cfg_snap", default=None)
+
+
+def snap_begin():
+    return _snap.set(_Snap())
+
+
+def snap_end(token) -> None:
+    snap = _snap.get()
+    if snap is not None:
+        snap.live = False          # 请求里开的后台任务会带走一份上下文：请求一结束就作废，它们照旧直接读库
+        snap.data.clear()
+    _snap.reset(token)
+
+
+def _snap_drop() -> None:
+    snap = _snap.get()
+    if snap is not None:
+        snap.data.clear()
+
+
+def _snap_rows(snap: _Snap, key: str) -> dict:
+    if key in DIAGNOSTICS or key in ("room_notify_max", "room_notify_sent"):
+        where = ("shared", current_bot(), None)
+    elif key.startswith(GLOBAL_CONFIG_PREFIXES):
+        where = ("global", "", None)
+    else:
+        where = ("bot", current_bot(), _season_store.get())
+    rows = snap.data.get(where)
+    if rows is None:
+        with _cfg_conn(key) as conn:
+            rows = {r["key"]: r["value"] for r in conn.execute("SELECT key, value FROM config")}
+        snap.data[where] = rows
+    return rows
+
+
 def get_config(key: str, default: str = "") -> str:
+    snap = _snap.get()
+    if snap is not None and snap.live:
+        return _snap_rows(snap, key).get(key, default)
     with _cfg_conn(key) as conn:
         row = conn.execute("SELECT value FROM config WHERE key=?", (key,)).fetchone()
     return row["value"] if row else default

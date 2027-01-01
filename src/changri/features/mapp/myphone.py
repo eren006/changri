@@ -62,9 +62,9 @@ def p_phone(arg: str) -> dict:
     bad = _json("phone_net_last").get("state") in ("closed", "timeout") and not stuck
     return {"title": "小手机", "back": "all", "help": "玩家在自己的个人群里发「手机码」，就能领到链接和登录码。\n「只暂停小手机」是玩家在小手机上能看不能发，群里照常；想连群里一起停，用首页「开关」里的「暂停短信、礼物和论坛」；关掉「开放小手机」是整个打不开。\n玩家可以在手机「我的」里换自己的外观，用语跟着这里走。",
             "head": {"t": f"{len(codes)} 个角色，{n} 个登录过", "big": big, "s": sub},
-            "groups": [{"t": "", "rows": [{"t": "重新打开小手机", "act": "phone_reopen"} if stuck else {"t": "检查玩家能不能打开", "act": "phone_check"}] + ([{"t": "怎么放行", "href": web}] if bad else [])
+            "groups": [{"t": "", "rows": ([] if stuck else [{"t": "检查玩家能不能打开", "act": "phone_check"}]) + ([{"t": "怎么放行", "href": web}] if bad else [])
                         + [{"t": "开放小手机", "sw": True, "act": "phone_on", "arg": {}}, {"t": "只暂停小手机", "s": "能看不能发，群里照常", "sw": get_config("phone_paused", "0") == "1", "act": "phone_pause", "arg": {}}]},
-                       {"t": "玩家能玩什么", "onoff": play, "rows": []}, {"t": "其它", "rows": more}]}
+                       {"t": "玩家能玩什么", "onoff": play, "rows": []}, {"t": "其他", "rows": more}], "dock": {"t": "重新打开小手机", "act": "phone_reopen"} if stuck else None}
 
 
 def p_codes(arg: str) -> dict:
@@ -72,7 +72,7 @@ def p_codes(arg: str) -> dict:
     rows, left = [], 0
     for r in phonecodes.listing():
         left += not r["code"]
-        rows.append({"av": r["name"], "t": r["name"], "s": time.strftime("%m-%d %H:%M 来过", time.localtime(r["last_seen"])) if r["last_seen"] else "还没登录过", "v": r["code"] or "还没有",
+        rows.append({"av": r["name"], "t": r["name"], "s": time.strftime("%m-%d %H:%M 来过", time.localtime(r["last_seen"])) if r["last_seen"] else "还没登录过" if r["code"] else "", "v": r["code"] or "还没有",
                      **({"info": {"title": f"{r['name']} 的登录码", "text": "只发给本人。", "copy": r["code"], "btn": "复制", "del": {"label": "按住换一个新的", "act": "code_new", "arg": {"role": r["id"]}}}} if r["code"] else {})})
     return {"title": "登录码", "back": "phone", "help": "拿到登录码就能登录那个人的小手机，只发给本人。\n换了新的，旧的马上不能用，要把新的发给 TA。", "groups": [{"t": "", "rows": rows}] if rows else [], "find": "找人" if len(rows) > 8 else "",
             "empty": "" if rows else "还没有角色。", **({"dock": {"t": f"给还没有的 {left} 个人生成", "act": "codes_all", "arg": {}}} if left else {})}

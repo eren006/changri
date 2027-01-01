@@ -837,6 +837,12 @@ def expiring_soon(now: int | None = None) -> list:
     return expiry_warnings(now)[1]
 
 
+def expire_left_text(r, now: int | None = None) -> str:
+    """离结戏限时还有多久：「4 小时」「40 分钟」。提醒是排着队发的，按发出去那一刻算。"""
+    left = r["created_ts"] + ((r["extend_h"] or 0) + get_int("room_expire_hours", 24)) * 3600 - int(now or time.time())
+    return f"{max(1, round(left / 3600))} 小时" if left >= 3600 else f"{max(1, round(left / 60))} 分钟"
+
+
 def mark_expire_warned(room_id: int) -> None:
     with get_conn() as c:
         c.execute("UPDATE rooms SET expire_warned=1 WHERE id=?", (room_id,))

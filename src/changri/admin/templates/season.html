@@ -22,8 +22,13 @@
 .ui .sw-btn em{font-style:normal;font-size:14px;min-width:1em}
 .ui .nowacts{display:flex;gap:12px;flex-wrap:wrap;margin:16px 0 0;max-width:560px}
 .ui .nowacts details[open]{flex:1 1 100%}
+.ui .lede:has(+.qacts){margin-bottom:16px}
+.ui .qacts{display:flex;gap:12px;flex-wrap:wrap;margin:0 0 48px}
+.ui .qacts .btn{padding:4px 20px;max-width:100%;overflow-wrap:anywhere}
 .ui .btn.danger{color:var(--bad)}
 @media (max-width:720px){
+  .ui .qacts>*{flex:1 1 auto;max-width:100%}
+  .ui .qacts .btn{min-height:44px;padding:4px 16px;white-space:normal}
   .ui .nowacts{display:grid;grid-template-columns:1fr 1fr}
   .ui .nowacts details[open]{grid-column:1/-1}
   .ui .nowacts .btn,.ui .nowacts form{width:100%}
@@ -31,6 +36,8 @@
 }
 </style>
 <h1>季度与出场</h1>
+<p class="lede">先预订季度，开始后筹备期玩家创建角色，档期开始日自动进入 D0，之后每天 23:59 自动加一天。</p>
+{% if quarters or (can_parallel and (running or booked)) %}<div class="qacts">
 {% if can_parallel and (running or booked or quarters) %}
 <details class="panel"><summary class="btn ghost">预订并行季度</summary>
 <form class="form" method="post" action="{{ url_for('book_parallel') }}">{{ csrf() }}
@@ -51,15 +58,9 @@
 <p>只有主账号和下面勾选的账号能管理这个季度。请分别为每个季度选择管理员。</p>
 {% for u in quarter_staff %}<label><input type="checkbox" name="staff" value="{{ u.id }}" {{ 'checked' if u.id|string in season_staff_ids }}>{{ u.username }}</label>{% endfor %}
 <button class="btn">保存到 {{ this_quarter.name }}</button></form></details>{% endif %}
-<p class="lede">先预订季度，开始后筹备期玩家创建角色，档期开始日自动进入 D0，之后每天 23:59 自动加一天。</p>
+</div>{% endif %}
 
 <section>
-  <div class="sec-head keep"><h2>日历</h2></div>
-  {% with cal_base=url_for('season_page'), cal_pick=True %}{% include "_season_cal.html" %}{% endwith %}
-</section>
-
-<section>
-  <div class="sec-head keep"><h2>现在</h2></div>
   {% if running %}
     <div class="nowcard">
       <div class="top"><div class="sl"><div class="snm">{{ running.name }}</div><span class="kind {{ 'ok' if phase == 'playing' else 'warn' }}">{{ {'prep':'筹备期','playing':'进行中','over':'档期已过，等着结束'}[phase] }}</span></div>
@@ -89,9 +90,15 @@
   {% endif %}
 </section>
 
+<section>
+  {% with cal_base=url_for('season_page'), cal_pick=True %}{% include "_season_cal.html" %}{% endwith %}
+</section>
+
+{% include "_season_groups.html" %}
+
 <section id="booked">
   <div class="sec-head keep"><h2>预订的季度<span class="n">{{ booked|length }} 个</span></h2>
-    <span class="btns"><details class="panel"><summary class="btn">{{ ic.plus() }}预订季度</summary>
+    <span class="btns"><details class="panel"><summary class="btn{{ ' soft' if running }}">{{ ic.plus() }}预订季度</summary>
       <form class="form" method="post" action="{{ url_for('season_book') }}">{{ csrf() }}
         <div class="fields">
           <div><label for="bn">名字</label><input id="bn" name="name" required maxlength="30"></div>
@@ -135,14 +142,16 @@
   .ui .skin img{width:100%;aspect-ratio:3/4;object-fit:cover;object-position:top;border-radius:8px;background:var(--line);display:block}
   .ui .skin span{display:block;font-size:14px;margin-top:4px}
   .ui .skin a{font-size:12px;line-height:20px;color:var(--mute)}
+  .ui .skins form{display:flex;flex-direction:column;align-items:center}.ui .skins .skin{width:100%}
+  @media (max-width:720px){.ui .skins{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.ui .skins a{padding:12px 8px}}
   .ui .dl{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
   </style>
   <div class="sec-head keep"><h2>季末报告</h2></div>
-  <ol class="rp-steps">
+  <details class="sub"><summary><b>怎么用</b></summary><div class="in"><ol class="rp-steps">
     <li><b>打开</b>：打开后，点「结束季度」时，每位有互动的玩家会在个人群里收到一句话 + 一张本季结算海报（约会场次、短信礼物心动信、互动最多的人、最常互动的时间、最精彩的一场戏）。</li>
     <li><b>选样式</b>：点下面的缩略图选一款；点「看大图」用示例数据预览。第一次用某款会从主站下载花边素材，下载不了就用素色纸。</li>
     <li><b>下载</b>：想自己存档或另外发，可以在这里下载每个人的海报（收尾之前）；收尾以后到下面「历史季度 → 查看」里下载。</li>
-  </ol>
+  </ol></div></details>
   <form method="post" action="{{ url_for('season_report_save') }}" class="kv" style="max-width:560px">{{ csrf() }}<input type="hidden" name="on" value="{{ 0 if report.on else 1 }}">
     <span>结束季度时给玩家发季末报告</span>
     <button class="sw-btn {{ 'on' if report.on }}" type="submit" aria-pressed="{{ 'true' if report.on else 'false' }}"><i></i><em>{{ '开' if report.on else '关' }}</em></button></form>
@@ -155,9 +164,8 @@
       <a href="{{ url_for('season_poster_preview', skin=sid) }}" target="_blank" rel="noopener">看大图</a>
     </form>{% endfor %}
   </div>
-  <h3 style="font-size:16px;margin:16px 0 4px">下载这一季的海报</h3>
   {% if report.live %}
-    <div class="dl"><a class="btn" href="{{ url_for('season_poster_live_zip') }}">全部打包下载（{{ report.live|length }} 张）</a></div>
+    <div class="dl"><a class="btn" href="{{ url_for('season_poster_live_zip') }}">打包下载这一季的海报（{{ report.live|length }} 张）</a></div>
     <div class="dl">{% for p in report.live %}<a class="btn sm ghost" href="{{ url_for('season_poster_live', role_id=p.id) }}">{{ p.name }}</a>{% endfor %}</div>
     <p class="note">按现在选的样式画，人多时打包要等一会儿。</p>
   {% else %}
@@ -201,7 +209,7 @@
       {% if queue %}<div class="day"><b class="tabular">{{ came|length }}/{{ queue|length - out|length }}</b><span>已出场</span></div>{% endif %}</div>
     <div class="kv"><span>戏群</span><b>{% if stage %}<span class="dot ok"></span>已设置{% else %}<span class="dot warn"></span>还没设置{% endif %}</b></div>
   </div>
-  {% if not stage %}<p class="note">在出场用的群里发「设为戏群」，设好才能开始出场。</p>{% endif %}
+  {% if not stage %}<p class="note">在出场用的群里发「设为戏群{{ season_tail }}」，设好才能开始出场。</p>{% endif %}
   <div class="nowacts">
     {% if ent_state == 'on' %}
       {% if ent_cur.text or ent_cur.n_img %}{{ ent('start', '再发一次', cls='btn') }}{% else %}{{ ent_submit(ent_cur, 'btn') }}{% endif %}

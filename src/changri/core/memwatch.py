@@ -62,6 +62,11 @@ def _loop() -> None:
             check_once()
         except Exception:  # noqa: BLE001  看不了就算了，下次再看
             pass
+        try:
+            from . import diskwatch
+            diskwatch.check_once()                  # 硬盘快满了也提前说（见 core/diskwatch.py）
+        except Exception:  # noqa: BLE001
+            pass
         time.sleep(CHECK_EVERY)
 
 

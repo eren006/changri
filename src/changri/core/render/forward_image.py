@@ -50,6 +50,8 @@ _REPLY_DONE = (P.WHITE, P.PURPLE)
 CHIP_PAD = 20
 CHIP_GAP = 12
 KV_COL = 190
+REVIEW_MAX_H = 12000
+REVIEW_BATCH = 4
 PAGE_MAX_H = 6000                # 一张图最高；再长按行切到下一张
 MAX_PAGES = 6                    # 再长的只发前几张，最后注明省略了
 FOOT_H = 64
@@ -172,6 +174,24 @@ def _parse_day(lines_: list[str]):
 def _blocks(nodes):
     """把每个转发节点拆成一行行要画的东西：(种类, 文字)。种类：name 发言人 / title 标题 / head 小标题 / rule 分隔线 /
     bullet 列表项 / item 编号条目 / sub 缩进的附属行 / chip 单行短条目 / text 正文 / gap 空行 / split 节点之间的分隔"""
+    # 复盘单独排版。玩家写的冒号、分隔线、空行都属于正文。
+    if len(nodes) == 1 and hasattr(nodes[0].get("text"), "speakers"):
+        text = nodes[0]["text"]
+        speakers = set(text.speakers)
+        out = []
+        header = True
+        for i, line in enumerate(clean(text).split("\n")):
+            if header or i in speakers:
+                line = line.replace("・", "·")  # 内置字体缺日文间隔号，只替换图上的标题与姓名
+            if i == 0:
+                out.append(("title", line))
+            elif header and not line:
+                header = False
+                out.append(("rule", ""))
+            else:
+                out.append(("speaker" if i in speakers else "text" if line else "gap", line))
+        return out
+
     base_of = lambda n: re.sub(r"\s*[·・]\s*\d+$", "", clean(str(n.get("name") or "")).strip())   # 「玩家名单·2」是续页
     speakers = {b for b in map(base_of, nodes) if b and b != BRAND and not b.startswith("【")}
     first_text = clean(str((nodes[0] if nodes else {}).get("text") or "")).strip().split("\n")[0].strip()
@@ -410,19 +430,30 @@ def _draw_event(d, probe, tx, right, y, row_h, ev, entries, body, bold_body):
     d.line([tx, y + row_h - 8, right, y + row_h - 8], fill=LINE, width=2)
 
 
-def _paginate(rows, limit):
+def _paginate(rows, limit, review=False):
     """把排好的行切成若干页：(页列表, 是否太长被截断)。天标题不会孤零零留在页尾。"""
     pages, cur, h, cut = [], [], 0, False
     for row in rows:
         if h + row[0] > limit and cur:
-            tail = []                                        # 天标题不能孤零零留在页尾：连同后面的空隙带到下一页
-            while cur and (cur[-1][1] is None or cur[-1][1][0] == "day"):
+            tail = []                                        # 天标题和角色名不能孤零零留在页尾：连同后面的空隙带到下一页
+            while cur and (cur[-1][1] is None or cur[-1][1][0] in ("day", "speaker")):
                 tail.insert(0, cur.pop())
-            if not any(t[1] and t[1][0] == "day" for t in tail):
+            if not any(t[1] and t[1][0] in ("day", "speaker") for t in tail):
                 cur.extend(tail)
                 tail = []
+            if review and row[1] and cur:
+                # 尽量在相邻发言之间翻页。超长单段仍可按行切开。
+                carry = sum(t[0] for t in tail)
+                for j in range(len(cur) - 1, 0, -1):
+                    carry += cur[j][0]
+                    if carry > limit // 4:
+                        break
+                    if cur[j][1] is None:
+                        tail = cur[j + 1:] + tail
+                        cur = cur[:j]
+                        break
             pages.append(cur)
-            if len(pages) >= MAX_PAGES:
+            if not review and len(pages) >= MAX_PAGES:
                 cut = True
                 break
             cur, h = tail, sum(t[0] for t in tail)
@@ -454,6 +485,9 @@ def _render(nodes):
             rows.append((10, None))
             for ln in _wrap(probe, text, head_f, TEXT_W):
                 rows.append((HEAD_H, ("text", 0, ln, head_f, INK)))
+        elif kind == "speaker":
+            for ln in _wrap(probe, text, bold_body, TEXT_W):
+                rows.append((LINE_H, ("speaker", 0, ln, bold_body, INK)))
         elif kind == "name":
             rows.append((34, ("name", 0, text, name_f, ACCENT)))
         elif kind == "rule":
@@ -519,12 +553,20 @@ def _render(nodes):
 
     # 分页：卡片顶部留品牌行，底部留页脚
     head_h = 56
-    limit = PAGE_MAX_H - FOOT_H - 2 * OUTER - 2 * PAD_Y - head_h
-    pages, cut = _paginate(rows, limit)
+    review = nodes[0].get("text") if len(nodes) == 1 else None
+    rid = getattr(review, "room_id", 0)
+    limit = (REVIEW_MAX_H if rid else PAGE_MAX_H) - FOOT_H - 2 * OUTER - 2 * PAD_Y - head_h
+    pages, cut = _paginate(rows, limit, review=bool(rid))
 
     out, total = [], len(pages)
+    start = review.page if rid else 1
+    if rid:
+        if start > total:
+            from ..textutil import ReviewPageError
+            raise ReviewPageError(f"这场复盘只有 {total} 张图。发「复盘 R{rid} 图片 第 {total} 页」看最后一张。")
+        pages = pages[start - 1:start - 1 + REVIEW_BATCH]
     foot_f, brand_f = _font(False, FOOT_SZ), _font(True, BRAND_SZ)
-    for n, page in enumerate(pages, 1):
+    for n, page in enumerate(pages, start):
         content_h = sum(r[0] for r in page)
         card_h = 2 * PAD_Y + head_h + content_h
         img = Image.new("RGB", (W, OUTER + card_h + FOOT_H), PAPER2)
@@ -578,10 +620,13 @@ def _render(nodes):
                 d.text((tx + op[1], y + (row_h - op[3].size) // 2 - 4), op[2], font=op[3], fill=op[4])
             y += row_h
         foot = (f"第 {n}/{total} 张" if total > 1 else "") + ("　内容太长，后面的省略了" if cut and n == total else "")
+        if rid and n < total:
+            foot += f"　还有后文，发「复盘 R{rid} 图片 第 {n + 1} 页」继续看"
         if foot:
             d.text((W // 2, img.height - FOOT_H // 2), foot, font=foot_f, fill=MUTED, anchor="mm")
         buf = io.BytesIO()
-        img.save(buf, "PNG", optimize=True)
+        img.save(buf, "PNG", optimize=not rid)
+        img.close()
         out.append(buf.getvalue())
     return out, cut
 

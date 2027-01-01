@@ -20,7 +20,9 @@
 .mn-row .w{font-size:14px;color:var(--warn);line-height:24px;margin:4px 0 0}
 .mn code{white-space:nowrap;font:500 .92em var(--sans);padding:1px 8px;margin:0 2px;border-radius:8px;background:var(--soft);color:var(--ink)}
 .mn-row .btn{flex:none;margin-top:2px}
-.mn-card{scroll-margin-top:72px;margin:24px 0 0;padding:12px 20px;border:1px solid var(--card-line);border-radius:20px;background:var(--surface)}
+.mn-card{scroll-margin-top:72px;margin:12px 0 0;padding:4px 20px;border:1px solid var(--card-line);border-radius:20px;background:var(--surface)}
+.mn-card summary{cursor:pointer;display:flex;align-items:center;gap:12px;min-height:44px;list-style:none}.mn-card summary::-webkit-details-marker{display:none}
+.mn-card summary::after{content:"";flex:none;width:8px;height:8px;margin-left:auto;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:rotate(45deg)}.mn-card details[open]>summary::after{transform:rotate(-135deg)}
 .mn-card h3{margin:0;font:700 16px/24px var(--serif);display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .mn-card h3 .st{font:400 14px/24px var(--sans);color:var(--mute);display:inline-flex;align-items:center;gap:8px}
 .mn-card .desc{font-size:14px;color:var(--mute);margin:4px 0 8px;line-height:24px}
@@ -34,7 +36,7 @@
 .mn-f a{grid-column:2;grid-row:1/span 3;align-self:start;font-size:14px;white-space:nowrap}
 .mn-empty{display:none;color:var(--mute);margin:24px 0}
 .mn-row[hidden],.mn-f[hidden],.mn-card[hidden],section.mn[hidden],.mn-card h4[hidden]{display:none}
-@media (max-width:600px){.mn-map{grid-template-columns:1fr;gap:2px}.mn-map dd{margin-bottom:8px}.mn-row{flex-direction:column;gap:8px}}
+@media (max-width:600px){.mn-map{grid-template-columns:1fr;gap:2px}.mn-map dd{margin-bottom:8px}}
 </style>{% endblock %}
 {% block body %}
 <h1>使用手册</h1>
@@ -78,8 +80,8 @@
   <h2>全部设置</h2>
   <p class="lede2">「功能」里每张卡片的「进入设置」里有什么，按卡片排。「默认」是装好时的值；你改过的会写出现在的值。</p>
   {% for c in cards %}
-  <article class="mn-card" id="c-{{ c.id }}" data-s="{{ c.name }} {{ c.description }}">
-    <h3>{{ c.name }}<span class="st"><span class="dot {{ 'ok' if c.on }}"></span>{{ c.tab_name }}{{ '' if c.tab == 'core' else (' · 已打开' if c.on else ' · 没打开') }}</span></h3>
+  <article class="mn-card" id="c-{{ c.id }}" data-s="{{ c.name }} {{ c.description }}"><details>
+    <summary><h3>{{ c.name }}<span class="st"><span class="dot {{ 'ok' if c.on }}"></span>{{ c.tab_name }}{{ '' if c.tab == 'core' else (' · 已打开' if c.on else ' · 没打开') }} · {{ c.fields|length }} 项</span></h3></summary>
     <p class="desc">{{ c.description }}</p>
     {% for f in c.fields %}
     {% if f.sub %}<h4>{{ f.sub }}</h4>{% endif %}
@@ -90,7 +92,7 @@
       <a href="{{ f.url }}">改这项</a>
     </div>
     {% endfor %}
-  </article>
+  </details></article>
   {% endfor %}
 </section>
 <p class="mn-empty" id="mn-none">没有找到。换个说法试试，或者到「功能」页用那里的搜索框。</p>
@@ -101,10 +103,12 @@ function mnFilter(){
   document.querySelectorAll(".mn-row,.mn-f").forEach(function(el){
     var card=el.closest(".mn-card"),hit=!q||el.dataset.s.toLowerCase().indexOf(q)>=0||(card&&card.dataset.s.toLowerCase().indexOf(q)>=0);
     el.hidden=!hit;if(hit)any=true;});
-  document.querySelectorAll(".mn-card").forEach(function(c){c.hidden=!!q&&!c.querySelector(".mn-f:not([hidden])");
+  document.querySelectorAll(".mn-card").forEach(function(c){c.hidden=!!q&&!c.querySelector(".mn-f:not([hidden])");c.querySelector("details").open=!!q&&!c.hidden;
     c.querySelectorAll("h4").forEach(function(h){var n=h.nextElementSibling;h.hidden=!!q&&!(n&&!n.hidden);});});
   document.querySelectorAll("section.mn").forEach(function(s){if(s.id==="map")s.hidden=!!q;else s.hidden=!!q&&!s.querySelector(".mn-row:not([hidden]),.mn-card:not([hidden])");});
   document.getElementById("mn-none").style.display=q&&!any?"block":"none";
 }
+function mnOpen(){var e=location.hash&&document.getElementById(decodeURIComponent(location.hash.slice(1)));if(e&&e.matches('.mn-card')){e.firstElementChild.open=true;e.scrollIntoView();}}
+addEventListener('hashchange',mnOpen);mnOpen();
 </script>
 {% endblock %}

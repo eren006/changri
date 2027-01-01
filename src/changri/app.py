@@ -80,8 +80,9 @@ async def _handle_event_in_workspace(self, event):
                 try:
                     text = event.get_plaintext() if isinstance(event, GroupMessageCreateEvent) else ""
                     handled = await seasonroute.dispatch_group(event.group_openid, text, keys, lambda: _orig_handle_event(self, event))
-                    if not handled and text.strip().lstrip("/。.").startswith(("创建新角色", "结束季度", "设为后台群")):
-                        await _original_group_send(self, event.group_openid, "没有执行。请核对季度名字和发指令的群，再试一次。", msg_id=event.id)
+                    why = "" if handled else seasonroute.refused(event.group_openid, text, keys)
+                    if why:
+                        await _original_group_send(self, event.group_openid, why, msg_id=event.id)
                 finally:
                     _reply_target.reset(reply)
                     if player is not None:

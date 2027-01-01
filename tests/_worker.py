@@ -6,6 +6,7 @@
 - 建库：同一套迁移每个测试都从头跑一遍，改成第一次建好存着，后面直接复制。test_migrate 不用这招，照样从头跑。
 - 数据库不等硬盘写完（synchronous=OFF）；测试用的库用完就扔，不怕断电。
 - 密码加密用最省的档位（平时故意算得慢，防人猜密码；测试里用不着）。
+- 不看这台电脑的硬盘剩多少。
 - 页面模板编译一次，各个进程共用。
 """
 import hashlib
@@ -176,6 +177,9 @@ def main() -> int:
     rec = Recorder()
     rec.start()
     tests = list(flat(unittest.TestLoader().discover(str(HERE), pattern=name, top_level_dir=str(HERE))))
+    # 等测试文件导入完再导入它：有的测试自己指定 CHANGRI_HOME，提前导入会先把数据目录定死
+    from changri.core import diskwatch
+    diskwatch.space = lambda: None            # 跑测试的电脑自己硬盘快满了，不能让别的测试多出一条提醒
     broken = [t for t in tests if type(t).__name__ == "_FailedTest"]        # 文件导入就出错
     if not broken:
         only, skip = spec.get("only"), set(spec.get("skip") or ())

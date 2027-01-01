@@ -3,12 +3,8 @@
 {% block body %}
 <h1>朋友圈</h1>
 <p class="lede">玩家在小手机里发的朋友圈。这里能看全部，删帖子（图片和评论一起删）、删单条评论、删单张图片（帖子文字保留，腾出图片额度）。每人的图片额度、每天发帖上限和总容量在「功能」的「朋友圈」里改。</p>
+<p style="margin:0 0 16px">共 {{ st.posts }} 条帖子、{{ st.comments }} 条评论、{{ st.images }} 张图，图片占用 {{ '%.1f'|format(st.bytes / 1048576) }} / {{ (st.limit / 1048576)|int }} MB。</p>
 <section>
-  <div class="sec-head keep"><h2>概况</h2></div>
-  <p>共 {{ st.posts }} 条帖子、{{ st.comments }} 条评论、{{ st.images }} 张图，图片占用 {{ '%.1f'|format(st.bytes / 1048576) }} / {{ (st.limit / 1048576)|int }} MB。</p>
-</section>
-<section>
-  <div class="sec-head keep"><h2>帖子</h2></div>
   {% for p in posts %}
   <div class="card" style="margin-bottom:12px">
     <div><b>{{ p.role_name }}</b> <span class="muted">{{ p.day_label }}{% if p.story %}（{{ p.story }}）{% endif %} {{ p.time }} · #{{ p.id }}</span></div>

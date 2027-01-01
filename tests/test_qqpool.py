@@ -318,6 +318,7 @@ class RoomEntry(unittest.TestCase):
 
     def test_admin_lists_bindings(self):
         from changri.core import roles
+        init_db()                                          # 单独跑这一条时库还没建表
         with get_conn() as c:
             c.execute("DELETE FROM person_qq")
             c.execute("DELETE FROM roles")

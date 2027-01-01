@@ -71,6 +71,23 @@ def all_groups() -> list:
     return out
 
 
+def usable_groups() -> list:
+    """这一季能拿来开房间的群（可用、没转走的），总览、清单、数空群都看这个。
+    只有一个季度时就是自己池里的。几个季度并行时，小号的群登记在原季度那份数据里、各季共用：
+    空着的，没有指定给别的季度就算本季能用；别的季度正在用、等清场的不算。规则跟 seasonpool.allocate 一致。"""
+    from . import seasonpool
+    mine = [g for g in all_groups() if g["in_pool"] and not g["moved"]]
+    if not seasonpool.active():
+        return mine
+    me = seasonpool.seasonwork.current_key()
+    pins, leases = seasonpool.assignments()
+    out = [g for g in mine if not is_qq_only(g) or (g["state"] != "free" and (me or g["real_gid"] not in leases))]
+    with seasonpool.root():
+        shared = all_groups()
+    return out + [g for g in shared if is_qq_only(g) and g["in_pool"] and not g["moved"] and g["state"] == "free"
+                  and g["real_gid"] not in leases and seasonpool.exclusive(pins, g) in (None, me)]
+
+
 def update(pool_id: int, real_gid: str, label: str, set_name: str) -> None:
     with get_conn() as c:
         c.execute("UPDATE pool_groups SET real_gid=?, label=?, set_name=? WHERE id=?", (real_gid.strip(), label.strip(), set_name.strip(), pool_id))
@@ -198,10 +215,10 @@ def release(pool_id: int, to: str = "cleaning") -> None:
 
 
 def counts() -> dict:
+    r = {k: 0 for k in ("free", "occupied", "cleaning")}
+    for g in usable_groups():
+        r[g["state"]] += 1
     with get_conn() as c:
-        r = {k: 0 for k in ("free", "occupied", "cleaning")}
-        for row in c.execute("SELECT state, COUNT(*) n FROM pool_groups WHERE in_pool=1 AND moved=0 GROUP BY state"):
-            r[row["state"]] = row["n"]
         r["waiting"] = c.execute("SELECT COUNT(*) FROM rooms WHERE status='open' AND pool_id IS NULL").fetchone()[0]
         return r
 

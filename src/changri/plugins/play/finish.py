@@ -5,12 +5,12 @@ from nonebot.adapters.qq import Bot, GroupMessageCreateEvent
 from nonebot.params import CommandArg
 
 from changri.core import extra_accounts
-from changri.core import announce, pool, qqmanager, qqpool, roles, rooms, season, wishes
+from changri.core import announce, pool, qqmanager, qqpool, roles, roomnotify, rooms, season, wishes
 from changri.core.buttons import Btn
 from changri.core.db import get_config, get_conn
 from changri.core.overview import slot_text as _slot
 from changri.core.qqsend import GroupGone, push_parts, reply_buttons, reply_parts, send_images
-from changri.core.textutil import hm_text, parse_id
+from changri.core.textutil import ReviewPageError, hm_text, parse_id
 
 from .common import NEED_ROLE, NOT_ADMIN, _cmd, _is_admin, _me, _push, _to_group
 from changri.core.terms import room_kind, tr
@@ -80,6 +80,8 @@ async def _push_review(role_id: int, room_id: int) -> None:
         if not g["group_openid"]:
             continue
         at = f'<qqbot-at-user id="{g["member_openid"]}" />' if g["member_openid"] else f"@{md_escape(role['name'])}" if role else ""
+        label = md_escape(roles.shared_label(g))           # 几个 NPC 共用这个群：写清是给哪一个的
+        at = f"{at} {label}".strip() if label else at
         mine = [[("", at), *parts[0]], *parts[1:]] if at else parts
         try:
             await push_parts(g["bot_id"], g["group_openid"], mine, _review_btns(room_id), roomlog.review_text(room_id),
@@ -139,25 +141,65 @@ async def remove_room(role_id: int, room_id: int) -> tuple[bool, str]:
     return ok, msg
 
 
-async def _warn_expiring() -> None:
+async def _warn_expiring(warned=None) -> None:
     """「到时间强制结群」开着时：离结戏限时还剩 N 小时，在房间群里 @ 所有参与者提醒收尾（每个房间只提醒一次）。
-    房间群发不出去（比如 QQ 号掉线），就改发到每个人的个人群。"""
-    left, pending = rooms.expiry_warnings()
-    for r in pending:
-        rooms.mark_expire_warned(r["id"])
+    QQ 小号管的群怕被当成刷屏（作者 2026-12-28）：每轮（30 秒）只发一个群，剩下的下一轮接着发；半小时内要发的超过
+    roomnotify.limit() 个，小号就不发了，改到每个人的个人群，一人一条。房间群发不出去（比如小号掉线）的也改到个人群。"""
+    due = [(r, rooms.group_info(r)) for r in rooms.expiring_soon()]
+    by_qq = [r for r, gi in due if gi and gi[1].startswith(pool.QQ_PREFIX)]
+    warned = set() if warned is None else warned
+    many, personal = roomnotify.too_many([{"room": r} for r in by_qq]), []
+    qq_ids = {r["id"] for r in by_qq}
+    for r, gi in due:
+        if r["id"] in qq_ids and not many and not roomnotify.claim_tick(warned):                   # 这一轮已经发过一个：先不标记，下一轮再发
+            continue
         mem = rooms.members(r["id"])
-        text = f"⏰ R{r['id']} {room_kind(r)}离结戏限时还有 {left} 小时，可以开始收尾啦~"
-        gi = rooms.group_info(r)
-        sent = False
-        if gi and gi[1].startswith(pool.QQ_PREFIX):                      # 监听 QQ 号管的群：按 QQ 号 @
+        text = f"⏰ R{r['id']} {room_kind(r)}离结戏限时还有 {rooms.expire_left_text(r)}，可以开始收尾啦~"
+        if r["id"] in qq_ids:                                            # 监听 QQ 号管的群：按 QQ 号 @
+            if many:
+                personal.append((r, mem))
+                continue
+            if not roomnotify.reserve(1):
+                personal.append((r, mem))
+                continue
             qqs = [q for m in mem for q in extra_accounts.at_qqs(m["role_id"])]      # 默认 @ 主号；后台角色页可改成 @ 某个额外账号
-            sent = not await qqmanager.room_say(gi[0], gi[1][len(pool.QQ_PREFIX):], text, qqs)
+            gid = gi[1][len(pool.QQ_PREFIX):]
+            token = roomnotify._reserved.set((roomnotify.workspace_key(), gid))
+            try:
+                try:
+                    failed = await qqmanager.room_say(gi[0], gid, text, qqs)
+                except Exception:
+                    failed = True
+                if failed:
+                    personal.append((r, mem))
+                else:
+                    rooms.mark_expire_warned(r["id"])
+            finally:
+                roomnotify._reserved.reset(token)
         elif gi:                                                         # 官方机器人的群：写上名字
-            await _to_group(gi[0], gi[1], " ".join(f"@{m['name']}" for m in mem) + "\n" + text)
-            sent = True
-        if not sent:
-            for m in mem:
-                await _push(m["role_id"], text)
+            names = " ".join(f"@{m['name']}" for m in mem)
+            if await _to_group(gi[0], gi[1], names + "\n" + text):
+                rooms.mark_expire_warned(r["id"])
+            else:
+                personal.append((r, mem))
+        else:
+            personal.append((r, mem))
+    mine: dict[int, list] = {}
+    for r, mem in personal:
+        for m in mem:
+            mine.setdefault(m["role_id"], []).append(r)
+    for role_id, rs in mine.items():
+        if len(rs) == 1:
+            text = f"⏰ R{rs[0]['id']} {room_kind(rs[0])}离结戏限时还有 {rooms.expire_left_text(rs[0])}，可以开始收尾啦~"
+        else:
+            text = f"⏰ 你有 {len(rs)} 个房间快到结戏限时了，可以开始收尾啦~\n" + "\n".join(f"R{r['id']} {room_kind(r)}，还有 {rooms.expire_left_text(r)}" for r in rs)
+        if not await _push(role_id, text):
+            from changri.core import errlog
+            ids = "、".join(f"R{r['id']}" for r in rs)
+            errlog.note_setup("房间到期提醒", f"{ids} 有人没收到提醒，请尽快联系参与者，并检查个人群和机器人发言权限。")
+    # 到期提醒有时效，已转个人群或通知管理员后不再整批重发。
+    for r, _ in personal:
+        rooms.mark_expire_warned(r["id"])
 
 
 NO_GROUP_TEXT = "备用群池暂时没有空闲的群，这次{kind}没能开成，请稍后再试，或联系管理员多准备几个备用群。"
@@ -251,12 +293,16 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     r = room["id"]
     if as_img:
         try:
-            done = await send_images(review_cmd.send, text)
+            done = await send_images(review_cmd.send, text.from_page(page))
+        except ReviewPageError as e:
+            await review_cmd.finish(str(e))
         except Exception as e:  # noqa: BLE001 限频、断网：图可能已经发出去了，不接着发文字
             logger.warning(f"[复盘] R{r} 长图没发完：{e}")
-            await review_cmd.finish(f"网络卡了一下，长图没发完。过一会儿再发一次「复盘 R{r} 图片」。")
+            await review_cmd.finish(f"网络卡了一下，长图没发完。过一会儿再发「复盘 R{r} 图片 第 {max(1, page)} 页」。")
         if done:
             await review_cmd.finish()
+        if page > 1:
+            await review_cmd.finish(f"这张图没发出去。请稍后重试，或发「复盘 R{r}」从头看文字。")
         await review_cmd.send("长图没发出去，改发文字。")
     parts = recapmd.parts(r)
     if not as_img:

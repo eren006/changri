@@ -91,15 +91,20 @@ def _cfg(key: str, label: str, on_desc, off_desc: str) -> tuple:
             _page(key), lambda: _shown(key), None)
 
 
+def _where(kind: str) -> str:
+    from changri.core.announce import where_text
+    return where_text(kind)
+
+
 # 机器人自己往群里发的消息（按发到哪里排）。只收开关类；频率、每日提示这种要填字的在 _auto_values 里
 _AUTO = [
-    ("gift_public_send", "礼物公开播报", lambda: f"送达后按 {get_int('gift_public_chance', 50)}% 概率发到公告群", "不发"),
+    ("gift_public_send", "礼物公开播报", lambda: f"送达后按 {get_int('gift_public_chance', 50)}% 概率发到{_where('gift')}", "不发"),
     ("wish_public_send", "挂心愿同步到公告群", "有人挂心愿就发到公告群", "不发"),
     ("wish_stage_send", "挂心愿发到戏群", "有人挂心愿就发到戏群（只显示性别和昵称）", "不发"),
     ("lovemail_notice5", "心动信邮差提醒", "派送前 5 分钟在公告群提醒；季度进行中才发", "不发"),
     ("lovemail_notice10", "心动信截止预告", "派送前 10 分钟提醒各个人群；季度进行中才发", "不发"),
-    ("lovemail_expose", "心动信曝光", lambda: f"派送时按 {get_int('lovemail_expose_chance', 10)}% 概率把信的内容公开到公告群", "不曝光"),
-    ("letter_public_send", "短信公开掉落", lambda: f"每条送到的短信按 {get_int('letter_public_chance', 50)}% 概率连内容公开到群里（发到哪个群在「短信」设置里选）", "不掉落"),
+    ("lovemail_expose", "心动信曝光", lambda: f"派送时按 {get_int('lovemail_expose_chance', 10)}% 概率把信的内容公开到{_where('lovemail')}", "不曝光"),
+    ("letter_public_send", "短信公开掉落", lambda: f"每条送到的短信按 {get_int('letter_public_chance', 50)}% 概率连内容公开到{_where('letter')}", "不掉落"),
     ("room_auto_review", "房间结束自动发复盘", "房间结束时把本场戏文发给每个参与者", "不发，要的人自己发「复盘」"),
     ("season_report", "季末报告", "结束季度时给每位玩家的个人群发结算海报", "不发"),
     ("season_save_reminder", "收尾前存档提醒", "结束季度时提醒每位玩家趁收尾前存戏", "不提醒"),

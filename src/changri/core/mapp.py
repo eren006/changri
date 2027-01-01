@@ -110,7 +110,7 @@ def extend(room_id: int, hours: int) -> bool:
 
 def groups() -> dict:
     from . import pool
-    gs = [g for g in pool.all_groups() if g["in_pool"] and not g["conflict"]]
+    gs = [g for g in pool.usable_groups() if not g["conflict"]]
     row = lambda g: {"id": g["id"], "gid": g["real_gid"] or "没填群号", "name": g["label"] or g["set_name"] or ""}  # noqa: E731
     return {"cleaning": [row(g) for g in gs if g["state"] == "cleaning" and not g["moved"]], "free": [row(g) for g in gs if g["state"] == "free" and pool.link_ready(g)], "total": len(gs)}
 
@@ -119,7 +119,7 @@ def groups() -> dict:
 
 def todos(rooms_: list[dict], now: float | None = None) -> list[dict]:
     """要处理的，重要的在前。每条一个主要操作 act（前端认），key 稳定（明天再说、撤销都靠它）。"""
-    from . import appstatus, deadlines, extensions, relations, sheets
+    from . import appstatus, deadlines, diskwatch, extensions, relations, sheets
     from .terms import tr
     now = time.time() if now is None else now
     out: list[dict] = []
@@ -133,6 +133,9 @@ def todos(rooms_: list[dict], now: float | None = None) -> list[dict]:
             add(i["key"], i["text"], "点开看是哪一步断了、怎么修", "fix", "看怎么修", "bad")
         elif k == "mem":
             add("mem", "服务器内存不够了", "机器人和小手机可能会出错、打不开，点开看怎么腾出来", "fix", "看怎么办")
+        elif k in ("disk", "diskfull"):
+            st = "full" if k == "diskfull" else "low"
+            add(k, diskwatch.title(st), diskwatch.what(st), "fix", "看怎么办", i["level"])
     if get_config("msg_paused", "0") == "1":
         add("paused", "短信、礼物和论坛暂停着", tr("群里和小手机都发不出去，约会、电话照常"), "resume", "恢复", "bad")
     g = groups()
@@ -249,15 +252,21 @@ def goods() -> list[dict]:
 
 def diagnose(ip=None) -> dict:
     """一步步查到断在哪：state ok / bad / wait（前一步没好，还查不到）。fix 是这样修。"""
-    from . import appstatus, errlog, extensions, outage, qqmanager
+    from . import appstatus, diskwatch, errlog, extensions, outage, qqmanager
     me = current_bot()
     bot = next((b for b in appstatus._bots() if b["id"] == me), None)
     auth, wl = errlog.auth_issue(), errlog.whitelist_issue()
     steps, fix = [{"state": "ok", "title": "服务器开着", "text": "能打开这一页就说明连得上"}, {"state": "ok", "title": "长日bot 在运行", "text": ""}], []
-    tight = errlog.memory_tight()
+    tight, heads = errlog.memory_tight(), []
     if tight:
         steps.append({"state": "bad", "title": "服务器内存不够", "text": errlog.mem_status_text()})
         fix += [{"text": x + "。"} for x in errlog.MEM_STEPS]
+        heads.append("服务器内存不够")
+    disk = diskwatch.state()
+    if disk:
+        heads.append(errlog.DISK_SOURCES[disk])
+        steps.append({"state": "bad", "title": heads[-1], "text": diskwatch.status_text() + diskwatch.what(disk)})
+        fix += [{"text": x + "。"} for x in diskwatch.steps()]
     on = bool(bot and bot["online"])
     if not bot:
         steps.append({"state": "bad", "title": "这个机器人没有启用", "text": ""})
@@ -287,4 +296,5 @@ def diagnose(ip=None) -> dict:
         if not ok:
             fix.append({"text": "到「小手机」页看原因，多半是端口被占了。", "page": "phone_page", "label": "去小手机页"})
     broken = [s for s in steps if s["state"] != "ok"]
-    return {"ok": not broken, "title": "服务器内存不够" if tight and len(broken) == 1 else "", "steps": steps, "fix": fix}
+    return {"ok": not broken, "title": "，".join(heads) if len(broken) == len(heads) else "", "steps": steps, "fix": fix,
+            "note": "没腾出地方之前，新写的戏可能记不下来。" if disk == "full" else ""}

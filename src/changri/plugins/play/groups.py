@@ -33,6 +33,13 @@ set_pool = _cmd("设为备用群池", {"设为群池"})          # 老写法：�
 set_backup = _cmd("设为备用群")                        # 新写法：设为备用群 群号 [组名]，群号必填
 
 
+def _no_season(raw: str) -> str:
+    """去掉写在最后的季度名，不然会当成组名。"""
+    from changri.core import seasonroute
+    keys = seasonroute.keys_for_bot()
+    return seasonroute.named_args(raw, seasonroute.unfinished(keys))[0] if keys else raw
+
+
 def _pool_args(text: str) -> tuple[str, str]:
     """参数里 5-12 位数字的是群号，其余的是组名（两种写法顺序不同，都认）。"""
     gid, rest = "", []
@@ -75,12 +82,14 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     if not _is_admin(bot, event):
         await set_backup.finish(NOT_ADMIN)
     from changri.core import seasonroute
-    raw = args.extract_plain_text()
-    gid, set_name = _pool_args(seasonroute.named_args(raw)[0] if seasonroute.keys_for_bot() else raw)
+    raw = seasonroute.strip_at(args.extract_plain_text())
+    gid, set_name = _pool_args(_no_season(raw))
     if gid and not seasonroute.number_available(gid):
         await set_backup.finish("这个群已在其他季度使用，请先核对群号。")
     if not gid:
-        await set_backup.finish("用法：在要当备用群的这个群里发「设为备用群 本群群号」，比如「设为备用群 123456789」。群号一定不要写错，玩家靠它申请入群。想分组就在后面加组名。")
+        from changri.core import seasonstaff
+        name = seasonstaff.suffix()
+        await set_backup.finish(f"用法：在要当备用群的这个群里发「设为备用群 本群群号{name}」，比如「设为备用群 123456789{name}」。群号一定不要写错，玩家靠它申请入群。想分组就在群号后面加组名。")
     await set_backup.finish(await _take_over(bot, event, gid, set_name))
 
 
@@ -88,7 +97,9 @@ async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
 async def _(bot: Bot, event: GroupMessageCreateEvent, args=CommandArg()):
     if not _is_admin(bot, event):
         await set_pool.finish(NOT_ADMIN)
-    real, set_name = _pool_args(args.extract_plain_text())
+    from changri.core import seasonroute
+    raw = seasonroute.strip_at(args.extract_plain_text())
+    real, set_name = _pool_args(_no_season(raw))
     if real:                                           # 带了群号：跟「设为备用群」一样（会从小号那边转过来）
         await set_pool.finish(await _take_over(bot, event, real, set_name))
     pid = pool.register(bot.self_id, event.group_openid, real_gid="", set_name=set_name)

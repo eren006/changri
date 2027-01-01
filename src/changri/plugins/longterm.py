@@ -190,7 +190,7 @@ async def _(event: GroupMessageCreateEvent, args=CommandArg()):
         await st_cmd.finish("这个长期群的属性由管理员来设，自己改不了。")
     pairs = lt.parse_attrs(text)
     if not pairs:
-        defs = "、".join(d["name"] for d in lt.attr_defs(g["id"])) or "（后台还没设属性）"
+        defs = lt.names_text([d["name"] for d in lt.attr_defs(g["id"])]) or "（后台还没设属性）"
         await st_cmd.finish(f"格式：/st 力量60 敏捷70\n能改的属性：{defs}")
     ok, err = lt.set_attrs(m["id"], pairs, only_defined=True)
     if not ok:

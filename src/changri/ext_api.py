@@ -405,7 +405,8 @@ def today_add(ext_id: str, name: str, role_id: int, n: int = 1) -> int:
 def each_team(fn):
     """定时任务专用（版本 3）：一台服务器可能接了好几个机器人（好几个恋综），定时任务本身不知道是替哪个恋综跑的，
     只会落在第一个恋综上。加上它，就对每个启用的恋综各跑一遍，里面的 all_roles、data_get、season_data_get、announce_group 都是那个恋综自己的；
-    一个恋综出错不影响别的恋综。写在 @scheduler.scheduled_job 下面一行（顺序反了不起作用）。
+    一个恋综同时开着几个季度时，每个没收尾的季度也各跑一遍，数据、公告群都是那一季的；没打开这个扩展的季度不跑。
+    一个出错不影响别的。写在 @scheduler.scheduled_job 下面一行（顺序反了不起作用）。
     例：@scheduler.scheduled_job("cron", hour=20, minute=0)
     @each_team
     async def nightly():
@@ -415,17 +416,27 @@ def each_team(fn):
     import logging
 
     from changri.core import db as _db
+    from changri.core import seasonwork
+
+    log, name = logging.getLogger("changri.ext"), getattr(fn, "__name__", "?")
+
+    async def run_one(k):
+        with seasonwork.scope(k):
+            if not _ext.module_allowed(getattr(fn, "__module__", "")):
+                return
+            r = fn()
+            if inspect.isawaitable(r):
+                await r
 
     @functools.wraps(fn)
     async def run_each():
         for app_id in _db.list_bot_ids():
-            try:
-                with _db.use_bot(app_id):
-                    r = fn()
-                    if inspect.isawaitable(r):
-                        await r
-            except Exception as e:  # noqa: BLE001
-                logging.getLogger("changri.ext").warning(f"[{app_id}] 扩展定时任务 {getattr(fn, '__name__', '?')} 出错：{e}")
+            with seasonwork.scope(), _db.use_bot(app_id):
+                for k in ["", *seasonwork.live_keys()]:
+                    try:
+                        await run_one(k)
+                    except Exception as e:  # noqa: BLE001
+                        log.warning(f"[{app_id} {k}] 扩展定时任务 {name} 出错：{e}")
     run_each.__changri_each_team__ = True
     return run_each
 

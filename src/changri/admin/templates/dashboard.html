@@ -87,7 +87,7 @@ a.tile:active{transform:scale(.97)}
 @media (max-width:860px){.ios .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:720px){
   .ios .lt{font-size:32px;line-height:40px}
-  .ios .tiles{gap:12px}
+  .ios .tiles{gap:8px;grid-template-columns:repeat(3,minmax(0,1fr))}
   .ios .cols{grid-template-columns:1fr;gap:24px}
   .ios .grow{padding:12px 16px}
   .ios .grow+.grow::before{left:16px}
@@ -152,6 +152,11 @@ a.tile:active{transform:scale(.97)}
       <form method="post" action="{{ url_for('quick_switch', key=act[0]) }}">{{ csrf() }}<input type="hidden" name="on" value="{{ 1 if act[1] else 0 }}"><input type="hidden" name="from" value="todo">
         <button class="btn sm" type="submit">{{ act[2] }}</button></form>
     </div>
+    {% elif not href %}
+    <div class="grow">
+      <span class="ico {{ 'c-red' if level == 'bad' else 'c-orange' }}" aria-hidden="true">{{ icon('alert') }}</span>
+      <div class="tx"><b>{{ title }}</b><span style="white-space:pre-line">{{ hint }}</span></div>
+    </div>
     {% else %}
     <a class="grow" href="{{ href }}">
       <span class="ico {{ 'c-red' if level == 'bad' else 'c-orange' }}" aria-hidden="true">{{ icon('alert') }}</span>
@@ -195,17 +200,16 @@ a.tile:active{transform:scale(.97)}
       <div class="okrow"><span class="ico c-gray" aria-hidden="true">{{ icon('mail') }}</span>心动信现在是关的，今天没有提醒和派送。</div>
       {% endfor %}
     </div>
-    <p class="foot">时间来自「设置 → 心动信 → 每天派送时间」。</p>
   </div>
 
   {% if quick_groups %}
   <div id="quick">
-    <p class="label">常用开关 <span class="qk-n">和各自页面上的是同一个开关</span></p>
+    <p class="label">常用开关</p>
     <div class="card qk">
       {% for title, rows, fold in quick_groups %}
-      {% if loop.index0 == 1 %}<details class="qk-more"><summary>更多开关<span class="qk-n">{% for t, r, f in quick_groups[1:] %}{{ t.split('（')[0] }}{{ '、' if not loop.last }}{% endfor %}</span></summary>{% endif %}
+      {% if loop.index0 == 1 %}<details class="qk-more"><summary><span style="flex:none">更多开关</span><span class="qk-n">{% for t, r, f in quick_groups[1:] %}{{ t.split('（')[0] }}{{ '、' if not loop.last }}{% endfor %}</span></summary>{% endif %}
       {% if fold %}<details class="qk-sub"><summary class="label qk-t">{{ title }}{% set n_on = rows|selectattr('on')|list|length %}<span class="qk-n">{% if rows[0].on is defined %}开着 {{ n_on }} 项{% else %}{{ rows|length }} 项{% endif %}</span></summary>
-      {% else %}<p class="label qk-t">{{ title }}</p>{% endif %}
+      {% elif loop.index0 %}<p class="label qk-t">{{ title }}</p>{% endif %}
       <div class="group">
         {% for r in rows %}
         {% if r.on is defined %}
@@ -246,7 +250,7 @@ a.tile:active{transform:scale(.97)}
     <span class="badge">{{ live_rooms|length }}</span><i class="chev" aria-hidden="true"></i></summary>
   <div class="body">
     {% with live=live_rooms %}{% include "_rooms_block.html" %}{% endwith %}
-    <p class="note">玩家在房间群里发「结束约会」、管理员发「强结约会 R号」可以结束并通知大家；这里的「结束」只改状态，不通知。房间用的群在左侧「模式」里管理。</p>
+    <p class="note">这里的「结束」只改状态，不通知玩家。要通知大家，由玩家在房间群里发「结束约会」，或者管理员发「强结约会 R号」。</p>
   </div>
 </details>
 

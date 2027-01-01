@@ -54,17 +54,19 @@ create_role = _cmd("创建新角色")
 @create_role.handle()
 async def _(event: GroupMessageCreateEvent, args=CommandArg()):
     from changri.core import seasonroute
-    raw = args.extract_plain_text()
-    if seasonroute.keys_for_bot():
-        raw, target = seasonroute.named_args(raw)
-        live = season.running()
-        if not live or not target or live["name"] != target:
-            await create_role.finish("没有创建角色。请在个人群里分两行发送，例如：\n创建新角色 小林\n季度：海边")
+    live = season.running()            # 没有进行中的季度（筹备期也算进行中）就不能建角色
+    if not live and seasonroute.keys_for_bot() and season.phase() == "ended":
+        await create_role.finish("角色还没建成：这个群还属于已经结束的季度。请另建一个群，把机器人拉进去，再到新群里发；或者请管理员先给那个季度收尾。")
+    if not live:
+        await create_role.finish("现在没有进行中的季度，暂时不能创建新角色。等管理员开了季度（筹备期就可以）再来。")
+    raw, target = seasonroute.new_role_args(seasonroute.strip_at(args.extract_plain_text()), [live["name"]])
+    if target and target != live["name"]:
+        await create_role.finish(f"角色还没建成：没有叫「{target}」的季度。请照着发一条消息：\n创建新角色 {raw or '你的角色名'} {live['name']}")
+    if not raw or (raw == live["name"] and not target):
+        await create_role.finish("角色还没建成：没写角色名字。请照着发，把「小林」换成你的角色名：\n创建新角色 小林")
     parts = raw.split()
     if len(parts) not in (1, 2):
         await create_role.finish("用法：创建新角色 名字 群号\n群号可以不写，只是给管理员看的标签。")
-    if not season.running():           # 没有进行中的季度（筹备期也算进行中）就不能建角色
-        await create_role.finish("现在没有进行中的季度，暂时不能创建新角色。等管理员开了季度（筹备期就可以）再来。")
     if len(parts) == 2 and not seasonroute.number_available(parts[1]):
         await create_role.finish("这个群号已在其他季度使用，请先核对群号。")
     ok, msg = roles.create_role(parts[0], _bid(), event.group_openid, _sender(event), parts[1] if len(parts) == 2 else "")
@@ -505,6 +507,9 @@ async def _(event: GroupMessageCreateEvent, args=CommandArg()):
     if not me:
         await recall.finish("你还没有角色。在你的个人群里发「创建新角色 名字」就能创建。")
     arg = args.extract_plain_text().strip()
+    why = messaging.dropped_block(me["id"], arg)
+    if why:
+        await recall.finish(f"❌ {why}")
     m, rows = messaging.pick_recallable(me["id"], arg)
     late = None if m else messaging.too_late(me["id"], to_name="" if arg.isdigit() else arg)
     if late and (not rows or not arg.isdigit()):       # 要撤的那条已经过了 2 分钟

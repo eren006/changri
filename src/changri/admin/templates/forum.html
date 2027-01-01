@@ -3,20 +3,31 @@
 {% block body %}
 <h1>论坛</h1>
 <p class="lede">玩家发的帖子。署名是玩家自己写的，括号里是真实角色，只有这里看得到。删除帖子会连图、回复和点赞一起删；删楼层会保留楼号，内容换成「该楼层已被删除」。</p>
+<style>
+.ui .fp{background:var(--surface);border:1px solid var(--card-line);border-radius:var(--r-card);box-shadow:var(--shadow-sm);padding:16px 24px;margin:0 0 16px}
+.ui .fp-h{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin:0 0 4px}
+.ui .fp-h form{margin:0 0 0 auto}
+.ui .fp-h h2{margin:0;font:700 16px/24px var(--sans)}
+.ui .fp-t{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
+.ui .fp-pics{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}
+.ui .fp-pics img{width:110px;height:110px;object-fit:cover;border-radius:8px;display:block}
+.ui .fp-r{margin-top:12px;padding-top:12px;border-top:1px solid var(--line);font-size:14px;line-height:24px}
+@media (max-width:720px){.ui .fp{padding:12px 16px}}
+</style>
 {% for p in posts %}
-<section>
-  <h2>{{ pid(p.id) }}　{{ p.sign }} <span class="tag">（{{ p.real_name }}）</span></h2>
-  <p style="white-space:pre-wrap">{{ p.content }}</p>
-  {% if pics.get(p.id) %}<div style="display:flex;flex-wrap:wrap;gap:8px;margin:0 0 8px">{% for i in pics[p.id] %}<a href="{{ url_for('images_raw', src='forum', img_id=i) }}" target="_blank" rel="noopener"><img src="{{ url_for('images_raw', src='forum', img_id=i) }}" alt="帖子里的图，点开看大图" loading="lazy" style="width:110px;height:110px;object-fit:cover;border-radius:8px;display:block"></a>{% endfor %}</div>{% endif %}
-  <form method="post" action="{{ url_for('forum_delete_post', post_id=p.id) }}" onsubmit="return confirm('删除这个帖子和它的全部回复？')">{{ csrf() }}<button class="linkbtn">删除整帖</button></form>
+<article class="fp">
+  <div class="fp-h"><span class="muted tabular">{{ pid(p.id) }}</span><h2>{{ p.sign }}</h2><span class="tag">（{{ p.real_name }}）</span>
+    <form method="post" action="{{ url_for('forum_delete_post', post_id=p.id) }}" onsubmit="return confirm('删除这个帖子和它的全部回复？')">{{ csrf() }}<button class="linkbtn">删除整帖</button></form></div>
+  <p class="fp-t">{{ p.content }}</p>
+  {% if pics.get(p.id) %}<div class="fp-pics">{% for i in pics[p.id] %}<a href="{{ url_for('images_raw', src='forum', img_id=i) }}" target="_blank" rel="noopener"><img src="{{ url_for('images_raw', src='forum', img_id=i) }}" alt="帖子里的图，点开看大图" loading="lazy"></a>{% endfor %}</div>{% endif %}
   {% for x in by_post.get(p.id, []) %}
-  <div style="margin:8px 0 0 20px;padding-left:12px;border-left:2px solid var(--line)">
-    <b>{{ x.floor }} 楼</b> {{ x.sign }} <span class="tag">（{{ x.real_name }}）</span>
-    {% if x.quote %}<div class="note">引用 {{ x.quote }}</div>{% endif %}
-    <div style="white-space:pre-wrap">{{ x.content }}</div>
-    <form method="post" action="{{ url_for('forum_delete_floor', post_id=p.id, floor=x.floor) }}" onsubmit="return confirm('删除这一楼？')">{{ csrf() }}<button class="linkbtn">删除这一楼</button></form>
+  <div class="fp-r">
+    <div class="fp-h"><span class="muted">{{ x.floor }} 楼</span><b>{{ x.sign }}</b><span class="tag">（{{ x.real_name }}）</span>
+      <form method="post" action="{{ url_for('forum_delete_floor', post_id=p.id, floor=x.floor) }}" onsubmit="return confirm('删除这一楼？')">{{ csrf() }}<button class="linkbtn">删除这一楼</button></form></div>
+    {% if x.quote %}<div class="note" style="margin:0">引用 {{ x.quote }}</div>{% endif %}
+    <div class="fp-t">{{ x.content }}</div>
   </div>
   {% endfor %}
-</section>
+</article>
 {% else %}<p class="empty">还没有帖子。</p>{% endfor %}
 {% endblock %}

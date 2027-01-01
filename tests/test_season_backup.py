@@ -33,6 +33,54 @@ class SeasonBackupTests(unittest.TestCase):
         finally:
             conn.close()
 
+    def sheet(self, db, content):
+        name = "1_gongzhi_0_1790000000.png"
+        folder = db.parent / "sheets"
+        folder.mkdir()
+        path = folder / name
+        path.write_bytes(content)
+        with sqlite3.connect(db) as c:
+            c.execute("CREATE TABLE sheet_images(filename TEXT)")
+            c.execute("INSERT INTO sheet_images VALUES(?)", (name,))
+        return path.relative_to(self.data)
+
+    def test_same_attachment_name_stays_in_own_season(self):
+        a = self.sheet(self.original, b"one")
+        b = self.sheet(self.extra, b"two")
+        backup.snapshot(self.dest, self.data)
+        out = self.data.parent / "clean"
+        backup.restore(self.dest, out)
+        self.assertEqual((out / a).read_bytes(), b"one")
+        self.assertEqual((out / b).read_bytes(), b"two")
+        (out / a).write_bytes(b"newer")
+        with self.assertRaises(ValueError):
+            backup.restore(self.dest, out)
+        self.assertEqual((out / a).read_bytes(), b"newer")
+
+    def test_bad_picture_stops_before_database_install(self):
+        rel = self.sheet(self.extra, b"valid")
+        backup.snapshot(self.dest, self.data)
+        with sqlite3.connect(self.original) as c:
+            c.execute("UPDATE config SET value='newer'")
+        (self.dest / rel).write_bytes(b"bad")
+        with self.assertRaises(ValueError):
+            backup.restore(self.dest, self.data)
+        self.assertEqual(self.read_group(self.original), "newer")
+        self.assertEqual((self.data / rel).read_bytes(), b"valid")
+
+    def test_old_backup_reuses_existing_file_only(self):
+        rel = self.sheet(self.original, b"kept")
+        backup.snapshot(self.dest, self.data)
+        (self.dest / rel).unlink()
+        (self.dest / "sheets.json").unlink()
+        backup.restore(self.dest, self.data)
+        self.assertEqual((self.data / rel).read_bytes(), b"kept")
+        with self.assertRaises(ValueError):
+            backup.restore(self.dest, self.data.parent / "empty")
+        (self.data / rel).unlink()
+        with self.assertRaises(ValueError):
+            backup.snapshot(self.data.parent / "missing", self.data)
+
     def test_live_and_restore(self):
         conn = sqlite3.connect(self.extra)
         try:

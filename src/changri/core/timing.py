@@ -8,7 +8,7 @@ from contextlib import contextmanager
 _lock = threading.Lock()
 _minutes = deque(maxlen=60)
 _labels = {"jobs": "定时任务", "queue": "发送等待", "official": "官骰发送", "small": "小号发送",
-           "duplicate": "拦下重复操作"}
+           "route": "核对群所属季度", "duplicate": "拦下重复操作"}
 
 
 def record(kind, elapsed=0, failed=False):
@@ -36,7 +36,7 @@ def measure(kind):
         record(kind, time.monotonic() - start, failed)
 
 
-def summary():
+def _totals():
     totals = {}
     with _lock:
         now = int(time.monotonic() // 60)
@@ -46,9 +46,21 @@ def summary():
             for kind, (n, errors, elapsed, longest) in rows.items():
                 count, bad, total, peak = totals.get(kind, (0, 0, 0, 0))
                 totals[kind] = (count+n, bad+errors, total+elapsed, max(peak, longest))
+    return totals
+
+
+def route_stats():
+    row = _totals().get("route")
+    if not row:
+        return None
+    count, failed, elapsed, peak = row
+    return dict(count=count, failed=failed, average=round(elapsed*1000/count), peak=round(peak*1000))
+
+
+def summary():
     return [f"近一小时 · {_labels[k]} {n} 次" + ("" if k == "duplicate" else
             f"，中断 {bad} 次，平均 {total*1000/n:.0f} 毫秒，最长 {peak*1000:.0f} 毫秒")
-            for k, (n, bad, total, peak) in totals.items()]
+            for k, (n, bad, total, peak) in _totals().items()]
 
 
 def monitor_jobs(decorate):

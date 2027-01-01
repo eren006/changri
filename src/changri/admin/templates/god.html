@@ -119,13 +119,14 @@
         </details>{% endmacro %}
 {% set uni = npcs|selectattr("universal")|list %}{% set plain = npcs|rejectattr("universal")|list %}
 {#- NPC 原来在「季度与出场」页，作者 2026-12-11 让挪到角色这一区，和上面的玩家列表之间隔一道明显的分割线 -#}
-<div class="npc-split" role="separator" aria-hidden="true"><span>NPC</span></div>
+<div class="npc-split" role="separator" aria-hidden="true"></div>
 <section id="npc">
   <div class="sec-head keep"><h2>NPC<span class="n">{{ plain|length }} 个</span></h2>
-    <span class="btns"><details class="panel"><summary class="btn">{{ ic.plus() }}添加 NPC</summary>
+    <span class="btns"><details class="panel"><summary class="btn soft">{{ ic.plus() }}添加 NPC</summary>
       <div class="form">
         <form method="post" action="{{ url_for('season_npc_create') }}">{{ csrf() }}
           <div class="fields"><div><label for="nn">创建一个新 NPC（会给一个认群码，在给它用的群里发「认群 码」）</label><input id="nn" name="name" maxlength="20" placeholder="名字，不带空格"></div></div>
+          <p class="note">几个 NPC 可以共用一个群，用后台群也行，管理员互相看得到消息：扮演的人都进这个群，各自发自己那个 NPC 的认群码。同一个人要扮几个 NPC，得放在不同的群里。</p>
           <div class="actions"><button class="btn" type="submit">创建</button></div></form>
         {% if npc_others %}<form method="post" action="{{ url_for('season_npc_flag') }}" style="margin-top:12px">{{ csrf() }}<input type="hidden" name="on" value="1">
           <div class="fields"><div><label for="ns">或者把已有的角色设为 NPC</label><select id="ns" name="name">{% for o in npc_others %}<option>{{ o.name }}</option>{% endfor %}</select></div></div>
@@ -141,7 +142,7 @@
 {#- 万能 NPC 只能在这里加（作者 2026-12-24 定）：群里「创建NPC」和上面的「添加 NPC」建的都是普通 NPC -#}
 <section id="uninpc">
   <div class="sec-head keep"><h2>万能 NPC<span class="n">{{ uni|length }} 个</span></h2>
-    <span class="btns"><details class="panel"><summary class="btn">{{ ic.plus() }}添加万能 NPC</summary>
+    <span class="btns"><details class="panel"><summary class="btn soft">{{ ic.plus() }}添加万能 NPC</summary>
       <div class="form">
         <form method="post" action="{{ url_for('season_npc_create') }}">{{ csrf() }}<input type="hidden" name="universal" value="1">
           <div class="fields"><div><label for="un">创建一个新的万能 NPC（会给一个认群码，在给它用的群里发「认群 码」）</label><input id="un" name="name" maxlength="20" placeholder="名字，不带空格"></div></div>
@@ -152,6 +153,7 @@
       </div></details></span></div>
   <div class="unote">
     <p><b>用来演临时剧情。</b>比如两个人正在约会，忽然有个快递员来敲门。普通 NPC 要先被邀请，说的话才进复盘；万能 NPC 不用邀请，在哪个约会群、电话群里都能突然开口，说的话直接进复盘。一个号可以在不同的群里演不同的人。</p>
+    <details class="sub"><summary><b>怎么准备、怎么说话、玩家会不会知道</b></summary><div class="in">
     <h3>怎么准备</h3>
     <ol><li>点「添加万能 NPC」。只能在这里加，群里发「创建NPC」建的都是普通 NPC。</li>
       <li>扮 TA 的人在给 TA 用的群里发「认群 码」，再照机器人的提示做完。</li>
@@ -165,6 +167,7 @@
     <h3>玩家会知道吗</h3>
     <p>机器人不会提前告诉玩家，邀请和参与者名单里也没有 TA。但群成员名单里看得到这个 QQ 号，建议每个备用群都放着它，玩家就猜不到哪一场会出事。</p>
     <p>TA 说的话不会改变轮到谁回，也不算进玩家的字数。只在小手机里聊、没有 QQ 群的房间，TA 进不去。</p>
+    </div></details>
   </div>
   {% if uni %}<div class="rowlist">{% for n in uni %}
     <div class="row"><div class="nm"><b>{{ n.name }}</b>
@@ -368,9 +371,7 @@
 {% endif %}
 
 <style>
-.ui .npc-split{display:flex;align-items:center;gap:12px;margin:48px 0 24px;color:var(--mute);font:600 12px/20px var(--sans);letter-spacing:.2em}
-.ui .npc-split::before,.ui .npc-split::after{content:"";flex:1;height:0;border-top:2px dashed var(--line)}
-.ui .npc-split span{padding:4px 16px;border:1px solid var(--line);border-radius:999px;background:var(--surface)}
+.ui .npc-split{margin:32px 0 24px;border-top:2px dashed var(--line)}
 .ui #uninpc{margin-top:48px}
 .ui .unote{max-width:760px;margin:0 0 20px}
 .ui .unote p{margin:4px 0}
@@ -385,7 +386,7 @@
 .ui .rolehead{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
 .ui .rolehead h1{margin:0}
 .ui .rolehead+.lede{margin-top:12px;margin-bottom:24px}
-.ui .rolebar{display:flex;align-items:center;gap:16px;margin:0 0 4px}
+.ui .rolebar{display:flex;align-items:center;gap:16px;margin:0 0 12px}
 .ui .rolebar #cnt{white-space:nowrap}
 .ui .rolebar input{max-width:320px}
 .ui .rolelist>.row.rp{align-items:center;padding:12px 4px;text-decoration:none;color:var(--ink);border-radius:var(--r-ctl)}
@@ -412,10 +413,6 @@
 .ui .godhead h1{margin:0;font-size:32px;line-height:40px}
 .ui .godhead .muted{margin:2px 0 0}
 .ui .godhead .swap{margin-left:auto;min-width:150px}
-.ui .godtabs{gap:4px;border-bottom:1px solid var(--line)}
-.ui .godtabs a{padding:12px 20px;min-height:44px;box-sizing:border-box;text-decoration:none;color:var(--ink);border-bottom:2px solid transparent;margin-bottom:-1px}
-.ui .godtabs a[aria-current="page"]{color:var(--dusk);border-bottom-color:var(--dusk);font-weight:600}
-.ui .godtabs a .n{margin-left:8px;font-size:12px;line-height:20px;color:var(--mute)}
 .ui .swgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px 20px;max-width:640px}
 .ui .swgrid .check{min-height:48px}
 .ui .stat button{margin-top:4px}
@@ -434,7 +431,6 @@
   .ui .rp .flags{grid-column:2;grid-row:2;justify-content:flex-start}
   .ui .rp .go{grid-column:3;grid-row:1}
   .ui .godhead .swap{margin-left:0;flex:1 1 100%}
-  .ui .godtabs a{padding:8px 12px}
 }
 </style>
 {% endblock %}

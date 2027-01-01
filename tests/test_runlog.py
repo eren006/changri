@@ -31,6 +31,8 @@ class Clean(unittest.TestCase):
         self.assertLessEqual(len(runlog.clean("字" * 1000)), runlog.LINE_MAX + 1)
 
     def test_keep(self):
+        self.assertFalse(runlog.keep("apscheduler.executors.default", 20, "Running job _runlog_check"))
+        self.assertTrue(runlog.keep("apscheduler.executors.default", 40, "Error in _runlog_check"))
         self.assertTrue(runlog.keep("changri.plugins.forum", 20, "论坛新帖播报发到公告群"))
         self.assertTrue(runlog.keep("apscheduler.executors.default", 20, 'Running job "x"'))
         self.assertTrue(runlog.keep("nonebot", 40, "Failed to handle event"))          # 报错谁写的都留
@@ -64,6 +66,82 @@ class Send(unittest.TestCase):
         runlog._last_send[0] = 0
         runlog._buf.clear()
         runlog.add(time.time(), "INFO", "changri.plugins.forum", "播报发到群 123456789")
+
+    def test_quick_check_and_upload_share_guards(self):
+        task = runlog.RequestCheck()
+        calls = []
+        def endpoint(req, timeout):
+            calls.append((req.full_url, json.loads(req.data)))
+            return _Resp(b'{"ok":true,"want_log":true,"asked":123}')
+        with mock.patch("changri.core.updater.offline", return_value=False), \
+                mock.patch("urllib.request.urlopen", side_effect=endpoint):
+            task.tick()
+            self.assertEqual(calls[0], (runlog.DEFAULT_URL + "?check=1", {"install": usage.install_id()}))
+            self.assertEqual(calls[1][0], runlog.DEFAULT_URL)
+            self.assertNotIn("123456789", str(calls[1]))
+            task.tick()
+            self.assertEqual(len(calls), 3)
+            self.assertTrue(calls[-1][1]["waiting"])
+            runlog._last_send[0] = 0
+            with runlog._send_lock:
+                task.tick()
+                self.assertFalse(runlog.send("installer")[0])
+            self.assertEqual(len(calls), 4)
+
+    def test_check_revocation_offline_and_timeout(self):
+        task = runlog.RequestCheck()
+        with mock.patch("urllib.request.urlopen") as url, \
+                mock.patch("changri.core.updater.offline", return_value=True) as offline:
+            task.tick()
+            offline.return_value = False
+            for key in ("usage_report", "runlog_share"):
+                set_config(key, "0")
+                task.tick()
+                set_config(key, "1")
+            url.assert_not_called()
+            url.side_effect = TimeoutError()
+            task.tick()
+            task.tick()
+            self.assertEqual(url.call_count, 1)
+            self.assertEqual(task.delay, 60)
+            task.next_try = 0
+            def revoke(req, timeout):
+                set_config("runlog_share", "0")
+                return _Resp(b'{"ok":true,"want_log":true,"asked":123}')
+            url.side_effect = revoke
+            task.tick()
+            self.assertEqual(url.call_count, 2)
+            self.assertEqual(task.delay, 30)
+
+    def test_upload_retries_only_when_still_requested(self):
+        task = runlog.RequestCheck()
+        with mock.patch("changri.core.updater.offline", return_value=False), \
+                mock.patch("urllib.request.urlopen", side_effect=[
+                    _Resp(b'{"ok":true,"want_log":true,"asked":123}'), TimeoutError(),
+                    _Resp(b'{"ok":true,"want_log":false}'),
+                    _Resp(b'{"ok":true,"want_log":true}')]) as url:
+            task.tick()
+            self.assertEqual(task.failed, 123)
+            task.tick()
+            self.assertEqual(json.loads(url.call_args.args[0].data)["failed"], 123)
+            task.tick()
+            self.assertEqual(url.call_count, 4)
+            self.assertIsNone(task.failed)
+
+    def test_backoff_then_retry(self):
+        task = runlog.RequestCheck()
+        wanted = b'{"ok":true,"want_log":true,"asked":123}'
+        with mock.patch("changri.core.updater.offline", return_value=False), \
+                mock.patch("urllib.request.urlopen", side_effect=[
+                    _Resp(wanted), TimeoutError(), _Resp(wanted), _Resp(wanted), _Resp(b'{"ok":true}')]) as url:
+            task.tick()
+            task.tick()
+            self.assertEqual(url.call_count, 3)
+            task.retry_upload = 0
+            task.tick()
+            self.assertEqual(url.call_count, 5)
+            self.assertIsNone(task.failed)
+            self.assertGreater(runlog._last_send[0], 0)
 
     def test_send_and_gap(self):
         got = []

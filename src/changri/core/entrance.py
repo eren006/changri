@@ -18,7 +18,7 @@ from .botconf import configured_bot_ids
 from .buttons import Btn
 from .db import get_config, get_conn, set_config
 from . import extra_accounts
-from .roles import list_groups
+from .roles import list_groups, shared_label
 
 log = logging.getLogger(__name__)
 
@@ -41,7 +41,8 @@ def get_stage() -> tuple[str, str] | None:
 
 
 def set_stage(bot_id: str, group_openid: str) -> None:
-    set_config("stage_group", f"{bot_id}|{group_openid}" if group_openid else "")
+    from . import announce
+    announce._set(announce.STAGE, bot_id, group_openid)
 
 
 def active() -> bool:
@@ -98,7 +99,8 @@ def draw() -> list:
 
 def start() -> tuple[bool, str]:
     if not get_stage():
-        return False, "还没有戏群：管理员在戏群里发「设为戏群」。"
+        from . import seasonstaff
+        return False, f"还没有戏群：管理员在戏群里发「设为戏群{seasonstaff.suffix()}」。"
     if not queue():
         return False, "还没有出场顺序，先发「抽取出场顺序」。"
     c = current()
@@ -292,7 +294,9 @@ async def notify_at(role_id: int, name: str, text: str, send, buttons=None) -> t
         if not g["group_openid"]:
             continue
         who = extra_accounts.at_openid(role_id, g["bot_id"], g["member_openid"])        # 默认 @ 主号，后台可改成 @ 额外账号
-        body = ("{{AT:%s:%s}}" % (who, name.replace("}", "")) + text) if who else text
+        label = shared_label(g)                    # 几个 NPC 共用这个群：开头写清是给哪一个的
+        body = f"{label}\n{text}" if label else text
+        body = ("{{AT:%s:%s}}" % (who, name.replace("}", "")) + body) if who else body
         try:
             if buttons and getattr(send, "buttons_ok", False):
                 await send(g["bot_id"], g["group_openid"], body, buttons)

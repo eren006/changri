@@ -168,3 +168,45 @@ class StayOnPage(_Base):
         self.assertIn('"#"+d.id', self.page(B + "/extensions"))
         mapp = (Path(__file__).resolve().parent.parent / "src/changri/admin/templates/mapp.html").read_text(encoding="utf-8")
         self.assertIn("'#f/'+encodeURIComponent(u)", mapp)
+
+    def test_redirect_keeps_view_and_month(self):
+        """保存后的跳转只写了页名的（小号页的「设置」标签、季度日历翻到的月份），补回刚才正在看的那一块。"""
+        for path, at, want in (("/season/autoday", "/season?cal=2027-02&edit=3", "/season?cal=2027-02"),
+                               ("/qqlink/skip", "/qqlink?view=settings", "/qqlink?view=settings")):
+            tok = self._csrf(B + at)
+            r = self.c.post(B + path, data={"_csrf": tok}, headers={"Referer": f"http://localhost{B}{at}"})
+            self.assertEqual(r.status_code, 302, path)
+            self.assertTrue(r.headers["Location"].split("#")[0].endswith(B + want), r.headers["Location"])
+        r = self.c.post(B + "/season/autoday", data={"_csrf": self._csrf(B + "/season")}, headers={"Referer": f"http://evil.example{B}/season?cal=2027-02"})
+        self.assertNotIn("cal=", r.headers["Location"])
+
+    def test_back_steps_wait_for_browser(self):
+        """手机后台：关小窗、返回只能走 goBack，后面的事用 after 排队；不然新打开的页会被一起退掉，闪一下又回到原来那页。"""
+        mapp = (Path(__file__).resolve().parent.parent / "src/changri/admin/templates/mapp.html").read_text(encoding="utf-8")
+        self.assertEqual(mapp.count("history.back()"), 1)
+        self.assertIn("function open1(n){flush();shut();after(", mapp)
+
+
+class ConfigSnapshot(_Base):
+    """看页面时设置只读一遍；途中改过就重新读，页面看完就作废。"""
+
+    def test_fresh_after_write_and_after_request(self):
+        from changri.core import db
+        with db.use_bot("111111"):
+            db.set_config("snap_t", "1")
+            tok = db.snap_begin()
+            snap = db._snap.get()
+            try:
+                self.assertEqual(db.get_config("snap_t"), "1")
+                self.assertEqual(db.get_config("snap_none", "x"), "x")
+                db.set_config("snap_t", "2")
+                self.assertEqual(db.get_config("snap_t"), "2")
+                with db.get_conn() as c:
+                    c.execute("UPDATE config SET value='3' WHERE key='snap_t'")
+                self.assertEqual(db.get_config("snap_t"), "3")
+                with db.use_bot("222222"):
+                    self.assertEqual(db.get_config("snap_t"), "")
+            finally:
+                db.snap_end(tok)
+            self.assertFalse(snap.live)
+            self.assertIsNone(db._snap.get())

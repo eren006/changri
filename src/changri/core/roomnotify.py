@@ -4,6 +4,7 @@ QQ 号管着的房间群要靠监听的 QQ 号发话。一个 QQ 号短时间往
 · 半小时内不超过 limit() 个群：在房间群里发，一个一个发，中间隔 QQ_GAP 秒（随机）。
 · 超过了：这一批 QQ 号一条都不发，改由官方机器人到每个参与者的个人群提醒，一人一条，写清要去看哪几个房间。
 · QQ 号没连上、房间群里发不出去的，也改到个人群提醒。
+「到时间强制结群」的收尾提醒（plugins/play/finish.py）也走这套，跟一键通知共用半小时的数。
 官方机器人认过的房间群照旧由它在群里发，不占这个数。发得慢，所以在后台慢慢跑（claim / run / progress / last）。"""
 import asyncio
 from contextvars import ContextVar
@@ -71,6 +72,15 @@ def peers():
                     ids.add(("qq", str(account)))
             identities[bot] = ids
     return {bid} | {b for b in bots if identities[b] & identities.get(bid, set())}
+
+
+def claim_tick(used: set) -> bool:
+    """同一轮遍历所有季度，共用小号的官骰只占一次。"""
+    bots = peers()
+    if used.intersection(bots):
+        return False
+    used.update(bots)
+    return True
 
 
 def local_limit():

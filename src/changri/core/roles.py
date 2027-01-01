@@ -264,6 +264,17 @@ def list_groups(role_id: int) -> list:
         ).fetchall()
 
 
+def shared_label(g) -> str:
+    """几个 NPC 共用一个个人群时，发给其中一个的消息开头写「给「阿姨」」：@ 只看得出是谁扮的，看不出是给哪个 NPC 的。
+    g：role_groups 的一行。群里只绑了一个角色返回空串（玩家一人一群，永远不写）。"""
+    if not g["group_openid"]:
+        return ""
+    with get_conn() as conn:
+        r = conn.execute("SELECT r.name FROM roles r WHERE r.id=? AND EXISTS(SELECT 1 FROM role_groups o WHERE o.bot_id=? AND o.group_openid=? AND o.role_id!=r.id)",
+                         (g["role_id"], g["bot_id"], g["group_openid"])).fetchone()
+    return f"给「{r['name']}」" if r else ""
+
+
 def _new_code(conn, role_id: int, kind: str, slot_id, ttl: int) -> str:
     code = f"{secrets.randbelow(10**6):06d}"
     while conn.execute("SELECT 1 FROM bind_codes WHERE code=?", (code,)).fetchone():

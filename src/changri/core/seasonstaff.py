@@ -54,12 +54,55 @@ def receipt():
     return nullcontext()
 
 
-def split_name(raw, name):
-    """只认完整名字，剩下的是原指令的参数。"""
-    value = raw.strip()
-    if not name or not value.startswith(name):
-        return None
-    tail = value[len(name):]
-    if tail and not tail[0].isspace():
-        return None
-    return tail.strip()
+def names():
+    """这个群所在的季度现在能用哪个名字：进行中的；没有就是结束没收尾的；再没有就是预订的（可能好几个）。"""
+    if row := season.running():
+        return [row["name"]]
+    if season.phase() == "ended" and (row := season.latest_ended()):
+        return [row["name"]]
+    return [r["name"] for r in season.booked()]
+
+
+def waiting():
+    """还没收尾的季度名。只有一个时，指令不用写季度名。"""
+    if not enabled():
+        return []
+    from . import seasonroute, seasonstore
+    return seasonroute.unfinished(seasonstore.list_keys())
+
+
+def suffix():
+    """给人看的指令后面要不要带季度名：有好几个季度没收尾时是「 海边」，平时是空串。"""
+    mine = names() if len(waiting()) > 1 else []
+    return " " + mine[0] if mine else ""
+
+
+def check(command, raw, mine, keep=lambda parts: 0, *, example="", need=True, exact=False):
+    """核对指令里的季度名，返回（去掉季度名以后的内容, 不能执行的原因）。没有默认季度（作者 2026-12-31 定）：
+    还有别的季度没收尾，没写季度名就不执行，回一句能照抄的。
+    mine 是这个群能写的季度名；keep 数出开头有几段是指令自己要的内容，多出来的多半是写错的季度名；
+    example 是没写内容时拿来举例的；exact 的指令（结束、开关自动天数）后面除了季度名不能有别的。"""
+    from . import seasonroute, seasonstore
+    raw = seasonroute.strip_at(raw)
+    if not enabled():
+        rest, _ = seasonroute.split_season(raw, mine)
+        return (rest or raw.strip() if example == "阿姨" else rest), ""
+    stores = seasonroute.all_names(seasonstore.list_keys())
+    rest, name = seasonroute.split_season(raw, [n for s in stores for n in s])
+    if name and not rest and example == "阿姨":            # 「创建NPC 海边」：只写了一个词，那是 NPC 的名字
+        rest, name = name, ""
+    if name and name not in mine:
+        here = f"这个群属于「{mine[0]}」，在这里只能管「{mine[0]}」。" if mine else "这个群不归它管。"
+        return rest, f"没有执行：{here}要管「{name}」，请到它自己的后台群里发。"
+    parts, all_waiting = rest.split(), waiting()
+    good = parts[:keep(parts)]
+    odd = " ".join(parts[len(good):])
+    must = need and len(all_waiting) > 1 and bool(mine)
+    if exact and odd and name:
+        return rest, f"没有执行：多写了「{odd}」。请照着发一条消息：\n{command} {name}"
+    if name or not (must or (exact and odd)):
+        return rest, ""
+    listed = "、".join(all_waiting)
+    why = f"没有叫「{odd}」的季度（现在有：{listed}）" if odd else f"现在有 {len(all_waiting)} 个季度（{listed}），要写明是哪一个"
+    line = " ".join(x for x in (command, " ".join(good) or example, mine[0] if mine else "") if x)
+    return rest, f"没有执行：{why}。请照着发一条消息：\n{line}" + ("\n\n要管别的季度，请到它自己的后台群里发。" if len(all_waiting) > 1 else "")

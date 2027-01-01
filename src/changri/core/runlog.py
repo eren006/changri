@@ -1,7 +1,7 @@
 """运行记录：程序在内存里留着最近的运行记录（黑窗口里打印的那些），作者在监控后台点「要运行记录」时传过去，帮装的人排查问题。
 
 作者 2026-12-02 定：默认允许，后台「基础」设置里「允许作者调取运行记录」能关；关掉「匿名使用情况上报」也一起关（收不到作者的要求）。
-什么时候传：作者点了以后，这台机器下次上报使用情况（每小时一次）时从回复里知道，就传一份；装的人也可以在后台总览点「马上发给作者」。
+什么时候传：作者点了以后，这台机器每 30 秒单独检查一次，也保留每小时上报使用情况时从回复里得知的旧方式，就传一份；装的人也可以在后台总览点「马上发给作者」。
 
 传之前在本机先处理好，不是传上去再删：
   - 不带聊天内容：只留长日bot 自己写的记录（它自己不记玩家说的话）、定时任务，和所有程序的警告 / 报错；
@@ -30,6 +30,7 @@ SEND_GAP = 600                     # 10 分钟内最多传一次（作者那边�
 _buf: collections.deque = collections.deque(maxlen=KEEP)
 _lock = threading.Lock()
 _last_send = [0.0]
+_send_lock = threading.Lock()
 _installed = [False]
 
 _DIGITS = re.compile(r"(?<![\dA-Za-z])\d{6,}(?![\dA-Za-z])")
@@ -70,6 +71,8 @@ def keep(name: str, level: int, text: str) -> bool:
         return True
     if name.startswith("changri"):
         return True
+    if name.startswith("apscheduler") and "_runlog_check" in text:
+        return False  # 不让每半分钟的普通轮询记录挤掉真正要看的故障。警告和错误仍保留。
     if name.startswith(("apscheduler", "uvicorn")):
         return True
     if name.startswith("nonebot"):
@@ -134,7 +137,15 @@ def sent_at() -> int:
 
 def send(asked_by: str = "author", url: str = DEFAULT_URL, now: float | None = None) -> tuple[bool, str]:
     """把现在内存里的记录传给作者。返回（成没成，给装的人看的一句话）。"""
-    now = now or time.time()
+    if not _send_lock.acquire(blocking=False):
+        return False, "正在上传运行记录，请稍后再试。"
+    try:
+        return _send(asked_by, url, now or time.time())
+    finally:
+        _send_lock.release()
+
+
+def _send(asked_by, url, now):
     if not allowed():
         return False, "「允许作者调取运行记录」关着（或者「匿名使用情况上报」关着），没有传。"
     if now - _last_send[0] < SEND_GAP:
@@ -163,3 +174,63 @@ def send(asked_by: str = "author", url: str = DEFAULT_URL, now: float | None = N
 
 def send_later(asked_by: str = "author") -> None:
     threading.Thread(target=send, args=(asked_by,), name="runlog-send", daemon=True).start()
+
+
+class RequestCheck:
+    """整台机器共用一个检查任务。失败只记请求时间，不另外保留日志副本。"""
+
+    def __init__(self):
+        self.next_try = 0
+        self.delay = 30
+        self.failed = None
+        self.retry_upload = 0
+        self.upload_delay = 30
+
+    def tick(self):
+        from . import updater
+        if updater.offline() or time.monotonic() < self.next_try:
+            return
+        try:
+            self._check()
+        except Exception:
+            # 网络不通或监控后台尚未升级。每分钟、两分钟……最长五分钟。
+            self.delay = min(self.delay * 2, 300)
+            self.next_try = time.monotonic() + self.delay
+        else:
+            self.delay = 30
+            self.next_try = 0
+
+    def _check(self):
+        from . import usage
+        if not allowed():
+            self.failed = None
+            return
+        body = {"install": usage.install_id()}
+        if self.failed:
+            body["failed"] = self.failed
+        if time.time() - _last_send[0] < SEND_GAP:
+            body["waiting"] = True
+        req = urllib.request.Request(DEFAULT_URL + "?check=1", data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json", "User-Agent": "changri-bot"})
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            reply = json.loads(resp.read(512))
+            if resp.status != 200 or not isinstance(reply, dict) or reply.get("ok") is not True:
+                raise ValueError("检查运行记录请求失败")
+        asked = reply.get("asked")
+        if reply.get("want_log") is not True or self.failed != asked:
+            self.failed = None
+            self.retry_upload = 0
+            self.upload_delay = 30
+        if (reply.get("want_log") is not True or type(asked) is not int or asked <= 0
+                or body.get("waiting") or _send_lock.locked() or time.monotonic() < self.retry_upload):
+            return
+        # 上传入口再查授权、脱敏和间隔；不接受远程指定地址或其他操作。
+        if not send("author")[0] and time.time() - _last_send[0] >= SEND_GAP:
+            self.failed = asked
+            self.upload_delay = min(300, self.upload_delay * 2)
+            self.retry_upload = time.monotonic() + self.upload_delay
+        else:
+            self.failed = None
+
+
+request_check = RequestCheck()

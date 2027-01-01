@@ -1,6 +1,8 @@
 """数据库备份与恢复：全局库 + 每个机器人的原库和新增季度库。用 SQLite 的在线备份，程序开着也能拷出一致的副本。"""
 from __future__ import annotations
 
+from contextlib import closing
+import hashlib
 import json
 import re
 import shutil
@@ -40,6 +42,76 @@ def _check(path: Path) -> None:
         conn.close()
 
 
+def _sheets(root: Path, files: list[Path]):
+    """只接受每份数据库自身引用的图片，不按备份清单里的任意路径读写。"""
+    for db in files:
+        with closing(sqlite3.connect(db.resolve().as_uri() + "?mode=ro", uri=True)) as c:
+            if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='sheet_images'").fetchone():
+                continue
+            for name, in c.execute("SELECT DISTINCT filename FROM sheet_images"):
+                if not re.fullmatch(r"\d{1,9}_(gongzhi|erbiao)_\d{1,2}_\d{9,12}\.(jpg|png)", name or ""):
+                    raise ValueError("公知或二表的图片名称异常，请先检查原图。")
+                yield db.relative_to(root).parent / "sheets" / name
+
+
+def _picture(root, rel):
+    path = root / rel
+    if path.resolve() != root.resolve() / rel:
+        raise ValueError("公知或二表的图片位置异常，请检查季度目录。")
+    return path
+
+
+def _digest(path):
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def _save_sheets(data, dest):
+    hashes = {}
+    for rel in _sheets(dest, databases(dest)):
+        src, target = _picture(data, rel), _picture(dest, rel)
+        if not src.is_file() or not src.stat().st_size:
+            raise ValueError("公知或二表缺少图片，备份未完成。请先找回原图。")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, target)
+        hashes[rel.as_posix()] = _digest(target)
+        if hashes[rel.as_posix()] != _digest(src):
+            raise ValueError("备份期间图片发生了变化，请暂停提交后重新备份。")
+    if hashes:
+        (dest / "sheets.json").write_text(json.dumps(hashes), encoding="utf-8")
+
+
+def _restore_sheets(src, data, files, stage):
+    manifest = src / "sheets.json"
+    hashes = json.loads(manifest.read_text(encoding="utf-8")) if manifest.exists() else None
+    refs = set(_sheets(src, files))
+    if hashes is not None and set(hashes) != {r.as_posix() for r in refs}:
+        raise ValueError("图片清单与季度资料不一致，请改用完整备份。")
+    pending = []
+    for rel in refs:
+        old, target = _picture(src, rel), _picture(data, rel)
+        if hashes is None and not old.exists() and target.is_file():
+            continue  # 旧版只备份数据库，原地回退保留现有文件。
+        if not old.is_file() or not old.stat().st_size:
+            raise ValueError("备份缺少公知或二表图片，请先找回原图。")
+        expected = hashes[rel.as_posix()] if hashes is not None else _digest(old)
+        if _digest(old) != expected:
+            raise ValueError("备份图片已损坏，请改用完整备份。")
+        if target.exists():
+            if _digest(target) != expected:
+                raise ValueError("现有图片和备份同名但内容不同，已停止恢复。请先保留两份图片。")
+            continue
+        copy = stage / rel
+        copy.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(old, copy)
+        if _digest(copy) != expected:
+            raise ValueError("图片没有复制完整，请检查剩余空间后重试。")
+        pending.append((copy, target))
+    for copy, target in pending:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        copy.rename(target)
+
+
 def snapshot(dest: Path, data_dir: Path = DATA_DIR) -> Path:
     """把所有数据库拷到 dest/（保持相对路径），再带上 config.toml 和密钥。返回 dest。"""
     dest.mkdir(parents=True, exist_ok=True)
@@ -56,6 +128,7 @@ def snapshot(dest: Path, data_dir: Path = DATA_DIR) -> Path:
         finally:
             out.close()
             src.close()
+    _save_sheets(data_dir, dest)
     for name in ("config.toml", ".secret_key"):
         if (data_dir / name).exists():
             shutil.copy2(data_dir / name, dest / name)
@@ -73,25 +146,19 @@ def restore(src: Path, data_dir: Path = DATA_DIR) -> None:
     if manifest.exists() or any(p.parent.parent.name == "seasons" for p in files):
         if not manifest.exists() or json.loads(manifest.read_text(encoding="utf-8")) != _inventory(src, files):
             raise ValueError("这份备份缺少季度数据，请改用另一份完整备份。")
-        # 先在独立目录复制并检查全部文件，避免后面的季度损坏时已覆盖原季度。
-        data_dir.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(dir=data_dir) as tmp:
-            stage = Path(tmp)
-            for db in files:
-                copy = stage / db.relative_to(src)
-                copy.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(db, copy)
-                _check(copy)
-            for db in files:
-                rel = db.relative_to(src)
-                _install(stage / rel, data_dir / rel)
-        return
-    for db in files:
-        target = data_dir / db.relative_to(src)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        tmp = target.with_name(target.name + ".restore")
-        shutil.copyfile(db, tmp)
-        _install(tmp, target)
+    # 所有季度和引用的图片都通过检查后，才开始替换数据库。
+    data_dir.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=data_dir) as tmp:
+        stage = Path(tmp)
+        for db in files:
+            copy = stage / db.relative_to(src)
+            copy.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(db, copy)
+            _check(copy)
+        _restore_sheets(src, data_dir, files, stage)
+        for db in files:
+            rel = db.relative_to(src)
+            _install(stage / rel, data_dir / rel)
 
 
 def _install(tmp: Path, target: Path) -> None:

@@ -141,9 +141,13 @@ async def _(bot: Bot, event: GroupMessageCreateEvent):
     if not admins.is_admin(_bid(), _sender(event)):
         await deliver_cmd.finish(_admin_only("统一送心动信"))
     res = await lovemail.deliver_all(_send_fn(), get_announce())
+    if res.get("busy"):
+        await deliver_cmd.finish("本季度正在派送心动信，请稍后查看结果。")
     if res["empty"]:
         await deliver_cmd.finish("🕊️ 此时的邮局静悄悄的，还没有待投递的心意。")
-    await deliver_cmd.finish(f"✅ 派送完成：成功 {res['success']} 封，失败 {res['fail']} 封（失败的留在信池里）。")
+    from changri.core.announce import get_backstage
+    detail = lovemail.drop_note(res) if get_backstage() == (_bid(), event.group_openid) else ""
+    await deliver_cmd.finish(f"✅ 派送完成：成功 {res['success']} 封，失败 {res['fail']} 封（失败的留在信池里）。" + detail)
 
 
 limit_cmd = _cmd("设置信箱上限")

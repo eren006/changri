@@ -13,6 +13,18 @@ def register(app, login_required):
     @app.route("/qqlink")
     @login_required
     def qqlink_page():
+        """小号连接和群号组各季共用，存在原季度那份数据里：到那边取数，回到选好的季度再出页面，菜单、标题才不会换成别的季度。"""
+        from changri.core import seasonpool
+        with seasonpool.root():
+            data = _shared()
+        pins = seasonpool.assignments()[0] if seasonpool.active() else {}
+        me = seasonpool.seasonwork.current_key() if pins else ""
+        data["sets"].sort(key=lambda x: 1 if x["name"] not in pins else 0 if pins[x["name"]] == me else 2)     # 这一季专用的、共用的、别的季度专用的
+        data["free_name"] = get_config("qqlink_free_name", qqpool_core.FREE_NAME_DEFAULT)                     # 空闲群名每季各设各的
+        return render_template("qqlink.html", binds=roles_core.qq_bindings(), role_names=[r["name"] for r in roles_core.list_all()],
+                               trpg_binds=qqpool_core.trpg_bindings(), **data)
+
+    def _shared() -> dict:
         from changri.core.db import current_bot
         qqpool_core.ensure_links()
         st = qqmanager_core.status(current_bot())
@@ -41,15 +53,14 @@ def register(app, login_required):
         presets = list(qqpool_core.ROOM_NAME_PRESETS)
         from changri.core import joinapprove, outage, roomnames
         view = request.args.get("view") or ("settings" if link_rows else "guide")     # 还没连过小号：先看教程（连上以后表单提交回来留在设置）
-        return render_template("qqlink.html", view=view, fallback_missing=outage.ready(), fallback_active=outage.active(), join_on=joinapprove.enabled(),
-                               fb_on=outage.enabled(), backfill_on=get_config("qq_backfill_enabled", "1") == "1",
-                               alert_min=max(1, get_int("qqlink_alert_secs", qqmanager_core.ALERT_AFTER) // 60), conf=qqpool_core.conf(), pool=[g for g in qqpool_core.list_groups() if g["kind"] != "room"], kinds=qqpool_core.KINDS,
-                               st=st, link_rows=link_rows, multi=multi, has_token=bool(get_config("qqlink_token", "")), skip="\n".join(sorted(qqpool_core.skip_users())),
-                               tpl=tpl, presets=presets, is_preset=tpl in {t for t, _ in qqpool_core.ROOM_NAME_PRESETS},
-                               preview=qqpool_core.room_name(sample, ["小明", "小红"], tpl), free_name=get_config("qqlink_free_name", qqpool_core.FREE_NAME_DEFAULT),
-                               sets=sets, owed=roomnames.owed(), live=live, live_err=live_err, in_sets=in_sets, names=names, held=qqpool_core.held_by_other_bots(),
-                               auth="\n".join(sorted(qqpool_core.auth_qqs())),
-                               binds=roles_core.qq_bindings(), role_names=[r["name"] for r in roles_core.list_all()], trpg_binds=qqpool_core.trpg_bindings())
+        return dict(view=view, fallback_missing=outage.ready(), fallback_active=outage.any_active(), join_on=joinapprove.enabled(),
+                    fb_on=outage.enabled(), backfill_on=get_config("qq_backfill_enabled", "1") == "1",
+                    alert_min=max(1, get_int("qqlink_alert_secs", qqmanager_core.ALERT_AFTER) // 60), conf=qqpool_core.conf(), pool=[g for g in qqpool_core.list_groups() if g["kind"] != "room"], kinds=qqpool_core.KINDS,
+                    st=st, link_rows=link_rows, multi=multi, has_token=bool(get_config("qqlink_token", "")), skip="\n".join(sorted(qqpool_core.skip_users())),
+                    tpl=tpl, presets=presets, is_preset=tpl in {t for t, _ in qqpool_core.ROOM_NAME_PRESETS},
+                    preview=qqpool_core.room_name(sample, ["小明", "小红"], tpl),
+                    sets=sets, owed=roomnames.owed(), live=live, live_err=live_err, in_sets=in_sets, names=names, held=qqpool_core.held_by_other_bots(),
+                    auth="\n".join(sorted(qqpool_core.auth_qqs())))
 
     @app.post("/qqlink/sets/add")
     @login_required

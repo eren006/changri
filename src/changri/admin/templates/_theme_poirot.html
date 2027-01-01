@@ -48,7 +48,7 @@
 :root[data-theme="poirot"] main:has(.godhead)::after{display:none}
 @media (max-width:860px){:root[data-theme="poirot"] main .godhead h1::before{display:none}}
 /* 每一段之间：1920 年代的双线 */
-:root[data-theme="poirot"] main section:not(:first-of-type){border-top:3px double color-mix(in srgb,var(--po-brass) 60%,transparent)}
+:root[data-theme="poirot"] main section:not(:first-of-type){padding-top:32px;border-top:3px double color-mix(in srgb,var(--po-brass) 60%,transparent)}
 /* ---- 线索板：框和卡片是钉在板上的纸片（方一点的角、纸的影子）。图钉、回形针、红线、小证物由下面的 js() 画在一层上面，
    只占框的角和右边页边的空白，不改任何尺寸 ---- */
 :root[data-theme="poirot"] main :is(.card,.ext,.callout,.form,.hub a,.mn-card,.rule,.tester,.pg,.rc-box,details.fold,.ev,.nowcard,.grp,.steps>li,.na-copy,.stat){box-shadow:0 1px 0 rgb(60 45 15 / .10),0 7px 12px -7px rgb(40 28 8 / .38)}

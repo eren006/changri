@@ -282,6 +282,29 @@ class NpcSharedGroup(Base):
         self.assertTrue(ok)
         self.assertEqual(sent[0][0], "NPCG")
         self.assertIn("MB", sent[0][1])                                             # @ 的是扮「狗」的那个人，不是同群的「猫」
+        self.assertIn("}}给「狗」\n📩", sent[0][1])                                    # 共用的群：@ 后面写清是给哪个 NPC 的
+
+    def test_label_only_when_shared(self):
+        from changri.core import entrance, messaging, textutil
+        sent = []
+
+        async def send(bot, grp, text, buttons=None, md=""):
+            sent.append((text, md)); return "id"
+        send.buttons_ok = True
+        push = lambda n, t, md="": asyncio.run(messaging.push_to_role(roles.get_role_by_name(n)["id"], t, send, md=md))     # noqa: E731
+        roles.consume_bind_code(self._code("猫"), "B", "NPCG", "MA")
+        push("猫", "你好", "**你好**"); push("甲", "你好")
+        self.assertFalse([x for x in sent if "给「" in x[0] + x[1]])                  # 自己一个群的 NPC、玩家：不写
+        roles.consume_bind_code(self._code("狗"), "B", "NPCG", "MB")
+        sent.clear()
+        push("猫", "你好", "**你好**")
+        self.assertIn("给「猫」\n你好", sent[0][0])
+        self.assertTrue(sent[0][1].startswith("**给「猫」**\n\n**你好**"))
+        push("狗", textutil.ReviewText("一\n二", (1,), 3))
+        self.assertEqual(sent[1][0].count("\n"), 1)                                  # 复盘按行号认角色名：不能多一行
+        self.assertEqual(sent[1][0].speakers, (1,))
+        asyncio.run(entrance.notify_at(roles.get_role_by_name("狗")["id"], "狗", "轮到你了", send))
+        self.assertIn("}}给「狗」\n轮到你了", sent[2][0])
 
 
 class Pages(Base):

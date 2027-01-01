@@ -3,11 +3,21 @@
 {% block body %}
 {% import "_rpg_icons.html" as ic %}
 {% macro cancel() %}<button class="btn ghost" type="button" onclick="this.closest('details').open=false">取消</button>{% endmacro %}
+<style>
+.ui .gp{background:var(--surface);border:1px solid var(--card-line);border-radius:var(--r-card);box-shadow:var(--shadow-sm);padding:16px 24px;margin:0 0 16px}
+.ui .gp .sec-head{margin:0 0 4px}
+.ui .gp h3{margin:0;font-size:16px;line-height:24px}
+.ui .gp .rowlist{background:none;border:0;box-shadow:none;padding:0}
+.ui .gp-acts{justify-content:flex-start;align-items:center;margin-top:12px}
+.ui .gp-acts>form{margin:0 0 0 auto}
+.ui .gp-acts .form{background:var(--paper);box-shadow:none}
+@media (max-width:720px){.ui .gp{padding:12px 16px}}
+</style>
 <h1>抽取池</h1>
 <p class="lede">池子里放物品库里的物品（先到「物品与商城」建好），池子有两种：<b>权重池</b>抽不完，每件奖品直接填概率（%），加起来最好正好 100%，不到或超过就按比例算，同一件可以加好几份；<b>数量池</b>按份数放，每一份被抽中的机会一样，抽走一份少一份，抽完就没了，可以随时补。池子可以设「N 抽保底」：连续 N-1 次没出稀有，第 N 次一定从稀有里出。玩家发「抽取」消耗抽取次数，次数在下面「发放」，也会显示在角色卡上。群里管理员也能「发放抽取 角色名 次数」。发放时池子选「通用次数」，玩家拿到的次数哪个池子都能抽，想抽哪个抽哪个（抽的时候先用池子自己的次数，不够再用通用的）。{% if npc_on %}现在 NPC 也能参加抽取。{% else %}NPC 默认不参加抽取；想让 NPC 也能抽，到「功能」里抽取池卡片的「进入设置」，打开「NPC 也能参加抽取」。{% endif %}</p>
 
 <section>
-  <div class="sec-head keep"><h2>池子<span class="n">{{ pools|length }} 个</span></h2>
+  <div class="sec-head keep"><span class="n">{{ pools|length }} 个池子</span>
     <span class="btns"><details class="panel"><summary class="btn">{{ ic.plus() }}新建池子</summary>
       <form class="form" method="post" action="{{ url_for('gacha_pool_save') }}">{{ csrf() }}
         <div class="fields">
@@ -27,8 +37,8 @@
           <div class="actions"><button class="btn" type="submit">发放</button>{{ cancel() }}</div></form></details>
     </span></div>
   {% for p in pools %}
-  <details class="panel" open style="margin-bottom:12px">
-    <summary><b>{{ p.id }}. {{ p.name }}</b>{% if not p.enabled %} <span class="chip">已停用</span>{% endif %} <span class="tag">{% if p.mode == 'stock' %}数量池 · 还剩 {{ p.stock_left }} 份{% else %}权重池 · {{ p.prizes|length }} 种奖品{% endif %}{% if p.pity_n %} · {{ p.pity_n }} 抽保底{% endif %}</span></summary>
+  <article class="gp">
+    <div class="sec-head keep"><h3>{{ p.id }}. {{ p.name }}{% if not p.enabled %} <span class="chip">已停用</span>{% endif %} <span class="n">{% if p.mode == 'stock' %}数量池 · 还剩 {{ p.stock_left }} 份{% else %}权重池 · {{ p.prizes|length }} 种奖品{% endif %}{% if p.pity_n %} · {{ p.pity_n }} 抽保底{% endif %}</span></h3></div>
     {% if p.prizes and p.mode != 'stock' %}<p class="muted" style="margin:4px 0">{% if (p.pct_sum - 100)|abs < 0.01 %}这个池子的概率加起来正好 100%。{% else %}<b>这个池子的概率加起来是 {{ '%g'|format(p.pct_sum) }}%，{{ '没到' if p.pct_sum < 100 else '超过了' }} 100%。</b>抽的时候会按比例算，每行的「实际约」才是真正抽中的机会；想要准确，就把它们改到加起来正好 100%。{% endif %}</p>{% endif %}
     {% if p.prizes %}<div class="rowlist">{% for z in p.prizes %}
       {% if p.mode == 'stock' %}
@@ -39,6 +49,7 @@
       <div class="row"><div class="nm"><b>{{ '✨ ' if z.rare }}{{ z.name }} ×{{ z.n }}</b><div class="muted">概率 {{ '%g'|format(z.weight) }}%{% if (p.pct_sum - 100)|abs >= 0.01 %} · 实际约 {{ '%.2f'|format(z.real) if z.real < 1 else '%.1f'|format(z.real) }}%{% endif %}{% if z.rare %} · 稀有{% endif %}</div></div>
         <div class="acts"><form method="post" action="{{ url_for('gacha_prize_weight', prize_id=z.id) }}" style="display:flex;gap:8px;align-items:center">{{ csrf() }}<input name="weight" type="number" min="0.01" max="100" step="0.01" value="{{ '%g'|format(z.weight) }}" aria-label="概率" style="width:5.5em">%<button class="linkbtn">改概率</button></form><form method="post" action="{{ url_for('gacha_prize_delete', prize_id=z.id) }}">{{ csrf() }}<button class="linkbtn">移除</button></form></div></div>{% endif %}{% endfor %}</div>
     {% else %}<p class="empty">还没有奖品。</p>{% endif %}
+    <div class="btns gp-acts"><details class="panel"><summary class="btn soft">{{ ic.plus() }}{{ '放奖品进去' if p.mode == 'stock' else '加奖品' }}</summary>
     <form class="form" method="post" action="{{ url_for('gacha_prize_add') }}">{{ csrf() }}<input type="hidden" name="pool_id" value="{{ p.id }}">
       <div class="fields">
         <div><label for="pi{{ p.id }}">奖品</label><select id="pi{{ p.id }}" name="item">{% for x in items %}<option value="{{ x.code }}">{{ x.name }}</option>{% endfor %}</select></div>
@@ -48,9 +59,10 @@
         <div><label for="pz{{ p.id }}">抽中一次给几个</label><input id="pz{{ p.id }}" name="n" type="number" min="1" value="1"></div>
         <div><label for="pw{{ p.id }}">概率（%）</label><input id="pw{{ p.id }}" name="weight" type="number" min="0.01" max="100" step="0.01" value="10"></div>
         {% endif %}
-        <div><label><input type="checkbox" name="rare" value="1"> 稀有（保底从这些里出）</label></div>
+        <div><label class="check"><span class="sw"><input type="checkbox" name="rare" value="1"><i></i></span>稀有（保底从这些里出）</label></div>
       </div>
-      <div class="actions"><button class="btn" type="submit">{{ '放进池子' if p.mode == 'stock' else '加入奖品' }}</button></div></form>
+      <div class="actions"><button class="btn" type="submit">{{ '放进池子' if p.mode == 'stock' else '加入奖品' }}</button>{{ cancel() }}</div></form></details>
+    <details class="panel"><summary class="btn ghost">{{ ic.sliders() }}池子设置</summary>
     <form class="form" method="post" action="{{ url_for('gacha_pool_save') }}">{{ csrf() }}<input type="hidden" name="pool_id" value="{{ p.id }}">
       <div class="fields">
         <div><label for="en{{ p.id }}">池子名</label><input id="en{{ p.id }}" name="name" maxlength="20" value="{{ p.name }}" required></div>
@@ -59,9 +71,9 @@
         <div><label for="ep{{ p.id }}">保底（0 = 没有）</label><input id="ep{{ p.id }}" name="pity_n" type="number" min="0" value="{{ p.pity_n }}"></div>
         <div><label for="ee{{ p.id }}">状态</label><select id="ee{{ p.id }}" name="enabled"><option value="1" {{ 'selected' if p.enabled }}>开放</option><option value="0" {{ 'selected' if not p.enabled }}>停用</option></select></div>
       </div>
-      <div class="actions"><button class="btn ghost" type="submit">保存池子设置</button></div></form>
-    <form method="post" action="{{ url_for('gacha_pool_delete', pool_id=p.id) }}" onsubmit="return confirm('删除这个池子？玩家在里面的次数和保底进度也会清掉。')">{{ csrf() }}<button class="btn ghost danger" type="submit">删除池子</button></form>
-  </details>
+      <div class="actions"><button class="btn" type="submit">保存池子设置</button>{{ cancel() }}</div></form></details>
+    <form method="post" action="{{ url_for('gacha_pool_delete', pool_id=p.id) }}" onsubmit="return confirm('删除这个池子？玩家在里面的次数和保底进度也会清掉。')">{{ csrf() }}<button class="linkbtn">删除池子</button></form></div>
+  </article>
   {% else %}<p class="empty">还没有池子。点「新建池子」。</p>{% endfor %}
 </section>
 

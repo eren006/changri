@@ -4,7 +4,7 @@
 <p class="lede">恋综、跑团之外的第三种群模式：没有季度和时间线，玩家注册后交字数换货币，有属性面板、背包、商城。可以建好几个，彼此不相通。</p>
 
 <section>
-  <div class="sec-head"><h2>我的长期群<span class="n">{{ lt_groups|length }}</span></h2>
+  <div class="sec-head"><span class="n">{{ lt_groups|length }} 个长期群</span>
     <details class="panel"><summary class="btn sm">新建</summary>
       <form class="inline" method="post" action="{{ url_for('longterm_new') }}" style="margin-top:8px">{{ csrf() }}
         <label>名字<input type="text" name="name" required maxlength="16" placeholder="春日长期群" style="width:200px"></label><button class="btn sm">建好</button></form>

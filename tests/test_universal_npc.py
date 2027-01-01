@@ -93,7 +93,7 @@ class UniversalNpc(unittest.TestCase):
         self.say("门开了。", ts=1700000200)
         self.say("（吃饭去）", ts=1700000300)
         t = roomlog.review_text(self.rid)
-        self.assertIn("神秘快递员：开门。\n旁白：门开了。", t)
+        self.assertIn("神秘快递员\n开门。\n\n旁白\n门开了。", t)
         self.assertNotIn("吃饭", t)
         self.assertIn("神秘快递员", str(recapmd.parts(self.rid)))
         r = roomlog.backfill_quoted(self.rid, [{"nickname": "x", "text": "神秘快递员：开门。（等等）"}, {"nickname": "x", "text": "门开了。"}])

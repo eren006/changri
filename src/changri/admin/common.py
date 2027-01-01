@@ -16,7 +16,7 @@ from changri.core import admins as admins_core, lovemail as lovemail_core, relat
 from changri.core.announce import get_announce
 from changri.core import forum as forum_core, sheets as sheets_core, rewards as rewards_core, godmode as god_core, msgimages as msgimages_core, npc as npc_core, alarm as alarm_core, roomnotify as roomnotify_core, arclen as arclen_core, imagemgr as imagemgr_core, gifts as gifts_core
 from changri.core.lockstore import FailStore
-from changri.core import autoreply as autoreply_core, botconf, qqmanager as qqmanager_core, qqpool as qqpool_core, loopbridge, netcheck, setupcode, phonecodes, extensions as ext_core, sighting as sighting_core, pool as pool_core, rooms as rooms_core, rpg as rpg_core, season as season_core, trpg as trpg_core, trpglog as trpglog_core, trpgrender as trpgrender_core, trpgexport as trpgexport_core, trpgimport as trpgimport_core, updater
+from changri.core import autoreply as autoreply_core, botconf, qqmanager as qqmanager_core, qqpool as qqpool_core, loopbridge, netcheck, setupcode, phonecodes, extensions as ext_core, sighting as sighting_core, pool as pool_core, rooms as rooms_core, rpg as rpg_core, season as season_core, seasonstaff, trpg as trpg_core, trpglog as trpglog_core, trpgrender as trpgrender_core, trpgexport as trpgexport_core, trpgimport as trpgimport_core, updater
 from changri.core.botconf import configured_bot_ids
 from changri.core import collect as collect_core
 from changri.core import precall as precall_core
@@ -121,8 +121,8 @@ SECTIONS = [
         "date_open_cap": ("每人最多同时有几个没结束的私约和心愿（加起来算；自己挂着没人摘的心愿也算。到了上限就不能发私约、被别人约私约、挂心愿、摘心愿、申请加入私约 / 心愿；官约不限。0 = 不限）", "0"),
         "room_expire_enabled": ("到时间强制结群（1 开 / 0 关；开了以后，房间开满下面的「结戏限时」会自动结束，群放回备用群池）", "0"),
         "room_expire_hours": ("结戏限时（小时，从房间开始算；要打开上面的「到时间强制结群」才生效）", "24"),
-        "room_expire_warn_hours": ("结戏前提醒（小时，到时间前这么久在房间群里 @ 所有参与者，告诉大家可以收尾了；0 = 不提醒）", "4"),
-        "room_notify_max": ("一键通知：半小时内最多让 QQ 号往几个房间群发话（超过了 QQ 号就不发，改由机器人在玩家的个人群提醒，一人一条，免得 QQ 号被当成刷屏；0 = 一律改到个人群）", "5"),
+        "room_expire_warn_hours": ("结戏前提醒（小时，到时间前这么久在房间群里 @ 所有参与者，告诉大家可以收尾了；同时到点的房间太多时改到个人群提醒；0 = 不提醒）", "4"),
+        "room_notify_max": ("一键通知和结戏前提醒：半小时内最多让 QQ 号往几个房间群发话（两样加起来算；超过了 QQ 号就不发，改由机器人在玩家的个人群提醒，一人一条，免得 QQ 号被当成刷屏；0 = 一律改到个人群）", "5"),
         "bind_nag": ("催没绑 QQ 的玩家（1 开 / 0 关；只在连了 QQ 小号时生效：没绑的人在个人群里用机器人时，回复后面补一句提醒，每人每天最多一次；每天到点在个人群 @ 一次，催满下面的天数就不再 @。提醒里写明不绑的话房间群里说话不算到场、复盘记不到）", "1"),
         "bind_nag_days": ("没绑 QQ 的人每天定时 @ 最多催几天（0 = 不定时 @，只在回复后面提醒）", "3"),
         "bind_nag_hm": ("每天几点定时 @ 没绑 QQ 的人（写法 20:00）", "20:00"),
@@ -244,7 +244,7 @@ SECTIONS = [
         "lovemail_notice5": ("派送前 5 分钟在公告群提醒「邮差正在整理信箱」（1 开 / 0 关）", "1"),
         "lovemail_max_len": ("单封信最大字数", "500"),
         "lovemail_image_enabled": ("心动信可以附一张图（1 开 / 0 关；只附图不写字也行。派送时图跟在信件包后面发；曝光只公开文字，不公开图。存图前会去掉照片里的拍摄地点等信息。单张大小跟「短信」组的上限）", "0"),
-        "lovemail_expose": ("曝光开关（1 开 / 0 关）", "0"),
+        "lovemail_expose": ("掉落（曝光）开关：派送时按概率把信公开到群里，玩家说的「掉落」就是这个（1 开 / 0 关，默认关；设了戏群也要打开这里才会掉落）", "0"),
         "lovemail_expose_chance": ("曝光概率（%）", "10"),
         "lovemail_expose_target": ("曝光（掉落）的信发到哪个群（选的群没设时自动发另一个）", "stage"),
         "lovemail_hide_sender": ("曝光时落款实名还是匿名（匿名时写「来自「某人」」，不露信上的落款）", "0"),
@@ -253,9 +253,10 @@ SECTIONS = [
     }),
     ("跑团骰子", {
         "dice_enabled": ("跑团骰子开关（1 开 / 0 关）", "1"),
+        "dice_status": ("骰子卡片最上面显示角色状态（1 开 / 0 关；跑团群里掷骰，卡片第一行写着角色名和血量、理智这些数值，比如「林晚 | HP 8/11 | SAN 52/99」。只显示角色卡上录过的，用 /st 改数值后也会显示一行。要同时开着下面的「小卡片」。不会改 QQ 群名片）", "0"),
+        "dice_status_color": ("角色状态用彩色字（默认加粗。打开后如果群里出现奇怪的符号，请关掉这个开关）", "0"),
         "dice_default_rule": ("群里默认规则（coc、dnd 或 dg＝绿色三角洲，群里可以用「切换规则」单独改）", "coc"),
         "dice_card": ("检定结果发 Markdown 小卡片（1 开 / 0 关；QQ 没开 Markdown 权限时会自动退回文字，一小时后再试）", "1"),
-        "dice_status": ("跑团群的骰子卡片顶上显示角色状态（1 开 / 0 关；COC 显示 HP、SAN、MP，DND 显示 HP、AC，绿色三角洲显示 HP、意志力、SAN，只显示角色卡上录过的。要开着 Markdown 小卡片；/st 改数值后也会显示一行。不会改 QQ 群名片）", "0"),
     }),
     ("地点", {
         "place_system_enabled": ("只能使用预设地点约会（1 开 / 0 关；开了之后，约会、官约等的地点必须是「地点」页里建好的，需要钥匙的还要持有钥匙；关了随便填地点）", "0"),
@@ -430,8 +431,13 @@ def _unbound_todo(url_for) -> list[tuple]:
     nb = bindnag.unbound()
     if not nb:
         return []
-    return [("warn", f"有 {len(nb)} 个玩家还没绑 QQ", url_for("qqlink_page", view="settings") + "#binds",
+    return [("warn", f"有 {len(nb)} 个玩家还没绑 QQ", binds_url(url_for),
              bindnag.admin_hint(nb))]
+
+
+def binds_url(url_for) -> str:
+    """「去绑 QQ」去哪：几个季度并行时去这一季自己的绑定页，「QQ 小号与群号组」那页各季共用、只有主账号能开。"""
+    return url_for("season_bindings") if getattr(g, "multi", False) else url_for("qqlink_page", view="settings") + "#binds"
 
 
 def _dashboard() -> dict:
@@ -484,6 +490,11 @@ def _dashboard() -> dict:
         todo.insert(0, ("bad", "AppID / AppSecret 不对，机器人连不上 QQ", url_for("bots_page"),
                         f"{_fmt_ts(au['ts'])} QQ 拒绝了机器人登录。多半是 AppSecret 填错了，或者在 QQ 开放平台重置过；"
                         "到 QQ 开放平台核对后，在「机器人接入」页把 AppSecret 改成新的。改好以后机器人一连上，这条提醒就消失"))
+    from changri.core import diskwatch
+    disk = diskwatch.state()
+    if disk:                                            # 没有后台页面能处理，要做的全写在这里，不带链接
+        todo.insert(0, ("bad" if disk == "full" else "warn", diskwatch.title(disk), "",
+                        "\n".join([diskwatch.status_text() + diskwatch.what(disk), *(f"{i}. {x}" for i, x in enumerate(diskwatch.steps(), 1)), "腾够了这条提醒就消失"])))
     from changri.core import httpsproxy
     if httpsproxy.active() and not httpsproxy.cert_ok(httpsproxy.subject(), timeout=2):
         todo.append(("bad", "HTTPS 证书失效了", url_for("https_page"), "玩家的小手机网址是 https，现在打不开；多半是 80 端口被关了，证书续不上"))
@@ -491,7 +502,7 @@ def _dashboard() -> dict:
     todo += _season_todo(enabled)
     todo += _unbound_todo(url_for)
     if not announce:
-        todo.append(("warn", "还没设置公告群", url_for("admins_page"), "管理员在目标群里发「设为公告群」"))
+        todo.append(("warn", "还没设置公告群", url_for("admins_page"), f"管理员在目标群里发「设为公告群{seasonstaff.suffix()}」"))
     if not n_admins:
         todo.append(("warn", "还没有 QQ 管理员", url_for("admins_page"), "没有人能在群里用管理指令"))
     if n_undelivered:
@@ -505,7 +516,7 @@ def _dashboard() -> dict:
     if latest:
         todo.append(("warn", f"有新版本 {latest} 可以更新", url_for("update_page"), "到「更新」页点一下就行，会备份并自动重启"))
     # 房间群：池子里空着、而且所属 QQ 号连着的，才是现在能马上分给新房间的
-    pool_in = [g for g in pool_core.all_groups() if g["in_pool"]]
+    pool_in = pool_core.usable_groups()
     free = [g for g in pool_in if g["state"] == "free"]
     n_free = sum(1 for g in free if pool_core.link_ready(g))
     notes = [f"{len(free) - n_free} 个的 QQ 号没连上" if len(free) > n_free else "",
@@ -644,6 +655,50 @@ def combine_sentences(fields: list[dict]) -> list[dict]:
         if f["key"] in SENTENCES and f["kind"] == "bool":
             f = {**f, "kind": "sentence", "label": SENTENCES[f["key"]][0], "parts": sentence_parts(f["key"], by_key.get)}
         out.append(f)
+    return out
+
+
+# 设置框里项目太多的卡片按用途分组：第一组打开，其余收着，标题下面写着里面有什么。
+# 卡片 id → [(组名, 这一组的设置项)]；没写进来的（以后新加的）排在第一组，不会被藏起来。
+FIELD_GROUPS = {
+    "base": [
+        ("名称和常用", ("brand_name", "hello_text", "msgmon_enabled", "block_undo_hours", "require_prefix")),
+        ("自动发的提醒和小结", ("d0_hello", "collect_open_notice", "collect_staff_notice", "nightly_report", "nightly_report_hm", "season_report",
+                       "season_save_reminder", "season_poster_skin")),
+        ("数量公告", ("record_mode", "record_target", "record_digest_times", "announce_")),
+        ("消息的样子", ("long_as_image", "image_min_chars", "qq_buttons", "phone_card")),
+        ("联系作者", ("contact_qq", "error_report_url", "runlog_share", "usage_report", "season_share_qq")),
+    ],
+    "play": [
+        ("开放时间和次数", ("window_date", "min_minutes_", "limit_", "phone_open_cap", "date_open_cap")),
+        ("到时间怎么结束", ("room_expire_", "room_notify_max", "pool_auto_free")),
+        ("弧长和睡觉时间", ("arc_", "overdue_")),
+        ("催没绑 QQ 的玩家", ("bind_nag",)),
+        ("复盘", ("room_redo_similarity", "room_auto_review")),
+        ("论坛", ("window_forum",)),
+    ],
+    "relations": [
+        ("开关", ("gongzhi_enabled", "erbiao_enabled", "rel_enabled")),
+        ("截止和提醒", ("sheet_nag", "rel_confirm_nag", "rel_alert_hours")),
+        ("能写多少字、什么内容", ("gongzhi_text_only", "max_detail_", "max_rel_total_chars")),
+        ("每人能有几条线", ("rel_npc_free", "max_relationships_")),
+    ],
+}
+
+
+def group_fields(card_id: str, fields: list[dict]) -> list[dict]:
+    """按 FIELD_GROUPS 重新排，每组第一项带 grp（组名）和 grp_has（里面有哪几项，收着的时候也看得到）。"""
+    plan = FIELD_GROUPS.get(card_id)
+    if not plan or not fields:
+        return fields
+    rows = [[] for _ in plan]
+    for f in fields:
+        rows[next((i for i, (_, keys) in enumerate(plan) if f["key"].startswith(keys)), 0)].append({**f, "sub": ""})         # 有了组名，挂进来那一组的小标题就不用了
+    out = []
+    for (name, _), fs in zip(plan, rows):
+        if fs:
+            names = [f["label"].split("：")[-1] if f["label"].startswith("数量公告：") else re.split("[，：（]", f["label"])[0] for f in fs if not f.get("advanced")]
+            out += [{**fs[0], "grp": name, "grp_has": "、".join(names)}] + fs[1:]
     return out
 
 

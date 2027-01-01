@@ -19,6 +19,17 @@ class Timing(unittest.TestCase):
             clock.return_value += 3600
             self.assertFalse(timing.summary())
 
+    def test_route_summary_omits_message_and_error_details(self):
+        from changri.core import seasonroute, seasonstore
+        with patch.object(seasonstore, "routing_paths", side_effect=FileNotFoundError("私密路径")):
+            with self.assertRaises(FileNotFoundError):
+                seasonroute.resolve("群标识", "私密内容", ["季度标识"])
+        text = str(timing.summary())
+        self.assertIn("核对群所属季度 1 次", text)
+        self.assertIn("中断 1 次", text)
+        for private in ("私密路径", "群标识", "私密内容", "季度标识"):
+            self.assertNotIn(private, text)
+
     def test_result_and_exception(self):
         @timing.monitor_jobs(lambda fn: fn)
         async def f(secret):

@@ -92,7 +92,7 @@
 </section>
 
 <section id="guide">
-  <h2>重装后怎么恢复</h2>
+  <details class="fold"><summary><h2>重装后怎么恢复</h2></summary><div class="body">
   <p class="note">还没重装的，先在上面点「现在存一份」，确认恢复码已经存到别的地方，再去动服务器。</p>
   <ol class="how">
     <li><b>把长日bot 重新装好</b><p>照<a href="https://system.changri.work/" target="_blank" rel="noopener">长日官网</a>的安装指南再装一遍，跟第一次一样。装好打开后台，重新设一个登录的账号和密码，以前的账号不会回来。</p></li>
@@ -104,6 +104,7 @@
         <p class="note">填得跟这里一样，长日bot 会自己连上去，不用再设。</p></details>{% endif %}</li>
     <li><b>最后补这几样</b><p>QQ 管理员要重新认一次{% if bots %}（<a href="/b/{{ bots[0].id }}/admins">「QQ 管理员」</a>）{% endif %}；自己装过的扩展要重新装。玩家的角色、聊天和戏录不在这份备份里，不会回来。</p></li>
   </ol>
+</div></details>
 </section>
 
 <section id="file">

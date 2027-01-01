@@ -12,7 +12,7 @@ from nonebot.adapters.qq import MessageSegment
 from changri.core import outbound
 from changri.core.db import current_bot, get_config, get_int
 from changri.core.errlog import is_dup_error
-from changri.core.textutil import chunk_text
+from changri.core.textutil import ReviewPageError, chunk_text, keep_review
 
 
 IMG = "{{IMG}}"        # 文本开头带这个标记：不管多长都画成图发（复盘用）；画不出来就退回文字
@@ -27,12 +27,21 @@ def _image_wanted(text: str) -> bool:
 
 
 def _strip_img(text: str) -> str:
-    return text[len(IMG):] if text.startswith(IMG) else text
+    if not text.startswith(IMG):
+        return text
+    plain = text[len(IMG):]
+    return keep_review(text, plain)
+
+
+def force_image(text: str) -> str:
+    """加长图标记时保留复盘的发言人行号。标记本身不占一行。"""
+    return keep_review(text, IMG + text)
 
 
 _render_lock = threading.Lock()          # 署名是模块里的全局变量，几个线程同时画会串：一次只画一张
 _render_cache: collections.OrderedDict = collections.OrderedDict()     # (署名, 文字) → 图；自动复盘给每个参与者发同一份，只画一次
 _RENDER_CACHE_N = 4
+_RENDER_CACHE_BYTES = 12 * 1024 * 1024
 
 
 def _render(text: str) -> list[bytes]:
@@ -40,14 +49,20 @@ def _render(text: str) -> list[bytes]:
     from changri.core.render import forward_image as F
     with _render_lock:
         F._apply_brand()
-        key = (F.BRAND_LABEL, text)
+        from .seasonwork import key as workspace_key
+        key = (workspace_key(), F.BRAND_LABEL, text, getattr(text, "speakers", None),
+               getattr(text, "room_id", 0), getattr(text, "page", 1))
         if key in _render_cache:
             _render_cache.move_to_end(key)
             return _render_cache[key]
         pngs, _cut = F.render_forward([{"name": F.BRAND, "text": text}])
-        pngs = pngs[:5]       # 被动回复同一条消息最多 5 次
+        if not getattr(text, "room_id", 0):
+            pngs = pngs[:5]       # 复盘按请求的起始页生成一批，页脚给出继续指令
+        if sum(map(len, pngs)) > _RENDER_CACHE_BYTES:
+            return pngs
         _render_cache[key] = pngs
-        while len(_render_cache) > _RENDER_CACHE_N:
+        while (len(_render_cache) > _RENDER_CACHE_N or
+               sum(len(png) for batch in _render_cache.values() for png in batch) > _RENDER_CACHE_BYTES):
             _render_cache.popitem(last=False)
         return pngs
 
@@ -145,11 +160,13 @@ async def send_images_to_group(bot, group_openid: str, images: list[bytes]) -> i
     return sent
 
 
-async def reply_long(matcher, text: str, as_image: bool = True) -> None:
-    """回复触发指令的人：够长就发图，否则按 5 条以内的文字发。as_image=False 时不管多长都发文字（制卡这类要能复制的）。"""
+async def reply_long(matcher, text: str, as_image: bool = True, tap: bool = True) -> None:
+    """回复触发指令的人：够长就发图，否则按 5 条以内的文字发。as_image=False 时不管多长都发文字（制卡这类要能复制的）。
+    tap=False：调用的地方自己记过跑团 log 了，这里不再记。"""
     try:
         from changri.plugins._logtap import tap_reply
-        tap_reply(matcher, text)                  # 跑团 log 在记时，骰子回复也进 log
+        if tap:
+            tap_reply(matcher, text)                  # 跑团 log 在记时，骰子回复也进 log
     except Exception as e:  # noqa: BLE001 记 log 出错不能影响回复
         logger.warning(f"[跑团log] 记录回复出错：{e}")
     wanted = as_image and _image_wanted(text)
@@ -325,7 +342,7 @@ async def send_images(send, text: str) -> bool:
         for png in await _render_async(_strip_img(text)):
             await send(MessageSegment.file_image(png))
         return True
-    except (RateLimitException, NetworkError):
+    except (RateLimitException, NetworkError, ReviewPageError):
         raise
     except ActionFailed as e:
         logger.info("[长图] QQ 没收：" + ascii(str(e))[:200])
@@ -519,7 +536,7 @@ async def reply_parts(matcher, bot, group_openid: str, parts, btns, plain: str, 
     if why == "reject" and b.names and not sent and plain and await send_images(matcher.send, plain):
         return False                                   # 没让发的太多、一条都没发出去：长图发成了
     if not sent and why == "reject" and not b.names:
-        await (on_reject() if on_reject else reply_long(matcher, IMG + plain))
+        await (on_reject() if on_reject else reply_long(matcher, force_image(plain)))
     elif why:
         more = more_cmd if more_cmd and i + (why == "reject") < len(parts) else None
         await matcher.send(_stopped(why, i, more, img_cmd))
@@ -569,7 +586,7 @@ async def push_parts(bot_id: str, group_openid: str, parts, btns, plain: str, im
     if why == "reject" and b.names and not sent and await send_images(active, plain):
         return
     if not sent and why == "reject" and not b.names:
-        await send_to_group(bot, group_openid, IMG + plain)
+        await send_to_group(bot, group_openid, force_image(plain))
     elif not sent and why and why != "reject":
         raise RuntimeError({"noauth": "群里没打开机器人主动在群聊内发言", "net": "网络不通，连不上 QQ"}.get(why, "限频或超时"))
     elif why:
@@ -722,7 +739,7 @@ async def _send_once(bot, group_openid: str, text: str, buttons, md: str = "") -
             return mid
     m = AT_RE.match(text)
     if m:
-        return await send_at(bot, group_openid, m.group(1), m.group(2), text[m.end():])
+        return await send_at(bot, group_openid, m.group(1), m.group(2), keep_review(text, text[m.end():]))
     return await send_to_group(bot, group_openid, text)
 
 

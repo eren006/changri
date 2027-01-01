@@ -378,7 +378,8 @@ def start(name: str = "", clear: bool = False, now: str | None = None) -> tuple[
     if t >= s["start_date"]:
         enter_d0(t)
         return True, f"✅ 「{s['name']}」开始了，档期已经开始，直接进入 D0（自动天数、心动信、数量公告已打开）。"
-    return True, f"✅ 「{s['name']}」开始了，现在是筹备期；{s['start_date']} 自动进入 D0。\n玩家和 NPC 可以先「创建新角色 名字」。筹备期的短信、礼物、心动信、{tr('心愿')}不会留下记录，进入 D0 时会清零；关系线和房间（包括已经结束的）会一直留着。"
+    from . import seasonstaff
+    return True, f"✅ 「{s['name']}」开始了，现在是筹备期；{s['start_date']} 自动进入 D0。\n玩家和 NPC 可以先「创建新角色 名字{seasonstaff.suffix()}」。筹备期的短信、礼物、心动信、{tr('心愿')}不会留下记录，进入 D0 时会清零；关系线和房间（包括已经结束的）会一直留着。"
 
 
 def clear_prep_records() -> dict[str, int]:
@@ -451,7 +452,8 @@ def end() -> tuple[bool, str]:
         usage.count_season(info)
     except Exception:  # noqa: BLE001
         pass
-    return True, f"⏹️ 「{s['name']}」已结束。核对完存档后发「收尾」清空本季的角色和互动记录（先预览，再「收尾 确认」）。"
+    from . import seasonstaff
+    return True, f"⏹️ 「{s['name']}」已结束。核对完存档后发「收尾{seasonstaff.suffix()}」清空本季的角色和互动记录（先预览，再「收尾 确认{seasonstaff.suffix()}」）。"
 
 
 def save_reminder() -> str:
@@ -602,7 +604,8 @@ def wipe() -> None:
             conn.execute("UPDATE pool_groups SET state='free', room_id=NULL")
         # 存在设置里、记着本季角色的小游戏和计划：上季没「结束晚餐」等的话，新季的入座表里还是上季的人
         conn.execute(f"DELETE FROM config WHERE key IN ({','.join('?' * len(SEASON_CONFIG_KEYS))})", SEASON_CONFIG_KEYS)
-        conn.execute("DELETE FROM config WHERE key LIKE 'poke_at:%' OR key LIKE 'alarm_last:%'")
+        conn.execute("DELETE FROM config WHERE key LIKE 'poke_at:%' OR key LIKE 'alarm_last:%' "
+                     "OR key GLOB 'mail_progress:*' OR key GLOB 'sms_drop:*'")
     from . import datekinds, milestone, smskinds, terms
     if seasonpool.active():
         seasonpool.finish()
@@ -628,26 +631,28 @@ def prep_note(what: str) -> str:
     return f"\n⏳ 现在是筹备期：{what}到 D0（{running()['start_date'][5:]}）会被清掉，正式开季后再写才会留下。" if phase() == "prep" else ""
 
 
-def stage_warnings() -> list[str]:
+def stage_warnings(*, include_drop: bool = True) -> list[str]:
     """「季度状态」里的舞台检查：缺了会让某件事静悄悄做不成的设置，一条一句（缺什么、影响什么、怎么补）。都齐了返回空。"""
-    from . import announce, entrance, pool
-    out = []
+    from . import announce, entrance, pool, seasonstaff
+    out, name = [], seasonstaff.suffix()               # 好几个季度没收尾时，要发的指令后面带上季度名
     if not announce.get_announce():
-        out.append("没设公告群：D0 开演、每天换天的播报会改发到后台群（也没有后台群就发不出去）。在全员大群发「设为公告群」。")
+        out.append(f"没设公告群：D0 开演、每天换天的播报会改发到后台群（也没有后台群就发不出去）。在全员大群发「设为公告群{name}」。")
     if not announce.get_backstage():
-        out.append("没设后台群：系统提醒、复盘网页链接收不到。在管理员内部群发「设为后台群」。")
+        out.append(f"没设后台群：系统提醒、复盘网页链接收不到。在管理员内部群发「设为后台群{name}」。")
     if not entrance.get_stage():
-        out.append("没设戏群：「开始出场」用不了。在出场用的群发「设为戏群」。")
+        out.append(f"没设戏群：「开始出场」用不了。在出场用的群发「设为戏群{name}」。")
     elif entrance.get_stage() == announce.get_announce():
         out.append("戏群和公告群是同一个群（不允许，作者 2026-12-02 定）：论坛、点歌、各种公开播报会混进公告群。"
-                   "在真正演戏的那个群里重新发「设为戏群」。")
+                   f"在真正演戏的那个群里重新发「设为戏群{name}」。")
+    if include_drop and get_config("lovemail_expose", "0") == "1" and not announce.broadcast_targets("lovemail"):
+        out.append(f"心动信掉落开着，但戏群和公告群都没设：被风吹散的信没地方发。在演戏用的群里发「设为戏群{name}」。")
     free = pool.counts()["free"]
     if free == 0:
-        out.append(f"备用群池没有空群：{tr('约会')}、{tr('电话')}开不了（不会排队）。在空群里发「设为备用群 群号」。")
+        out.append(f"备用群池没有空群：{tr('约会')}、{tr('电话')}开不了（不会排队）。在空群里发「设为备用群 群号{name}」。")
     elif free < 3:
         out.append(f"备用群池只剩 {free} 个空群，{tr('约会')}多的时候可能不够。")
     if running() and not role_count():
-        out.append("还没有玩家建角色：让玩家在自己的个人群发「创建新角色 名字」。")
+        out.append("还没有玩家建角色：让玩家在自己的个人群发「创建新角色 名字{name}」。")
     return out
 
 
@@ -725,13 +730,14 @@ async def tick(send, announce, now: time.struct_time | None = None) -> str:
         sl = storycal.stage_line(0)
         await say(f"📜 「{s['name']}」档期开始，现在是 D0。" + (f"\n🕰️ {sl}" if sl else "") + f"\n⚙️ 已自动打开：自动天数（每天 23:59 加一天）、心动信、数量公告。\n🧹 筹备期的短信、礼物、心动信、{tr('心愿')}已清零，从今天重新算（关系线和房间保留）。")
         return "d0"
+    from . import seasonstaff
     _reopen_extended(s, t)
     if t > last_end(s) and get_config("season_closed_notice") != str(s["id"]):
         set_config("season_closed_notice", str(s["id"]))
         set_config("season_closed_prev", get_config("auto_day", "0") + get_config("lovemail_enabled", "1"))   # 延长档期时照这个恢复
         set_config("auto_day", "0")
         set_config("lovemail_enabled", "0")
-        await say(f"📅 「{s['name']}」档期（含补戏期）已结束，已自动关闭自动天数和心动信（天数停在 {day_label()}）。\n接下来管理员发「结束季度」→「收尾」。")
+        await say(f"📅 「{s['name']}」档期（含补戏期）已结束，已自动关闭自动天数和心动信（天数停在 {day_label()}）。\n接下来管理员发「结束季度{seasonstaff.suffix()}」→「收尾{seasonstaff.suffix()}」。")
         return "closed"
     # 自动天数：每天 23:59 加一天。auto_day_last 记「已经推进过哪一天的 23:59」。
     # 23:59 那一分钟机器人不在线（更新重启、断网），第二天上线时补推进一次，不会整季少一天。

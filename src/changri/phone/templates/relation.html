@@ -16,9 +16,9 @@
     <div class="hint" style="margin-bottom:4px">大家交上来的公开资料，点名字查看。在群里发「提交公知 内容」就会出现在这里。</div>
     {% for g in gongzhi %}
     {% if g.text %}
-    <button type="button" class="row gz-row" data-gz="{{ loop.index0 }}"><span class="main"><span class="nm">{{ g.role }}</span><span class="meta">{{ g.time }}</span></span><span class="meta">›</span></button>
+    <button type="button" class="row gz-row" data-gz="{{ loop.index0 }}"><span class="main"><span class="nm">{{ g.role|npc }}</span><span class="meta">{{ g.time }}</span></span><span class="meta">›</span></button>
     {% else %}
-    <div class="row gz-row off"><span class="main"><span class="nm">{{ g.role }}</span><span class="meta">还没有提交</span></span></div>
+    <div class="row gz-row off"><span class="main"><span class="nm">{{ g.role|npc }}</span><span class="meta">还没有提交</span></span></div>
     {% endif %}
     {% else %}<div class="empty">{{ '管理员还没有开放公知展示。' if gz_closed else '还没有人提交公知。' }}</div>{% endfor %}
   </div>

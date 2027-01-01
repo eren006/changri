@@ -8,8 +8,8 @@ def register(app, ctx):
     _csrf, _push, _room_for, need_login, page = ctx._csrf, ctx._push, ctx._room_for, ctx.need_login, ctx.page
 
     def _archive_send(role_id, text):
-        from changri.core.qqsend import IMG
-        return _push(role_id, IMG + text)
+        from changri.core.qqsend import force_image
+        return _push(role_id, force_image(text))
 
     app.config["ARCHIVE_SEND"] = _archive_send
 

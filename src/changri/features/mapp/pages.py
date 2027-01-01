@@ -7,7 +7,7 @@ import time
 
 from flask import request, session, url_for
 
-from changri.core import datekinds, extensions, leftovers, terms
+from changri.core import datekinds, extensions, leftovers, seasonstaff, terms
 from changri.core.db import get_config, get_conn, set_config
 
 def _can_toggle() -> bool:
@@ -31,12 +31,12 @@ SHORT = {
     "sms_cooldown_sec": "两条之间隔", "sms_daily_limit": "每人每天最多", "msg_max_len": "最多多少字", "sms_image_enabled": "可以带图片", "sms_image_max_mb": "单张图片最大", "allow_custom_sign": "可以自定义署名", "window_sms": "短信、礼物开放时段",
     "gift_image_enabled": "照片礼物", "gift_cooldown_sec": "两次之间隔", "gift_daily_limit": "每人每天最多", "gift_public_send": "公开播报", "gift_public_target": "播报到哪个群", "gift_public_chance": "播报的概率", "gift_hide_sender": "送礼人", "gift_hide_receiver": "收礼人",
     "window_date": "约会、电话、微信时段", "window_forum": "论坛开放时段", "min_minutes_约会": "约会最短", "min_minutes_电话": "电话最短", "room_redo_similarity": "重复发言的相似度", "arc_max_hours": "最长弧长", "arc_skip_rest": "睡觉时间不算弧长",
-    "limit_约会": "每天约会", "limit_电话": "每天电话", "limit_微信": "每天微信", "phone_open_cap": "同时进行的电话", "date_open_cap": "同时进行的约会和心愿", "room_expire_enabled": "到时间自动结束", "room_expire_hours": "结戏限时", "room_expire_warn_hours": "结束前多久提醒", "room_notify_max": "一键通知最多发几个群",
+    "limit_约会": "每天约会", "limit_电话": "每天电话", "limit_微信": "每天微信", "phone_open_cap": "同时进行的电话", "date_open_cap": "同时进行的约会和心愿", "room_expire_enabled": "到时间自动结束", "room_expire_hours": "结戏限时", "room_expire_warn_hours": "结束前多久提醒", "room_notify_max": "小号最多通知几个群",
     "bind_nag": "催没绑 QQ 的玩家", "bind_nag_days": "最多催几天", "bind_nag_hm": "每天几点催", "pool_auto_free": "小号的群自动放回", "room_auto_review": "结束后自动发戏文",
     "lovemail_default_limit": "每人每天最多投", "lovemail_day_limits": "某几天单独的上限", "window_lovemail": "投稿时段", "lovemail_delivery_time": "每天派送", "lovemail_notice10": "派送前 10 分钟提醒玩家", "lovemail_notice5": "派送前 5 分钟发公告群",
     "lovemail_max_len": "一封最多多少字", "lovemail_image_enabled": "可以附一张图", "lovemail_expose": "随机曝光", "lovemail_expose_chance": "曝光的概率", "lovemail_expose_target": "曝光发到哪个群", "lovemail_hide_sender": "落款", "lovemail_hide_receiver": "收信人", "daily_tip": "派送后的小提示",
     "sheet_nag": "截止前自动催交", "sheet_nag_hours": "截止前几小时催", "rel_alert_hours": "多久没回算超时", "rel_confirm_nag": "开始前提醒确认", "rel_npc_free": "和 NPC 的线不占名额", "max_detail_chars": "一段最多多少字", "max_detail_count": "一条线最多几段", "max_rel_total_chars": "一条线总字数", "max_relationships_per_user": "每人最多发起", "max_relationships_total": "每人最多有",
-    "dice_default_rule": "群里默认规则", "dice_card": "结果发成小卡片", "dice_status": "卡片上显示角色状态", "item_tracker_success_rate": "追踪器成功率", "item_tracker_show_partner": "追踪器显示和谁在一起", "tap_blur": "窃听被干扰的概率",
+    "dice_default_rule": "群里默认规则", "dice_card": "结果发成小卡片", "dice_status": "卡片上显示角色状态", "dice_status_color": "角色状态用彩色字", "item_tracker_success_rate": "追踪器成功率", "item_tracker_show_partner": "追踪器显示和谁在一起", "tap_blur": "窃听被干扰的概率",
     "limit_踩点": "每人每天最多", "min_minutes_踩点": "最短时长", "join_kinds": "哪些房间能申请", "wechat_max_groups": "最多同时占几个群", "wechat_pool_set": "微信专用群组",
     "window_wish": "开放时段", "wish_max_concurrent": "同时最多挂", "limit_挂心愿": "每天最多挂", "limit_摘心愿": "每天最多摘", "wish_stage_send": "挂心愿时发到戏群", "wish_public_send": "挂心愿时发到公告群",
     "gift_only_preset": "只能送店里的", "gift_shop_refresh_hours": "多久换一件新的", "gift_shop_bonus_pct": "顺手再捡一件的概率", "gift_steal_enabled": "可以偷礼物", "gift_steal_cooldown_hours": "两次之间隔", "gift_steal_fail_pct": "失手的概率", "gift_steal_take_pct": "带走原件的概率", "gift_steal_find_pct": "被发现的概率", "gift_steal_min_owned": "对方至少有几件",
@@ -228,15 +228,15 @@ def _all_cards() -> list[dict]:
     out = []
     for c in extensions.CORE_CARDS + extensions.OFFICIAL:
         tab = "core" if c.get("kind") == "core" else "custom" if c.get("personal") else "aux"
-        out.append({"id": c["id"], "name": c["name"], "tab": tab, "on": tab == "core" or extensions.is_enabled(c["id"]), "n": len(have.get(c["id"], {}).get("fields", [])), "desc": c.get("description", "")})
+        out.append({"id": c["id"], "name": c["name"], "tab": tab, "on": tab == "core" or extensions.is_enabled(c["id"]), "n": len(have.get(c["id"], {}).get("fields", [])), "keys": [f["key"] for f in have.get(c["id"], {}).get("fields", [])], "desc": c.get("description", "")})
     return out
 
 
-def guide(ext_id: str) -> str:
+def guide(ext_id: str, cards_: list[dict] | None = None) -> str:
     from changri.features.modhelp.guide import GUIDE
     g = GUIDE.get(ext_id)
     if not g:
-        c = next((x for x in _all_cards() if x["id"] == ext_id), None)
+        c = next((x for x in cards_ or _all_cards() if x["id"] == ext_id), None)
         return c["desc"] if c else ""
     return "\n\n".join(f"{t}：{g[k]}" for k, t in (("what", "是什么"), ("player", "玩家"), ("admin", "你")) if g.get(k)).replace("`", "")
 
@@ -272,22 +272,36 @@ def _restart_dock() -> dict | None:
     return {"t": "重启并生效", "act": "ext_restart", "arg": {}, "note": "机器人停十几秒再回来，群里的戏不受影响。"} if _can_restart() and extensions.pending_restart() else None
 
 
+def _tidy(gs: list[dict], most: int = 16, keep: int = 4) -> list[dict]:
+    """长页只露前几组，后面的收成一行；只有一项、名字又跟标题重复的，不写标题。"""
+    gs = [g for g in gs if _full(g)]
+    for g in gs:
+        if len(g["rows"]) == 1 and g["t"] and g["rows"][0]["t"].startswith(g["t"]):
+            g["t"] = ""
+    if sum(len(g["rows"]) for g in gs if not g.get("fold")) > most:
+        for g in gs[keep:]:
+            if g["t"]:
+                g["fold"] = True
+    return gs
+
+
 def p_settings(arg: str) -> dict:
+    every = _all_cards()                                    # 一页只算一次：每算一次要读几百项设置
     if not arg:
         arg = "on"
     if arg in ("on", "off"):
-        cs = {c["id"]: c for c in _all_cards() if c["on"] == (arg == "on") and (c["n"] or c["tab"] != "core")}
-        n = {k: sum(1 for c in _all_cards() if c["on"] == (k == "on") and (c["n"] or c["tab"] != "core")) for k in ("on", "off")}
+        cs = {c["id"]: c for c in every if c["on"] == (arg == "on") and (c["n"] or c["tab"] != "core")}
+        n = {k: sum(1 for c in every if c["on"] == (k == "on") and (c["n"] or c["tab"] != "core")) for k in ("on", "off")}
         placed = [(t, [cs.pop(k) for k in ks.split() if k in cs]) for t, ks in KINDS]
         placed[-1][1].extend(cs.values())
         return {"title": "功能", "back": "all", "tabs": [["settings/on", f"开着的 {n['on']}"], ["settings/off", f"没开的 {n['off']}"]], "tab": f"settings/{arg}",
                 "groups": [{"t": t, **({"rows": [], "cards": [{"t": NAME.get(c["id"], c["name"]), "s": _now_line(c["id"]), "ic": FICON.get(c["id"], "gear"), "go": f"settings/{c['id']}"} for c in cs_]} if arg == "on" else {"rows": [
                     {"t": c["name"], "s": leftovers.note(c["id"]) or WHAT.get(c["id"], ""), "sw": False, "act": "ext", "arg": {"id": c["id"]}, "off": not _can_toggle()} for c in cs_]})} for t, cs_ in placed if cs_],
                 "empty": "" if n[arg] else "都开着。", "dock": _restart_dock()}
-    c = next((x for x in _all_cards() if x["id"] == arg), None)
+    c = next((x for x in every if x["id"] == arg), None)
     if not c:
         return {}
-    keys = [f["key"] for f in next((x["fields"] for x in cards() if x["id"] == arg), [])]
+    keys = c["keys"]
     used, gs = set(), []
     if c["tab"] != "core":
         gs.append({"t": "", "rows": [{"t": f"开启{c['name']}", "sw": c["on"], "act": "ext", "arg": {"id": arg}, "off": not _can_toggle()}], "note": "" if _can_toggle() else "服务器开了「远程访问」，只能在服务器上开关。"})
@@ -302,19 +316,20 @@ def p_settings(arg: str) -> dict:
         if "announce_frequency" in ks:
             adv = [k for k in keys if k.startswith("announce_frequency_")]
             used.update(adv)
-            gs.append({"t": "每一类单独设", "fold": True, "rows": [row_of(field(k)) for k in adv]})
+            gs.append({"t": "第 N 次记录，每一类单独设", "fold": True, "rows": [row_of(field(k)) for k in adv]})
     rest = [row_of(field(k)) for k in keys if k not in used]
     if rest:
         gs.append({"t": "其他" if used else "", "rows": rest})
     from flask import g as current_request
     if arg == "base" and getattr(current_request, "multi", False) and session.get("owner"):
         gs.append({"t":"各季度共用", "rows":[{"t":"联系与检修", "href":url_for("extensions_page", open="contact_qq")}]})
+    gs = _tidy(gs)
     links = {"lovemail": ("lovemail", "看信池、派送"), "relations": ("relations", "看谁交了没"), "season": ("season", "季度与出场")}
     if arg in links and c["on"]:
         gs.append({"t": "", "rows": [{"t": links[arg][1], "go": links[arg][0]}]})
     if arg == "play" and getattr(current_request, "multi", False):
         gs.append({"t":"本季备用群", "rows":[{"t":"群名和入群申请", "href":url_for("backup_pool_page", _anchor="room-rules")}]})
-    return {"title": c["name"], "help": guide(arg), "groups": [g for g in gs if _full(g)], "dock": _restart_dock() if c["tab"] != "core" else None}
+    return {"title": c["name"], "help": guide(arg, every), "groups": [g for g in gs if _full(g)], "dock": _restart_dock() if c["tab"] != "core" else None}
 
 
 # ---------- 公知、二表、关系线 ----------
@@ -332,14 +347,14 @@ def p_relations(arg: str) -> dict:
         waits = relations.waiting_lines()
         late = {x["rel_id"] for x in relations.overdue()}
         with get_conn() as c:
-            rels = [dict(r) for r in c.execute("SELECT x.*, a.name AS a, b.name AS b, (SELECT COUNT(*) FROM rel_details d WHERE d.rel_id=x.id) AS n FROM relations x "
+            rels = [dict(r) for r in c.execute("SELECT x.*, a.name AS a, b.name AS b, a.is_npc AS a_npc, b.is_npc AS b_npc, (SELECT COUNT(*) FROM rel_details d WHERE d.rel_id=x.id) AS n FROM relations x "
                                                "JOIN roles a ON a.id=x.role_lo JOIN roles b ON b.id=x.role_hi ORDER BY x.id DESC")]
             people = [["", "选一个人"]] + [[str(r["id"]), r["name"] + ("（NPC）" if r["is_npc"] else "")] for r in c.execute("SELECT id, name, is_npc FROM roles ORDER BY is_npc, name")]
         wm = {x["rel_id"]: x for x in waits}
 
         def line(r):
             w = wm.get(r["id"])
-            return {"t": f"{r['a']} ⇄ {r['b']}", "s": f"等 {w['waiting_on']} · {_ago(w['hours'])}" if w and not r["confirmed"] else "", "pill": "超时" if r["id"] in late else "管理员加的" if r["extra"] else "", "bad": r["id"] in late, "go": f"rel/{r['id']}"}
+            return {"t": f"{r['a']}{'（NPC）' if r['a_npc'] else ''} ⇄ {r['b']}{'（NPC）' if r['b_npc'] else ''}", "s": f"等 {w['waiting_on']} · {_ago(w['hours'])}" if w and not r["confirmed"] else "", "pill": "超时" if r["id"] in late else "管理员加的" if r["extra"] else "", "bad": r["id"] in late, "go": f"rel/{r['id']}"}
         open_ = [r for r in rels if not r["confirmed"]]
         open_.sort(key=lambda r: -(wm[r["id"]]["hours"] if r["id"] in wm else -1))
         done = [r for r in rels if r["confirmed"]]
@@ -352,9 +367,7 @@ def p_relations(arg: str) -> dict:
                     {"n": "text", "t": "开头写一段（可以不写）。不占名额，两个人都会收到消息", "type": "lines"}]}} if len(people) > 2 else None}
     rows = [x for x in sheets.overview()]
     got, miss = [x for x in rows if x[tab]], [x for x in rows if not x[tab]]
-    with get_conn() as c:
-        npc = {r["id"] for r in c.execute("SELECT id FROM roles WHERE is_npc=1")}
-    miss = [x for x in miss if x["id"] not in npc]
+    miss = [x for x in miss if not x["is_npc"]]
     nag = deadlines.missing(tab)
     w = deadlines.now_wait(tab)
     far = set(deadlines.unreachable(tab))
@@ -364,7 +377,7 @@ def p_relations(arg: str) -> dict:
         dock = {"t": f"{w} 分钟后能再催" if w else f"催还没交的 {len(nag)} 人", "act": "nag", "arg": {"which": tab}, "off": bool(w), "wait": f"6 秒后催 {len(nag)} 个人"}
     return {**base, "progress": {"t": f"{at[5:]} 截止" if at else "没设截止时间", "n": len(got), "all": len(got) + len(miss), "lock": locked},
             "groups": [g for g in [{"t": f"还没交 {len(miss)} 人", "rows": [], "tags": [{"t": x["name"], "bad": x["name"] in far, "go": f"person/{x['id']}"} for x in miss], "note": "红框的没有个人群，催不到。" if far & {x["name"] for x in miss} else ""},
-                                   {"t": f"交了 {len(got)} 人，点开看", "rows": [], "tags": [{"t": x["name"], "ok": True, "go": f"sheet/{tab}/{x['id']}"} for x in got]},
+                                   {"t": f"交了 {len(got)} 人，点开看", "rows": [], "tags": [{"t": x["name"] + ("（NPC）" if x["is_npc"] else ""), "ok": True, "go": f"sheet/{tab}/{x['id']}"} for x in got]},
                                    {"t": "设置", "rows": [dl, *again, *sw, {"t": "自动催交", "v": "开" if get_config("sheet_nag", "1") != "0" else "关", "go": "settings/relations"}]}] if _full(g)], "dock": dock}
 
 
@@ -403,6 +416,8 @@ def p_pool(arg: str) -> dict:
     st = lambda s: [g for g in ok if g["in_pool"] and not g["moved"] and g["state"] == s]  # noqa: E731
     clean, free, busy, off = st("cleaning"), st("free"), st("occupied"), [g for g in ok if not g["in_pool"] or g["moved"]]
     name = lambda g: g["real_gid"] or g["label"] or f"没填群号（#{g['id']}）"  # noqa: E731
+    small = [g for g in pool.usable_groups() if pool.is_qq_only(g)]
+    small_free = sum(g["state"] == "free" for g in small)
 
     def line(g, **k):
         return {"t": name(g), "v": g["set_name"] or "", "go": f"group/{g['id']}", **k}
@@ -411,15 +426,16 @@ def p_pool(arg: str) -> dict:
         if g["set_name"]:
             sets.setdefault(g["set_name"], []).append(g)
     return {"title": "备用群池", "help": guide("play") + "\n\n加群：把机器人拉进空群，在群里发「设为备用群池」。官方机器人看不到群里还有谁，也改不了群名、踢不了人。",
-            "stats": [["空闲", len(free), int(not free)], ["在用", len(busy), 0], ["等退群", len(clean), len(clean)]],
-            "groups": [g for g in [{"t": "等退群 · 到 QQ 里看人退光了没", "rows": [line(g, btn={"t": "放回去", "act": "release", "arg": {"ids": g["id"]}}) for g in clean]},
-                                   {"t": "在用", "rows": [line(g) for g in busy]}, {"t": "空闲", "rows": [], "tags": [{"t": name(g), "go": f"group/{g['id']}"} for g in free]},
+            "stats": [["空闲", len(free), int(not free and not small_free)], ["在用", len(busy), 0], ["等退群", len(clean), len(clean)]],
+            "groups": [g for g in [{"t": "QQ 小号的群", "note": "开房间时会自动领。上面三个数只算官方机器人的群。", "rows": [{"t": "这一季能用的", "v": f"{len(small)} 个，空闲 {small_free} 个"}] if small else []},
+                                   {"t": "等退群 · 到 QQ 里看人退光了没", "rows": [line(g, btn={"t": "放回去", "act": "release", "arg": {"ids": g["id"]}}) for g in clean]},
+                                   {"t": "空闲", "rows": [], "tags": [{"t": name(g), "go": f"group/{g['id']}"} for g in free]}, {"t": "在用", "rows": [line(g) for g in busy], "fold": len(busy) > 3},
                                    {"t": "没在用的", "rows": [line(g, pill="暂停") for g in off], "fold": len(off) > 3},
                                    {"t": "当不了房间的群", "note": "已经是个人群、戏群或公告群。", "rows": [line(g) for g in gs if g["conflict"]], "fold": True},
                                    {"t": "分组", "rows": [{"t": n, "sw": any(g["in_pool"] for g in x), "act": "pool_set", "arg": {"name": n}, "s": f"{len(x)} 个群"} for n, x in sets.items()]},
-                                   {"t": "设置", "rows": [{"t": "空闲时的群名", "v": get_config("qqlink_free_name", qqpool.FREE_NAME_DEFAULT), "edit": {"kind": "text", "label": "空闲时的群名", "value": get_config("qqlink_free_name", qqpool.FREE_NAME_DEFAULT), "key": "", "act": "pool_name",
+                                   {"t": "", "rows": [{"t": "空闲时的群名", "v": get_config("qqlink_free_name", qqpool.FREE_NAME_DEFAULT), "edit": {"kind": "text", "label": "空闲时的群名", "value": get_config("qqlink_free_name", qqpool.FREE_NAME_DEFAULT), "key": "", "act": "pool_name",
                                                                                                                                              "hint": "小号的群结束后会改回这个名字。官方机器人改不了群名，要群主自己改。"}}]}] if _full(g)],
-            "dock": {"t": "加一个群", "info": {"title": "加一个群", "text": "1. 建一个空群，把机器人拉进去\n2. 在那个群里发下面这句\n3. 回来下拉刷新，就在「空闲」里", "copy": "设为备用群池"}}}
+            "dock": {"t": "加一个群", "info": {"title": "加一个群", "text": "1. 建一个空群，把机器人拉进去\n2. 在那个群里发下面这句\n3. 回来下拉刷新，就在「空闲」里", "copy": "设为备用群池" + seasonstaff.suffix()}}}
 
 
 def p_group(arg: str) -> dict:
@@ -487,8 +503,9 @@ def p_season(arg: str) -> dict:
     st = entrance.state()
     if st in ("on", "ready", "paused") and extensions.is_enabled("entrance"):
         gs.append({"t": "", "rows": [{"t": "出场", "v": f"轮到 {entrance.current()['name']}" if st == "on" else "没开始" if st == "ready" else "中途结束了", "href": url_for("season_page") + "#entrance"}]})
-    gs.append({"t": "预订", "rows": [{"t": b["name"], "v": f"{b['start_date']} 开始", "form": {**_season_form("改预订", "season_edit", "改好了", b), "del": {"act": "season_del", "arg": {"id": b["id"]}, "label": "按住删掉预订"}}} for b in booked] + ([] if dock is book else [book])})
-    gs.append({"t": "NPC", "rows": [{"av": x["name"], "t": x["name"], "pill": "" if x["groups"] else "没有个人群", "bad": True, "go": f"person/{x['id']}"} for x in npc.listing()]
+    gs.append({"t": "预订" if booked else "", "rows": [{"t": b["name"], "v": f"{b['start_date']} 开始", "form": {**_season_form("改预订", "season_edit", "改好了", b), "del": {"act": "season_del", "arg": {"id": b["id"]}, "label": "按住删掉预订"}}} for b in booked] + ([] if dock is book else [book])})
+    npcs = npc.listing()
+    gs.append({"t": "NPC" if npcs else "", "rows": [{"av": x["name"], "t": x["name"], "pill": "" if x["groups"] else "没有个人群", "bad": True, "go": f"person/{x['id']}"} for x in npcs]
                + [{"t": "新建 NPC", "form": {"title": "新建 NPC", "act": "npc_new", "ok": "新建", "arg": {}, "fields": [{"n": "name", "t": "名字"}]}}]})
     gs.append({"t": "", "rows": [{"t": "季末报告", "v": "开" if get_config("season_report", "0") == "1" else "关", "go": "settings/base"}, {"t": "复盘网页里放什么", "go": "settings/season"}]})
     gs.append({"t": "以前的季度", "fold": len(past) > 4, "rows": [{"t": x["name"], "v": f"{x['start_date'][2:7]}", "href": url_for("season_view", season_id=x["id"])} for x in past]})
@@ -508,7 +525,7 @@ def p_lovemail(arg: str) -> dict:
     opened = get_config("lovemail_enabled", "1") != "0"
     return {"title": "心动信", "help": guide("lovemail"), "stats": [["等派送", len(pool), 0], ["收信的人", len(to), 0]],
             "groups": [g for g in [{"t": "", "rows": [{"t": "信箱开着", "sw": opened, "act": "switch", "arg": {"key": "lovemail"}, "s": "" if opened else "玩家不能投，也不派送"}, row_of(field("lovemail_delivery_time")),
-                                                      {"t": "公告群", "v": "设了" if announce.get_announce() else "没设", "info": {"title": "公告群", "text": "在要用的群里发下面这句，派送前的提醒会发到那里。", "copy": "设为公告群"}}, {"t": "其他设置", "go": "settings/lovemail"}]},
+                                                      {"t": "公告群", "v": "设了" if announce.get_announce() else "没设", "info": {"title": "公告群", "text": "在要用的群里发下面这句，派送前的提醒会发到那里。", "copy": "设为公告群" + seasonstaff.suffix()}}, {"t": "其他设置", "go": "settings/lovemail"}]},
                                    {"t": "谁有信", "rows": [], "tags": [{"t": n, "n": len(ms), "go": f"mails/{ms[0]['to_role_id']}"} for n, ms in to.items()]}] if _full(g)],
             "dock": {"t": "现在派送", "tap": "deliver"} if pool and opened else None}
 

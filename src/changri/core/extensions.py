@@ -87,20 +87,26 @@ def set_enabled(ext_id: str, on: bool) -> None:
 
 
 def _set_everywhere(ext_id: str, value: str) -> None:
-    """所有机器人一起改（删掉用户扩展、崩溃保护停用它时用）。"""
+    """所有机器人、每个季度一起改（删掉用户扩展、崩溃保护停用它时用）。"""
+    from . import seasonwork
     from .db import list_bot_ids, use_bot
     for bid in list_bot_ids(False) or [""]:
-        with use_bot(bid):
-            set_config(f"ext:{ext_id}", value)
+        with seasonwork.scope(), use_bot(bid):
+            for k in ["", *seasonwork.extra_keys()]:
+                with seasonwork.scope(k):
+                    set_config(f"ext:{ext_id}", value)
 
 
 def enabled_anywhere(ext_id: str, user: bool = False) -> bool:
-    """有没有哪个启用的机器人开着它（决定启动时要不要加载用户扩展）。"""
+    """有没有哪个启用的机器人开着它，只在某一个季度里开着也算（决定启动时要不要加载用户扩展）。"""
+    from . import seasonwork
     from .db import list_bot_ids, use_bot
     for bid in list_bot_ids(True) or [""]:
-        with use_bot(bid):
-            if user_is_enabled(ext_id) if user else is_enabled(ext_id):
-                return True
+        with seasonwork.scope(), use_bot(bid):
+            for k in ["", *seasonwork.extra_keys()]:
+                with seasonwork.scope(k):
+                    if user_is_enabled(ext_id) if user else is_enabled(ext_id):
+                        return True
     return False
 
 

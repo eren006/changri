@@ -11,12 +11,13 @@
 「每天」按游戏天数算（没有进行中的季度时按自然日）。
 """
 import random
+import threading
 import re
 import time
 
 from . import blocks, season, windows
 from .textutil import CHUNK, chunk_text, form_fields
-from .db import get_config, get_conn, get_int
+from .db import get_config, get_conn, get_int, set_config
 from .messaging import Send, push_to_role_ex
 
 SIGNATURE_MAX = 20
@@ -185,9 +186,9 @@ def revoke(role_id: int, index: int) -> tuple[bool, str]:
     if index < 1 or index > len(mine):
         return False, "⚠️ 序号不对，要写信的序号，例如：撤回心动信 1"
     m = mine[index - 1]
-    with get_conn() as conn:
-        conn.execute("DELETE FROM lovemail_images WHERE mail_id=?", (m["id"],))
-        conn.execute("DELETE FROM lovemails WHERE id=?", (m["id"],))
+    ok, why = revoke_id(role_id, m["id"])
+    if not ok:
+        return False, why
     return True, f"✅ 撤回了寄给「{m['to_name']}」的信，{day_label(m['day'])} 的 1 次机会还给你了。"
 
 
@@ -227,6 +228,45 @@ async def _send_pictures(mails: list, pics: dict, bot_id: str, group: str, send:
             logging.getLogger(__name__).warning("[心动信图片] 发到收信人群失败：%s", e)
 
 
+_dispatch_lock = threading.Lock()
+_dispatching = set()
+
+
+def _batches(name, mails, pics):
+    """短信合包，跨消息时按整封拆开。单封也放不下才按段续送。"""
+    batch = []
+    for mail in mails:
+        if batch and len(render_for_receiver(name, batch + [mail], pics)) > CHUNK:
+            yield batch
+            batch = []
+        batch.append(mail)
+    if batch:
+        yield batch
+
+
+async def _deliver_batch(rid, name, mails, pics, send, send_image):
+    from . import milestone
+    parts = chunk_text(render_for_receiver(name, mails, pics))
+    key = f"mail_progress:{mails[0]['id']}"
+    start = int(get_config(key, "0")) if len(parts) > 1 else 0
+    if not 0 <= start < len(parts):
+        return False
+    for index in range(start, len(parts)):
+        ok, group, bot_id, _ = await push_to_role_ex(rid, parts[index], send)
+        if not ok:
+            return False
+        if index + 1 < len(parts):
+            set_config(key, str(index + 1))
+    with get_conn() as conn:
+        conn.executemany("UPDATE lovemails SET status='sent', sent_ts=? WHERE id=? AND status='pool'",
+                         [(int(time.time()), m["id"]) for m in mails])
+        conn.execute("DELETE FROM config WHERE key=?", (key,))
+    milestone.bump("心动信", len(mails))
+    if any(pics.get(m["id"]) for m in mails):
+        await _send_pictures(mails, pics, bot_id, group, send, send_image)
+    return True
+
+
 async def deliver_all(send: Send, announce: tuple[str, str] | None = None, send_image=None) -> dict:
     """派送信池里所有的信：按收信人归拢，每人一包。返回统计。
     send_image(bot_id, group_openid, bytes)：发附图用，不给就用 qqsend 的（测试里传假的）。"""
@@ -235,7 +275,17 @@ async def deliver_all(send: Send, announce: tuple[str, str] | None = None, send_
         async def send_image(bot_id, group, data):
             from .qqsend import make_send_image
             return await make_send_image()(bot_id, group, data)
-    return await _deliver_all(send, announce, send_image, msgimages)
+    from .seasonwork import key
+    scope = key()
+    with _dispatch_lock:
+        if scope in _dispatching:
+            return dict(success=0, fail=0, empty=False, busy=True)
+        _dispatching.add(scope)
+    try:
+        return await _deliver_all(send, announce, send_image, msgimages)
+    finally:
+        with _dispatch_lock:
+            _dispatching.discard(scope)
 
 
 async def _deliver_all(send: Send, announce, send_image, msgimages) -> dict:
@@ -244,9 +294,12 @@ async def _deliver_all(send: Send, announce, send_image, msgimages) -> dict:
     pool = pool_all()
     if not pool:
         return {"success": 0, "fail": 0, "empty": True}
-    from .announce import broadcast_targets
-    drop_to = broadcast_targets("lovemail")         # 心动信掉落发到哪：设置「掉落发到哪个群」，默认戏群（作者 2026-12-02 定）；派送完毕那句还是公告群
-    expose = get_config("lovemail_expose", "0") == "1" and bool(drop_to)
+    from .announce import broadcast_targets, get_stage
+    drop_to = broadcast_targets("lovemail")
+    enabled = get_config("lovemail_expose", "0") == "1"
+    expose = enabled and bool(drop_to)
+    targets = {g: "戏群" if g == get_stage() else "公告群" for g in drop_to}
+    reached, missed = [], []
     chance = get_int("lovemail_expose_chance", 10)
     from .messaging import hide_receiver as _hide
     hide_receiver = _hide("lovemail")
@@ -260,29 +313,15 @@ async def _deliver_all(send: Send, announce, send_image, msgimages) -> dict:
     pics = msgimages.mail_ids_by_mail([m["id"] for m in pool])
     for rid, mails in by_receiver.items():
         name = mails[0]["to_name"]
-        ok = True
-        first = True
-        where = ("", "")
-        for part in chunk_text(render_for_receiver(name, mails, pics)):
-            ok_part, group, bot_id, _mid = await push_to_role_ex(rid, part, send)
-            if not ok_part:
-                ok = False
+        delivered_count = 0
+        for batch in _batches(name, mails, pics):
+            if not await _deliver_batch(rid, name, batch, pics, send, send_image):
                 break
-            first = False
-            where = (bot_id, group)
-        if not ok and first:        # 一条都没发出去：整包留在池里
-            fail += len(mails)
-            continue
-        if ok and any(pics.get(m["id"]) for m in mails):
-            await _send_pictures(mails, pics, where[0], where[1], send, send_image)
-        success += len(mails)
-        max_recv = max(max_recv, len(mails))
-        from . import milestone
-        milestone.bump("心动信", len(mails))
-        now = int(time.time())
-        with get_conn() as conn:
-            conn.execute(f"UPDATE lovemails SET status='sent', sent_ts=? WHERE id IN ({','.join('?' * len(mails))})",
-                         (now, *[m["id"] for m in mails]))
+            delivered_count += len(batch)
+        success += delivered_count
+        fail += len(mails) - delivered_count
+        max_recv = max(max_recv, delivered_count)
+        mails = mails[:delivered_count]
         for m in mails:
             if expose and random.randint(1, 100) <= chance:
                 who = "某人" if hide_receiver else name
@@ -290,12 +329,9 @@ async def _deliver_all(send: Send, announce, send_image, msgimages) -> dict:
     from . import publicfeed
     if public:
         text = f"✨ 哎呀，有 {len(public)} 份心意在飞往信箱的途中被风吹散了……\n\n" + "\n\n".join(public)
-        for g in drop_to:
-            try:
-                await send(*g, text)
-            except Exception:  # noqa: BLE001 播报发不出去不影响派送结果
-                pass
-        publicfeed.record("lovemail", text)
+        delivered = await publicfeed.broadcast("lovemail", text, drop_to, send)
+        reached = [targets[g] for g in delivered]
+        missed = [targets[g] for g in targets if g not in delivered]
     if announce:
         try:
             if success:
@@ -304,7 +340,24 @@ async def _deliver_all(send: Send, announce, send_image, msgimages) -> dict:
                 publicfeed.record("lovemail", text)
         except Exception:  # noqa: BLE001 公告发不出去不影响派送结果
             pass
-    return {"success": success, "fail": fail, "empty": False, "public": len(public)}
+    result = {"success": success, "fail": fail, "empty": False, "public": len(public) if reached else 0}
+    if not enabled:
+        note = "心动信掉落没打开。需要公开时，请在后台「心动信」设置里打开「心动信曝光」。"
+    elif not targets:
+        note = "戏群和公告群都没设，无法公开心动信。请先为这个季度设置戏群或公告群。"
+    elif not public:
+        note = f"这次没有信掉落。每封信有 {chance}% 的机会掉落到{'和'.join(targets.values())}。"
+    else:
+        note = f"有 {len(public)} 封掉落到了{'和'.join(reached)}。" if reached else ""
+        if missed:
+            note += "和".join(missed) + "没有收到公开播报，请检查官骰能否在群里主动发言。"
+    result["drop_note"] = note
+    return result
+
+
+def drop_note(res: dict) -> str:
+    """只使用本次派送结果，不重新读取可能已经切换的群或设置。"""
+    return "\n" + res["drop_note"] if res.get("drop_note") else ""
 
 
 # ---------- 小手机用 ----------
@@ -318,10 +371,15 @@ def history(role_id: int) -> tuple[list[dict], list[dict]]:
 
 
 def revoke_id(role_id: int, mail_id: int) -> tuple[bool, str]:
-    with get_conn() as conn:
+    from .seasonwork import key
+    with _dispatch_lock, get_conn() as conn:
+        if key() in _dispatching:
+            return False, "正在派送心动信，请稍后再查看信池。"
         m = conn.execute("SELECT m.*, t.name AS to_name FROM lovemails m JOIN roles t ON t.id=m.to_role_id WHERE m.id=? AND m.from_role_id=? AND m.status IN ('pool','held')", (mail_id, role_id)).fetchone()
         if not m:
             return False, "这封信已经派送了，或者不在信池里。"
+        if conn.execute("SELECT 1 FROM config WHERE key=?", (f"mail_progress:{mail_id}",)).fetchone():
+            return False, "这封信已经送出一部分，不能撤回。请联系管理员补送余下内容。"
         conn.execute("DELETE FROM lovemail_images WHERE mail_id=?", (mail_id,))
         conn.execute("DELETE FROM lovemails WHERE id=?", (mail_id,))
     return True, f"已撤回寄给「{m['to_name']}」的信，{day_label(m['day'])} 的次数也恢复了。"

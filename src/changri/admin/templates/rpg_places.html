@@ -37,7 +37,7 @@
     <tr><td class="nm"><b>{{ p.name }}<span class="kind m-only {{ 'lock' if p.locked }}">{{ '需要钥匙' if p.locked else '开放' }}</span></b>{% if p.description %}<div class="muted">{{ p.description }}</div>{% endif %}</td>
       <td class="kc">{% if p.locked %}<span class="kind lock">需要钥匙</span>{% else %}<span class="kind">开放</span>{% endif %}</td>
       <td class="{{ '' if (p.locked and p.holders) else 'none' }}">{% if p.locked %}{% for n in p.holders %}<span class="chip">{{ n }}</span>{% else %}<span class="muted">还没有人</span>{% endfor %}{% else %}<span class="muted">—</span>{% endif %}</td>
-      <td class="act"><button class="btn sm ghost" type="button" data-edit='{{ {"id": p.id, "name": p.name, "desc": p.description or "", "locked": (p.locked|int) > 0}|tojson|forceescape }}'>编辑</button><form style="display:inline;margin-left:8px" method="post" action="{{ url_for('rpg_place_delete', place_id=p.id) }}" onsubmit="return confirm('删除地点「{{ p.name|replace("'", "’") }}」？{{ '发出去的这处钥匙也会一起收回。' if p.holders else '' }}已经约在这里的房间不受影响。')">{{ csrf() }}<button class="btn sm ghost" type="submit">删除</button></form></td></tr>
+      <td class="act"><button class="btn sm ghost" type="button" data-edit='{{ {"id": p.id, "name": p.name, "desc": p.description or "", "locked": (p.locked|int) > 0}|tojson|forceescape }}'>编辑</button><form style="display:inline;margin-left:8px" method="post" action="{{ url_for('rpg_place_delete', place_id=p.id) }}" onsubmit="return confirm('删除地点「{{ p.name|replace("'", "’") }}」？{{ '发出去的这处钥匙也会一起收回。' if p.holders else '' }}已经约在这里的房间不受影响。')">{{ csrf() }}<button class="linkbtn">删除</button></form></td></tr>
     {% endfor %}</tbody></table></div>
   {% else %}<p class="empty">还没有地点。</p>{% endif %}
 </section>

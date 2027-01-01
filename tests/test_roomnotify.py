@@ -58,6 +58,16 @@ class Base(unittest.TestCase):
 
 
 class Notify(Base):
+    def test_tick_shared_across_seasons_and_bots(self):
+        used = set()
+        with mock.patch.object(rn, "peers", side_effect=[{"a","b"}, {"b","a"}, {"a"}, {"c"}, {"a"}]):
+            self.assertTrue(rn.claim_tick(used))
+            self.assertFalse(rn.claim_tick(used))
+            self.assertFalse(rn.claim_tick(used))
+            self.assertTrue(rn.claim_tick(used))
+            self.assertTrue(rn.claim_tick(set()))
+
+
     def test_few_go_slowly_in_group(self):
         for i in range(5):
             self.room(f"10{i}", "甲", "乙")

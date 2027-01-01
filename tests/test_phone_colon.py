@@ -71,7 +71,7 @@ class PhoneColon(unittest.TestCase):
         for t in ("（我先去吃饭）", "：（场外）", "小满：（场外）", "/帮助", "[图片]"):
             self.assertEqual(self.say(t)[2], 0, t)
         self.assertEqual(self.say("在吗", "999999")[2], 0)      # 不是这一场的人
-        self.assertIn("小满：你好，钱", roomlog.review_text(self.rid))
+        self.assertIn("在吗\n\n你好，钱", roomlog.review_text(self.rid))
 
     def test_wechat_backfill(self):
         self.kind("微信")

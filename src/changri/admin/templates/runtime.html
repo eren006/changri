@@ -4,6 +4,8 @@
 <style>
 .run-box{max-width:560px;margin:0 auto}
 .run-panel{background:var(--surface);border:1px solid var(--card-line);border-radius:20px;box-shadow:var(--shadow-sm);padding:20px}
+.run-panel + .run-panel{margin-top:32px}
+.run-panel h2 + p{margin-top:4px}
 .run-panel h2{font-size:20px;line-height:28px;margin:0}
 .run-panel dl{margin:12px 0 0}
 .run-line{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;padding:8px 0}
@@ -43,6 +45,21 @@
       <button class="btn" name="action" value="release">立即释放缓存</button>
     </form>
     <p>只释放内存里的海报图片。不会删除文件、角色、聊天记录或季度资料，也不会重启机器人。</p>
+  </div>
+  <div class="run-panel">
+    <h2>近一小时 · 所有官骰和季度</h2>
+    {% if route %}
+    <p>只统计核对群所属季度的时间，不含 QQ 发送时间。</p>
+    <dl>
+      <div class="run-line"><dt>核对群所属季度</dt><dd>{{ route.count }} 次</dd></div>
+      <div class="run-line"><dt>平均用时</dt><dd>{{ route.average }} 毫秒</dd></div>
+      <div class="run-line"><dt>最长用时</dt><dd>{{ route.peak }} 毫秒</dd></div>
+      <div class="run-line"><dt>中途出错</dt><dd>{{ route.failed }} 次</dd></div>
+    </dl>
+    {% if route.failed %}<p>有些消息没能核对完。请检查季度资料是否齐全，仍有问题请联系作者。</p>{% endif %}
+    {% else %}
+    <p>近一小时还没有核对过群所属的季度。只开一个季度时，无需核对。</p>
+    {% endif %}
   </div>
 </div>
 {% endblock %}

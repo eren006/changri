@@ -4,6 +4,8 @@
 - 后台群（backstage_group）：给管理组看的提醒（QQ 号掉线等）。没设后台群时这些提醒退回发公告群。
 - 水群（water_group）：玩家闲聊的群，记下来避免被当成房间放进群池。
 """
+import time
+
 from .botconf import configured_bot_ids
 from .db import get_config, set_config
 
@@ -30,6 +32,7 @@ def _get(key: str) -> tuple[str, str] | None:
 
 def _set(key: str, bot_id: str, group_openid: str) -> None:
     set_config(key, f"{bot_id}|{group_openid}" if group_openid else "")
+    set_config(key + "_at", str(int(time.time())) if group_openid else "")
 
 
 def get_announce() -> tuple[str, str] | None:
@@ -59,6 +62,27 @@ def set_water(bot_id: str, group_openid: str) -> None:
 def get_staff_notice() -> tuple[str, str] | None:
     """给管理组的提醒发到哪：后台群优先，没设就退回公告群。"""
     return get_backstage() or get_announce()
+
+
+def overview() -> list[dict]:
+    """后台「公告群这些设在哪」：当前季度的四种群各设了哪个群。QQ 不告诉官方机器人群名和群号，
+    登记过群号的就显示群号，没登记过的只有一个代号（官骰看到的群标识前 8 位）和设置时间。"""
+    from .db import get_conn
+    out = []
+    for key in (ANNOUNCE, BACKSTAGE, STAGE, WATER):
+        got = _get(key)
+        row = {"key": key, "label": "戏群" if key == STAGE else LABELS[key], "set": bool(got), "number": "", "code": "", "at": ""}
+        if got:
+            row["code"] = got[1][:8]
+            with get_conn() as c:
+                known = c.execute("SELECT real_gid FROM pool_groups WHERE bot_id=?1 AND group_openid=?2 AND real_gid!='' "
+                                  "UNION ALL SELECT gid FROM qq_groups WHERE group_openid=?2 LIMIT 1", got).fetchone()
+            row["number"] = known[0] if known else ""
+            at = get_config(key + "_at", "")
+            if at.isdigit():
+                row["at"] = time.strftime("%m-%d %H:%M", time.localtime(int(at)))
+        out.append(row)
+    return out
 
 
 def special_label(bot_id: str, group_openid: str) -> str:
@@ -114,3 +138,18 @@ def broadcast_label(kind: str) -> str:
     stage, ann = get_stage(), get_announce()
     names = [n for g, n in ((stage, "戏群"), (ann, "公告群")) if g and g in broadcast_targets(kind)]
     return "和".join(names)
+
+
+# 「设为戏群」回执里说一声哪些公开播报现在是关着的：玩家常以为设好戏群就会有心动信掉落，其实掉落默认关（2026-12-07 有玩家反馈）。
+PUBLIC_SWITCHES = (("lovemail_expose", "0", "心动信掉落", "到后台「心动信」设置里打开「心动信曝光」"),
+                   ("gift_public_send", "0", "礼物公开播报", "后台「礼物」设置里打开「礼物公开播报」"))
+
+
+def public_off_notes() -> list[str]:
+    """会发到戏群、但现在开关关着的公开播报，一条一句（叫什么 + 去哪打开）。都开着返回空。"""
+    return [f"{name}现在是关着的（{how}）" for key, default, name, how in PUBLIC_SWITCHES if get_config(key, default) != "1"]
+
+
+def where_text(kind: str) -> str:
+    """后台说明里「发到哪」：戏群 / 公告群 / 戏群和公告群；两个都没设时说清楚发不出去。"""
+    return broadcast_label(kind) or "群里（戏群和公告群都没设，请先设置其中一个群）"

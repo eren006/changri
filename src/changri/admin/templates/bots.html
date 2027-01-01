@@ -23,7 +23,6 @@
 {% import "_rpg_icons.html" as ic %}
 <h1>机器人</h1>
 {% if owner %}
-<a class="btn ghost" href="{{ url_for('replace_official') }}">更换官骰</a>
 <p class="lede">在这里填 QQ 机器人的 AppID 和 AppSecret，保存后几秒内自动连上，不用重启。可以接入你自己的多个机器人。</p>
 {% else %}
 <p class="lede">这里显示机器人有没有在线。添加、修改密钥只有主账号能做。</p>
@@ -38,7 +37,7 @@
 
 <section>
   <div class="sec-head keep"><h2>已接入<span class="n">{{ accounts|length }} 个</span></h2>
-    {% if owner %}<span class="btns"><details class="panel"><summary class="btn">{{ ic.plus() }}添加机器人</summary>
+    {% if owner %}<span class="btns"><a class="btn ghost" href="{{ url_for('replace_official') }}">更换官骰</a><details class="panel"><summary class="btn">{{ ic.plus() }}添加机器人</summary>
       <form class="form" method="post" action="{{ url_for('bots_add') }}">{{ csrf() }}
         <div class="fields">
           <div><label for="aid">AppID</label><input id="aid" type="text" name="app_id" inputmode="numeric" autocomplete="off" required></div>
@@ -93,13 +92,14 @@
 
 {% if owner %}
 <section>
-  <h2>接入前要在 QQ 开放平台做的事</h2>
+  <details class="fold"{{ ' open' if not accounts }}><summary><h2>接入前要在 QQ 开放平台做的事</h2></summary><div class="body">
   <ol class="note">
     <li id="ip-whitelist"><b>【必做】把这台服务器的公网 IP 加进白名单</b>，不加的话机器人回不了话：
       {{ ip_whitelist_steps(ip) }}</li>
     <li>（可选）在「沙箱配置」里添加你的测试群和测试用户（机器人没上线前只能在沙箱里用）。</li>
     <li>（可选，了解一下就行）每个机器人看到的群和用户标识各自独立，所以同一个玩家在两个机器人下需要各认一次群、各认一次管理员。角色、短信、心动信、关系线是整个恋综共用的。</li>
   </ol>
+  </div></details>
 </section>
 {% endif %}
 {% endblock %}
